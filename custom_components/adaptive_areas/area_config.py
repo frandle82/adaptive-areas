@@ -18,6 +18,9 @@ from custom_components.adaptive_areas.const import (
     AREA_TYPE_META,
     CONF_AREAS,
     CONF_ENABLED_FEATURES,
+    CONF_CLIMATE_CONTROL_ENTITY_ID,
+    CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT,
+    CONF_FEATURE_CLIMATE_CONTROL,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
@@ -106,6 +109,38 @@ def validate_area_options(
         }
 
 
+CLIMATE_ENTITY_REQUIRED = "climate_entity_required"
+
+
+def climate_configuration_error(
+    previous_features: Mapping[str, Any] | None,
+    validated_features: Mapping[str, Any] | None,
+) -> dict[str, str]:
+    """Reject an enabled Climate control without a thermostat, as the options flow does.
+
+    The resulting (validated, merged) configuration is checked, with the options flow's own
+    thermostat schema. A Climate configuration that is stored unchanged is not checked again,
+    so an older incomplete configuration never blocks unrelated changes of the same Area; the
+    Repair reports it. A thermostat that is temporarily unavailable is not an error here.
+    """
+    climate = (validated_features or {}).get(CONF_FEATURE_CLIMATE_CONTROL)
+    if climate is None:
+        return {}
+    if (previous_features or {}).get(CONF_FEATURE_CLIMATE_CONTROL) == climate:
+        return {}
+    try:
+        CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT(
+            {
+                key: value
+                for key, value in climate.items()
+                if key == CONF_CLIMATE_CONTROL_ENTITY_ID and value
+            }
+        )
+    except vol.Invalid:
+        return {f"climate:{CONF_CLIMATE_CONTROL_ENTITY_ID}": CLIMATE_ENTITY_REQUIRED}
+    return {}
+
+
 def area_configuration(
     entry: ConfigEntry, config: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -186,6 +221,8 @@ async def async_create_area(
 
     defaults, errors = validate_area_options({CONF_TYPE: "interior"}, updates)
     if defaults is None:
+        return None, errors
+    if errors := climate_configuration_error({}, defaults.get(CONF_ENABLED_FEATURES)):
         return None, errors
     data = {**defaults, CONF_ID: area_id, CONF_NAME: area.name}
     areas[area_id] = data
@@ -329,6 +366,14 @@ async def async_update_area(
         }
     validated, errors = validate_area_options(current, updates)
     if validated is None:
+        return errors
+    # Compare with the stored configuration in its validated form: an unchanged feature then
+    # compares equal although the schema fills defaults.
+    stored, _stored_errors = validate_area_options(current, {})
+    if errors := climate_configuration_error(
+        (stored if stored is not None else current).get(CONF_ENABLED_FEATURES),
+        validated.get(CONF_ENABLED_FEATURES),
+    ):
         return errors
     # Identity belongs to the container key and is deliberately not panel-editable.
     validated.pop(CONF_ID, None)

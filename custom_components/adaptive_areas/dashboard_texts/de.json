@@ -510,6 +510,7 @@
   "light_ownership_conflict_accent": "{light} ist bereits der Gruppe „Akzentlichter“ von {area} zugeordnet. Eine Lampe darf nur einer individuellen Lichtgruppe zugeordnet sein. Nichts wurde gespeichert.",
   "light_ownership_conflict_task": "{light} ist bereits der Gruppe „Arbeitslichter“ von {area} zugeordnet. Eine Lampe darf nur einer individuellen Lichtgruppe zugeordnet sein. Nichts wurde gespeichert.",
   "light_entity_unknown": "{light} ist Home Assistant unbekannt, daher lässt sich die Zuordnung nicht prüfen. Nichts wurde gespeichert.",
+  "climate_entity_required": "Für die aktivierte Klimasteuerung ist ein Thermostat erforderlich. Nichts wurde gespeichert.",
   "light_group_unresolved": "Die Lichtgruppe {light} konnte nicht aufgelöst werden, daher lässt sich die Zuordnung nicht prüfen. Nichts wurde gespeichert.",
   "lxControlPathLabel": "Steuerungspfad",
   "lxGroupActiveLabel": "Gruppensteuerung",
