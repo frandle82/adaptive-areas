@@ -672,14 +672,11 @@ def test_panel_climate_control_configuration_is_area_scoped() -> None:
         encoding="utf-8"
     )
     assert "climate:entity_id" in panel
-    for key in (
-        "preset_clear",
-        "preset_occupied",
-        "preset_sleep",
-        "preset_extended",
-        "climate_occupancy_threshold",
-    ):
-        assert f"climate:{key}" in panel
+    assert "climate:climate_occupancy_threshold" in panel
+    # The presets are selections of the thermostat's preset modes.
+    assert 'name="climate:${key}" data-climate-preset' in panel
+    for key in ("preset_clear", "preset_occupied", "preset_sleep", "preset_extended"):
+        assert f'["{key}",' in panel
     for label in (
         "Klimasteuerung",
         "Thermostat",
@@ -690,7 +687,7 @@ def test_panel_climate_control_configuration_is_area_scoped() -> None:
         "Preset im erweiterten Zustand",
         "Belegung nach",
         "Minuten",
-        "Trage die Preset-Namen so ein, wie sie dein Thermostat bereitstellt.",
+        "Die Listen zeigen die Presets des gewählten Thermostats.",
         "Aktueller Status",
         "Automatik",
         "Verfügbarkeit",
