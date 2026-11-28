@@ -2,6 +2,13 @@
 
 Status: Schritt 3 **technisch abgenommen** (unabhängige Prüfung des Prüfarchivs v3, 2026-11-20: ZIP und Manifest bestätigt, 124/124 Browser-Prüfungen unter Chromium, Harness-Korrektur bestätigt, Bewertung 9,0/10; die 584 Python-Tests wurden dort mangels Home Assistant nicht erneut ausgeführt). Schritt 4 (Monitoring) abgeschlossen; Schritt 5 (Analyse) abgeschlossen; Schritt 6 im Implementierungsstand abgeschlossen; Review-Korrekturen V01–V03 bearbeitet, Fortsetzung siehe „Fortsetzungspunkt“.
 
+## Fortsetzungspunkt (Phase N, gezielte RC.6-Korrekturen, 2026-11-28)
+
+- Worktree `../adaptive-areas-rc6`, Branch `fix/retained-feature-configuration` von RC.5 `c219bba`; nur lokale Commits, kein Push, kein PR, keine Version.
+- Behoben: Wiederaktivieren geparkter Funktionen im Panel (Lichtgruppen, Klimasteuerung verloren Werte; Lichtautomatik zeigte leere Felder); Klimasteuerung ohne Thermostat wird beim Speichern abgelehnt; bestehende Repair-Prüfungen werten jeden Bereich der GlobalEntry aus (vorher nur oberste Ebene, u. a. falsches `no_presence_sources`).
+- Tests: `tests/test_retained_feature_reactivation.py` (wendet die vom Panel tatsächlich gesendeten Nutzlasten aus `tests/frontend/fixtures/panel_payload.retained_*.json` an), `tests/test_climate_configuration_validation.py`, `tests/test_repairs_global_entry.py`, Browser-Prüfungen N-Serie in `tests/frontend/run.mjs`.
+- HAOS-Abnahmeplan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md). Dashboard-Optimierung (Phase M) folgt getrennt.
+
 ## Fortsetzungspunkt (Phase J.3, deterministischer Lifecycle, 2026-11-28)
 
 - Branch `fix/light-manual-override-lifecycle`, nur lokale Commits; kein Push, kein PR, keine Version.

@@ -1,0 +1,48 @@
+# RC.6 practical acceptance plan (real Home Assistant OS)
+
+Status: planned, not executed. Installation needs a separate release and installation approval. The 21/21 checks of the RC.5 acceptance stay evidence for RC.5 only; they do not count as RC.6 checks.
+
+RC.6 changes the Area editor (parked feature settings), the save validation of Climate control and the evaluation of the existing Repair checks. Light and climate control logic is unchanged.
+
+If a fault occurs: first save the diagnostics export, the Area configuration (panel), the Repairs list and the logbook. No manual change of `.storage`.
+
+## Preparation
+
+1. Full HAOS backup.
+2. Diagnostics export of the GlobalEntry with RC.5.
+3. Note the current Repairs list of Adaptive Areas (screenshot).
+4. Install RC.6 (only after approval).
+
+## 1. Restoring parked settings (test Area)
+
+5. Light groups: configure two groups with lamps, non-default activation, blocking states and brightness mode; save.
+6. Disable Light groups, save, close the editor, open it again, enable Light groups: every lamp and every group setting is shown; save; reopen: unchanged.
+7. Same for Climate control (thermostat, presets, occupied delay) and Light automation (threshold and hysteresis shown, not empty).
+8. Disable and enable a feature without saving in between: values unchanged. Change a value, disable, enable: the change is still there.
+9. Cancel after enabling: nothing changes (reopen and compare).
+10. Reload the integration, then restart Home Assistant: the restored settings are kept; light groups and the climate control switch exist.
+
+## 2. Validation
+
+11. Enable Climate control without a thermostat and save: a clear message, nothing saved (reopen and compare); other changes in the same save are not stored either.
+12. Select the thermostat and save: accepted.
+13. Clear the thermostat of an enabled Climate control: refused, nothing saved.
+
+## 3. Repairs
+
+14. In a test Area, enable Wasp in a Box without aggregates (or BLE trackers without trackers): one Repair "invalid feature configuration" appears after saving.
+15. A second test Area with the same kind of problem: still one Repair, the count is 2.
+16. Fix one Area: the Repair stays with count 1; fix the second: the Repair disappears.
+17. Check the RC.5 list from step 3: a former `no_presence_sources` Repair disappears when every Area has a presence source; any new Repair names a real configuration problem.
+
+## 4. Compact runtime regression
+
+18. Bright to dark while occupied: exactly one ON.
+19. Dark to bright while occupied (`dark_on_bright_off`): exactly one OFF.
+20. Clear to occupied while dark: ON.
+21. Occupied to clear while dark: OFF (ALL).
+22. Manual override: switch a group by hand while occupied; no automatic switching until clear.
+23. Reload and restart: no switching without a state change; the initial decision follows the current state.
+24. Meta ALL with partial occupancy: no OFF while a child Area is occupied.
+
+The scope of a renewed stability observation is decided separately after the final diff review.

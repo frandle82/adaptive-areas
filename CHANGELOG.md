@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Targeted corrections of configuration and validation faults found after 1.7.0-rc.5 (1.7.0-rc.2 to rc.5 are affected; 1.6.18 has no panel and is not affected). Light and climate control logic is unchanged.
+
+### Interface compared with 1.7.0-rc.5
+
+- Unchanged: entity IDs, unique IDs, devices, config entry and Area schema (no migration), services, events, WebSocket command types, parameters and DTO fields, Repair issue IDs and categories, manifest, dependencies and CI.
+- Changed (stricter): `adaptive_areas/create_area` and `adaptive_areas/update_area` refuse an enabled Climate control without a thermostat with the error `{"climate:entity_id": "climate_entity_required"}`; nothing is stored and the entry is not reloaded. A stored Climate configuration that is saved unchanged is not checked again, so older incomplete configurations do not block other changes.
+- Changed (correct values): the existing Repair checks of a GlobalEntry now evaluate every Area. Issues that were missing can now appear (feature configuration, brightness limits, Area Climate, missing or invalid Area Climate entities), and `no_presence_sources` is no longer reported when every Area has a presence source.
+- New panel text: `climate_entity_required` in `dashboard_texts/`.
+
+### Fixed
+
+- Re-enabling a disabled feature in the panel lost its stored settings. The panel showed empty fields and saved them: all lamp assignments and non-default activations of the light groups, and the thermostat, presets and occupancy delay of Climate control. The panel now shows the parked settings (`retained_features`) when a feature is enabled again and sends them; the Light automation thresholds are shown instead of empty fields. An enabled feature without panel fields (for example Presence Hold) keeps its settings when it is switched off and on again before saving. A value cleared explicitly is saved as cleared. Settings already lost before this fix are not restored; only a Home Assistant backup has them.
+- An enabled Climate control without a thermostat could be saved through the panel, although the options flow requires one; the controller then did not start and only logged an error. It is now refused on every save path, also for Meta Areas.
+- The Repair checks of a GlobalEntry read only the top level of the entry, where no Area configuration is stored: feature problems (Climate without thermostat, Wasp in a Box without aggregates, BLE trackers without trackers), missing brightness limits and Area Climate problems were never reported, and missing presence sources were reported although the Areas had sources. Every Area is evaluated now; the issue IDs stay one per entry and category. A GlobalEntry is evaluated at the end of each setup and reload, like a single-Area entry.
+
 ## 1.7.0-rc.5 - 2026-11-28
 
 Pre-release for practical validation. This is not a stable release. RC.5 contains

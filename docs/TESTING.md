@@ -48,6 +48,7 @@ Test-only harness for the shipped panel (`tests/frontend/`). See `tests/frontend
 - Regression checks: `node tests/frontend/run.mjs` (exit code 1 on failure; 213 checks on 2026-11-20). `--panel=<path>` runs the checks against another panel file, for example a saved pre-fix copy in an isolated directory. The runner sets the harness markup directly (no `file://` navigation), so sandboxed Chromium builds work; set `CHROME_BIN` for Chromium.
 - Baseline measurements: `node tests/frontend/run.mjs --measure`.
 - Fixtures are generated from the real backend: `ADAPTIVE_AREAS_WRITE_FIXTURES=1 .tox/ha-stable/bin/pytest tests/test_frontend_fixtures.py`.
+- Panel payload contract (RC.6, N-series): `tests/frontend/fixtures/panel_payload.retained_*.json` are what the shipped panel sends in the retained-feature scenario; `run.mjs` fails when the panel sends anything else, and `tests/test_retained_feature_reactivation.py` applies the same payloads to the real `update_area` handler. After an intended panel change: `node tests/frontend/run.mjs --write-payload-fixtures`, then review the fixture diff and run the backend tests. 428 checks on 2026-11-28.
 - Not covered: the real Home Assistant frontend, theme engine and translation loader; a live instance.
 
 ## Light regression mapping (RC.3)
@@ -132,7 +133,7 @@ On `3acee62` (end of Phase F) 7 of the 44 tests fail: the Meta ALL, removed-enti
 
 Stable CI stall (Phase H, 2026-11-27): the stable job stopped after `tests/test_frontend_translations.py` in 4 of 8 runs while every local run passed. Cause, reproduced locally with a live process and the stack of `asyncio.Runner.close()`: the former R05 gated the switch platform setup on an `asyncio.Event` set by a light group state change. Home Assistant runs platform setups shielded, so depending on timing that setup task outlived the test and the pytest-asyncio runner waited for it forever. Outside every per-test timeout, and the progress dots of the file were still buffered, so the log showed the stall before the file. R05 now removes and re-adds the switch through its real entity platform, without cross-task waiting. Production code was not involved. The temporary diagnostics (file-wide thread timeout, faulthandler watchdog, conftest task report) were removed again.
 
-Practical acceptance of RC.5 on Home Assistant OS: [RC5_PRACTICAL_TEST_PLAN.md](RC5_PRACTICAL_TEST_PLAN.md).
+Practical acceptance of RC.5 on Home Assistant OS: [RC5_PRACTICAL_TEST_PLAN.md](RC5_PRACTICAL_TEST_PLAN.md). RC.6: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md).
 
 Phase J.3 (2026-11-28): `tests/test_light_lifecycle.py` covers L01–L36 with the template setup of Phase J.2: no restored override in both forced platform orders (the order is forced by waiting in `async_added_to_hass`, never by timing), reloads, the initial decision before and after Home Assistant has started, unknown presence and brightness, a failed call without retry, a reload before start, and Meta presence unload (Global and a floor), reloads while extended and the setup rollback. Time is moved with `freezer` and `async_fire_time_changed`; lingering timers and tasks fail the test through the harness. On Phase J.2 (`8c605f3`) 19 of the new and changed tests fail, on RC.4 29.
 

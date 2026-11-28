@@ -34,6 +34,9 @@ Record a new decision here only after it is accepted. Include context, decision,
 - Area brightness sensor: one optional Area property `area_illuminance_sensor`; priority Area sensor, global sensor, UNKNOWN; no fallback on failure; binary entities never used. Migration: none (additive key). Legacy `dark_entity` is ignored.
 - Brightness limits are read also while the Light feature is disabled (parked configuration). To review: the limits are an Area brightness input, not light control.
 - Disabled features keep their configuration in `retained_features` (inactive); re-enabling restores it. Additive key, no migration.
+- RC.6 (2026-11-28): the panel shows parked settings when a feature is enabled again and sends them; the backend semantics are unchanged (an empty submitted configuration restores the parked one, a non-empty one replaces it).
+- RC.6: an enabled Climate control needs a thermostat on every save path (same schema as the options flow). A stored Climate configuration saved unchanged is not re-checked, so an older incomplete one blocks nothing else; the existing Repair reports it.
+- RC.6: the existing Repair checks evaluate each Area of a GlobalEntry and keep one issue per entry and category (count over the Areas, no new IDs or categories). A GlobalEntry is evaluated at the end of every setup and reload, as a single-Area entry is at its start; no listener or timer is added.
 - A native light group that would switch an excluded lamp is not controlled as a whole and is refused at save.
 - Automatic light calls are identified by their registered request context; a user context is never registered.
 
