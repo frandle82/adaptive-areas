@@ -1,14 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-rc.6 - 2026-11-28
 
-Targeted corrections of configuration and validation faults found after 1.7.0-rc.5 (1.7.0-rc.2 to rc.5 are affected; 1.6.18 has no panel and is not affected). Light and climate control logic is unchanged.
+Pre-release for practical validation. This is not a stable release. Targeted corrections of configuration and validation faults found after 1.7.0-rc.5 (1.7.0-rc.2 to rc.5 are affected; 1.6.18 has no panel and is not affected). The automatic light, climate and presence control is unchanged; there is no migration and no new feature.
+
+### Upgrade
+
+- Restart Home Assistant after the update. Then close every open Adaptive Areas panel tab and reload the dashboard completely before the first configuration change. The panel is loaded with the integration version (`adaptive-areas-loader.js?v=<version>`), so a reloaded page gets the RC.6 panel; a tab that stayed open keeps running the older panel.
 
 ### Interface compared with 1.7.0-rc.5
 
 - Unchanged: entity IDs, unique IDs, devices, config entry and Area schema (no migration), services, events, WebSocket command types, parameters and DTO fields, Repair issue IDs and categories, manifest, dependencies and CI.
 - Changed (stricter): `adaptive_areas/create_area` and `adaptive_areas/update_area` refuse an enabled Climate control without a thermostat with the error `{"climate:entity_id": "climate_entity_required"}`; nothing is stored and the entry is not reloaded. A stored Climate configuration that is saved unchanged is not checked again, so older incomplete configurations do not block other changes.
-- Changed (explicit empty value): `features.light: {}` means that Light automation is enabled without optional Lux thresholds. It no longer restores parked thresholds. The panel sends the parked values when they are retained unchanged and sends `{}` only after both threshold fields are explicitly cleared. Other parked features keep their existing restore semantics.
+- Changed (semantics of an existing payload): before, `features.light: {}` on re-enabling restored the parked Lux thresholds. Now `features.light: {}` means that Light automation is enabled without its optional Lux thresholds and removes them explicitly. The schema and the WebSocket commands are unchanged. The panel sends the parked values when they are retained unchanged and sends `{}` only after both threshold fields are explicitly cleared. Other parked features keep their existing restore semantics.
 - Changed (correct values): the existing Repair checks of a GlobalEntry now evaluate every Area. Issues that were missing can now appear (feature configuration, brightness limits, Area Climate, missing or invalid Area Climate entities), and `no_presence_sources` is no longer reported when every Area has a presence source.
 - New panel text: `climate_entity_required` in `dashboard_texts/`.
 
@@ -17,7 +21,15 @@ Targeted corrections of configuration and validation faults found after 1.7.0-rc
 - Re-enabling a disabled feature in the panel lost its stored settings. The panel showed empty fields and saved them: all lamp assignments and non-default activations of the light groups, and the thermostat, presets and occupancy delay of Climate control. The panel now shows the parked settings (`retained_features`) when a feature is enabled again and sends them; the Light automation thresholds are shown instead of empty fields. An enabled feature without panel fields (for example Presence Hold) keeps its settings when it is switched off and on again before saving. A value cleared explicitly is saved as cleared. Settings already lost before this fix are not restored; only a Home Assistant backup has them.
 - Clearing both optional Light automation threshold fields now keeps the explicit empty configuration instead of silently restoring the parked limits.
 - An enabled Climate control without a thermostat could be saved through the panel, although the options flow requires one; the controller then did not start and only logged an error. It is now refused on every save path, also for Meta Areas.
-- The Repair checks of a GlobalEntry read only the top level of the entry, where no Area configuration is stored: feature problems (Climate without thermostat, Wasp in a Box without aggregates, BLE trackers without trackers), missing brightness limits and Area Climate problems were never reported, and missing presence sources were reported although the Areas had sources. Every Area is evaluated now; the issue IDs stay one per entry and category. A GlobalEntry is evaluated at the end of each setup and reload, like a single-Area entry.
+- The Repair checks of a GlobalEntry read only the top level of the entry, where no Area configuration is stored: feature problems (Climate without thermostat, Wasp in a Box without aggregates, BLE trackers without trackers), missing brightness limits and Area Climate problems were never reported, and missing presence sources were reported although the Areas had sources. Every Area is evaluated now; the issue IDs stay one per entry and category. A GlobalEntry is evaluated at the successful end of each setup and reload, like a single-Area entry.
+
+### Known limitations
+
+- Settings lost with 1.7.0-rc.2 to rc.5 are not restored automatically; only a Home Assistant backup has them.
+- An older panel that stays open across the update sends `light: {}` when Light automation is re-enabled; RC.6 stores that as cleared thresholds. Reload the dashboard completely after the update (see Upgrade).
+- New Repairs can appear for configuration problems that earlier versions did not detect. The Repair text gives the number of affected Areas, not their names.
+- Beta CI is blocked before test execution by an external dependency conflict: Home Assistant 2026.12.0b2 conflicts with `pytest-homeassistant-custom-component` 0.13.375, which pins Home Assistant 2026.10.4. Beta compatibility is therefore not claimed.
+- Practical Home Assistant OS acceptance is pending (`docs/RC6_PRACTICAL_TEST_PLAN.md`); RC.6 is not approved for stable production use.
 
 ## 1.7.0-rc.5 - 2026-11-28
 
