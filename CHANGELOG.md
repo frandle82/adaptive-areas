@@ -4,6 +4,7 @@
 
 ### Added
 
+- Functional entries in the native Home Assistant logbook through `logbook.log`: a failed automatic switch-on or switch-off of a light group, a Climate control preset that could not be set, and the start and end of a manual light override. One entry per new failure state, no repeated identical entries. Texts follow the system language (German or English, English fallback; a language change applies after a restart). Technical details stay in the system log. Nothing is written when the logbook is not loaded.
 - The overview shows a Light control switch on each Area card with light groups and a Climate control switch on each card with Climate control (Meta Area cards: Climate control only). They operate the existing control switch entities through `switch.turn_on`/`switch.turn_off`, show their real state, stay usable while off, and are shown disabled when the entity is unavailable or missing. Non-administrators see a switch only when Home Assistant grants them read access to its entity. The overview DTO has a new additive field `automation`.
 
 ### Changed

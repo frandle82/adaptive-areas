@@ -563,5 +563,12 @@
   "lxActivationAllOff": "nur AUS",
   "fLabelIlluminance": "Helligkeitssensor des Bereichs",
   "fLabelIlluminanceHelp": "Numerischer Lux-Sensor des Bereichs. Er bestimmt die Helligkeit des Bereichs (hell und dunkel) und die Lichtentscheidung. Ohne Angabe wird der globale Lichtsensor verwendet.",
-  "deviceClassMultiHint": "Mehrere Geräteklassen können gleichzeitig gewählt werden. Die Anwesenheitsverfolgung nutzt die gewählten Geräteklassen der Binärsensoren."
+  "deviceClassMultiHint": "Mehrere Geräteklassen können gleichzeitig gewählt werden. Die Anwesenheitsverfolgung nutzt die gewählten Geräteklassen der Binärsensoren.",
+  "logbook": {
+    "light_turn_on_failed": "Automatisches Einschalten der Lichtgruppe fehlgeschlagen",
+    "light_turn_off_failed": "Automatisches Ausschalten der Lichtgruppe fehlgeschlagen",
+    "climate_preset_failed": "Klimasteuerung konnte das Preset {preset} nicht setzen",
+    "manual_override_started": "Manuelle Übersteuerung begonnen",
+    "manual_override_ended": "Manuelle Übersteuerung beendet"
+  }
 }

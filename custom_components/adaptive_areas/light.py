@@ -48,6 +48,7 @@ from custom_components.adaptive_areas.helpers.area import (
     iter_runtime_areas,
 )
 from custom_components.adaptive_areas.helpers.brightness import BrightnessState
+from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     excluded_members_by_group,
     group_is_blocked,
@@ -875,6 +876,15 @@ class AreaLightGroup(AdaptiveLightGroup):
                 context=group_context,
             )
         except Exception as err:  # noqa: BLE001 - reported, not retried
+            if self._failed_action != action.value:
+                # One logbook entry per new failure state; the same action is not resent.
+                async_log_functional(
+                    self.hass,
+                    "light_turn_on_failed" if turn_on else "light_turn_off_failed",
+                    name=self._logbook_name(),
+                    entity_id=self.entity_id,
+                    context=group_context,
+                )
             self._failed_action = action.value
             trace("failed", "action_failed", type(err).__name__)
             self.logger.warning("%s: automatic %s failed: %s", self.name, service, err)
@@ -910,6 +920,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         *,
         trigger: str | None = None,
         reason_codes: list[str] | None = None,
+        context=None,
     ) -> None:
         """Set manual override state and expose it as an entity attribute.
 
@@ -925,6 +936,26 @@ class AreaLightGroup(AdaptiveLightGroup):
             self.logger.info(
                 "%s: %s (%s)", self.name, decision, ", ".join(reason_codes or [])
             )
+            # Only a real start or end; the start carries the Context of the triggering
+            # change, so Home Assistant shows its own attribution. Never restored at setup.
+            async_log_functional(
+                self.hass,
+                decision,
+                name=self._logbook_name(),
+                entity_id=self.entity_id,
+                context=context if enabled else None,
+            )
+
+    def _logbook_name(self) -> str:
+        """Name of the group in the logbook: its friendly name, else the Area name."""
+        state = (
+            self.hass.states.get(self.entity_id)
+            if self.hass is not None and self.entity_id
+            else None
+        )
+        return str(
+            (state.attributes.get("friendly_name") if state else None) or self.area.name
+        )
 
     def _trace_group(self, **kwargs) -> None:
         """Record a decision of this group in the Area trace, tagged with its category."""
@@ -993,7 +1024,10 @@ class AreaLightGroup(AdaptiveLightGroup):
         origin = ["manual_on", self._origin_reason(context)]
         if new_state == STATE_ON:
             self._set_manual_override(
-                True, trigger="group_state_changed", reason_codes=origin
+                True,
+                trigger="group_state_changed",
+                reason_codes=origin,
+                context=context,
             )
             self.controlling = True
             return True
@@ -1006,6 +1040,7 @@ class AreaLightGroup(AdaptiveLightGroup):
                 True,
                 trigger="group_state_changed",
                 reason_codes=["manual_off", self._origin_reason(context)],
+                context=context,
             )
             self.controlling = True
             return True

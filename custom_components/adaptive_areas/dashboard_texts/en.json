@@ -563,5 +563,12 @@
   "lxActivationAllOff": "off only",
   "fLabelIlluminance": "Area illuminance sensor",
   "fLabelIlluminanceHelp": "Numeric lux sensor of the Area. Used for the Area brightness (bright and dark) and by the Light decision. Without it the global light sensor is used.",
-  "deviceClassMultiHint": "Several device classes can be selected at the same time. Presence tracking uses the selected binary sensor device classes."
+  "deviceClassMultiHint": "Several device classes can be selected at the same time. Presence tracking uses the selected binary sensor device classes.",
+  "logbook": {
+    "light_turn_on_failed": "Automatic switch-on of the light group failed",
+    "light_turn_off_failed": "Automatic switch-off of the light group failed",
+    "climate_preset_failed": "Climate control could not set the preset {preset}",
+    "manual_override_started": "Manual override started",
+    "manual_override_ended": "Manual override ended"
+  }
 }
