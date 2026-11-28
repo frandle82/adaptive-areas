@@ -288,10 +288,19 @@ POLLUTANT_NAMES = {
 
 
 def get_environment_source_capabilities(
-    hass: HomeAssistant, config_entry: ConfigEntry
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    area_config: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Return stable measurement capabilities without requiring live values."""
-    config = {**config_entry.data, **config_entry.options}
+    """Return stable measurement capabilities without requiring live values.
+
+    `area_config` is one Area of a container entry; without it the entry is the Area.
+    """
+    config = (
+        dict(area_config)
+        if area_config is not None
+        else {**config_entry.data, **config_entry.options}
+    )
     features = config.get(CONF_ENABLED_FEATURES, {})
     feature_config = (
         features.get(CONF_FEATURE_ENVIRONMENT, {}) if isinstance(features, dict) else {}

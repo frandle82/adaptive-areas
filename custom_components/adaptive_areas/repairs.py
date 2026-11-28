@@ -62,6 +62,7 @@ from custom_components.adaptive_areas.const import (
     CONF_TASK_SWITCHES,
     CONF_TYPE,
     DATA_AREA_OBJECT,
+    DATA_AREAS,
     DOMAIN,
     MODULE_DATA,
     MetaAreaType,
@@ -247,6 +248,39 @@ def _combined_config(config_entry: ConfigEntry) -> dict[str, Any]:
     return config
 
 
+def _area_configs(config_entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Return the Area configurations the checks apply to.
+
+    A GlobalEntry (or another container entry) stores each Area below `areas`; every Area is
+    checked on its own. A single-Area entry is its own Area configuration.
+    """
+    combined = _combined_config(config_entry)
+    areas = combined.get(CONF_AREAS)
+    if isinstance(areas, dict):
+        return [dict(area) for area in areas.values() if isinstance(area, dict)]
+    return [combined]
+
+
+def _reference_scopes(config_entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Return the Area configurations plus, for a container, its own level without Areas.
+
+    Entity references outside the Areas keep being checked exactly as before.
+    """
+    combined = _combined_config(config_entry)
+    if not isinstance(combined.get(CONF_AREAS), dict):
+        return [combined]
+    entry_level = {key: value for key, value in combined.items() if key != CONF_AREAS}
+    return [*_area_configs(config_entry), entry_level]
+
+
+def _runtime_area(hass: HomeAssistant, config_entry: ConfigEntry, config: dict):
+    """Return the loaded Area object of one Area configuration, or None."""
+    runtime = hass.data.get(MODULE_DATA, {}).get(config_entry.entry_id, {})
+    if (area := runtime.get(DATA_AREA_OBJECT)) is not None:
+        return area
+    return (runtime.get(DATA_AREAS) or {}).get(config.get(CONF_ID))
+
+
 def _iter_entity_references(
     value: Any, *, category: str = "configuration"
 ) -> Iterable[tuple[str, str]]:
@@ -272,23 +306,19 @@ def get_missing_entity_summary(
     entity_registry = async_get_entity_registry(hass)
     missing_by_category: dict[str, int] = defaultdict(int)
     seen: set[str] = set()
-    combined = _combined_config(config_entry)
-    enabled_features = combined.get(CONF_ENABLED_FEATURES, {})
-    environment_enabled = (
-        isinstance(enabled_features, (dict, list))
-        and CONF_FEATURE_ENVIRONMENT in enabled_features
-    )
-    for entity_id, category in _iter_entity_references(combined):
-        if category in ("area_climate", "room_climate") and not environment_enabled:
-            continue
-        if entity_id in seen:
-            continue
-        seen.add(entity_id)
-        if hass.states.get(entity_id) is not None:
-            continue
-        if entity_registry.async_get(entity_id) is not None:
-            continue
-        missing_by_category[category] += 1
+    for config in _reference_scopes(config_entry):
+        environment_enabled = CONF_FEATURE_ENVIRONMENT in _enabled_features(config)
+        for entity_id, category in _iter_entity_references(config):
+            if category in ("area_climate", "room_climate") and not environment_enabled:
+                continue
+            if entity_id in seen:
+                continue
+            seen.add(entity_id)
+            if hass.states.get(entity_id) is not None:
+                continue
+            if entity_registry.async_get(entity_id) is not None:
+                continue
+            missing_by_category[category] += 1
     return {
         "count": sum(missing_by_category.values()),
         "categories": sorted(missing_by_category),
@@ -328,11 +358,9 @@ def get_invalid_entity_summary(
     """Return existing references whose domains cannot serve their roles."""
     invalid_by_category: dict[str, int] = defaultdict(int)
     entity_registry = async_get_entity_registry(hass)
-    config = _combined_config(config_entry)
-    features = _enabled_features(config)
     seen: set[tuple[str, str]] = set()
 
-    def inspect(value: Any) -> None:
+    def inspect(value: Any, features: dict[str, Any]) -> None:
         if not isinstance(value, dict):
             return
         for key, item in value.items():
@@ -359,9 +387,10 @@ def get_invalid_entity_summary(
                         invalid_by_category[category] += 1
                 continue
             if isinstance(item, dict):
-                inspect(item)
+                inspect(item, features)
 
-    inspect(config)
+    for config in _reference_scopes(config_entry):
+        inspect(config, _enabled_features(config))
     return {
         "count": sum(invalid_by_category.values()),
         "categories": sorted(invalid_by_category),
@@ -372,10 +401,28 @@ def get_invalid_entity_summary(
 def get_presence_source_summary(
     hass: HomeAssistant, config_entry: ConfigEntry
 ) -> dict[str, Any]:
-    """Summarize durable presence sources using runtime discovery rules."""
-    config = _combined_config(config_entry)
-    if config.get(CONF_TYPE) == AREA_TYPE_META:
-        return {"source_count": 0, "problem": None}
+    """Summarize durable presence sources using runtime discovery rules.
+
+    Every regular Area needs a source; Meta Areas aggregate their children.
+    """
+    source_count = 0
+    without_sources = 0
+    for config in _area_configs(config_entry):
+        if config.get(CONF_TYPE) == AREA_TYPE_META:
+            continue
+        count = _presence_source_count(hass, config_entry, config)
+        source_count += count
+        without_sources += not count
+    return {
+        "source_count": source_count,
+        "problem": ISSUE_NO_PRESENCE_SOURCES if without_sources else None,
+    }
+
+
+def _presence_source_count(
+    hass: HomeAssistant, config_entry: ConfigEntry, config: dict[str, Any]
+) -> int:
+    """Count the durable presence sources of one regular Area configuration."""
     features = _enabled_features(config)
     source_count = len(physical_presence_source_ids(hass, config_entry, config))
     if CONF_FEATURE_PRESENCE_HOLD in features:
@@ -386,50 +433,56 @@ def get_presence_source_summary(
         source_count += 1
     if CONF_FEATURE_WASP_IN_A_BOX in features and CONF_FEATURE_AGGREGATION in features:
         source_count += 1
-    return {
-        "source_count": source_count,
-        "problem": None if source_count else ISSUE_NO_PRESENCE_SOURCES,
-    }
+    return source_count
 
 
 def get_environment_summary(
     hass: HomeAssistant, config_entry: ConfigEntry
 ) -> dict[str, Any]:
-    """Summarize structurally available Area Climate dimensions."""
-    config = _combined_config(config_entry)
-    enabled = CONF_FEATURE_ENVIRONMENT in _enabled_features(config)
+    """Summarize structurally available Area Climate dimensions of every Area."""
+    enabled = False
+    without_sources = False
     capabilities: set[str] = set()
-    if enabled and config.get(CONF_TYPE) != AREA_TYPE_META:
-        capabilities.update(get_environment_source_capabilities(hass, config_entry))
-        runtime = hass.data.get(MODULE_DATA, {}).get(config_entry.entry_id, {})
-        area = runtime.get(DATA_AREA_OBJECT)
-        environment = getattr(area, "environment", None)
-        if environment is not None:
-            measurement_capabilities = {
-                "temperature",
-                "humidity",
-                "air_quality",
-                *POLLUTANT_NAMES.values(),
-            }
-            capabilities.update(
-                key
-                for key, available in environment.assessment.get(
-                    "capabilities", {}
-                ).items()
-                if available and key in measurement_capabilities
-            )
+    for config in _area_configs(config_entry):
+        if CONF_FEATURE_ENVIRONMENT not in _enabled_features(config):
+            continue
+        enabled = True
+        if config.get(CONF_TYPE) == AREA_TYPE_META:
+            continue
+        area_capabilities = _environment_capabilities(hass, config_entry, config)
+        capabilities.update(area_capabilities)
+        without_sources = without_sources or not area_capabilities
     capability_list = sorted(capabilities)
-    problem = (
-        ISSUE_ENVIRONMENT_WITHOUT_SOURCES
-        if enabled and config.get(CONF_TYPE) != AREA_TYPE_META and not capability_list
-        else None
-    )
+    problem = ISSUE_ENVIRONMENT_WITHOUT_SOURCES if without_sources else None
     return {
         "enabled": enabled,
         "capability_count": len(capability_list),
         "capabilities": capability_list,
         "problem": problem,
     }
+
+
+def _environment_capabilities(
+    hass: HomeAssistant, config_entry: ConfigEntry, config: dict[str, Any]
+) -> set[str]:
+    """Return the Area Climate capabilities of one regular Area configuration."""
+    capabilities = set(get_environment_source_capabilities(hass, config_entry, config))
+    environment = getattr(
+        _runtime_area(hass, config_entry, config), "environment", None
+    )
+    if environment is not None:
+        measurement_capabilities = {
+            "temperature",
+            "humidity",
+            "air_quality",
+            *POLLUTANT_NAMES.values(),
+        }
+        capabilities.update(
+            key
+            for key, available in environment.assessment.get("capabilities", {}).items()
+            if available and key in measurement_capabilities
+        )
+    return capabilities
 
 
 BRIGHTNESS_DEPENDENT_MODES = frozenset(
@@ -485,27 +538,39 @@ def get_brightness_configuration_problems(
 
 
 def get_feature_configuration_summary(config_entry: ConfigEntry) -> dict[str, Any]:
-    """Return stable structural problems for enabled features."""
-    config = _combined_config(config_entry)
-    features = _enabled_features(config)
+    """Return stable structural problems for enabled features, counted over every Area."""
     problems: dict[str, list[str]] = {}
+    count = 0
+    for config in _area_configs(config_entry):
+        for feature, reason in _feature_problems(config):
+            count += 1
+            reasons = problems.setdefault(feature, [])
+            if reason not in reasons:
+                reasons.append(reason)
+    return {
+        "count": count,
+        "features": dict(sorted(problems.items())),
+    }
+
+
+def _feature_problems(config: dict[str, Any]) -> list[tuple[str, str]]:
+    """Return (feature, reason) for the structural problems of one Area configuration."""
+    features = _enabled_features(config)
+    problems: list[tuple[str, str]] = []
     if (
         CONF_FEATURE_WASP_IN_A_BOX in features
         and CONF_FEATURE_AGGREGATION not in features
     ):
-        problems[CONF_FEATURE_WASP_IN_A_BOX] = ["missing_aggregation"]
+        problems.append((CONF_FEATURE_WASP_IN_A_BOX, "missing_aggregation"))
     if CONF_FEATURE_BLE_TRACKERS in features and not _feature_config(
         config, CONF_FEATURE_BLE_TRACKERS
     ).get(CONF_BLE_TRACKER_ENTITIES, []):
-        problems[CONF_FEATURE_BLE_TRACKERS] = ["missing_tracker_entities"]
+        problems.append((CONF_FEATURE_BLE_TRACKERS, "missing_tracker_entities"))
     if CONF_FEATURE_CLIMATE_CONTROL in features and not _feature_config(
         config, CONF_FEATURE_CLIMATE_CONTROL
     ).get(CONF_CLIMATE_CONTROL_ENTITY_ID):
-        problems[CONF_FEATURE_CLIMATE_CONTROL] = ["missing_target_entity"]
-    return {
-        "count": sum(len(reasons) for reasons in problems.values()),
-        "features": dict(sorted(problems.items())),
-    }
+        problems.append((CONF_FEATURE_CLIMATE_CONTROL, "missing_target_entity"))
+    return problems
 
 
 def config_entry_area_exists(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
@@ -554,10 +619,15 @@ def _configured_global_light_sensor(hass: HomeAssistant) -> str | None:
 def get_brightness_configuration_summary(
     hass: HomeAssistant, config_entry: ConfigEntry
 ) -> dict[str, Any]:
-    """Return the brightness configuration reasons of one entry (no entity IDs)."""
-    reasons = get_brightness_configuration_problems(
-        _combined_config(config_entry), _configured_global_light_sensor(hass)
-    )
+    """Return the brightness configuration reasons of all Areas of an entry (no entity IDs)."""
+    global_light_sensor = _configured_global_light_sensor(hass)
+    reasons: list[str] = []
+    for config in _area_configs(config_entry):
+        for reason in get_brightness_configuration_problems(
+            config, global_light_sensor
+        ):
+            if reason not in reasons:
+                reasons.append(reason)
     return {"reasons": reasons}
 
 

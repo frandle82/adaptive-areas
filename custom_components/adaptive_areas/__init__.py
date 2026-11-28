@@ -833,6 +833,10 @@ async def async_setup_entry(  # noqa: C901
         # Final registry cleanup only at the successful end of setup: a failed setup
         # (or a failed unload before it) never removes anything.
         _remove_orphaned_area_devices(hass, config_entry)
+        if is_container:
+            # Like a single-Area entry (evaluated at the start of setup), a container is
+            # evaluated once per setup, here with its Areas loaded.
+            await async_evaluate_config_entry(hass, config_entry)
         _LOGGER.debug(
             "Adaptive Areas [%s]: platform setup: %.0f ms",
             config_entry.title,
