@@ -339,6 +339,7 @@
   "lightAutomation": "Lichtautomatik",
   "lightGroups": "Lichtgruppen",
   "lightControl": "Lichtsteuerung",
+  "controlToggleFailed": "Umschalten fehlgeschlagen.",
   "lux": "Lux",
   "multiHint": "Mehrere Einträge auswählen oder abwählen.",
   "occupancyHint": "Zeit, die ein Bereich belegt sein muss, bevor das Belegungs-Preset angewendet wird.",

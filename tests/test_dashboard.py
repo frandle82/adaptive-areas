@@ -377,6 +377,33 @@ async def test_dashboard_controls_are_owned_deduplicated_and_json_safe(
     json.dumps(detail["controls"])
 
 
+async def test_dashboard_controls_mark_the_light_and_climate_control_switches(
+    hass: HomeAssistant, basic_config_entry, _setup_integration_basic
+) -> None:
+    """The overview toggles find the control switches by their runtime registration."""
+    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    switch_ids = ["switch.light_control", "switch.climate_control", "switch.other"]
+    area.adaptive_entities = {
+        **area.adaptive_entities,
+        "switch": [{"entity_id": entity_id} for entity_id in switch_ids],
+    }
+    # Stand-ins for the runtime registration the control switches make on the Area.
+    area.light_control_switch = SimpleNamespace(entity_id=switch_ids[0])
+    area.climate_control_switch = SimpleNamespace(entity_id=switch_ids[1])
+
+    detail = build_area_detail(hass, area)
+
+    switches = next(group for group in detail["controls"] if group["id"] == "switches")
+    roles = {control["entity_id"]: control["role"] for control in switches["controls"]}
+    assert roles[switch_ids[0]] == "light_control"
+    assert roles[switch_ids[1]] == "climate_control"
+    assert all(
+        role is None
+        for entity_id, role in roles.items()
+        if entity_id not in switch_ids[:2]
+    )
+
+
 async def test_dashboard_ignores_a_dark_entity_stored_on_the_top_level(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:

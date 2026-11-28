@@ -339,6 +339,7 @@
   "lightAutomation": "Light automation",
   "lightGroups": "Light groups",
   "lightControl": "Light control",
+  "controlToggleFailed": "Switching failed.",
   "lux": "Lux",
   "multiHint": "Select or deselect several entries.",
   "occupancyHint": "Minutes. Time an Area must be occupied before the occupancy preset is applied.",

@@ -243,8 +243,18 @@ def _controls(hass: HomeAssistant, area: AdaptiveArea) -> list[dict[str, Any]]:
             groups.append(
                 {"id": group["id"], "name": group["name"], "controls": controls}
             )
+    # The control switches are identified by their runtime registration on the Area,
+    # never by entity ID patterns.
+    roles = {
+        getattr(switch, "entity_id", None): role
+        for role, switch in (
+            ("light_control", getattr(area, "light_control_switch", None)),
+            ("climate_control", getattr(area, "climate_control_switch", None)),
+        )
+        if switch is not None
+    }
     switches = [
-        _control(hass, entry["entity_id"])
+        {**_control(hass, entry["entity_id"]), "role": roles.get(entry["entity_id"])}
         for entry in area.adaptive_entities.get("switch", [])
         if entry.get("entity_id") not in seen and not seen.add(entry["entity_id"])
     ]
