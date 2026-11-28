@@ -29,6 +29,8 @@ from custom_components.adaptive_areas.helpers.area import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+# Upper bound for the post-setup settle wait of the migration (seconds).
+_ACTIVATION_SETTLE_TIMEOUT = 10
 
 
 class MigrationPhase(StrEnum):
@@ -529,7 +531,13 @@ async def async_activate_global_entry(hass: HomeAssistant, entry: ConfigEntry) -
             raise MigrationTransferError("global entry setup failed")
         # Meta aggregate managers discover child entities on the next loop turn.
         # VERIFY must observe that settled registry state, not an incomplete setup.
-        await hass.async_block_till_done()
+        # The wait is bounded: it also covers unrelated tasks of Home Assistant (for
+        # example an automation in a delay), which must not block the Repair.
+        try:
+            async with asyncio.timeout(_ACTIVATION_SETTLE_TIMEOUT):
+                await hass.async_block_till_done()
+        except TimeoutError:
+            _LOGGER.debug("Adaptive Areas: activation settle wait ended by its bound")
         configured = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {}))
         runtime_ids = [area.id for area in get_runtime_areas_for_entry(hass, entry)]
         if (

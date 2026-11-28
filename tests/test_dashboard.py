@@ -1,5 +1,6 @@
 """Tests for the read-only Adaptive Areas dashboard DTOs."""
 
+import asyncio
 import re
 
 import json
@@ -433,6 +434,31 @@ async def test_panel_and_websocket_registration_are_idempotent(
     register_panel.assert_awaited_once()
     assert "adaptive-areas-loader.js" in register_panel.call_args.kwargs["module_url"]
     assert hass.data["adaptive_areas_dashboard_websocket_registered"] is True
+
+
+async def test_concurrent_entry_setups_register_the_panel_once(
+    hass: HomeAssistant,
+) -> None:
+    """Several entries starting together (1.6.x before the migration) register one panel."""
+    hass.config.components.add("frontend")
+    hass.http = Mock(async_register_static_paths=AsyncMock())
+
+    async def _register(**_kwargs) -> None:
+        await asyncio.sleep(0)
+
+    with (
+        patch(
+            "custom_components.adaptive_areas.panel.async_panel_exists",
+            return_value=False,
+        ),
+        patch(
+            "custom_components.adaptive_areas.panel.panel_custom.async_register_panel",
+            side_effect=_register,
+        ) as register_panel,
+    ):
+        await asyncio.gather(*(async_setup_panel(hass) for _ in range(4)))
+
+    register_panel.assert_called_once()
 
 
 class _DashboardConnection:

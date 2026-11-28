@@ -1,5 +1,7 @@
 """End-to-end lifecycle coverage for the explicit migration orchestrator."""
 
+import asyncio
+
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
@@ -8,6 +10,7 @@ from custom_components.adaptive_areas.const import (
     CONF_AREAS,
     DOMAIN,
 )
+from custom_components.adaptive_areas import migration as migration_module
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.migration import (
     MigrationPhase,
@@ -59,3 +62,25 @@ async def test_repair_orchestrator_migrates_multi_area_runtime_without_new_entit
         if entity.platform == DOMAIN
     }
     assert after == before
+
+
+async def test_repair_completes_while_an_unrelated_task_runs(hass, monkeypatch) -> None:
+    """The Repair does not wait for an unrelated task, e.g. an automation in a delay."""
+    area_ids = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
+    legacy = [
+        MockConfigEntry(domain=DOMAIN, data=get_basic_config_entry_data(area_id))
+        for area_id in area_ids
+    ]
+    await init_integration(hass, legacy, areas=area_ids)
+    monkeypatch.setattr(migration_module, "_ACTIVATION_SETTLE_TIMEOUT", 0.2)
+    release = asyncio.Event()
+    unrelated = hass.async_create_task(release.wait(), "unrelated automation delay")
+
+    state = await asyncio.wait_for(
+        async_run_single_global_entry_migration(hass), timeout=5
+    )
+
+    assert state.migration_phase is MigrationPhase.COMPLETE
+    assert not unrelated.done()
+    release.set()
+    await hass.async_block_till_done()

@@ -5,6 +5,8 @@
 ### Fixed
 
 - Saving an Area or the global settings in the panel could stay unanswered: the button stayed disabled and the form stayed open, although the settings were already stored. The save waited for every running task of Home Assistant, for example an automation or script in a `delay` or `wait_for_trigger`. It now waits only for the reload of the Adaptive Areas entry. A save whose reload fails is reported as an error instead of as saved.
+- Update from 1.6.x: the single-Area entries start together, and all but one failed with "Overwriting panel adaptive-areas" until the migration was run. The panel is now registered once.
+- The migration Repair could stay open for as long as an unrelated automation or script was running. Its settle wait after the activation is now bounded.
 
 ## 1.7.0-rc.6 - 2026-11-28
 
