@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- Update from 1.6.x: light groups of an Area without a dark entity switched on with every activation in 1.6.18, because such an Area counted as dark. After the update they no longer switched on, because a missing brightness source is unknown. The migration now stores `ignore` for their `require_dark` and `dark_on_bright_off` groups, which keeps the previous behaviour. Areas with a dark entity keep their mode. Areas that were already migrated are not changed.
 - Saving an Area or the global settings in the panel could stay unanswered: the button stayed disabled and the form stayed open, although the settings were already stored. The save waited for every running task of Home Assistant, for example an automation or script in a `delay` or `wait_for_trigger`. It now waits only for the reload of the Adaptive Areas entry. A save whose reload fails is reported as an error instead of as saved.
 - Update from 1.6.x: the single-Area entries start together, and all but one failed with "Overwriting panel adaptive-areas" until the migration was run. The panel is now registered once.
 - The migration Repair could stay open for as long as an unrelated automation or script was running. Its settle wait after the activation is now bounded.

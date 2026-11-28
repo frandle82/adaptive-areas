@@ -60,6 +60,45 @@ def test_precheck_prepares_lossless_multi_area_model() -> None:
     assert verify_prepared_configuration(plan, prepared)
 
 
+def test_precheck_keeps_the_1_6_18_light_behaviour_without_a_dark_entity() -> None:
+    """Without a dark entity 1.6.18 was always DARK: dark-dependent groups become ignore."""
+    groups = {
+        "overhead_lights": ["light.x"],
+        "overhead_lights_brightness": "require_dark",
+        "task_lights": ["light.y"],
+        "task_lights_brightness": "dark_on_bright_off",
+        "accent_lights": ["light.z"],
+        "accent_lights_brightness": "turn_off",
+    }
+    without_dark = MockConfigEntry(
+        domain=DOMAIN,
+        data=get_basic_config_entry_data(MockAreaIds.KITCHEN),
+        options={"features": {"light_groups": dict(groups)}},
+    )
+    with_dark = MockConfigEntry(
+        domain=DOMAIN,
+        data=get_basic_config_entry_data(MockAreaIds.LIVING_ROOM),
+        options={
+            "features": {"light_groups": dict(groups)},
+            "secondary_states": {"dark_entity": "binary_sensor.dark"},
+        },
+    )
+
+    plan = precheck([without_dark, with_dark])
+
+    kitchen = plan.areas["kitchen"]["features"]["light_groups"]
+    assert kitchen["overhead_lights_brightness"] == "ignore"
+    assert kitchen["task_lights_brightness"] == "ignore"
+    # turn_off never needed DARK to switch on; it is kept.
+    assert kitchen["accent_lights_brightness"] == "turn_off"
+    # A missing mode was require_dark at runtime and is migrated the same way.
+    assert kitchen["sleep_lights_brightness"] == "ignore"
+    assert kitchen["overhead_lights"] == ["light.x"]
+    living = plan.areas["living_room"]["features"]["light_groups"]
+    assert living == groups
+    assert verify_prepared_configuration(plan, prepare_global_options(plan))
+
+
 def test_precheck_blocks_duplicate_and_partial_state() -> None:
     """Reject duplicate Areas and a partially migrated state."""
     first = _entry(MockAreaIds.KITCHEN)

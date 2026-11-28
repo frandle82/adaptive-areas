@@ -23,6 +23,9 @@ from custom_components.adaptive_areas.const import (
     GLOBAL_ENTRY_UNIQUE_ID,
     AdaptiveConfigEntryVersion,
 )
+from custom_components.adaptive_areas.helpers.light_groups import (
+    preserve_legacy_brightness_behaviour,
+)
 from custom_components.adaptive_areas.helpers.area import (
     transfer_area_devices_to_container,
     transfer_area_entities_to_container,
@@ -232,7 +235,8 @@ def precheck(entries: list[ConfigEntry]) -> MigrationPlan:
             raise MigrationPrecheckError("missing area id")
         if area_id in areas:
             raise MigrationPrecheckError("duplicate area id")
-        areas[area_id] = config
+        # The only intended change: keep the 1.6.18 light behaviour without a dark entity.
+        areas[area_id], _ = preserve_legacy_brightness_behaviour(config)
     target = targets[0] if targets else None
     if target is not None and target.options.get(CONF_MIGRATION):
         MigrationState.from_dict(target.options[CONF_MIGRATION])
@@ -247,7 +251,11 @@ def prepare_global_options(plan: MigrationPlan) -> dict[str, Any]:
 def verify_prepared_configuration(
     plan: MigrationPlan, prepared: dict[str, Any]
 ) -> bool:
-    """Ensure every effective legacy configuration is preserved byte-for-byte."""
+    """Ensure the prepared configuration is exactly the planned one.
+
+    The plan is the effective legacy configuration with one intended change: the
+    1.6.18 light behaviour of Areas without a dark entity (see `precheck`).
+    """
     areas = prepared.get(CONF_AREAS)
     return isinstance(areas, dict) and areas == plan.areas
 
