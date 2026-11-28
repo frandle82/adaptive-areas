@@ -15,6 +15,8 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_CLIMATE_CONTROL,
     CONF_FEATURE_LIGHT,
+    CONF_FEATURE_PRESENCE_HOLD,
+    CONF_PRESENCE_HOLD_TIMEOUT,
     CONF_RETAINED_FEATURES,
     CONF_CLIMATE_CONTROL_ENTITY_ID,
 )
@@ -45,25 +47,69 @@ async def test_disabling_keeps_the_configuration_and_makes_it_inactive(
     assert options[CONF_RETAINED_FEATURES][CONF_FEATURE_LIGHT] == LIGHT_CONFIG
 
 
-async def test_reenabling_without_values_restores_the_parked_settings(
+async def test_reenabling_feature_without_values_restores_the_parked_settings(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
-    """Enabling again with an empty configuration returns the previous settings."""
+    """Other features keep the established empty-means-restore contract."""
+    presence_hold = {CONF_PRESENCE_HOLD_TIMEOUT: 15}
     await _update(
         hass,
         basic_config_entry,
-        {CONF_ENABLED_FEATURES: {CONF_FEATURE_LIGHT: dict(LIGHT_CONFIG)}},
+        {CONF_ENABLED_FEATURES: {CONF_FEATURE_PRESENCE_HOLD: presence_hold}},
     )
     await _update(hass, basic_config_entry, {CONF_ENABLED_FEATURES: {}})
     assert (
         await _update(
-            hass, basic_config_entry, {CONF_ENABLED_FEATURES: {CONF_FEATURE_LIGHT: {}}}
+            hass,
+            basic_config_entry,
+            {CONF_ENABLED_FEATURES: {CONF_FEATURE_PRESENCE_HOLD: {}}},
         )
         == {}
     )
     assert (
-        basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT]
-        == LIGHT_CONFIG
+        basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_PRESENCE_HOLD]
+        == presence_hold
+    )
+    assert (
+        CONF_FEATURE_PRESENCE_HOLD
+        not in basic_config_entry.options[CONF_RETAINED_FEATURES]
+    )
+
+
+async def test_explicitly_empty_light_configuration_replaces_parked_thresholds(
+    hass: HomeAssistant, basic_config_entry, _setup_integration_basic
+) -> None:
+    """An explicit empty Light object keeps the feature enabled without thresholds."""
+    presence_hold = {CONF_PRESENCE_HOLD_TIMEOUT: 15}
+    await _update(
+        hass,
+        basic_config_entry,
+        {
+            CONF_ENABLED_FEATURES: {
+                CONF_FEATURE_LIGHT: dict(LIGHT_CONFIG),
+                CONF_FEATURE_PRESENCE_HOLD: presence_hold,
+            }
+        },
+    )
+    await _update(hass, basic_config_entry, {CONF_ENABLED_FEATURES: {}})
+
+    assert (
+        await _update(
+            hass,
+            basic_config_entry,
+            {
+                CONF_ENABLED_FEATURES: {
+                    CONF_FEATURE_LIGHT: {},
+                    CONF_FEATURE_PRESENCE_HOLD: {},
+                }
+            },
+        )
+        == {}
+    )
+    assert basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT] == {}
+    assert (
+        basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_PRESENCE_HOLD]
+        == presence_hold
     )
     assert CONF_FEATURE_LIGHT not in basic_config_entry.options[CONF_RETAINED_FEATURES]
 

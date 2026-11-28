@@ -26,6 +26,7 @@ const FIXTURES = join(ROOT, "tests", "frontend", "fixtures");
 const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9400 + Math.floor(Math.random() * 300);
 const MEASURE = process.argv.includes("--measure");
+const WRITE_PAYLOAD_FIXTURES = process.argv.includes("--write-payload-fixtures");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function loadTranslations() {
@@ -61,6 +62,9 @@ function loadFixtures() {
     climate: read("get_climate_runtime_status.admin.json"),
     trace: read("get_decision_trace.admin.json"),
     diagnostics: read("get_diagnostics.admin.json"),
+    retainedBefore: read("get_area_configuration.retained_before.admin.json"),
+    retainedParked: read("get_area_configuration.retained_parked.admin.json"),
+    overviewRetained: read("get_overview.retained.admin.json"),
   };
 }
 
@@ -154,6 +158,7 @@ function mountCode(options) {
     if (opts.warnings) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); const a0 = opts.fixtures.overview.areas[0]; a0.warning_details = { aggregates: 1, secondary_states: 1 }; a0.warning_count = 2; a0.sources = { available: 0, total: 1 }; a0.enabled_features = ["aggregates"]; }
     if (opts.warningsAggregatesOff) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); const a0 = opts.fixtures.overview.areas[0]; a0.warning_details = { aggregates: 1, secondary_states: 1 }; a0.warning_count = 2; a0.sources = { available: 1, total: 1 }; a0.enabled_features = []; }
     if (opts.featureLight) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); opts.fixtures.overview.areas[0].enabled_features = ["light"]; }
+    if (opts.retained) { opts.fixtures.config = opts.retained === "parked" ? f.retainedParked : f.retainedBefore; opts.fixtures.overview = f.overviewRetained; }
     window.__h = AAHarness.mount(opts); return true; })()`;
 }
 
@@ -2549,6 +2554,171 @@ async function d05Regression(browser) {
   check("D05 the domain choices are unchanged", JSON.stringify(d5.domainBoxes) === JSON.stringify(["binary_sensor", "device_tracker", "media_player", "remote"]), JSON.stringify(d5.domainBoxes));
 }
 
+// N01-N18 (RC.6): re-enabling a parked feature shows and sends its stored settings.
+// Backend fixtures (tests/test_frontend_fixtures.py) hold the configuration before and after
+// parking; the payloads the shipped panel sends are compared with the committed payload
+// fixtures, which tests/test_retained_feature_reactivation.py applies to the real backend.
+const RETAINED_AREA = "arbeitszimmer";
+const RETAINED_PARKED = ["light", "light_groups", "climate_control", "presence_hold"];
+const RETAINED_STATES = Object.fromEntries([
+  ["light.retained_overhead", "off"], ["light.retained_sleep", "off"], ["light.retained_accent", "off"],
+  ["light.retained_task", "off"], ["climate.retained_thermostat", "heat"],
+].map(([entity_id, state]) => [entity_id, { entity_id, state, attributes: { friendly_name: entity_id } }]));
+const sortedJson = (value) => JSON.stringify(value, (key, item) => (item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map((k) => [k, item[k]])) : item));
+
+function payloadFixture(name, payload) {
+  const file = join(FIXTURES, name);
+  if (WRITE_PAYLOAD_FIXTURES) {
+    writeFileSync(file, JSON.stringify(JSON.parse(sortedJson(payload)), null, 2) + "\n");
+    return true;
+  }
+  try {
+    return sortedJson(JSON.parse(readFileSync(file, "utf8"))) === sortedJson(payload);
+  } catch {
+    return false;
+  }
+}
+
+async function openRetained(browser, variant) {
+  await browser.evaluate(mountCode({ admin: true, language: "en", states: RETAINED_STATES, retained: variant }));
+  await waitFor(browser, `${text()}.includes("Connected")`);
+  await clickByText(browser, "Area management");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='${RETAINED_AREA}']") !== null`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='${RETAINED_AREA}']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
+}
+
+const RETAINED_FORM = `document.querySelector("adaptive-areas-panel form[data-area-form]")`;
+const setFeature = (key, on) => `(async () => { const box = ${RETAINED_FORM}.elements.namedItem("feature:${key}"); if (box.checked !== ${on}) { box.checked = ${on}; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); } await new Promise((r) => setTimeout(r, 60)); return box.checked; })()`;
+const setField = (name, value) => `(async () => { const f = ${RETAINED_FORM}.elements.namedItem(${JSON.stringify(name)}); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return f.value; })()`;
+// Values shown in one feature section, including the hidden inputs of entity pickers.
+const sectionValues = (key) => `(() => { const sec = ${RETAINED_FORM}.querySelector('[data-feature-section="${key}"]'); if (!sec) return null; const out = {}; sec.querySelectorAll("input[name], select[name]").forEach((el) => { const v = el.multiple ? [...el.selectedOptions].map((o) => o.value) : el.value; if (el.type === "hidden") { (out[el.name] = out[el.name] || []).push(v); } else out[el.name] = v; }); return { hidden: sec.hidden, values: out }; })()`;
+const submitRetained = async (browser) => {
+  await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; ${RETAINED_FORM}.requestSubmit(); true`);
+  await sleep(400);
+  return browser.evaluate("window.__h.hass.__state.lastAreaUpdate ?? null");
+};
+
+async function retainedRegression(browser) {
+  const before = await browser.evaluate(`window.__fixtures.retainedBefore.areas.find((a) => a.area_id === "${RETAINED_AREA}").options`);
+  const parked = await browser.evaluate(`window.__fixtures.retainedParked.areas.find((a) => a.area_id === "${RETAINED_AREA}").options`);
+
+  // N07 steps 1-4: disabling sends the other features unchanged and none of the parked ones.
+  await openRetained(browser, "before");
+  for (const key of RETAINED_PARKED) await browser.evaluate(setFeature(key, false));
+  const disable = await submitRetained(browser);
+  check("N07 disabling sends only the remaining feature, unchanged", disable && sortedJson(disable.features) === sortedJson({ health: before.features.health }), JSON.stringify(disable?.features));
+  check("N07 the disable payload matches the recorded panel payload fixture", disable && payloadFixture("panel_payload.retained_disable.json", disable), "run with --write-payload-fixtures after an intended change");
+
+  // N07 steps 5-11, N01-N04, N17: after reopening, re-enabled features show and send their stored settings.
+  await openRetained(browser, "parked");
+  const hiddenBefore = await browser.evaluate(sectionValues("climate_control"));
+  check("N03 a parked feature's section is hidden until it is enabled", hiddenBefore?.hidden === true, JSON.stringify(hiddenBefore));
+  for (const key of RETAINED_PARKED) await browser.evaluate(setFeature(key, true));
+  const shown = {
+    light: await browser.evaluate(sectionValues("light")),
+    groups: await browser.evaluate(sectionValues("light_groups")),
+    climate: await browser.evaluate(sectionValues("climate_control")),
+  };
+  const groups = parked.retained_features.light_groups;
+  const climate = parked.retained_features.climate_control;
+  const groupShown = (prefix) => {
+    const v = shown.groups?.values || {};
+    return sortedJson({
+      lights: v[`light_group:${prefix}_lights`] || [],
+      activation: v[`light_group:${prefix}_lights_activation`],
+      blocking: (v[`light_group:${prefix}_lights_blocking_states`] || []).slice().sort(),
+      brightness: v[`light_group:${prefix}_lights_brightness`],
+    }) === sortedJson({
+      lights: groups[`${prefix}_lights`],
+      activation: groups[`${prefix}_lights_activation`],
+      blocking: groups[`${prefix}_lights_blocking_states`].slice().sort(),
+      brightness: groups[`${prefix}_lights_brightness`],
+    });
+  };
+  check("N01 re-enabled light groups show every stored group parameter", ["overhead", "sleep", "accent", "task"].every(groupShown), JSON.stringify(shown.groups));
+  check("N02 re-enabled climate control shows thermostat, presets and threshold", shown.climate && shown.climate.hidden === false && sortedJson({
+    entity: shown.climate.values["climate:entity_id"], clear: shown.climate.values["climate:preset_clear"], occupied: shown.climate.values["climate:preset_occupied"],
+    sleep: shown.climate.values["climate:preset_sleep"], extended: shown.climate.values["climate:preset_extended"], threshold: shown.climate.values["climate:climate_occupancy_threshold"],
+  }) === sortedJson({ entity: [climate.entity_id], clear: climate.preset_clear, occupied: climate.preset_occupied, sleep: climate.preset_sleep, extended: climate.preset_extended, threshold: String(climate.climate_occupancy_threshold) }), JSON.stringify(shown.climate));
+  check("N11 a stored empty value is shown empty", shown.climate?.values["climate:preset_extended"] === "" && climate.preset_extended === "", JSON.stringify(shown.climate?.values));
+  check("N03 re-enabled light automation shows threshold and hysteresis instead of empty fields", shown.light && shown.light.values["light:threshold"] !== "" && shown.light.values["light:hysteresis"] !== "", JSON.stringify(shown.light));
+  const reenable = await submitRetained(browser);
+  const sent = reenable?.features || {};
+  // Blocking states are a set; the panel's multi-select sends them in its alphabetical option order.
+  const asSet = (k, v) => (k.endsWith("_blocking_states") && Array.isArray(v) ? v.slice().sort() : v);
+  const groupDiff = Object.keys({ ...groups, ...(sent.light_groups || {}) }).filter((k) => sortedJson(asSet(k, (sent.light_groups || {})[k])) !== sortedJson(asSet(k, groups[k]))).map((k) => `${k}: sent ${JSON.stringify((sent.light_groups || {})[k])} stored ${JSON.stringify(groups[k])}`);
+  check("N17 the re-enable payload carries the stored light groups", groupDiff.length === 0, groupDiff.join("; "));
+  check("N17 the re-enable payload carries the stored climate configuration", sortedJson(sent.climate_control) === sortedJson(climate), JSON.stringify(sent.climate_control));
+  check("N17 the re-enable payload carries the stored light thresholds", sortedJson(sent.light) === sortedJson(parked.retained_features.light), JSON.stringify(sent.light));
+  check("N04 a feature without a panel section is re-enabled with its stored settings", sortedJson(sent.presence_hold) === sortedJson(parked.retained_features.presence_hold), JSON.stringify(sent.presence_hold));
+  check("N13 the feature that stayed enabled is sent unchanged", sortedJson(sent.health) === sortedJson(parked.features.health), JSON.stringify(sent.health));
+  check("N17 the re-enable payload matches the recorded panel payload fixture", reenable && payloadFixture("panel_payload.retained_reenable.json", reenable), "run with --write-payload-fixtures after an intended change");
+
+  // N05: one feature re-enabled, the others stay parked (not sent).
+  await openRetained(browser, "parked");
+  await browser.evaluate(setFeature("climate_control", true));
+  const single = await submitRetained(browser);
+  check("N05 re-enabling one feature sends it with its stored settings and leaves the others parked", single && sortedJson(Object.keys(single.features).sort()) === sortedJson(["climate_control", "health"]) && sortedJson(single.features.climate_control) === sortedJson(climate), JSON.stringify(single?.features));
+  check("N05 the single re-enable payload matches the recorded panel payload fixture", single && payloadFixture("panel_payload.retained_reenable_climate_only.json", single), "run with --write-payload-fixtures after an intended change");
+
+  // N06, N12: unsaved edits survive disabling and re-enabling without a save, also across a re-render.
+  await openRetained(browser, "parked");
+  await browser.evaluate(setFeature("climate_control", true));
+  await browser.evaluate(setField("climate:preset_clear", "eco"));
+  await browser.evaluate(setFeature("climate_control", false));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel")._render(); true`);
+  await sleep(100);
+  await browser.evaluate(setFeature("climate_control", true));
+  const unsavedShown = await browser.evaluate(sectionValues("climate_control"));
+  const unsaved = await submitRetained(browser);
+  check("N06/N12 an unsaved edit survives disabling, a re-render and re-enabling", unsavedShown?.values["climate:preset_clear"] === "eco" && unsaved?.features?.climate_control?.preset_clear === "eco", JSON.stringify({ shown: unsavedShown?.values, sent: unsaved?.features?.climate_control }));
+
+  // N06: an enabled feature without a panel section keeps its stored settings when it is
+  // disabled and enabled again before saving (it is not parked yet, so the backend has nothing to restore).
+  await openRetained(browser, "before");
+  await browser.evaluate(setFeature("presence_hold", false));
+  await browser.evaluate(setFeature("presence_hold", true));
+  const toggled = await submitRetained(browser);
+  check("N06 an enabled feature without a section keeps its settings when toggled off and on before saving", sortedJson(toggled?.features?.presence_hold) === sortedJson(before.features.presence_hold), JSON.stringify(toggled?.features?.presence_hold));
+
+  // N09: a value the user clears explicitly is sent empty and not replaced by the stored one.
+  await openRetained(browser, "parked");
+  await browser.evaluate(setFeature("climate_control", true));
+  await browser.evaluate(setField("climate:preset_sleep", ""));
+  const cleared = await submitRetained(browser);
+  check("N09 an explicitly cleared optional value stays cleared", cleared?.features?.climate_control?.preset_sleep === "" && cleared?.features?.climate_control?.preset_clear === climate.preset_clear, JSON.stringify(cleared?.features?.climate_control));
+
+  // N19: the whole Light threshold object is optional. Re-enable it, clear both
+  // displayed values and preserve the explicit empty object in the payload.
+  await openRetained(browser, "parked");
+  await browser.evaluate(setFeature("light", true));
+  await browser.evaluate(setField("light:threshold", ""));
+  await browser.evaluate(setField("light:hysteresis", ""));
+  const clearedLight = await submitRetained(browser);
+  check("N19 clearing all optional Light thresholds sends an explicit empty object", clearedLight && sortedJson(clearedLight.features?.light) === sortedJson({}), JSON.stringify(clearedLight?.features?.light));
+  check("N19 the cleared Light payload matches the recorded panel payload fixture", clearedLight && payloadFixture("panel_payload.retained_clear_light.json", clearedLight), "run with --write-payload-fixtures after an intended change");
+
+  // N08: cancel sends nothing.
+  await openRetained(browser, "parked");
+  await browser.evaluate(setFeature("light_groups", true));
+  await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; document.querySelector("adaptive-areas-panel [data-cancel]").click(); true`);
+  await sleep(150);
+  check("N08 cancelling sends no configuration", (await browser.evaluate("window.__h.hass.__state.lastAreaUpdate === undefined")) === true);
+
+  // N10: without stored values the section stays empty (no invented values). The standard
+  // fixture Area has no climate configuration, enabled or parked.
+  await browser.evaluate(mountCode({ admin: true, language: "en" }));
+  await waitFor(browser, `${text()}.includes("Connected")`);
+  await clickByText(browser, "Area management");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `${RETAINED_FORM} !== null`);
+  await browser.evaluate(setFeature("climate_control", true));
+  const fresh = await browser.evaluate(sectionValues("climate_control"));
+  check("N10 a feature without stored values shows no invented values", fresh && (fresh.values["climate:preset_clear"] ?? "") === "" && (fresh.values["climate:entity_id"] || [""]).every((v) => v === ""), JSON.stringify(fresh?.values));
+}
+
 const viewport = { width: 1280, height: 900 };
 const browser = await launch();
 try {
@@ -2565,6 +2735,7 @@ try {
     await d08Regression(browser);
     await d02d03Regression(browser);
     await d05Regression(browser);
+    await retainedRegression(browser);
     check("no JavaScript errors", browser.errors.length === 0, browser.errors.slice(0, 3).join(" | "));
     const failed = results.filter((r) => !r.pass);
     for (const r of results) console.log((r.pass ? "PASS " : "FAIL ") + r.name + (r.pass || !r.detail ? "" : "  [" + r.detail + "]"));

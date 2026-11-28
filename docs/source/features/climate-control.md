@@ -5,6 +5,8 @@ Instead of manually adjusting HVAC modes, Adaptive Areas ensures your climate fo
 
 When configuring Climate Control, you will first be asked to **select a climate entity**. Adaptive Areas will then pull the available presets from that device for mapping.
 
+The climate entity is required while Climate Control is enabled: a save without it is refused (options flow and Area editor). Disabling Climate Control keeps its settings; enabling it again shows and restores them.
+
 !!! tip
     🧠 Climate control is best used in **meta-areas** such as *Interior* or *Floor* meta-areas.
     Meta-areas’ secondary states (such as `sleep` 🛌) are calculated from child areas.
