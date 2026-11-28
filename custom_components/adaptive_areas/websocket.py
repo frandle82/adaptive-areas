@@ -28,6 +28,7 @@ from custom_components.adaptive_areas.area_config import (
     async_create_area,
     async_delete_area,
     async_update_area,
+    async_wait_for_entry_reload,
     available_areas,
     get_global_options,
     update_global_options,
@@ -260,7 +261,7 @@ async def websocket_update_global_configuration(hass, connection, msg):
         )
         return
     update_global_options(hass, entry, changed)
-    await hass.async_block_till_done()
+    await async_wait_for_entry_reload(entry)
     connection.send_result(
         msg["id"], {"ok": True, "errors": {}, "options": get_global_options(entry)}
     )

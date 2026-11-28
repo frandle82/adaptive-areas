@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any
 
@@ -52,6 +53,20 @@ from custom_components.adaptive_areas.migration import get_global_entries
 def _entry_options(entry: ConfigEntry) -> dict[str, Any]:
     """Return the persisted effective config without exposing mutable entry data."""
     return {**entry.data, **entry.options}
+
+
+async def async_wait_for_entry_reload(entry: ConfigEntry) -> None:
+    """Wait for the reload that an options update of ``entry`` started.
+
+    The update listener reloads the entry under its setup lock; the listener task starts
+    before the next loop turn. ``hass.async_block_till_done()`` must not be used here: it
+    also waits for every unrelated task of Home Assistant, for example an automation in a
+    ``delay`` or ``wait_for_trigger``, so the panel would get no answer for as long as
+    that runs.
+    """
+    await asyncio.sleep(0)
+    async with entry.setup_lock:
+        pass
 
 
 def get_global_options(entry: ConfigEntry) -> dict[str, Any]:
@@ -230,7 +245,7 @@ async def async_create_area(
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_AREAS: areas}
     )
-    await hass.async_block_till_done()
+    await async_wait_for_entry_reload(entry)
     return entry, {}
 
 
@@ -429,6 +444,7 @@ async def async_update_area(
         if details is not None:
             details[key] = placeholders
         return {key: error}
+    was_loaded = entry.state is ConfigEntryState.LOADED
     if legacy_entry is not None:
         hass.config_entries.async_update_entry(entry, options=validated)
     else:
@@ -440,7 +456,11 @@ async def async_update_area(
         hass.config_entries.async_update_entry(
             entry, options={**entry.options, CONF_AREAS: areas}
         )
-    await hass.async_block_till_done()
+    await async_wait_for_entry_reload(entry)
+    if was_loaded and entry.state is not ConfigEntryState.LOADED:
+        # The options are stored, but the runtime did not come back: never report that
+        # as a completed save.
+        return {"base": f"GlobalEntry reload failed ({entry.state.value})"}
     return {}
 
 
@@ -465,7 +485,7 @@ async def async_delete_area(hass: HomeAssistant, area_id: str) -> dict[str, str]
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_AREAS: areas}
     )
-    await hass.async_block_till_done()
+    await async_wait_for_entry_reload(entry)
     if was_loaded and entry.state is not ConfigEntryState.LOADED:
         return {"base": f"GlobalEntry reload failed ({entry.state.value})"}
     return {}

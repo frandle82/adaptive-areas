@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Saving an Area or the global settings in the panel could stay unanswered: the button stayed disabled and the form stayed open, although the settings were already stored. The save waited for every running task of Home Assistant, for example an automation or script in a `delay` or `wait_for_trigger`. It now waits only for the reload of the Adaptive Areas entry. A save whose reload fails is reported as an error instead of as saved.
+
 ## 1.7.0-rc.6 - 2026-11-28
 
 Pre-release for practical validation. This is not a stable release. Targeted corrections of configuration and validation faults found after 1.7.0-rc.5 (1.7.0-rc.2 to rc.5 are affected; 1.6.18 has no panel and is not affected). The automatic light, climate and presence control is unchanged; there is no migration and no new feature.
