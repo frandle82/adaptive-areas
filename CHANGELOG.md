@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-rc.7 - 2026-11-28
+
+Pre-release for practical validation. This is not a stable release. RC.7 completes 1.7.0: it fixes the panel saves that stayed unanswered, finishes the update from 1.6.x, and simplifies the panel (thermostat presets as a selection, Area-scoped entity selection, light and climate control switches on the overview, one Analysis view, understandable save errors). Light, climate and presence decisions are unchanged.
+
+### Upgrade
+
+- Create a Home Assistant backup. Update through HACS and restart Home Assistant completely. Then close every open Adaptive Areas panel tab and reload the dashboard completely before the first configuration change; a tab that stayed open keeps running the older panel.
+
+### Interface compared with 1.7.0-rc.6
+
+- Unchanged: entity IDs, unique IDs, devices, config entry and Area schema, services, events, WebSocket command types and parameters, Repair issue IDs and categories, manifest dependencies.
+- New (additive): the overview DTO and its update events have a field `automation` with the Light control and Climate control switch entity per Area. Administrators always receive the entity ID; other users only when Home Assistant grants them read access to that entity.
+- Changed: `create_area`, `update_area`, `delete_area` and `update_global_configuration` answer after the reload of the Adaptive Areas entry instead of after every running Home Assistant task. A failed reload is returned as `{"base": "GlobalEntry reload failed (<state>)"}`.
+- Changed (migration from single-Area entries only): light groups of an Area without a dark entity are stored with brightness mode `ignore` instead of `require_dark` or `dark_on_bright_off`.
+- New: functional entries through the `logbook.log` service when the logbook is loaded. New panel and logbook texts in `dashboard_texts/`.
 
 ### Added
 
@@ -21,6 +35,13 @@
 - Saving an Area or the global settings in the panel could stay unanswered: the button stayed disabled and the form stayed open, although the settings were already stored. The save waited for every running task of Home Assistant, for example an automation or script in a `delay` or `wait_for_trigger`. It now waits only for the reload of the Adaptive Areas entry. A save whose reload fails is reported as an error instead of as saved.
 - Update from 1.6.x: the single-Area entries start together, and all but one failed with "Overwriting panel adaptive-areas" until the migration was run. The panel is now registered once.
 - The migration Repair could stay open for as long as an unrelated automation or script was running. Its settle wait after the activation is now bounded.
+
+### Known limitations
+
+- Areas that were migrated with an earlier release candidate are not changed: a light group with `require_dark` or `dark_on_bright_off` and no brightness source still does not switch on automatically. Set its brightness mode to ignore or configure a brightness source; the `brightness_configuration` Repair points to it.
+- A Climate control preset failure inside the thermostat's own handler is not seen, because the call is not blocking; it stays in the system log only.
+- A change of the Home Assistant language applies to logbook texts after the next restart.
+- Practical Home Assistant OS acceptance is pending; RC.7 is not approved for stable production use.
 
 ## 1.7.0-rc.6 - 2026-11-28
 
