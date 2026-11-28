@@ -192,6 +192,12 @@ Uses the Home Assistant registries that the frontend already holds (`hass.entiti
 |---|---|---|
 | Area temperature sensor, Area humidity sensor, cool surface temperature | this Area | `sensor` |
 | Relevant windows | this Area | `binary_sensor` |
+| Area illuminance sensor | this Area | `sensor`, device class `illuminance` |
+| Accent entity, sleep entity | this Area | all |
+| Presence control, keep only, exclude entities | this Area | all |
+| Lights of the light groups | this Area | `light` |
+| Thermostat | this Area | `climate` |
+| Include entities | all entities (purpose: add entities of other Areas) | all |
 | Outdoor temperature, outdoor humidity | all entities | `sensor` |
 
 - Device class is not a filter: the configuration flow states that the device class is only an automatic suggestion; every sensor of the Area is selectable.
@@ -208,9 +214,9 @@ Backend keys, verified against `const.py` and `helpers/brightness.py` (the thres
 |---|---|---|---|
 | Light automation (`features.light`) | `turn_on_below`, `turn_off_above`, `vacancy_delay` | integrated (number, empty removes the key) | the backend accepts no other key in `light` |
 | Light groups (`features.light_groups`), per group overhead, sleep, accent, task | `<g>_lights` (list), `<g>_lights_activation`, `<g>_lights_blocking_states` (list), `<g>_lights_brightness` | integrated; stored value selected; a missing value shows a neutral placeholder that is not written | brightness and activation belong to the group, not to the light automation |
-| Climate control (`features.climate_control`) | `entity_id` (thermostat), `preset_clear`, `preset_occupied`, `preset_sleep`, `preset_extended`, `climate_occupancy_threshold` (positive integer, 0 valid) | integrated; empty thermostat and empty threshold remove the key | presets are free text, taken as the thermostat provides them |
+| Climate control (`features.climate_control`) | `entity_id` (thermostat), `preset_clear`, `preset_occupied`, `preset_sleep`, `preset_extended`, `climate_occupancy_threshold` (positive integer, 0 valid) | integrated; empty thermostat and empty threshold remove the key | presets are selected from the thermostat's preset modes |
 
-Rules in the central editor: the light and climate inputs are read into the Area draft (`_lightFromForm`, `_climateFromForm`); the save uses the Area conflict model (server check before writing, explicit overwrite confirmation, re-check before a confirmed overwrite). Thermostat selection is not restricted to the Area: climate entities are offered by domain only.
+Rules in the central editor: the light and climate inputs are read into the Area draft (`_lightFromForm`, `_climateFromForm`); the save uses the Area conflict model (server check before writing, explicit overwrite confirmation, re-check before a confirmed overwrite). Thermostat selection is restricted to the Area (owner decision 2026-11-28). The presets are a selection of the thermostat's `preset_modes` with an empty choice; a stored preset the thermostat does not offer stays selected and is marked (tests KP1, KP2).
 
 Existing light and climate forms (still present until 6.8): they use the same reader and the same save path. After a conflict they no longer replace the configuration being edited; they show that the Area editor must be used. A normal repeated save writes nothing in this case.
 
@@ -257,7 +263,7 @@ The feature list (`FEATURES_SCHEMA`, section 4) is a set of enable switches. The
 - A stored sensor that no longer matches these rules stays selected until the user changes the field (test GL2c).
 - Area brightness on the dashboard is a different source: the illuminance aggregate of the Area (`brightness.illuminance`). The light automation does not read it. Both are labelled separately in the UI.
 - Area-bound fields: entities of the Area, direct or inherited from the device (test G1). A direct area assignment takes precedence over the device: an entity with its own `area_id` is judged by that value only (`_entityArea`).
-- Area-crossing fields (outdoor, thermostat): not restricted to the Area.
+- Area-crossing fields (outdoor, include entities): not restricted to the Area. Meta Areas have no Home Assistant area, so their pickers are not restricted (test G1s for the scope attributes).
 - Stored values outside a filter are kept and marked (test G2); a save without changing the field sends the stored value (test G4).
 - Presence domains (`presence_device_platforms`): the panel offers exactly `binary_sensor`, `device_tracker`, `media_player` and `remote` as checkboxes in a dropdown (`ALL_PRESENCE_DEVICE_PLATFORMS`; tests BR5, `test_presence_domain_selection.py`). Several domains can be selected at once; the closed dropdown lists the selected ones. No new configuration key; the default stays `media_player` and `binary_sensor`.
 - **DECIDED / CLOSED — stored unsupported presence domains are kept.** A stored domain outside these four (for example `light`) is shown checked and flagged as not supported. Saving without changing it keeps it (tests BR7a, BR7b). No automatic deletion, no data migration and no cleanup on save. Explicit removal is allowed. It is never used as a presence source (`test_unsupported_stored_domain_is_ignored_at_runtime`).
