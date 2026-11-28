@@ -11,7 +11,9 @@ If a fault occurs: first save the diagnostics export, the Area configuration (pa
 1. Full HAOS backup.
 2. Diagnostics export of the GlobalEntry with RC.5.
 3. Note the current Repairs list of Adaptive Areas (screenshot).
-4. Install RC.6 (only after approval).
+4. Install RC.6 through the usual HACS update (only after approval) and restart Home Assistant completely.
+4a. Close every open Adaptive Areas panel tab and reload the dashboard completely (hard reload) before the first configuration change. A tab that stayed open across the update still runs the RC.5 panel; it sends `light: {}` when Light automation is re-enabled, which RC.6 stores as explicitly cleared thresholds.
+4b. Check the installed version: Settings → Devices & services → Adaptive Areas shows `1.7.0-rc.6`; the browser's network view loads `adaptive-areas-loader.js?v=1.7.0-rc.6`.
 
 ## 1. Restoring parked settings (test Area)
 
