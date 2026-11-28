@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.7.0-rc.7 - 2026-11-28
+
+Pre-release for practical validation. This is not a stable release. RC.7 completes 1.7.0: it fixes the panel saves that stayed unanswered, finishes the update from 1.6.x, and simplifies the panel (thermostat presets as a selection, Area-scoped entity selection, light and climate control switches on the overview, one Analysis view, understandable save errors). Light, climate and presence decisions are unchanged.
+
+### Upgrade
+
+- Create a Home Assistant backup. Update through HACS and restart Home Assistant completely. Then close every open Adaptive Areas panel tab and reload the dashboard completely before the first configuration change; a tab that stayed open keeps running the older panel.
+
+### Interface compared with 1.7.0-rc.6
+
+- Unchanged: entity IDs, unique IDs, devices, config entry and Area schema, services, events, WebSocket command types and parameters, Repair issue IDs and categories, manifest dependencies.
+- New (additive): the overview DTO and its update events have a field `automation` with the Light control and Climate control switch entity per Area. Administrators always receive the entity ID; other users only when Home Assistant grants them read access to that entity.
+- Changed: `create_area`, `update_area`, `delete_area` and `update_global_configuration` answer after the reload of the Adaptive Areas entry instead of after every running Home Assistant task. A failed reload is returned as `{"base": "GlobalEntry reload failed (<state>)"}`.
+- Changed (migration from single-Area entries only): light groups of an Area without a dark entity are stored with brightness mode `ignore` instead of `require_dark` or `dark_on_bright_off`.
+- New: functional entries through the `logbook.log` service when the logbook is loaded. New panel and logbook texts in `dashboard_texts/`.
+
+### Added
+
+- Functional entries in the native Home Assistant logbook through `logbook.log`: a failed automatic switch-on or switch-off of a light group, a Climate control preset that could not be set, and the start and end of a manual light override. One entry per new failure state, no repeated identical entries. Texts follow the system language (German or English, English fallback; a language change applies after a restart). Technical details stay in the system log. Nothing is written when the logbook is not loaded.
+- The overview shows a Light control switch on each Area card with light groups and a Climate control switch on each card with Climate control (Meta Area cards: Climate control only). They operate the existing control switch entities through `switch.turn_on`/`switch.turn_off`, show their real state, stay usable while off, and are shown disabled when the entity is unavailable or missing. Non-administrators see a switch only when Home Assistant grants them read access to its entity. The overview DTO has a new additive field `automation`.
+
+### Changed
+
+- The four analysis views (Light control, Climate control, Decision trace, Diagnostics) are replaced by one Analysis view: current status, current problems with Area and a hint for the fix, links to the native Home Assistant system log, Repairs and integration page (and the logbook when it is loaded), and closed troubleshooting details with one Area selection (light group control path, climate runtime, recent decisions), loaded only when opened. The configuration summaries and the repeated presence, Lux and threshold values of the old views are removed. All WebSocket commands and DTO fields are unchanged.
+- Area editor: the feature selection is open directly below the general settings, followed by the sections of the enabled features (Light automation, Light groups, Area Climate, Climate control); presence and states follow. A feature enabled during editing opens its section. Cancel is also shown next to Save. The threshold check of Light automation runs only while Light automation is enabled.
+- The Area editor offers only entities of the Home Assistant Area (an entity's own Area before its device's Area) for the light groups, the thermostat, the brightness sensor, excluded entities and keep-only entities, plus entities the Area includes explicitly. Light groups no longer offer the groups that Adaptive Areas creates itself. Meta Areas, included entities and global settings are not filtered. A stored entity outside the Area stays selected and is marked.
+- Climate control presets are chosen from the presets that the selected thermostat offers (`preset_modes`) instead of being typed in. The lists follow a change of thermostat; a stored preset that the thermostat does not offer stays selected and is marked.
+
+### Fixed
+
+- Save errors in the panel are shown as understandable, translated sentences with the label of the affected field instead of technical field keys and English backend texts. An error of the global settings that concerned no single field was not shown at all; it is now shown above the global settings.
+- Update from 1.6.x: light groups of an Area without a dark entity switched on with every activation in 1.6.18, because such an Area counted as dark. After the update they no longer switched on, because a missing brightness source is unknown. The migration now stores `ignore` for their `require_dark` and `dark_on_bright_off` groups, which keeps the previous behaviour. Areas with a dark entity keep their mode. Areas that were already migrated are not changed.
+- Saving an Area or the global settings in the panel could stay unanswered: the button stayed disabled and the form stayed open, although the settings were already stored. The save waited for every running task of Home Assistant, for example an automation or script in a `delay` or `wait_for_trigger`. It now waits only for the reload of the Adaptive Areas entry. A save whose reload fails is reported as an error instead of as saved.
+- Update from 1.6.x: the single-Area entries start together, and all but one failed with "Overwriting panel adaptive-areas" until the migration was run. The panel is now registered once.
+- The migration Repair could stay open for as long as an unrelated automation or script was running. Its settle wait after the activation is now bounded.
+
+### Known limitations
+
+- Areas that were migrated with an earlier release candidate are not changed: a light group with `require_dark` or `dark_on_bright_off` and no brightness source still does not switch on automatically. Set its brightness mode to ignore or configure a brightness source; the `brightness_configuration` Repair points to it.
+- A Climate control preset failure inside the thermostat's own handler is not seen, because the call is not blocking; it stays in the system log only.
+- A change of the Home Assistant language applies to logbook texts after the next restart.
+- Practical Home Assistant OS acceptance is pending; RC.7 is not approved for stable production use.
+
 ## 1.7.0-rc.6 - 2026-11-28
 
 Pre-release for practical validation. This is not a stable release. Targeted corrections of configuration and validation faults found after 1.7.0-rc.5 (1.7.0-rc.2 to rc.5 are affected; 1.6.18 has no panel and is not affected). The automatic light, climate and presence control is unchanged; there is no migration and no new feature.

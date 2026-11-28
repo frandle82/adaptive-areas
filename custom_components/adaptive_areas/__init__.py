@@ -103,6 +103,8 @@ from custom_components.adaptive_areas.services import (
     async_unload_services,
 )
 from custom_components.adaptive_areas.panel import async_setup_panel
+from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
+from custom_components.adaptive_areas.helpers.diagnostics import LOGBOOK_TEXTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -520,6 +522,16 @@ async def async_setup_entry(  # noqa: C901
         # duplicate devices before the registry transfer.
         return True
     await async_setup_panel(hass)
+    if LOGBOOK_TEXTS not in hass.data:
+        # Logbook texts in the system language, read once in the executor; a language
+        # change applies after the next restart.
+        try:
+            hass.data[LOGBOOK_TEXTS] = await hass.async_add_executor_job(
+                load_dashboard_texts, hass.config.language
+            )
+        except OSError, ValueError, TypeError:
+            _LOGGER.warning("Adaptive Areas: logbook texts could not be loaded")
+            hass.data[LOGBOOK_TEXTS] = {}
 
     remove_reload_timer: Callable[[], None] | None = None
     remove_repair_timer: Callable[[], None] | None = None

@@ -2,6 +2,7 @@
 
 import voluptuous as vol
 
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -28,6 +29,7 @@ from custom_components.adaptive_areas.area_config import (
     async_create_area,
     async_delete_area,
     async_update_area,
+    async_wait_for_entry_reload,
     available_areas,
     get_global_options,
     update_global_options,
@@ -69,6 +71,23 @@ def _is_admin(connection) -> bool:
     return bool(getattr(getattr(connection, "user", None), "is_admin", False))
 
 
+def _entity_reader(connection):
+    """Return the native read check of the user (the same one HA applies to states)."""
+    if _is_admin(connection):
+        return lambda _entity_id: True
+    permissions = getattr(getattr(connection, "user", None), "permissions", None)
+    if permissions is None:
+        return lambda _entity_id: False
+
+    def can_read(entity_id: str) -> bool:
+        try:
+            return bool(permissions.check_entity(entity_id, POLICY_READ))
+        except Exception:  # noqa: BLE001 - fail closed on an unexpected policy
+            return False
+
+    return can_read
+
+
 def _get_area(hass: HomeAssistant, area_id: str):
     for area in _areas(hass):
         if str(area.id) == area_id:
@@ -89,7 +108,12 @@ def _get_entry(hass: HomeAssistant, entry_id: str):
 async def websocket_get_overview(hass, connection, msg):
     """Return the compact dashboard overview; entity detail only for administrators."""
     connection.send_result(
-        msg["id"], build_overview(hass, include_entities=_is_admin(connection))
+        msg["id"],
+        build_overview(
+            hass,
+            include_entities=_is_admin(connection),
+            can_read=_entity_reader(connection),
+        ),
     )
 
 
@@ -260,7 +284,7 @@ async def websocket_update_global_configuration(hass, connection, msg):
         )
         return
     update_global_options(hass, entry, changed)
-    await hass.async_block_till_done()
+    await async_wait_for_entry_reload(entry)
     connection.send_result(
         msg["id"], {"ok": True, "errors": {}, "options": get_global_options(entry)}
     )
@@ -360,7 +384,9 @@ async def websocket_subscribe_updates(hass, connection, msg):
     @callback
     def _state_changed(event) -> None:
         for area in entity_to_areas.get(event.data["entity_id"], ()):
-            summary = build_area_summary(hass, area, _is_admin(connection))
+            summary = build_area_summary(
+                hass, area, _is_admin(connection), _entity_reader(connection)
+            )
             if last_summaries.get(summary["id"]) == summary:
                 continue
             last_summaries[summary["id"]] = summary

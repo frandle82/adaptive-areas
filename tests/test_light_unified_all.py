@@ -47,6 +47,36 @@ def _all_group(hass: HomeAssistant):
     raise AssertionError("no ALL group")
 
 
+def _capture_logbook(hass: HomeAssistant) -> list[dict]:
+    """Stand-in for the native ``logbook.log`` service; records the service data."""
+    calls: list[dict] = []
+
+    async def _log(call) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("logbook", "log", _log)
+    return calls
+
+
+async def test_manual_override_start_and_end_are_logged_once(hass) -> None:
+    """Only real override transitions reach the logbook; a repeated start does not."""
+    logbook = _capture_logbook(hass)
+
+    async def _override(hass_: HomeAssistant) -> None:
+        group = _all_group(hass_)
+        group._set_manual_override(True, trigger="group_state_changed", reason_codes=[])
+        group._set_manual_override(True, trigger="group_state_changed", reason_codes=[])
+        group._set_manual_override(False, trigger="area_state_changed", reason_codes=[])
+        await hass_.async_block_till_done()
+
+    await _run(hass, _entry(), [_dark, _override])
+    assert [c["message"] for c in logbook] == [
+        "Manual override started",
+        "Manual override ended",
+    ]
+    assert all(c["entity_id"] == ALL_GROUP for c in logbook)
+
+
 async def _all_override_on(hass: HomeAssistant) -> None:
     _all_group(hass)._set_manual_override(True)
     await hass.async_block_till_done()
@@ -109,8 +139,13 @@ async def test_failed_all_off_is_not_retried_by_an_identical_event(
         return await original(hass_, entity_id, service, context=context)
 
     install_group_command_fault(monkeypatch, hass, failing)
+    logbook = _capture_logbook(hass)
     await _run(hass, _entry(), [_dark, _occupy, _free, _free])
     assert attempts == [ALL_GROUP]
+    # One functional logbook entry for the new failure state, none for the repeat.
+    failed = [c for c in logbook if c.get("entity_id") == ALL_GROUP]
+    assert len(failed) == 1
+    assert "switch-off" in failed[0]["message"]
 
 
 async def test_failed_all_off_then_new_occupation_and_clear_tries_again(

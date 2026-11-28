@@ -1,20 +1,14 @@
 {
   "active_states": [
-    "dark",
     "occupied"
   ],
   "aggregates": [],
-  "brightness": {
-    "illuminance": null,
-    "state": "dark",
-    "unit": null
-  },
+  "automation": {},
+  "brightness": null,
   "brightness_detail": {
-    "state": {
-      "illuminance": null,
-      "state": "dark",
-      "unit": null
-    }
+    "default_dark": false,
+    "reason": "not_available_without_entities",
+    "state": null
   },
   "cleaning": null,
   "enabled_features": [],

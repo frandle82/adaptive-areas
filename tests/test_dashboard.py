@@ -1,5 +1,6 @@
 """Tests for the read-only Adaptive Areas dashboard DTOs."""
 
+import asyncio
 import re
 
 import json
@@ -435,6 +436,31 @@ async def test_panel_and_websocket_registration_are_idempotent(
     assert hass.data["adaptive_areas_dashboard_websocket_registered"] is True
 
 
+async def test_concurrent_entry_setups_register_the_panel_once(
+    hass: HomeAssistant,
+) -> None:
+    """Several entries starting together (1.6.x before the migration) register one panel."""
+    hass.config.components.add("frontend")
+    hass.http = Mock(async_register_static_paths=AsyncMock())
+
+    async def _register(**_kwargs) -> None:
+        await asyncio.sleep(0)
+
+    with (
+        patch(
+            "custom_components.adaptive_areas.panel.async_panel_exists",
+            return_value=False,
+        ),
+        patch(
+            "custom_components.adaptive_areas.panel.panel_custom.async_register_panel",
+            side_effect=_register,
+        ) as register_panel,
+    ):
+        await asyncio.gather(*(async_setup_panel(hass) for _ in range(4)))
+
+    register_panel.assert_called_once()
+
+
 class _DashboardConnection:
     """Minimal WebSocket connection exercising registered command handlers."""
 
@@ -609,191 +635,6 @@ async def test_dashboard_empty_subscription_is_successful(hass: HomeAssistant) -
 
     assert connection.result is None
     connection.subscriptions[1]()
-
-
-def test_panel_has_no_light_vacancy_input_and_renders_light_runtime_status() -> None:
-    """The light vacancy input is gone; the runtime status block remains."""
-    panel = Path(
-        "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
-    ).read_text(encoding="utf-8")
-
-    # The light vacancy delay was removed: only the Area vacancy delay is authoritative.
-    assert 'name="${prefix}vacancy_delay"' not in panel
-    assert "light.vacancy_delay" not in panel
-    assert "adaptive_areas/get_light_runtime_status" in panel
-    assert "Aktueller Status" in _dashboard_texts()
-
-
-def test_panel_light_control_configuration_is_area_scoped() -> None:
-    """The Light tab uses existing Area features and the Area update path."""
-    panel = Path(
-        "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
-    ).read_text(encoding="utf-8")
-
-    assert "_lightAreas()" in panel
-    assert "data-light-area" in panel
-    assert "_renderLightGroupsConfiguration" in panel
-    # A parked (disabled) light configuration pre-fills the hidden section (RC.6).
-    assert '_lightPolicyFields(t,features.light||parked.light||{},"light:")' in panel
-    assert "adaptive_areas/update_area" in panel
-    # The Light tab is read-only and opens the central Area editor (step 6.8).
-    assert "data-config-area" in panel
-    assert "_saveLightConfiguration" not in panel
-    assert "data-light-configuration" not in panel
-    assert "await this._loadLightRuntime(area.area_id)" in panel
-    # Light group values are written by the Light tab only, never by the Area form save.
-    # The only `light_group:${key}` lookup is the read-only ownership lock in
-    # _lightGroupBlockedBy; any other occurrence would be a new write path.
-    read_only_lookup = 'aa-entity-picker[name="light_group:${key}_lights"]'
-    assert panel.count("light_group:${key}") == panel.count(read_only_lookup)
-    assert 'this._value(form,"turn_on_below")' not in panel
-
-
-def test_panel_climate_control_configuration_is_area_scoped() -> None:
-    """The Climate tab exposes only real Climate Control configuration."""
-    panel = Path(
-        "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
-    ).read_text(encoding="utf-8")
-
-    assert "_climateAreas()" in panel
-    assert '"climate_control" in (area.options?.features||{})' in panel
-    assert "data-climate-area" in panel
-    assert "_climateControlTab(t)" in panel
-    # The Climate tab is read-only and opens the central Area editor (step 6.8).
-    assert "data-config-area" in panel
-    assert "_saveClimateConfiguration" not in panel
-    assert "data-climate-configuration" not in panel
-    assert "_climateFromForm" in panel
-    assert "_loadClimateRuntime(areaId)" in panel
-    assert 'type:"adaptive_areas/get_climate_runtime_status",area_id:areaId' in panel
-    assert "this._loadClimateRuntime(area.area_id)" in panel
-    # Climate options come from the shared entity picker (domain filter), the live code path.
-    assert 'domain="${escape(domain)}"' in panel
-    assert 'commaList(this.getAttribute("domain"))' in PICKER_SOURCE.read_text(
-        encoding="utf-8"
-    )
-    assert "climate:entity_id" in panel
-    for key in (
-        "preset_clear",
-        "preset_occupied",
-        "preset_sleep",
-        "preset_extended",
-        "climate_occupancy_threshold",
-    ):
-        assert f"climate:{key}" in panel
-    for label in (
-        "Klimasteuerung",
-        "Thermostat",
-        "Presets",
-        "Preset bei freiem Bereich",
-        "Preset bei Belegung",
-        "Preset im Schlafzustand",
-        "Preset im erweiterten Zustand",
-        "Belegung nach",
-        "Minuten",
-        "Trage die Preset-Namen so ein, wie sie dein Thermostat bereitstellt.",
-        "Aktueller Status",
-        "Automatik",
-        "Verfügbarkeit",
-        "Bereichszustand",
-        "Aktuelles Preset",
-        "Gewähltes Preset",
-        "Belegungsverzögerung",
-        "Entscheidung",
-        "Aktiv",
-        "Inaktiv",
-        "Verfügbar",
-        "Nicht verfügbar",
-        "Nicht konfiguriert",
-        "wartet auf die Belegungsschwelle",
-        "Aktueller Status derzeit nicht verfügbar.",
-    ):
-        assert label in _dashboard_texts()
-    for value in (
-        'clear:"Frei"',
-        'sleep:"Schlafzustand"',
-        'extended:"Erweiterter Zustand"',
-        'occupied:"Belegt"',
-        'clear:"Freier Bereich"',
-        'occupied:"Belegung"',
-        'no_action:"Keine automatische Aktion"',
-    ):
-        label_value = value.split(':"', 1)[1][:-1]
-        assert f'"{label_value}"' in _dashboard_texts()
-    assert "adaptive_areas/update_area" in panel
-
-
-def test_panel_light_groups_uses_current_runtime_configuration() -> None:
-    """The Light Groups editor renders current, not legacy, configuration keys."""
-    panel = Path(
-        "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
-    ).read_text(encoding="utf-8")
-
-    assert '["overhead",this._t.lgOverhead]' in panel
-    assert '["sleep",this._t.lgSleep]' in panel
-    assert '["accent",this._t.lgAccent]' in panel
-    assert '["task",this._t.lgTask]' in panel
-    assert "_lights_activation" in panel
-    assert "_lights_blocking_states" in panel
-    assert "_lights_brightness" in panel
-    assert "light_group:${lights}" in panel
-    assert "_lights_act_on" not in panel
-    assert "_lights_states" not in panel
-
-
-def test_panel_exposes_final_light_control_labels() -> None:
-    """The Light tab keeps user-facing German labels for its current mappings (policy-only labels removed)."""
-    for label in (
-        "Lichtsteuerung",
-        "Bereich",
-        "Lichtautomatik",
-        "Einschalten bei höchstens",
-        "Ausschalten bei mindestens",
-        "Ausschalten nach Abwesenheit",
-        "Sekunden",
-        "Zwischen beiden Werten bleibt der aktuelle Zustand erhalten.",
-        "Aktueller Status",
-        "Lichtgruppen",
-        "Deckenleuchten",
-        "Schlaflichter",
-        "Akzentlichter",
-        "Arbeitslichter",
-        "Manuell gesetzt (native Lichtgruppe)",
-        "Bei Belegung",
-    ):
-        assert label in _dashboard_texts()
-
-
-def test_panel_settings_renderer_is_defined_and_uses_global_websocket_api() -> None:
-    """The Settings tab renders and saves through the existing global WebSocket API."""
-    panel = Path(
-        "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
-    ).read_text(encoding="utf-8")
-
-    for method in (
-        "_renderSettings(t){",
-        "_renderGlobalSettings(){",
-        "_scopedSingle(key,value,label,domain,scoped){",
-        "_isGlobalSettingsDirty(){",
-        "async _saveGlobalSettings(){",
-    ):
-        assert method in panel, f"missing panel method {method}"
-
-    assert 'name="weather_entity"' in panel
-    assert 'name="global_light_sensor"' in panel
-    assert 'type:"adaptive_areas/get_global_configuration"' in panel
-    assert 'type:"adaptive_areas/update_global_configuration"' in panel
-    assert "friendly_name" in PICKER_SOURCE.read_text(encoding="utf-8")
-    assert "_saveGlobalSettings(){" in panel and "t.saveFailed" in panel
-
-
-def test_panel_climate_target_shows_friendly_name_with_entity_id_fallback() -> None:
-    """The thermostat select shows friendly names and keeps the entity id as fallback."""
-    # Live path: the shared entity picker labels with the friendly name, falls back to the
-    # entity id, and keeps a stored value that is not in the states (marked, never dropped).
-    picker = PICKER_SOURCE.read_text(encoding="utf-8")
-    assert "friendly_name" in picker
-    assert "this.selected" in picker and "_mark(" in picker
 
 
 def test_panel_calls_only_defined_methods() -> None:

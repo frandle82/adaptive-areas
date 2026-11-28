@@ -1,5 +1,13 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (1.7.0-Fertigstellung, 2026-11-28)
+
+- Branch `fix/1.7.0-completion` (von RC.6 auf `main`), gepusht, kein PR, keine Version. Einzelcommits je Aufgabe, siehe `git log origin/main..`.
+- Erledigt: Speichern (kein `async_block_till_done` im Speicherpfad), Migration (Panel-Wettlauf, begrenzte Repair-Wartezeit), Presets als Auswahl, bereichsbezogene Picker, Übersichtsschalter, vereinfachte Bereichskonfiguration, ein Analyse-Tab, Logbuch.
+- Erledigt: migrierte Lichtgruppen ohne Dunkelheitsentität behalten das Verhalten von 1.6.18 (`ignore`); bereits migrierte Bereiche bleiben unverändert.
+- Erledigt: Speicherfehler mit Feldbeschriftung und übersetztem Text.
+- Offen: weitere Testreduktion nur mit Einzelnachweis; Abnahme im realen HA.
+- Graphify nicht aktualisiert (Graph auf älterem Commit).
 Status: Schritt 3 **technisch abgenommen** (unabhängige Prüfung des Prüfarchivs v3, 2026-11-20: ZIP und Manifest bestätigt, 124/124 Browser-Prüfungen unter Chromium, Harness-Korrektur bestätigt, Bewertung 9,0/10; die 584 Python-Tests wurden dort mangels Home Assistant nicht erneut ausgeführt). Schritt 4 (Monitoring) abgeschlossen; Schritt 5 (Analyse) abgeschlossen; Schritt 6 im Implementierungsstand abgeschlossen; Review-Korrekturen V01–V03 bearbeitet, Fortsetzung siehe „Fortsetzungspunkt“.
 
 ## Fortsetzungspunkt (Phase N, gezielte RC.6-Korrekturen, 2026-11-28)

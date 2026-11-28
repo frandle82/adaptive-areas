@@ -31,6 +31,7 @@ from custom_components.adaptive_areas.const import (
     AdaptiveAreasFeatureInfoClimateControl,
     AdaptiveAreasFeatures,
 )
+from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.switch.base import SwitchBase
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,6 +45,8 @@ class ClimateControlSwitch(SwitchBase):
 
     preset_map: dict[str, str]
     climate_entity_id: str | None
+    # Last preset failure written to the logbook (preset, exception class); logging only.
+    _logged_preset_failure: tuple[str, str] | None = None
 
     def __init__(self, area: AdaptiveArea) -> None:
         """Initialize the Climate control switch."""
@@ -253,6 +256,17 @@ class ClimateControlSwitch(SwitchBase):
         # pylint: disable-next=broad-exception-caught
         except Exception as e:
             self.logger.error("%s: Error applying preset: %s", self.name, str(e))
+            failure = (selected_preset, type(e).__name__)
+            if self._logged_preset_failure != failure:
+                # Logging only: one entry per new failure cause, reset by a success.
+                self._logged_preset_failure = failure
+                async_log_functional(
+                    self.hass,
+                    "climate_preset_failed",
+                    name=self.area.name,
+                    entity_id=self.entity_id,
+                    preset=selected_preset,
+                )
             self.area.trace_decision(
                 feature="climate_control",
                 trigger="area_state_changed",
@@ -263,6 +277,7 @@ class ClimateControlSwitch(SwitchBase):
                 exception_class=type(e).__name__,
             )
             return
+        self._logged_preset_failure = None
         self.area.trace_decision(
             feature="climate_control",
             trigger="area_state_changed",

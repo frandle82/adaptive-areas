@@ -23,12 +23,17 @@ from custom_components.adaptive_areas.const import (
     GLOBAL_ENTRY_UNIQUE_ID,
     AdaptiveConfigEntryVersion,
 )
+from custom_components.adaptive_areas.helpers.light_groups import (
+    preserve_legacy_brightness_behaviour,
+)
 from custom_components.adaptive_areas.helpers.area import (
     transfer_area_devices_to_container,
     transfer_area_entities_to_container,
 )
 
 _LOGGER = logging.getLogger(__name__)
+# Upper bound for the post-setup settle wait of the migration (seconds).
+_ACTIVATION_SETTLE_TIMEOUT = 10
 
 
 class MigrationPhase(StrEnum):
@@ -230,7 +235,8 @@ def precheck(entries: list[ConfigEntry]) -> MigrationPlan:
             raise MigrationPrecheckError("missing area id")
         if area_id in areas:
             raise MigrationPrecheckError("duplicate area id")
-        areas[area_id] = config
+        # The only intended change: keep the 1.6.18 light behaviour without a dark entity.
+        areas[area_id], _ = preserve_legacy_brightness_behaviour(config)
     target = targets[0] if targets else None
     if target is not None and target.options.get(CONF_MIGRATION):
         MigrationState.from_dict(target.options[CONF_MIGRATION])
@@ -245,7 +251,11 @@ def prepare_global_options(plan: MigrationPlan) -> dict[str, Any]:
 def verify_prepared_configuration(
     plan: MigrationPlan, prepared: dict[str, Any]
 ) -> bool:
-    """Ensure every effective legacy configuration is preserved byte-for-byte."""
+    """Ensure the prepared configuration is exactly the planned one.
+
+    The plan is the effective legacy configuration with one intended change: the
+    1.6.18 light behaviour of Areas without a dark entity (see `precheck`).
+    """
     areas = prepared.get(CONF_AREAS)
     return isinstance(areas, dict) and areas == plan.areas
 
@@ -529,7 +539,13 @@ async def async_activate_global_entry(hass: HomeAssistant, entry: ConfigEntry) -
             raise MigrationTransferError("global entry setup failed")
         # Meta aggregate managers discover child entities on the next loop turn.
         # VERIFY must observe that settled registry state, not an incomplete setup.
-        await hass.async_block_till_done()
+        # The wait is bounded: it also covers unrelated tasks of Home Assistant (for
+        # example an automation in a delay), which must not block the Repair.
+        try:
+            async with asyncio.timeout(_ACTIVATION_SETTLE_TIMEOUT):
+                await hass.async_block_till_done()
+        except TimeoutError:
+            _LOGGER.debug("Adaptive Areas: activation settle wait ended by its bound")
         configured = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {}))
         runtime_ids = [area.id for area in get_runtime_areas_for_entry(hass, entry)]
         if (

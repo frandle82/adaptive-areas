@@ -1,11 +1,13 @@
 """WebSocket CRUD coverage for GlobalEntry-owned Areas."""
 
+import asyncio
 from copy import deepcopy
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
@@ -26,7 +28,10 @@ from custom_components.adaptive_areas.const import (
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas import migration as migration_module
-from custom_components.adaptive_areas.area_config import update_global_options
+from custom_components.adaptive_areas.area_config import (
+    async_update_area,
+    update_global_options,
+)
 from custom_components.adaptive_areas.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -967,3 +972,37 @@ async def test_area_form_save_payload_keeps_light_and_climate_configuration(
     assert after["clear_timeout"] == 7
     assert after[CONF_ENABLED_FEATURES] == before[CONF_ENABLED_FEATURES]
     assert entry.options[CONF_AREAS][kitchen.id] == kitchen_before
+
+
+async def test_area_save_answers_while_an_unrelated_task_runs(hass) -> None:
+    """A save answers after its own reload, not after unrelated Home Assistant tasks.
+
+    In a real installation an automation or script is often waiting in a ``delay`` or
+    ``wait_for_trigger``. The save must not wait for it (RC.5/RC.6 field report: Save
+    never answered and the form stayed open although the options were stored).
+    """
+    kitchen = async_get_area_registry(hass).async_create("Küche")
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    entry = flow["result"]
+    await hass.async_block_till_done()
+    assert (
+        await _call(hass, "adaptive_areas/create_area", area_id=kitchen.id, options={})
+    )["ok"]
+
+    release = asyncio.Event()
+    unrelated = hass.async_create_task(release.wait(), "unrelated automation delay")
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        errors = await asyncio.wait_for(
+            async_update_area(hass, kitchen.id, {"clear_timeout": 7}), timeout=5
+        )
+    assert errors == {}
+    assert reload.await_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.options[CONF_AREAS][kitchen.id]["clear_timeout"] == 7
+    assert not unrelated.done()
+    release.set()
+    await hass.async_block_till_done()

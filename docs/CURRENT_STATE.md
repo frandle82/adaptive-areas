@@ -5,6 +5,17 @@
 - Integration version: read `custom_components/adaptive_areas/manifest.json`; do not copy it here.
 - Test baseline: the full suite passes with Home Assistant 2026.8.1 and with the CI-pinned Home Assistant 2026.10.4 (see [TESTING.md](TESTING.md)).
 
+## 1.7.0 completion (2026-11-28, branch `fix/1.7.0-completion`)
+
+Verified against a real Home Assistant 2026.10.4 instance (1.6.18 set up with its own flows, then updated) and the shipped panel driven in Chrome against that instance's WebSocket API. The Home Assistant frontend itself was not installed; `ha-*` elements and theme were not part of the check.
+
+- Save: area, global and delete saves waited for `hass.async_block_till_done()`, so they never answered while any automation or script waited (`delay`, `wait_for_trigger`). They now wait only for the reload of the entry (`area_config.async_wait_for_entry_reload`); a failed reload is reported.
+- Migration 1.6.18 → GlobalEntry: options, entity IDs, unique IDs and device IDs are kept. Fixed: concurrent legacy setups failed with "Overwriting panel"; the Repair's settle wait is bounded (10 s). Light groups of an Area without a dark entity keep their 1.6.18 behaviour: `require_dark` and `dark_on_bright_off` are migrated to `ignore` (see DECISIONS.md). Areas already in a GlobalEntry are not changed.
+- Panel: presets chosen from `preset_modes`; Area entity selectors scoped to the Home Assistant Area (entity area before device area, plus included entities; Meta Areas unscoped); overview switches for Light control and Climate control (`automation` DTO field); feature selection directly below the general settings; one Analysis view instead of four.
+- Logbook: functional entries via `logbook.log` (light command failure, climate preset failure, override start/end), texts from `dashboard_texts` (`logbook` group).
+- Known limit: a climate preset failure inside the thermostat handler is not seen (the call is not blocking) and stays in the system log only.
+- Tests: full suite 1155 passed; browser harness 420/420.
+
 ## Phase N: RC.6 configuration fixes (2026-11-28)
 
 - Branch `fix/retained-feature-configuration` from the published RC.5 commit `c219bba`, local commits only. Dashboard redesign (Phase M) is not part of it.
