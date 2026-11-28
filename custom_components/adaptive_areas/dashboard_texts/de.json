@@ -570,5 +570,21 @@
     "climate_preset_failed": "Klimasteuerung konnte das Preset {preset} nicht setzen",
     "manual_override_started": "Manuelle Übersteuerung begonnen",
     "manual_override_ended": "Manuelle Übersteuerung beendet"
-  }
+  },
+  "saveErrGlobalEntry": "Adaptive Areas ist nicht als ein Integrationseintrag eingerichtet. Nichts wurde gespeichert.",
+  "saveErrUnknownArea": "Dieser Home-Assistant-Bereich existiert nicht. Nichts wurde gespeichert.",
+  "saveErrAreaConfigured": "Für diesen Home-Assistant-Bereich gibt es bereits einen Adaptive-Areas-Bereich. Nichts wurde gespeichert.",
+  "saveErrMetaType": "Ein Home-Assistant-Bereich kann kein Meta-Bereich werden. Nichts wurde gespeichert.",
+  "saveErrAreaMissing": "Dieser Bereich existiert nicht mehr. Lade die Seite neu. Nichts wurde gespeichert.",
+  "saveErrTypeChange": "Ein Bereich kann nicht zu einem Meta-Bereich werden oder umgekehrt. Nichts wurde gespeichert.",
+  "saveErrFeature": "Eine der gewählten Funktionen ist für diesen Bereich nicht verfügbar. Nichts wurde gespeichert.",
+  "saveErrGlobalOption": "Diese globale Einstellung wird nicht unterstützt. Nichts wurde gespeichert.",
+  "saveErrIlluminanceExpected": "Wähle einen Sensor, der die Beleuchtungsstärke (lx) misst. Nichts wurde gespeichert.",
+  "saveErrIlluminanceUnknown": "Der gewählte Helligkeitssensor ist Home Assistant nicht bekannt. Nichts wurde gespeichert.",
+  "saveErrWeatherExpected": "Wähle eine Wetter-Entität. Nichts wurde gespeichert.",
+  "saveErrWeatherUnknown": "Die gewählte Wetter-Entität ist Home Assistant nicht bekannt. Nichts wurde gespeichert.",
+  "saveErrReload": "Die Einstellungen wurden gespeichert, aber Adaptive Areas konnte nicht neu geladen werden. Prüfe das Systemprotokoll.",
+  "saveErrPresenceDomain": "Diese Anwesenheitsdomänen werden nicht unterstützt: {domains}. Nichts wurde gespeichert.",
+  "saveErrExcludedMember": "Das Gruppenmitglied {member} würde auch ausgeschlossene Lampen schalten ({lights}). Nichts wurde gespeichert.",
+  "saveErrInvalid": "Der Wert ist ungültig. Nichts wurde gespeichert."
 }

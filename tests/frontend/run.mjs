@@ -1472,7 +1472,7 @@ async function regression(browser) {
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-conflict-scope=area] [data-conflict-overwrite]")?.click()`);
   await sleep(250);
   const x2 = await browser.evaluate(`({ kept: document.querySelector("adaptive-areas-panel form[data-area-form]")?.elements.namedItem("light:threshold").value ?? null, error: [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] ha-alert")].map((n) => n.textContent).join(" ") })`);
-  check("M68b a backend validation error keeps the entered light value and shows the backend message", x2.kept === "70" && x2.error.includes("turn_on_below"), JSON.stringify(x2));
+  check("M68b a backend validation error keeps the entered light value and names the field by its label, not its technical key", x2.kept === "70" && x2.error === "Turn on at or below (lx): The value is not valid. Nothing was saved.", JSON.stringify(x2));
   await browser.evaluate(`window.__h.hass.callWS = window.__m68orig`);
 
   // climate part of the migrated R05 requirements
@@ -1498,7 +1498,9 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); window.__m68orig3 = orig; h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { climate_occupancy_threshold: "must be a positive integer" } }) : orig(msg); const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("climate:climate_occupancy_threshold").value = "5"; f.requestSubmit(); return true; })()`);
   await sleep(250);
   const x4 = await browser.evaluate(`({ kept: document.querySelector("adaptive-areas-panel form[data-area-form]")?.elements.namedItem("climate:climate_occupancy_threshold").value ?? null, error: [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] ha-alert")].map((n) => n.textContent).join(" ") })`);
-  check("M68d a backend validation error on the climate threshold keeps the entered value and shows the message", x4.kept === "5" && x4.error.includes("climate_occupancy_threshold"), JSON.stringify(x4));
+  check("M68d a backend validation error on the climate threshold keeps the entered value and names the field by its label", x4.kept === "5" && x4.error === "Occupied after: The value is not valid. Nothing was saved.", JSON.stringify(x4));
+  const se1 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); return { area: p._saveErrorText({ errors: { features: "Unsupported feature selection", presence_device_platforms: "Unsupported presence domain: remote", base: "GlobalEntry reload failed (setup_error)" } }), member: p._saveErrorMessage("Group member light.all would switch excluded lights: light.a, light.b", null), translated: p._saveErrorText({ errors: { "climate:entity_id": "climate_entity_required" } }) }; })()`);
+  check("SE1 known backend save errors are shown as translated sentences with the field label; no technical key or English backend text remains", se1.area === "Feature selection: One of the selected features is not available for this Area. Nothing was saved. Domains for presence tracking: These presence domains are not supported: remote. Nothing was saved. The settings were stored, but Adaptive Areas could not be reloaded. Check the system log." && se1.member === "The group member light.all would also switch excluded lights (light.a, light.b). Nothing was saved." && se1.translated.startsWith("Thermostat: A thermostat is required"), JSON.stringify(se1));
   await browser.evaluate(`window.__h.hass.callWS = window.__m68orig3`);
 
   // V-series (review V01-V03): no visible German text in the English editor; German texts in German; one clear heading

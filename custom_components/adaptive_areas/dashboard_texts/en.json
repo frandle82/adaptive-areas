@@ -570,5 +570,21 @@
     "climate_preset_failed": "Climate control could not set the preset {preset}",
     "manual_override_started": "Manual override started",
     "manual_override_ended": "Manual override ended"
-  }
+  },
+  "saveErrGlobalEntry": "Adaptive Areas is not set up as one integration entry. Nothing was saved.",
+  "saveErrUnknownArea": "This Home Assistant area does not exist. Nothing was saved.",
+  "saveErrAreaConfigured": "This Home Assistant area already has an Adaptive Area. Nothing was saved.",
+  "saveErrMetaType": "A Home Assistant area cannot become a Meta Area. Nothing was saved.",
+  "saveErrAreaMissing": "This Adaptive Area no longer exists. Reload the page. Nothing was saved.",
+  "saveErrTypeChange": "An Area cannot change to or from a Meta Area. Nothing was saved.",
+  "saveErrFeature": "One of the selected features is not available for this Area. Nothing was saved.",
+  "saveErrGlobalOption": "This global setting is not supported. Nothing was saved.",
+  "saveErrIlluminanceExpected": "Select a sensor that measures illuminance (lx). Nothing was saved.",
+  "saveErrIlluminanceUnknown": "The selected illuminance sensor is not known to Home Assistant. Nothing was saved.",
+  "saveErrWeatherExpected": "Select a weather entity. Nothing was saved.",
+  "saveErrWeatherUnknown": "The selected weather entity is not known to Home Assistant. Nothing was saved.",
+  "saveErrReload": "The settings were stored, but Adaptive Areas could not be reloaded. Check the system log.",
+  "saveErrPresenceDomain": "These presence domains are not supported: {domains}. Nothing was saved.",
+  "saveErrExcludedMember": "The group member {member} would also switch excluded lights ({lights}). Nothing was saved.",
+  "saveErrInvalid": "The value is not valid. Nothing was saved."
 }
