@@ -1,0 +1,166 @@
+{
+  "areas": [
+    {
+      "active_states": [
+        "clear"
+      ],
+      "brightness": null,
+      "cleaning": null,
+      "controls": [
+        {
+          "controls": [
+            {
+              "actions": [
+                "turn_on",
+                "turn_off"
+              ],
+              "available": true,
+              "controllable": true,
+              "domain": "light",
+              "entity_id": "light.retained_overhead",
+              "icon": null,
+              "name": "light.retained_overhead",
+              "state": "off"
+            }
+          ],
+          "id": "overhead_lights",
+          "name": "Overhead"
+        },
+        {
+          "controls": [
+            {
+              "actions": [
+                "turn_on",
+                "turn_off"
+              ],
+              "available": true,
+              "controllable": true,
+              "domain": "light",
+              "entity_id": "light.retained_task",
+              "icon": null,
+              "name": "light.retained_task",
+              "state": "off"
+            }
+          ],
+          "id": "task_lights",
+          "name": "Task"
+        },
+        {
+          "controls": [
+            {
+              "actions": [
+                "turn_on",
+                "turn_off"
+              ],
+              "available": true,
+              "controllable": true,
+              "domain": "light",
+              "entity_id": "light.retained_accent",
+              "icon": null,
+              "name": "light.retained_accent",
+              "state": "off"
+            }
+          ],
+          "id": "accent_lights",
+          "name": "Accent"
+        },
+        {
+          "controls": [
+            {
+              "actions": [
+                "turn_on",
+                "turn_off"
+              ],
+              "available": true,
+              "controllable": true,
+              "domain": "light",
+              "entity_id": "light.retained_sleep",
+              "icon": null,
+              "name": "light.retained_sleep",
+              "state": "off"
+            }
+          ],
+          "id": "sleep_lights",
+          "name": "Sleep"
+        }
+      ],
+      "enabled_features": [
+        "climate_control",
+        "health",
+        "light",
+        "light_groups",
+        "presence_hold"
+      ],
+      "environment": null,
+      "floor_id": null,
+      "floor_name": null,
+      "id": "arbeitszimmer",
+      "lights": {
+        "groups": [
+          {
+            "id": "overhead_lights",
+            "name": "Overhead",
+            "on": 0,
+            "total": 1
+          },
+          {
+            "id": "task_lights",
+            "name": "Task",
+            "on": 0,
+            "total": 1
+          },
+          {
+            "id": "accent_lights",
+            "name": "Accent",
+            "on": 0,
+            "total": 1
+          },
+          {
+            "id": "sleep_lights",
+            "name": "Sleep",
+            "on": 0,
+            "total": 1
+          }
+        ],
+        "on": 0,
+        "total": 4
+      },
+      "name": "Arbeitszimmer",
+      "occupied": false,
+      "presence": {
+        "available": 1,
+        "state": "clear",
+        "total": 1
+      },
+      "room_usage": null,
+      "sources": {
+        "available": 0,
+        "total": 0
+      },
+      "type": "area",
+      "warning_count": 0,
+      "warning_details": {
+        "aggregates": 0,
+        "secondary_states": 0
+      }
+    }
+  ],
+  "counts": {
+    "areas": 1,
+    "bright": 0,
+    "dark": 0,
+    "lights_on": 0,
+    "meta_areas": 0,
+    "occupied": 0,
+    "physical_clear": 1,
+    "physical_occupied": 0,
+    "physical_unknown": 0
+  },
+  "enabled_feature_tabs": [
+    "climate_control",
+    "health",
+    "light",
+    "light_groups",
+    "presence_hold"
+  ]
+}

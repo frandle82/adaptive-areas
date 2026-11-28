@@ -1,0 +1,51 @@
+{
+  "area_humidity_sensor": "",
+  "area_illuminance_sensor": "",
+  "area_temperature_sensor": "",
+  "clear_timeout": 1,
+  "exclude_entities": [],
+  "features": {
+    "climate_control": {
+      "climate_occupancy_threshold": 7,
+      "entity_id": "climate.retained_thermostat",
+      "preset_clear": "away",
+      "preset_extended": "",
+      "preset_occupied": "home",
+      "preset_sleep": "sleep"
+    },
+    "health": {
+      "health_binary_sensor_device_classes": [
+        "smoke",
+        "moisture"
+      ]
+    }
+  },
+  "humidity_warning_duration": 15,
+  "ignore_diagnostic_entities": true,
+  "include_entities": [],
+  "keep_only_entities": [],
+  "outdoor_humidity_entity": "",
+  "outdoor_temperature_entity": "",
+  "passive_cooling_temperature_difference": 2,
+  "presence_control_entities": [],
+  "presence_device_platforms": [
+    "binary_sensor",
+    "media_player"
+  ],
+  "presence_sensor_device_class": [
+    "motion",
+    "occupancy"
+  ],
+  "relevant_windows": [],
+  "reload_on_registry_change": true,
+  "room_category": "living_sedentary",
+  "secondary_states": {
+    "accent_entity": "",
+    "extended_time": 5,
+    "extended_timeout": 10,
+    "sleep_entity": "",
+    "sleep_timeout": 1
+  },
+  "surface_temperature_entity": "",
+  "type": "interior"
+}

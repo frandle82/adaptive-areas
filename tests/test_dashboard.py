@@ -633,7 +633,8 @@ def test_panel_light_control_configuration_is_area_scoped() -> None:
     assert "_lightAreas()" in panel
     assert "data-light-area" in panel
     assert "_renderLightGroupsConfiguration" in panel
-    assert '_lightPolicyFields(t,features.light||{},"light:")' in panel
+    # A parked (disabled) light configuration pre-fills the hidden section (RC.6).
+    assert '_lightPolicyFields(t,features.light||parked.light||{},"light:")' in panel
     assert "adaptive_areas/update_area" in panel
     # The Light tab is read-only and opens the central Area editor (step 6.8).
     assert "data-config-area" in panel

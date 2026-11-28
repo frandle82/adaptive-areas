@@ -327,3 +327,48 @@ async def test_export_empty_trace_fixture(
             encoding="utf-8",
         )
     json.dumps(payload)
+
+
+async def test_export_retained_feature_fixtures(hass: HomeAssistant) -> None:
+    """Configuration before and after parking, for the panel re-enable checks (RC.6).
+
+    The parked state is produced by the real update handler, the same way a save of the
+    panel's disable payload produces it (see tests/test_retained_feature_reactivation.py).
+    """
+    from tests.test_retained_feature_reactivation import (  # pylint: disable=import-outside-toplevel
+        PARKED,
+        setup_retained_scenario,
+        stored_area,
+        ws_call,
+    )
+
+    entry, area_id = await setup_retained_scenario(hass)
+    admin = _Connection(is_admin=True)
+    before = await _call(hass, admin, "adaptive_areas/get_area_configuration")
+    overview = await _call(hass, admin, "adaptive_areas/get_overview")
+    features = stored_area(entry, area_id)["features"]
+    result = await ws_call(
+        hass,
+        "adaptive_areas/update_area",
+        area_id=area_id,
+        options={"features": {k: v for k, v in features.items() if k not in PARKED}},
+    )
+    assert result["ok"], result
+    parked = await _call(hass, admin, "adaptive_areas/get_area_configuration")
+    fixtures = {
+        "get_area_configuration.retained_before.admin.json": before,
+        "get_area_configuration.retained_parked.admin.json": parked,
+        "get_overview.retained.admin.json": overview,
+    }
+    parked_area = next(a for a in parked["areas"] if a["area_id"] == area_id)
+    assert set(parked_area["options"]["retained_features"]) == set(PARKED)
+    if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
+        FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+        for name, payload in fixtures.items():
+            (FIXTURE_DIR / name).write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True)
+                + "\n",
+                encoding="utf-8",
+            )
+    for payload in fixtures.values():
+        json.dumps(payload)
