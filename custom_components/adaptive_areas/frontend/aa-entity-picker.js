@@ -7,7 +7,9 @@
  *   label           accessible name of the search field
  *   domain          comma list of allowed entity domains (optional)
  *   device-class    allowed device class; "illuminance" also accepts unit "lx"
- *   scope           Area ID: only entities registered to this Area are offered
+ *   scope           Area ID: only entities of this Home Assistant Area (entity area before
+ *                   device area) and entities the Area includes explicitly are offered
+ *   exclude-own     entities created by Adaptive Areas itself are not offered
  *   disabled        read-only while the panel saves
  *
  * Values are kept as hidden <input name="..."> children in the light DOM, so the
@@ -79,7 +81,7 @@ const commaList = (value) =>
 
 class AaEntityPicker extends HTMLElement {
   static get observedAttributes() {
-    return ["disabled", "domain", "device-class", "scope", "multiple", "label"];
+    return ["disabled", "domain", "device-class", "scope", "multiple", "label", "exclude-own"];
   }
 
   constructor() {
@@ -181,7 +183,7 @@ class AaEntityPicker extends HTMLElement {
     const scope = this.getAttribute("scope");
     let key = null;
     if (!state) key = "fxMarkNotFound";
-    else if (scope && this._registryKnown() && this._panel()?._entityArea?.(entityId) !== scope) key = "fxOutOfScope";
+    else if (scope && this._registryKnown() && !this._inScope(entityId, scope)) key = "fxOutOfScope";
     else if (state.state === "unavailable") key = "fxMarkUnavailable";
     return key && t[key] ? t[key].replace("{entity}", this._entityLabel(entityId)) : null;
   }
@@ -197,6 +199,13 @@ class AaEntityPicker extends HTMLElement {
   _entityLabel(entityId) {
     const state = this._panel()?._hass?.states?.[entityId];
     return state?.attributes?.friendly_name || entityId;
+  }
+
+  /** Native Home Assistant Area of the entity (entity before device), or an entity the Area includes explicitly. */
+  _inScope(entityId, scope) {
+    const panel = this._panel();
+    if (typeof panel?._entityInScope === "function") return panel._entityInScope(entityId, scope);
+    return panel?._entityArea?.(entityId) === scope;
   }
 
   _registryKnown() {
@@ -217,8 +226,9 @@ class AaEntityPicker extends HTMLElement {
           : attributes.device_class === deviceClass;
       if (!accepted) return false;
     }
+    if (this.hasAttribute("exclude-own") && panel?._hass?.entities?.[entityId]?.platform === "adaptive_areas") return false;
     const scope = this.getAttribute("scope");
-    if (scope && this._registryKnown() && panel?._entityArea?.(entityId) !== scope) return false;
+    if (scope && this._registryKnown() && !this._inScope(entityId, scope)) return false;
     return true;
   }
 
