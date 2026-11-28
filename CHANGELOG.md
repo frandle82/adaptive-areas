@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Area editor: the feature selection is open directly below the general settings, followed by the sections of the enabled features (Light automation, Light groups, Area Climate, Climate control); presence and states follow. A feature enabled during editing opens its section. Cancel is also shown next to Save. The threshold check of Light automation runs only while Light automation is enabled.
 - The Area editor offers only entities of the Home Assistant Area (an entity's own Area before its device's Area) for the light groups, the thermostat, the brightness sensor, excluded entities and keep-only entities, plus entities the Area includes explicitly. Light groups no longer offer the groups that Adaptive Areas creates itself. Meta Areas, included entities and global settings are not filtered. A stored entity outside the Area stays selected and is marked.
 - Climate control presets are chosen from the presets that the selected thermostat offers (`preset_modes`) instead of being typed in. The lists follow a change of thermostat; a stored preset that the thermostat does not offer stays selected and is marked.
 

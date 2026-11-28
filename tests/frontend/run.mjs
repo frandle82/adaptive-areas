@@ -1717,7 +1717,7 @@ async function regression(browser) {
   // V07: progressive disclosure in the central Area editor
   await dgSetup(1280);
   const v7a = await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")]; const tag = (text) => d.find((x) => x.querySelector("summary")?.textContent.includes(text))?.querySelector(".tier-tag")?.textContent.trim() || ""; return { general: tag("General area options"), presence: tag("Presence tracking"), features: tag("Feature selection"), environment: tag("Area climate") }; })()`);
-  check("V07a every section names its tier: basic, function or advanced", v7a.general === "Basic" && v7a.presence === "Basic" && v7a.environment === "Function" && v7a.features === "Advanced", JSON.stringify(v7a));
+  check("V07a every section names its tier: basic, function or advanced", v7a.general === "Basic" && v7a.presence === "Basic" && v7a.environment === "Function" && v7a.features === "Basic", JSON.stringify(v7a));
   await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")); d.open = true; return true; })()`);
   await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "7"; input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Area climate")); d.open = true; d.open = false; return true; })()`);
