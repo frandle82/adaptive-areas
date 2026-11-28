@@ -651,22 +651,18 @@ def test_panel_has_no_light_vacancy_input_and_renders_light_runtime_status() -> 
 
 
 def test_panel_light_control_configuration_is_area_scoped() -> None:
-    """The Light tab uses existing Area features and the Area update path."""
+    """Light settings use the existing Area features and the Area update path."""
     panel = Path(
         "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
     ).read_text(encoding="utf-8")
 
-    assert "_lightAreas()" in panel
-    assert "data-light-area" in panel
     assert "_renderLightGroupsConfiguration" in panel
     # A parked (disabled) light configuration pre-fills the hidden section (RC.6).
     assert '_lightPolicyFields(t,features.light||parked.light||{},"light:")' in panel
     assert "adaptive_areas/update_area" in panel
-    # The Light tab is read-only and opens the central Area editor (step 6.8).
-    assert "data-config-area" in panel
+    # Light settings are edited only in the central Area editor; no separate save path.
     assert "_saveLightConfiguration" not in panel
     assert "data-light-configuration" not in panel
-    assert "await this._loadLightRuntime(area.area_id)" in panel
     # Light group values are written by the Light tab only, never by the Area form save.
     # The only `light_group:${key}` lookup is the read-only ownership lock in
     # _lightGroupBlockedBy; any other occurrence would be a new write path.
@@ -676,23 +672,18 @@ def test_panel_light_control_configuration_is_area_scoped() -> None:
 
 
 def test_panel_climate_control_configuration_is_area_scoped() -> None:
-    """The Climate tab exposes only real Climate Control configuration."""
+    """Climate settings expose only real Climate Control configuration."""
     panel = Path(
         "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js"
     ).read_text(encoding="utf-8")
 
-    assert "_climateAreas()" in panel
-    assert '"climate_control" in (area.options?.features||{})' in panel
-    assert "data-climate-area" in panel
-    assert "_climateControlTab(t)" in panel
-    # The Climate tab is read-only and opens the central Area editor (step 6.8).
-    assert "data-config-area" in panel
+    # Climate settings are edited only in the central Area editor; no separate save path.
     assert "_saveClimateConfiguration" not in panel
     assert "data-climate-configuration" not in panel
     assert "_climateFromForm" in panel
     assert "_loadClimateRuntime(areaId)" in panel
     assert 'type:"adaptive_areas/get_climate_runtime_status",area_id:areaId' in panel
-    assert "this._loadClimateRuntime(area.area_id)" in panel
+    assert "this._loadClimateRuntime(id)" in panel
     # Climate options come from the shared entity picker (domain filter), the live code path.
     assert 'domain="${escape(domain)}"' in panel
     assert 'commaList(this.getAttribute("domain"))' in PICKER_SOURCE.read_text(

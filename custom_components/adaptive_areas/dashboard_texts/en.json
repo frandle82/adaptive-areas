@@ -248,6 +248,14 @@
   "navMonitoring": "Monitoring",
   "navViews": "Views",
   "navAnalysis": "Analysis",
+  "anIntro": "Current state of Adaptive Areas, current problems and where to look further.",
+  "anProblems": "Current problems",
+  "anNative": "Further diagnostics in Home Assistant",
+  "anLogbook": "Logbook",
+  "anLogs": "System log",
+  "anRepairs": "Repairs",
+  "anIntegration": "Integration page (download diagnostics)",
+  "anDetails": "Details for troubleshooting",
   "navAdministration": "Administration",
   "subtitle": "Intelligence Center",
   "connected": "Connected",
@@ -473,6 +481,12 @@
       "unknown_source": "A source state is unknown. This is not a fault.",
       "empty_aggregate": "An aggregate has no sources.",
       "brightness_state_inconsistent": "The dark source and the brightness state disagree."
+    },
+    "issue_hint": {
+      "diagnostics_unavailable": "Reload the integration. If it persists, check the system log.",
+      "unavailable_source": "Check the device or integration of the source, or exclude the source in the Area configuration.",
+      "empty_aggregate": "Assign sensors with a matching device class to the Area, or disable the aggregate.",
+      "brightness_state_inconsistent": "Check the brightness sensor and the Lux limits in the Area configuration."
     },
     "trigger": {
       "area_state_changed": "Area state changed",

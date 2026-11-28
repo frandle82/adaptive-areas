@@ -101,6 +101,7 @@ def test_trace_labels_exist_in_both_languages() -> None:
             "feature",
             "reason",
             "issue",
+            "issue_hint",
             "trigger",
             "state",
         }

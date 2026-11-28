@@ -248,6 +248,14 @@
   "navMonitoring": "Überwachung",
   "navViews": "Ansichten",
   "navAnalysis": "Analyse",
+  "anIntro": "Aktueller Zustand von Adaptive Areas, aktuelle Probleme und wo du weitersuchen kannst.",
+  "anProblems": "Aktuelle Probleme",
+  "anNative": "Weitere Diagnose in Home Assistant",
+  "anLogbook": "Logbuch",
+  "anLogs": "Systemprotokoll",
+  "anRepairs": "Reparaturen",
+  "anIntegration": "Integrationsseite (Diagnose herunterladen)",
+  "anDetails": "Einzelheiten zur Fehlersuche",
   "navAdministration": "Verwaltung",
   "subtitle": "Intelligence Center",
   "connected": "Verbunden",
@@ -473,6 +481,12 @@
       "unknown_source": "Der Zustand einer Quelle ist unbekannt. Das ist keine Störung.",
       "empty_aggregate": "Ein Aggregat hat keine Quellen.",
       "brightness_state_inconsistent": "Dunkel-Quelle und Helligkeitszustand widersprechen sich."
+    },
+    "issue_hint": {
+      "diagnostics_unavailable": "Integration neu laden. Bleibt es bestehen, das Systemprotokoll prüfen.",
+      "unavailable_source": "Gerät oder Integration der Quelle prüfen oder die Quelle in der Bereichskonfiguration ausschließen.",
+      "empty_aggregate": "Sensoren mit passender Geräteklasse dem Bereich zuordnen oder das Aggregat deaktivieren.",
+      "brightness_state_inconsistent": "Helligkeitssensor und Lux-Grenzen in der Bereichskonfiguration prüfen."
     },
     "trigger": {
       "area_state_changed": "Bereichszustand geändert",
