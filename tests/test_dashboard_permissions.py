@@ -426,3 +426,66 @@ async def test_source_status_distinguishes_missing_unavailable_unknown(
     assert _state_data(hass.states.get(motion), motion)["status"] == "unknown"
     hass.states.async_set(motion, "on")
     assert _state_data(hass.states.get(motion), motion)["status"] == "available"
+
+
+class _AutomationArea:
+    """Area stand-in with the attributes the automation summary reads."""
+
+    def __init__(self, features, *, meta=False, light=None, climate=None):
+        self._features = features
+        self._meta = meta
+        self.light_control_switch = light
+        self.climate_control_switch = climate
+
+    def has_feature(self, feature):
+        return feature in self._features
+
+    def feature_config(self, feature):
+        return self._features.get(feature, {})
+
+    def is_meta(self):
+        return self._meta
+
+
+def test_automation_summary_names_the_registered_switches_only() -> None:
+    """Overview switches: registered entity, missing entity, Meta Area, read rights."""
+    from custom_components.adaptive_areas.dashboard import _automation
+    from custom_components.adaptive_areas.websocket import _entity_reader
+
+    light = SimpleNamespace(entity_id="switch.renamed_light_control")
+    climate = SimpleNamespace(entity_id="switch.renamed_climate_control")
+    configured = {"light_groups": {}, "climate_control": {"entity_id": "climate.a"}}
+    allow = lambda _entity_id: True  # noqa: E731
+
+    assert _automation(
+        _AutomationArea(configured, light=light, climate=climate), allow
+    ) == {
+        "light": {"entity_id": "switch.renamed_light_control"},
+        "climate": {"entity_id": "switch.renamed_climate_control"},
+    }
+    # Meta Areas have no light control switch; a feature that is off has no key.
+    assert _automation(
+        _AutomationArea(configured, meta=True, climate=climate), allow
+    ) == {"climate": {"entity_id": "switch.renamed_climate_control"}}
+    assert _automation(_AutomationArea({}), allow) == {}
+    # Expected but missing: a switch that did not register, a climate without thermostat.
+    assert _automation(
+        _AutomationArea({"light_groups": {}, "climate_control": {}}), allow
+    ) == {
+        "light": {"entity_id": None, "reason": "not_registered"},
+        "climate": {"entity_id": None, "reason": "thermostat_not_configured"},
+    }
+    # Read rights are HA's own entity policy; no read right means no entity ID.
+    policy = SimpleNamespace(
+        check_entity=lambda entity_id, _policy: entity_id.endswith("light_control")
+    )
+    reader = _entity_reader(
+        SimpleNamespace(user=SimpleNamespace(is_admin=False, permissions=policy))
+    )
+    assert _automation(
+        _AutomationArea(configured, light=light, climate=climate), reader
+    ) == {
+        "light": {"entity_id": "switch.renamed_light_control"},
+        "climate": {"entity_id": None, "reason": "not_permitted"},
+    }
+    assert _entity_reader(SimpleNamespace(user=None))("switch.x") is False

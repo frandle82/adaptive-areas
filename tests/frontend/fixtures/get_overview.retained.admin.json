@@ -4,6 +4,14 @@
       "active_states": [
         "clear"
       ],
+      "automation": {
+        "climate": {
+          "entity_id": "switch.adaptive_areas_climate_control_arbeitszimmer"
+        },
+        "light": {
+          "entity_id": "switch.adaptive_areas_light_groups_arbeitszimmer_light_control"
+        }
+      },
       "brightness": null,
       "cleaning": null,
       "controls": [

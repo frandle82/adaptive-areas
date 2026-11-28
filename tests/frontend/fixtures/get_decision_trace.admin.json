@@ -3,55 +3,55 @@
   "entries": [
     {
       "area_state": [
-        "dark",
         "occupied"
       ],
       "decision": "state_transition",
       "exception_class": null,
       "feature": "presence",
       "from": "clear",
+      "group": null,
       "outcome": "observed",
       "reason_codes": [
         "motion_detected"
       ],
       "target_count": 0,
-      "timestamp": "2026-11-20T21:23:00.803806Z",
+      "timestamp": "2026-11-28T17:35:01.687513Z",
       "to": "occupied",
       "trigger": "state_recalculated"
     },
     {
       "area_state": [
-        "clear",
-        "dark"
+        "clear"
       ],
       "decision": "state_transition",
       "exception_class": null,
       "feature": "presence",
       "from": "occupied",
+      "group": null,
       "outcome": "observed",
       "reason_codes": [
         "clear_timeout_expired"
       ],
       "target_count": 0,
-      "timestamp": "2026-11-20T21:23:00.803393Z",
+      "timestamp": "2026-11-28T17:35:01.687134Z",
       "to": "clear",
       "trigger": "state_recalculated"
     },
     {
       "area_state": [
-        "dark",
         "occupied"
       ],
       "decision": "state_transition",
       "exception_class": null,
       "feature": "presence",
       "from": "clear",
+      "group": null,
       "outcome": "observed",
       "reason_codes": [
         "motion_detected"
       ],
       "target_count": 0,
-      "timestamp": "2026-11-20T21:23:00.802902Z",
+      "timestamp": "2026-11-28T17:35:01.686645Z",
       "to": "occupied",
       "trigger": "state_recalculated"
     }

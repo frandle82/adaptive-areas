@@ -1,21 +1,15 @@
 {
   "active_states": [
-    "dark",
     "occupied"
   ],
   "aggregates": [],
-  "brightness": {
-    "illuminance": null,
-    "state": "dark",
-    "unit": null
-  },
+  "automation": {},
+  "brightness": null,
   "brightness_detail": {
     "dark_source": null,
-    "state": {
-      "illuminance": null,
-      "state": "dark",
-      "unit": null
-    }
+    "default_dark": false,
+    "reason": "not_configured",
+    "state": null
   },
   "cleaning": null,
   "controls": [],

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The overview shows a Light control switch on each Area card with light groups and a Climate control switch on each card with Climate control (Meta Area cards: Climate control only). They operate the existing control switch entities through `switch.turn_on`/`switch.turn_off`, show their real state, stay usable while off, and are shown disabled when the entity is unavailable or missing. Non-administrators see a switch only when Home Assistant grants them read access to its entity. The overview DTO has a new additive field `automation`.
+
 ### Changed
 
 - The Area editor offers only entities of the Home Assistant Area (an entity's own Area before its device's Area) for the light groups, the thermostat, the brightness sensor, excluded entities and keep-only entities, plus entities the Area includes explicitly. Light groups no longer offer the groups that Adaptive Areas creates itself. Meta Areas, included entities and global settings are not filtered. A stored entity outside the Area stays selected and is marked.

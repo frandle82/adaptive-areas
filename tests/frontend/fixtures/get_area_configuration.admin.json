@@ -18,10 +18,11 @@
         "fan_groups",
         "wasp_in_a_box"
       ],
-      "entry_id": "01M7XDEQGVGR11M03JZG8ZQE3B",
+      "entry_id": "01M8HKK10H3EZKAWFQ59SX0811",
       "name": "Kitchen",
       "options": {
         "area_humidity_sensor": "",
+        "area_illuminance_sensor": "",
         "area_temperature_sensor": "",
         "circulation_fans": [],
         "clear_timeout": 0,
@@ -42,11 +43,11 @@
         ],
         "presence_sensor_device_class": [
           "motion",
-          "occupancy",
-          "presence"
+          "occupancy"
         ],
         "relevant_windows": [],
         "reload_on_registry_change": true,
+        "retained_features": {},
         "room_category": "living_sedentary",
         "secondary_states": {
           "accent_entity": "",

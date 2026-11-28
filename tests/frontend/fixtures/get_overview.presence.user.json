@@ -2,14 +2,10 @@
   "areas": [
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -40,14 +36,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -78,14 +70,10 @@
     },
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -121,14 +109,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -165,14 +149,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -203,14 +183,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -241,14 +217,10 @@
     },
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -290,14 +262,10 @@
     },
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -334,14 +302,10 @@
     },
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -372,14 +336,10 @@
     },
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -419,14 +379,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -457,14 +413,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -495,14 +447,10 @@
     },
     {
       "active_states": [
-        "clear",
-        "dark"
+        "clear"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -533,14 +481,10 @@
     },
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "enabled_features": [
         "aggregates"
@@ -578,10 +522,13 @@
   "counts": {
     "areas": 8,
     "bright": 0,
-    "dark": 14,
+    "dark": 0,
     "lights_on": 0,
     "meta_areas": 6,
-    "occupied": 7
+    "occupied": 7,
+    "physical_clear": 2,
+    "physical_occupied": 2,
+    "physical_unknown": 4
   },
   "enabled_feature_tabs": [
     "aggregates"

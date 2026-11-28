@@ -1,6 +1,6 @@
 """Read-only presentation data for the Adaptive Areas dashboard."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 import logging
 import re
@@ -398,14 +398,53 @@ def _presence_state(
     return "clear" if all(state == "clear" for state in states) else "unknown"
 
 
+def _automation_entry(switch: Any, can_read: Callable[[str], bool]) -> dict[str, Any]:
+    """Describe one registered automation switch; never a copy of its state."""
+    entity_id = getattr(switch, "entity_id", None) if switch is not None else None
+    if not entity_id:
+        return {"entity_id": None, "reason": "not_registered"}
+    if not can_read(entity_id):
+        return {"entity_id": None, "reason": "not_permitted"}
+    return {"entity_id": entity_id}
+
+
+def _automation(area: AdaptiveArea, can_read: Callable[[str], bool]) -> dict[str, Any]:
+    """Return the automation switches of the active features of an Area.
+
+    A missing key means the feature is not active (Meta Areas have no light control
+    switch). The state is read by the panel from Home Assistant, not from this DTO.
+    """
+    out: dict[str, Any] = {}
+    if area.has_feature(CONF_FEATURE_LIGHT_GROUPS) and not area.is_meta():
+        out["light"] = _automation_entry(
+            getattr(area, "light_control_switch", None), can_read
+        )
+    if area.has_feature(CONF_FEATURE_CLIMATE_CONTROL):
+        climate = _automation_entry(
+            getattr(area, "climate_control_switch", None), can_read
+        )
+        if climate.get("reason") == "not_registered" and not area.feature_config(
+            CONF_FEATURE_CLIMATE_CONTROL
+        ).get(CONF_CLIMATE_CONTROL_ENTITY_ID):
+            climate["reason"] = "thermostat_not_configured"
+        out["climate"] = climate
+    return out
+
+
 def build_area_summary(
-    hass: HomeAssistant, area: AdaptiveArea, include_entities: bool = True
+    hass: HomeAssistant,
+    area: AdaptiveArea,
+    include_entities: bool = True,
+    can_read: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Build the compact stable DTO used by the overview and update events.
 
-    Entity identifiers (controls) are only included for administrators.
-    Source coverage is always an aggregate.
+    Entity identifiers (controls) are only included for administrators. The automation
+    switches are included when the user may read them (``can_read``; by default the
+    same rule as ``include_entities``). Source coverage is always an aggregate.
     """
+    if can_read is None:
+        can_read = lambda _entity_id: include_entities  # noqa: E731
     aggregates = _aggregates(hass, area)
     illuminance = next(
         (item for item in aggregates if item.get("device_class") == "illuminance"), None
@@ -492,6 +531,7 @@ def build_area_summary(
         "sources": _source_coverage(hass, sources),
         "enabled_features": sorted(area.config.get(CONF_ENABLED_FEATURES, {})),
         **({"controls": _controls(hass, area)} if include_entities else {}),
+        "automation": _automation(area, can_read),
     }
 
 
@@ -1060,11 +1100,15 @@ def _count_presence(summaries: list[dict[str, Any]], state: str) -> int:
 
 
 def build_overview(
-    hass: HomeAssistant, include_entities: bool = True
+    hass: HomeAssistant,
+    include_entities: bool = True,
+    can_read: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Build the complete lightweight overview without global entity discovery."""
     areas = sorted(_areas(hass), key=lambda area: area.name.casefold())
-    summaries = [build_area_summary(hass, area, include_entities) for area in areas]
+    summaries = [
+        build_area_summary(hass, area, include_entities, can_read) for area in areas
+    ]
     return {
         "areas": summaries,
         "enabled_feature_tabs": sorted(

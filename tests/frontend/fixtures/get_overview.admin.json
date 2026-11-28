@@ -2,14 +2,10 @@
   "areas": [
     {
       "active_states": [
-        "dark",
         "occupied"
       ],
-      "brightness": {
-        "illuminance": null,
-        "state": "dark",
-        "unit": null
-      },
+      "automation": {},
+      "brightness": null,
       "cleaning": null,
       "controls": [],
       "enabled_features": [],
@@ -41,10 +37,13 @@
   "counts": {
     "areas": 1,
     "bright": 0,
-    "dark": 1,
+    "dark": 0,
     "lights_on": 0,
     "meta_areas": 0,
-    "occupied": 1
+    "occupied": 1,
+    "physical_clear": 0,
+    "physical_occupied": 1,
+    "physical_unknown": 0
   },
   "enabled_feature_tabs": []
 }
