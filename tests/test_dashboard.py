@@ -706,7 +706,10 @@ def test_panel_climate_control_configuration_is_area_scoped() -> None:
         "preset_extended",
         "climate_occupancy_threshold",
     ):
-        assert f"climate:{key}" in panel
+        assert f"climate:{key}" in panel or f'preset("{key}"' in panel
+    # Presets are chosen from the thermostat's own preset_modes, not typed in.
+    assert 'select name="climate:${key}" data-climate-preset' in panel
+    assert "attributes?.preset_modes" in panel
     for label in (
         "Klimasteuerung",
         "Thermostat",
@@ -717,7 +720,7 @@ def test_panel_climate_control_configuration_is_area_scoped() -> None:
         "Preset im erweiterten Zustand",
         "Belegung nach",
         "Minuten",
-        "Trage die Preset-Namen so ein, wie sie dein Thermostat bereitstellt.",
+        "Angeboten werden nur die Presets, die das gewählte Thermostat bereitstellt.",
         "Aktueller Status",
         "Automatik",
         "Verfügbarkeit",

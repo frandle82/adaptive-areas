@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Climate control presets are chosen from the presets that the selected thermostat offers (`preset_modes`) instead of being typed in. The lists follow a change of thermostat; a stored preset that the thermostat does not offer stays selected and is marked.
+
 ### Fixed
 
 - Saving an Area or the global settings in the panel could stay unanswered: the button stayed disabled and the form stayed open, although the settings were already stored. The save waited for every running task of Home Assistant, for example an automation or script in a `delay` or `wait_for_trigger`. It now waits only for the reload of the Adaptive Areas entry. A save whose reload fails is reported as an error instead of as saved.

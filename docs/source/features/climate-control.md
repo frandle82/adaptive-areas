@@ -23,6 +23,8 @@ The climate entity is required while Climate Control is enabled: a save without 
 | **Preset (Sleep)**         | `string`      | Blank   | Preset to apply when the area enters the `sleep` state. |
 | **Occupied preset delay**  | `int (minutes)` | `10`  | Minimum continuous occupancy before applying the occupied preset. |
 
+The panel lists only the presets that the selected thermostat offers (its `preset_modes` attribute). After a change of thermostat the lists are updated. A stored preset that the selected thermostat does not offer stays selected and is marked, so it is never removed silently.
+
 !!! warning
     If you leave a preset mapping blank, Adaptive Areas will **not change the climate** when that state is active.
     This is useful if you want the system to wait until an `extended` state ⏳ before adjusting the climate.
