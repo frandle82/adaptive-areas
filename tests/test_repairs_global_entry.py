@@ -9,6 +9,7 @@ stay per entry (one issue per category, counted over all Areas); no category is 
 from __future__ import annotations
 
 from copy import deepcopy
+from unittest.mock import patch
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -16,6 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 
+from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import CONF_AREAS, DOMAIN
 from custom_components.adaptive_areas.repairs import (
     async_evaluate_config_entry,
@@ -170,6 +172,48 @@ async def test_setup_and_reload_evaluate_the_global_entry_once(
         if domain == DOMAIN and issue_id.startswith("invalid_feature_configuration")
     ]
     assert ours == [f"invalid_feature_configuration_{entry.entry_id}"]
+
+
+async def test_failed_setup_keeps_an_existing_repair_issue(
+    hass: HomeAssistant,
+) -> None:
+    """R03: the successful-end evaluation cannot clear an issue on failed setup."""
+    entry = await _global_entry(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    ids = await _store_areas(hass, entry, {"Bad": {"features": NO_THERMOSTAT}})
+    await async_evaluate_config_entry(hass, entry)
+    assert _issue(hass, entry, "invalid_feature_configuration") is not None
+
+    stored = deepcopy(entry.options[CONF_AREAS])
+    stored[ids["Bad"]]["features"]["climate_control"]["entity_id"] = THERMOSTAT
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: stored}
+    )
+    with patch.object(
+        AdaptiveArea, "initialize", side_effect=RuntimeError("initialise failed")
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _issue(hass, entry, "invalid_feature_configuration") is not None
+
+
+async def test_incomplete_initialisation_creates_no_repair_issue(
+    hass: HomeAssistant,
+) -> None:
+    """R04: a failed container setup never evaluates its incomplete runtime."""
+    entry = await _global_entry(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await _store_areas(hass, entry, {"Bad": {"features": NO_THERMOSTAT}})
+    assert _issue(hass, entry, "invalid_feature_configuration") is None
+
+    with patch.object(
+        AdaptiveArea, "initialize", side_effect=RuntimeError("initialise failed")
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _issue(hass, entry, "invalid_feature_configuration") is None
 
 
 async def test_deleting_the_faulty_area_clears_its_issue(hass: HomeAssistant) -> None:

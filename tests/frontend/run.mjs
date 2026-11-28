@@ -2689,6 +2689,16 @@ async function retainedRegression(browser) {
   const cleared = await submitRetained(browser);
   check("N09 an explicitly cleared optional value stays cleared", cleared?.features?.climate_control?.preset_sleep === "" && cleared?.features?.climate_control?.preset_clear === climate.preset_clear, JSON.stringify(cleared?.features?.climate_control));
 
+  // N19: the whole Light threshold object is optional. Re-enable it, clear both
+  // displayed values and preserve the explicit empty object in the payload.
+  await openRetained(browser, "parked");
+  await browser.evaluate(setFeature("light", true));
+  await browser.evaluate(setField("light:threshold", ""));
+  await browser.evaluate(setField("light:hysteresis", ""));
+  const clearedLight = await submitRetained(browser);
+  check("N19 clearing all optional Light thresholds sends an explicit empty object", clearedLight && sortedJson(clearedLight.features?.light) === sortedJson({}), JSON.stringify(clearedLight?.features?.light));
+  check("N19 the cleared Light payload matches the recorded panel payload fixture", clearedLight && payloadFixture("panel_payload.retained_clear_light.json", clearedLight), "run with --write-payload-fixtures after an intended change");
+
   // N08: cancel sends nothing.
   await openRetained(browser, "parked");
   await browser.evaluate(setFeature("light_groups", true));

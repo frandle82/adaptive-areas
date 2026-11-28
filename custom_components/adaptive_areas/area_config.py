@@ -21,6 +21,7 @@ from custom_components.adaptive_areas.const import (
     CONF_CLIMATE_CONTROL_ENTITY_ID,
     CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT,
     CONF_FEATURE_CLIMATE_CONTROL,
+    CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
@@ -291,9 +292,10 @@ def _with_retained_features(
 ) -> dict[str, Any]:
     """Park the configuration of disabled features and restore it on re-enabling.
 
-    The enabled features keep their runtime meaning: a parked feature is inactive. A
-    feature enabled again with an empty configuration gets its parked settings back; a
-    submitted non-empty configuration replaces them. Nothing is deleted silently.
+    The enabled features keep their runtime meaning: a parked feature is inactive. An
+    empty Light configuration is explicit because all of its values are optional; other
+    features enabled again without values get their parked settings back. A submitted
+    non-empty configuration replaces the parked one. Nothing is deleted silently.
     """
     if CONF_ENABLED_FEATURES not in updates:
         return dict(updates)
@@ -304,7 +306,11 @@ def _with_retained_features(
         if key not in submitted:
             retained[key] = config
     for key in list(submitted):
-        if submitted[key] in (None, {}) and key in retained:
+        if (
+            submitted[key] in (None, {})
+            and key in retained
+            and key != CONF_FEATURE_LIGHT
+        ):
             submitted[key] = retained.pop(key)
         else:
             retained.pop(key, None)

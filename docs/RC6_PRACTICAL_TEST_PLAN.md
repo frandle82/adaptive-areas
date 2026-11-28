@@ -18,6 +18,7 @@ If a fault occurs: first save the diagnostics export, the Area configuration (pa
 5. Light groups: configure two groups with lamps, non-default activation, blocking states and brightness mode; save.
 6. Disable Light groups, save, close the editor, open it again, enable Light groups: every lamp and every group setting is shown; save; reopen: unchanged.
 7. Same for Climate control (thermostat, presets, occupied delay) and Light automation (threshold and hysteresis shown, not empty).
+7a. Re-enable Light automation, clear both threshold and hysteresis, save and reopen: both stay empty; reload the integration and reopen once more: they are still empty and no parked limits return.
 8. Disable and enable a feature without saving in between: values unchanged. Change a value, disable, enable: the change is still there.
 9. Cancel after enabling: nothing changes (reopen and compare).
 10. Reload the integration, then restart Home Assistant: the restored settings are kept; light groups and the climate control switch exist.
@@ -34,6 +35,7 @@ If a fault occurs: first save the diagnostics export, the Area configuration (pa
 15. A second test Area with the same kind of problem: still one Repair, the count is 2.
 16. Fix one Area: the Repair stays with count 1; fix the second: the Repair disappears.
 17. Check the RC.5 list from step 3: a former `no_presence_sources` Repair disappears when every Area has a presence source; any new Repair names a real configuration problem.
+17a. Reload the integration with two simultaneous problems, then restart Home Assistant completely: exactly the same single per-category issues and counts return, with no duplicates. Fix the problems independently again.
 
 ## 4. Compact runtime regression
 

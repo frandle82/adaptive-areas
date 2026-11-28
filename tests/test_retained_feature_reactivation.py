@@ -277,3 +277,27 @@ async def test_reenabling_one_feature_keeps_the_others_parked(
     )
     for key in ("light", "light_groups", "presence_hold"):
         assert stored[CONF_RETAINED_FEATURES][key] == original[key], key
+
+
+async def test_panel_and_websocket_preserve_explicitly_empty_light_thresholds(
+    hass: HomeAssistant,
+) -> None:
+    """N19/E02/E03/E08: the panel's empty Light object clears the parked limits."""
+    entry, area_id = await setup_retained_scenario(hass)
+    original = stored_area(entry, area_id)[CONF_ENABLED_FEATURES]
+    await _disable_with_panel_payload(hass, area_id)
+
+    result = await ws_call(
+        hass,
+        "adaptive_areas/update_area",
+        area_id=area_id,
+        options=payload_fixture("panel_payload.retained_clear_light.json"),
+    )
+
+    assert result == {"ok": True, "errors": {}, "details": {}}
+    stored = stored_area(entry, area_id)
+    assert stored[CONF_ENABLED_FEATURES]["light"] == {}
+    assert stored[CONF_ENABLED_FEATURES]["health"] == original["health"]
+    assert "light" not in stored[CONF_RETAINED_FEATURES]
+    for key in ("light_groups", "climate_control", "presence_hold"):
+        assert stored[CONF_RETAINED_FEATURES][key] == original[key], key
