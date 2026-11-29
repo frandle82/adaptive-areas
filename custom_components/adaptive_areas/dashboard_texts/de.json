@@ -586,5 +586,25 @@
   "saveErrReload": "Die Einstellungen wurden gespeichert, aber Adaptive Areas konnte nicht neu geladen werden. Prüfe das Systemprotokoll.",
   "saveErrPresenceDomain": "Diese Anwesenheitsdomänen werden nicht unterstützt: {domains}. Nichts wurde gespeichert.",
   "saveErrExcludedMember": "Das Gruppenmitglied {member} würde auch ausgeschlossene Lampen schalten ({lights}). Nichts wurde gespeichert.",
-  "saveErrInvalid": "Der Wert ist ungültig. Nichts wurde gespeichert."
+  "saveErrInvalid": "Der Wert ist ungültig. Nichts wurde gespeichert.",
+  "featureFields": {
+    "aggregates_min_entities": "Mindestanzahl von Entitäten derselben Geräteklasse",
+    "aggregates_binary_sensor_device_classes": "Zu aggregierende Geräteklassen für binäre Sensoren",
+    "aggregates_sensor_device_classes": "Zu aggregierende Geräteklassen für Sensoren",
+    "aggregates_illuminance_threshold": "Beleuchtungsstärkeschwelle (lx)",
+    "aggregates_illuminance_threshold_hysteresis": "Hysterese der Beleuchtungsstärkeschwelle (%)",
+    "presence_minutes_to_due": "Anwesenheitszeit bis zur fälligen Reinigung (min)",
+    "required_state": "Erforderlicher Zustand",
+    "tracked_device_class": "Überwachte Geräteklasse",
+    "setpoint": "Schwellwert",
+    "notification_devices": "Für die Übertragung verwendete Media Player",
+    "notification_states": "Benachrichtigungen nur in diesen Zuständen abspielen",
+    "presence_hold_timeout": "Ausschaltzeit des Anwesenheitshalteschalters (min, 0 = deaktiviert)",
+    "ble_tracker_entities": "BLE-Tracker-Entitäten",
+    "delay": "Verzögerung (s)",
+    "wasp_timeout": "Inaktivitäts-Timeout (min)",
+    "wasp_device_classes": "Geräteklassen der Wespe",
+    "health_binary_sensor_device_classes": "Zu verfolgende Geräteklassen"
+  },
+  "ffChoiceHint": "Einen oder mehrere Werte auswählen."
 }

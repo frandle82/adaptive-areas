@@ -31,6 +31,7 @@ from custom_components.adaptive_areas.area_config import (
     async_update_area,
     async_wait_for_entry_reload,
     available_areas,
+    feature_form_options,
     get_global_options,
     update_global_options,
 )
@@ -182,6 +183,7 @@ async def websocket_get_area_configuration(hass, connection, msg):
                 key=lambda configuration: configuration["area_id"],
             ),
             "available_areas": available_areas(hass),
+            "feature_options": feature_form_options(),
         },
     )
 
