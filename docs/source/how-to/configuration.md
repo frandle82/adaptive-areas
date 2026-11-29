@@ -52,6 +52,8 @@ This section provides checkboxes in the UI for enabling or disabling specific Ad
 
 Once features are enabled, each comes with its own configuration options.
 
+In the Adaptive Areas panel (**Area management → Edit**), every enabled feature opens its own section below the feature selection. A newly enabled feature shows its default values. Disabling a feature keeps its settings, and enabling it again restores them. Meta Areas offer only the features that Meta Areas support. Switch groups are configured in the Options Flow only.
+
 !!! info
     📘 Refer to the corresponding feature documentation under [Features](../features/index.md) for detailed setup instructions.
 

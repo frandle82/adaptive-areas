@@ -5,6 +5,13 @@
 - Integration version: read `custom_components/adaptive_areas/manifest.json`; do not copy it here.
 - Test baseline: the full suite passes with Home Assistant 2026.8.1 and with the CI-pinned Home Assistant 2026.10.4 (see [TESTING.md](TESTING.md)).
 
+## RC.9: System Health, load times, panel feature settings (2026-11-29)
+
+- System Health: `async_register` is a synchronous `@callback` (HA calls `platform.async_register` without awaiting it). Area counts come from `area_configurations()` per entry, so a GlobalEntry counts its Areas; `configured_entries` still counts config entries.
+- Panel: sections for aggregates, room_usage, fan_groups, area_aware_media_player, presence_hold, ble_trackers, wasp_in_a_box, health (`FEATURE_FORM_FIELDS`). Defaults and choices come from `get_area_configuration.feature_options` (`area_config.feature_form_options`), built from the feature schemas and the Options Flow choice constants. The feature selection is filtered by `available_features` (Meta Areas). `switch_groups` stays Options Flow only (excluded from `_available_features` since 69a435f; no documented reason).
+- Load times (not changed, nothing reproduced). Backend handler times, test instance, 25 Areas: every read command ≤ 2 ms (`get_overview` 0.8 ms, `get_area_configuration` 0.2 ms, `get_diagnostics` 1.9 ms, `get_dashboard_texts` 0.8 ms); `update_area` with GlobalEntry reload 19 ms (12 Areas: 11–13 ms; 1 Area: 5 ms). Browser harness, 14 Areas: frontend work for the first open 7–20 ms (4 renders), tab switch ≤ 5 ms, editor open ≤ 9 ms. Opening sends 3 sequential requests (texts, overview, configuration); with 40 ms simulated network latency the first open takes 117 ms. Saving sends 4 sequential requests, and in real HA the reload sends `areas_changed` twice, so 4 more reads follow (redundant but ≤ 2 ms each). No link to the System Health error: the panel never calls System Health. Missing for a real diagnosis: the debug log lines `platform setup` / `total setup` of `custom_components.adaptive_areas`, the browser network timing of one slow action, and the number of Areas and entities.
+- Local test suite: flaky on this machine independent of the change (unchanged baseline 3/20 runs of `test_presence_control_activity.py` failed; full suite runs differed between 0 and 3 failures).
+
 ## 1.7.0 completion (2026-11-28, branch `fix/1.7.0-completion`)
 
 Verified against a real Home Assistant 2026.10.4 instance (1.6.18 set up with its own flows, then updated) and the shipped panel driven in Chrome against that instance's WebSocket API. The Home Assistant frontend itself was not installed; `ha-*` elements and theme were not part of the check.

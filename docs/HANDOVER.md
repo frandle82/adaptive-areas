@@ -1,5 +1,10 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (RC.9, 2026-11-29)
+
+- Branch `fix/1.7.0-completion`. RC.9: System Health korrigiert, Panel-Abschnitte für die übrigen Funktionen, Ladezeiten gemessen ohne Änderung (Details und Messwerte in `CURRENT_STATE.md`).
+- Offen: Entscheidung zu `switch_groups` im Panel; reale Ladezeiten nur mit HA-Debug-Log und Browser-Netzwerkzeiten weiter untersuchbar; Entwicklungsstopp bis zur HAOS-Abnahme.
+
 ## Fortsetzungspunkt (1.7.0-Fertigstellung, 2026-11-28)
 
 - Branch `fix/1.7.0-completion` (von RC.6 auf `main`), gepusht, kein PR, keine Version. Einzelcommits je Aufgabe, siehe `git log origin/main..`.
