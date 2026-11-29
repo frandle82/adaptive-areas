@@ -59,6 +59,13 @@ def test_picker_registers_once() -> None:
     assert source.count('customElements.define("aa-entity-picker"') == 1
 
 
+def test_panel_registers_once() -> None:
+    """A second panel module instance (new ?v= after an update) must not define the element twice."""
+    source = PANEL.read_text(encoding="utf-8")
+    assert 'if(!customElements.get("adaptive-areas-panel"))' in source
+    assert source.count('customElements.define("adaptive-areas-panel"') == 1
+
+
 def test_panel_does_not_import_modules_itself() -> None:
     """The panel is evaluated as a classic script in the harness; it must not use import syntax."""
     source = PANEL.read_text(encoding="utf-8")

@@ -170,6 +170,29 @@ async function clickByText(browser, label) {
   return browser.evaluate(`(() => { const b = [...document.querySelectorAll("adaptive-areas-panel button, adaptive-areas-panel [role=tab], adaptive-areas-panel a")].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
 }
 
+// PL-series (RC.8): the panel element is defined once per page. A second module instance
+// (for example the next integration version in a tab that stays open after an update)
+// must not throw, and leaving and re-opening the panel keeps working.
+async function registrationRegression(browser) {
+  check("PL1 first execution defines the panel element", await browser.evaluate(`typeof customElements.get("adaptive-areas-panel") === "function"`));
+  const before = await browser.evaluate(`(() => { window.__aaPanelClass = customElements.get("adaptive-areas-panel"); return true; })()`);
+  let repeatError = "";
+  try {
+    // Block scope stands in for the separate scope of a second module instance.
+    await browser.evaluate(`{\n${readFileSync(PANEL, "utf8")}\n}\ntrue`);
+  } catch (error) {
+    repeatError = String(error.message || error).slice(0, 200);
+  }
+  const kept = await browser.evaluate(`customElements.get("adaptive-areas-panel") === window.__aaPanelClass`);
+  check("PL2 repeated execution of the panel module does not throw and keeps the defined element", before && !repeatError && kept, repeatError);
+  await browser.evaluate(mountCode({ admin: true, language: "en" }));
+  await waitFor(browser, `${text()}.length > 40`);
+  await browser.evaluate(`(() => { document.getElementById("stage").replaceChildren(); return true; })()`);
+  await browser.evaluate(mountCode({ admin: true, language: "en" }));
+  const reopened = await waitFor(browser, `${text()}.length > 40`).then(() => true, () => false);
+  check("PL3 leaving and re-opening the panel renders it again", reopened && (await browser.evaluate(text())).includes("Global settings"));
+}
+
 async function regression(browser) {
   // R1: initial render and subscription
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
@@ -2712,6 +2735,7 @@ try {
     console.log(JSON.stringify(result, null, 2));
     console.log("written:", outFile);
   } else {
+    await registrationRegression(browser);
     await regression(browser);
     await d07Regression(browser);
     await d08Regression(browser);

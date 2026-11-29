@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0-rc.8 - 2026-11-29
+
+Pre-release for practical validation. This is not a stable release. RC.8 fixes a frontend error that was reported in the system log during the RC.7 acceptance. Light, climate and presence decisions, the backend and all interfaces are unchanged.
+
+### Upgrade
+
+- Update through HACS and restart Home Assistant. Then close every open Adaptive Areas panel tab and reload the browser completely; the panel module URL carries the integration version, so the reload loads the RC.8 panel.
+
+### Fixed
+
+- The system log could show `Failed to execute 'define' on 'CustomElementRegistry': the name "adaptive-areas-panel" has already been used with this registry`. Every integration version loads the panel under its own versioned URL, so a browser tab that stayed open after an update ran the new panel module next to the old one, and the second registration failed. The panel element is now defined only when it does not exist yet, as the entity picker already did. A tab that stays open keeps the older panel until it is fully reloaded.
+
 ## 1.7.0-rc.7 - 2026-11-28
 
 Pre-release for practical validation. This is not a stable release. RC.7 completes 1.7.0: it fixes the panel saves that stayed unanswered, finishes the update from 1.6.x, and simplifies the panel (thermostat presets as a selection, Area-scoped entity selection, light and climate control switches on the overview, one Analysis view, understandable save errors). Light, climate and presence decisions are unchanged.
