@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.7.0-rc.9 - 2026-11-29
+
+Pre-release for practical validation. This is not a stable release. RC.9 fixes System Health and completes the feature settings in the panel. Light, climate and presence decisions are unchanged. Area Climate and Climate control are unchanged.
+
+### Upgrade
+
+- Update through HACS and restart Home Assistant. Then close every open Adaptive Areas panel tab and reload the browser completely.
+
+### Interface compared with 1.7.0-rc.8
+
+- Unchanged: entity IDs, unique IDs, devices, config entry and Area schema, services, events, WebSocket command types and parameters, Repair issue IDs.
+- New (additive): `get_area_configuration` returns `feature_options` with the default values and choices of the feature sections.
+- Changed: the Fan groups setpoint also accepts a whole number and stores it as a decimal number.
+
+### Fixed
+
+- System Health: the Adaptive Areas entry failed with `AssertionError` and the log showed `RuntimeWarning: coroutine 'async_register' was never awaited`. Home Assistant calls the registration synchronously; it is now a synchronous callback.
+- System Health counted config entries as Areas. With the GlobalEntry, all Areas were reported as one regular Area without interior or exterior Areas. It now counts the configured Areas: regular, interior, exterior, Meta and floor Meta Areas.
+- The panel offered every feature to Meta Areas, and saving a feature that is not available to Meta Areas failed. It now offers only the features available to the Area.
+
+### Added
+
+- The Area editor configures Aggregated sensors, Cleaning tracker, Fans, Area-aware media player, Presence hold switch, BLE tracking, Wasp in a box and Health. Their sections show the current settings or, for a newly enabled feature, the defaults. The media players of the Area-aware media player are limited to the Area. Settings are kept when a feature is disabled and enabled again.
+
 ## 1.7.0-rc.8 - 2026-11-29
 
 Pre-release for practical validation. This is not a stable release. RC.8 fixes a frontend error that was reported in the system log during the RC.7 acceptance. Light, climate and presence decisions, the backend and all interfaces are unchanged.

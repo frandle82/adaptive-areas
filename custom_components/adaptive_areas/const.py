@@ -1445,9 +1445,10 @@ FAN_GROUP_FEATURE_SCHEMA = vol.Schema(
             CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
             default=DEFAULT_FAN_GROUPS_TRACKED_DEVICE_CLASS,
         ): str,
+        # Coerced: the panel sends whole numbers as JSON integers.
         vol.Optional(
             CONF_FAN_GROUPS_SETPOINT, default=DEFAULT_FAN_GROUPS_SETPOINT
-        ): float,
+        ): vol.Coerce(float),
     },
     extra=vol.REMOVE_EXTRA,
 )

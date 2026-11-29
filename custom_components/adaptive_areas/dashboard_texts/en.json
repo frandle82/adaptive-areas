@@ -586,5 +586,25 @@
   "saveErrReload": "The settings were stored, but Adaptive Areas could not be reloaded. Check the system log.",
   "saveErrPresenceDomain": "These presence domains are not supported: {domains}. Nothing was saved.",
   "saveErrExcludedMember": "The group member {member} would also switch excluded lights ({lights}). Nothing was saved.",
-  "saveErrInvalid": "The value is not valid. Nothing was saved."
+  "saveErrInvalid": "The value is not valid. Nothing was saved.",
+  "featureFields": {
+    "aggregates_min_entities": "Minimum number of entities of the same device class",
+    "aggregates_binary_sensor_device_classes": "Binary sensor device classes to aggregate",
+    "aggregates_sensor_device_classes": "Sensor device classes to aggregate",
+    "aggregates_illuminance_threshold": "Illuminance threshold (lx)",
+    "aggregates_illuminance_threshold_hysteresis": "Hysteresis of the illuminance threshold (%)",
+    "presence_minutes_to_due": "Presence time until cleaning is due (min)",
+    "required_state": "Required state",
+    "tracked_device_class": "Tracked device class",
+    "setpoint": "Setpoint",
+    "notification_devices": "Media players used for broadcasting",
+    "notification_states": "Play notifications only in these states",
+    "presence_hold_timeout": "Switch-off time of the presence hold switch (min, 0 = disabled)",
+    "ble_tracker_entities": "BLE tracker entities",
+    "delay": "Delay (s)",
+    "wasp_timeout": "Wasp timeout (min)",
+    "wasp_device_classes": "Wasp sensor device classes",
+    "health_binary_sensor_device_classes": "Device classes to track"
+  },
+  "ffChoiceHint": "Select one or more values."
 }

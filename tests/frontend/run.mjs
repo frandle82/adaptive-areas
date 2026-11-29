@@ -1972,7 +1972,7 @@ async function regression(browser) {
   };
   const brEntityList = (key) => `document.querySelector("${BR_FORM} details[data-entity-list='${key}']")`;
   const brSection = (label) => `[...document.querySelectorAll("${BR_FORM} > details")].find((x) => x.querySelector("summary")?.textContent.includes(${JSON.stringify(label)}))`;
-  const brDomain = `document.querySelector("${BR_FORM} details.domain-select")`;
+  const brDomain = `document.querySelector("${BR_FORM} details.domain-select[data-select=presence_device_platforms]")`;
   const brOpen = async (language, states = BR_STATES, width = 1280) => {
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await browser.evaluate(mountCode({ admin: true, language, states }));
@@ -2128,7 +2128,7 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const i = document.querySelector("${BR_FORM} input[name='clear_timeout']"); if (i) { i.value = "17"; i.dispatchEvent(new Event("input", { bubbles: true })); } return true; })()`);
   const sec1 = await browser.evaluate(`(() => { const sections = [...document.querySelectorAll("${BR_FORM} > details")]; const before = document.querySelector("adaptive-areas-panel")._areaDirty(); const value = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; const first = sections[0]; const summary = first.querySelector("summary"); const height = summary.getBoundingClientRect().height; sections.forEach((d) => { d.open = !d.open; }); sections.forEach((d) => { d.open = !d.open; }); const after = document.querySelector("adaptive-areas-panel")._areaDirty(); const valueAfter = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; return { count: sections.length, height, dirtyChanged: before !== after, valueKept: value === valueAfter, valueAfter }; })()`);
   check("SEC1 each top-level section has a heading of at least 44 px; toggling sections keeps inputs and changes no dirty state", sec1.count >= 4 && sec1.height >= 44 && sec1.dirtyChanged === false && sec1.valueKept === true, JSON.stringify(sec1));
-  const sec2 = await browser.evaluate(`(() => { const box = document.querySelector("${BR_FORM} details.domain-select"); if (box) box.open = true; const row = document.querySelector("${BR_FORM} label.check input[type=checkbox]") || document.querySelector("${BR_FORM} .domain-option input"); if (!row) return { found: false }; const label = row.closest("label"); const a = row.getBoundingClientRect(); const b = label.getBoundingClientRect(); const centreDelta = Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)); return { found: true, centreDelta: Math.round(centreDelta), targetHeight: Math.round(b.height) }; })()`);
+  const sec2 = await browser.evaluate(`(() => { const box = document.querySelector("${BR_FORM} details.domain-select[data-select=presence_device_platforms]"); if (box) box.open = true; const row = document.querySelector("${BR_FORM} label.check input[type=checkbox]") || document.querySelector("${BR_FORM} .domain-option input"); if (!row) return { found: false }; const label = row.closest("label"); const a = row.getBoundingClientRect(); const b = label.getBoundingClientRect(); const centreDelta = Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)); return { found: true, centreDelta: Math.round(centreDelta), targetHeight: Math.round(b.height) }; })()`);
   check("SEC2 a checkbox shares its vertical centre with its label and has a 40 px click target", sec2.found === true && sec2.centreDelta <= 3 && sec2.targetHeight >= 36, JSON.stringify(sec2));
   // ENT: picker hardening: accessibility, the 200-option cap, domain filter and a failed picker load
   await brOpen("en");
@@ -2724,6 +2724,56 @@ async function retainedRegression(browser) {
   check("N10 a feature without stored values shows no invented values", fresh && (fresh.values["climate:preset_clear"] ?? "") === "" && (fresh.values["climate:entity_id"] || [""]).every((v) => v === ""), JSON.stringify(fresh?.values));
 }
 
+// F01: the feature sections without a dedicated editor show the schema defaults, save the
+// changed values, keep them over disable and re-enable, and a Meta Area offers only its features.
+async function featureFormRegression(browser) {
+  const open = async () => {
+    await browser.evaluate(mountCode({ admin: true, language: "en" }));
+    await waitFor(browser, `${text()}.includes("Connected")`);
+    await clickByText(browser, "Area management");
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await waitFor(browser, `${RETAINED_FORM} !== null`);
+  };
+  const section = (key) => `(() => { const s = ${RETAINED_FORM}.querySelector('[data-feature-section="${key}"]'); if (!s) return null; const values = {}; s.querySelectorAll("input[name], select[name]").forEach((el) => { if (el.type === "checkbox") { if (el.checked) (values[el.name] = values[el.name] || []).push(el.value); } else if (el.type === "hidden") (values[el.name] = values[el.name] || []).push(el.value); else values[el.name] = el.value; }); return { hidden: s.hidden, fields: s.querySelectorAll("input[name], select[name], aa-entity-picker").length, values }; })()`;
+  await open();
+  const features = ["aggregates", "room_usage", "fan_groups", "area_aware_media_player", "presence_hold", "ble_trackers", "wasp_in_a_box", "health"];
+  const missing = [];
+  for (const key of features) {
+    await browser.evaluate(setFeature(key, true));
+    const info = await browser.evaluate(section(key));
+    if (!info || info.hidden || info.fields === 0) missing.push(key);
+  }
+  check("F01 every supported feature without an own editor shows its settings when enabled", missing.length === 0, missing.join(", "));
+  const wasp = await browser.evaluate(section("wasp_in_a_box"));
+  check("F01 a newly enabled feature shows the schema defaults", wasp && wasp.values["ff:wasp_in_a_box:delay"] === "90" && sortedJson(wasp.values["ff:wasp_in_a_box:wasp_device_classes"]) === sortedJson(["motion", "occupancy"]), JSON.stringify(wasp?.values));
+  const scoped = await browser.evaluate(`${RETAINED_FORM}.querySelector('aa-entity-picker[name="ff:area_aware_media_player:notification_devices"]')?.hasAttribute("data-area-scoped") ?? null`);
+  check("F01 the media players of the area-aware media player are limited to the Area", scoped === true, String(scoped));
+
+  await open();
+  await browser.evaluate(setFeature("wasp_in_a_box", true));
+  await browser.evaluate(setField("ff:wasp_in_a_box:delay", "120"));
+  await browser.evaluate(`(async () => { const box = ${RETAINED_FORM}.querySelector('input[type=checkbox][name="ff:wasp_in_a_box:wasp_device_classes"][value="occupancy"]'); box.checked = false; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return true; })()`);
+  await browser.evaluate(setFeature("fan_groups", true));
+  await browser.evaluate(setField("ff:fan_groups:setpoint", "21"));
+  await browser.evaluate(setFeature("wasp_in_a_box", false));
+  await browser.evaluate(setFeature("wasp_in_a_box", true));
+  const kept = await browser.evaluate(section("wasp_in_a_box"));
+  check("F01 disabling and re-enabling a feature keeps its changed settings", kept && kept.values["ff:wasp_in_a_box:delay"] === "120", JSON.stringify(kept?.values));
+  const payload = await submitRetained(browser);
+  check("F01 the changed feature settings are saved", payload && sortedJson(payload.features?.wasp_in_a_box) === sortedJson({ delay: 120, wasp_timeout: 0, wasp_device_classes: ["motion"] }) && payload.features?.fan_groups?.setpoint === 21, JSON.stringify(payload?.features));
+
+  await browser.evaluate(mountCode({ admin: true, language: "en" }));
+  await waitFor(browser, `${text()}.includes("Connected")`);
+  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const base = p._data.config.areas[0]; p._data.config.areas.push({ ...JSON.parse(JSON.stringify(base)), area_id: "interior", name: "Interior", type: "meta", options: { type: "meta", features: {} }, available_features: ["media_player_groups", "light_groups", "cover_groups", "climate_control", "aggregates", "health"] }); return true; })()`);
+  await clickByText(browser, "Area management");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='interior']") !== null`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='interior']").click()`);
+  await waitFor(browser, `${RETAINED_FORM} !== null`);
+  const offered = await browser.evaluate(`[...${RETAINED_FORM}.querySelectorAll('[data-feature-choices] input[type=checkbox]')].map((box) => box.name.slice(8))`);
+  check("F01 a Meta Area offers only the features available to Meta Areas", JSON.stringify([...(offered || [])].sort()) === JSON.stringify(["aggregates", "climate_control", "cover_groups", "health", "light_groups", "media_player_groups"]), JSON.stringify(offered));
+}
+
 const viewport = { width: 1280, height: 900 };
 const browser = await launch();
 try {
@@ -2742,6 +2792,7 @@ try {
     await d02d03Regression(browser);
     await d05Regression(browser);
     await retainedRegression(browser);
+    await featureFormRegression(browser);
     check("no JavaScript errors", browser.errors.length === 0, browser.errors.slice(0, 3).join(" | "));
     const failed = results.filter((r) => !r.pass);
     for (const r of results) console.log((r.pass ? "PASS " : "FAIL ") + r.name + (r.pass || !r.detail ? "" : "  [" + r.detail + "]"));

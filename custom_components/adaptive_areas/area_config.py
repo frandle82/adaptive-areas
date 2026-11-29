@@ -13,6 +13,30 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 
 from custom_components.adaptive_areas.const import (
+    ALL_BINARY_SENSOR_DEVICE_CLASSES,
+    ALL_SENSOR_DEVICE_CLASSES,
+    AREA_STATE_EXTENDED,
+    AREA_STATE_OCCUPIED,
+    AREA_STATE_SLEEP,
+    CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
+    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
+    CONF_FAN_GROUPS_REQUIRED_STATE,
+    CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
+    CONF_FEATURE_AGGREGATION,
+    CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER,
+    CONF_FEATURE_BLE_TRACKERS,
+    CONF_FEATURE_FAN_GROUPS,
+    CONF_FEATURE_HEALTH,
+    CONF_FEATURE_PRESENCE_HOLD,
+    CONF_FEATURE_ROOM_USAGE,
+    CONF_FEATURE_WASP_IN_A_BOX,
+    CONF_HEALTH_SENSOR_DEVICE_CLASSES,
+    CONF_NOTIFY_STATES,
+    CONF_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
+    CONFIGURABLE_FEATURES,
+    DISTRESS_SENSOR_CLASSES,
+    FAN_GROUPS_ALLOWED_TRACKED_DEVICE_CLASS,
+    WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
     CONF_EXCLUDE_ENTITIES,
     CONF_RETAINED_FEATURES,
     CONF_AREA_ILLUMINANCE_SENSOR,
@@ -103,6 +127,59 @@ def _available_features(config: Mapping[str, Any]) -> list[str]:
     else:
         features = CONF_FEATURE_LIST_META
     return [feature for feature in features if feature != CONF_FEATURE_SWITCH_GROUPS]
+
+
+# Choices of the panel's feature sections. Same sources as the Options Flow steps
+# `feature_conf_<feature>`, so both offer the same values.
+_FEATURE_FORM_CHOICES: dict[str, dict[str, list[str]]] = {
+    CONF_FEATURE_AGGREGATION: {
+        CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES: sorted(
+            ALL_BINARY_SENSOR_DEVICE_CLASSES
+        ),
+        CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: sorted(ALL_SENSOR_DEVICE_CLASSES),
+    },
+    CONF_FEATURE_ROOM_USAGE: {},
+    CONF_FEATURE_FAN_GROUPS: {
+        CONF_FAN_GROUPS_REQUIRED_STATE: [AREA_STATE_OCCUPIED, AREA_STATE_EXTENDED],
+        CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS: list(
+            FAN_GROUPS_ALLOWED_TRACKED_DEVICE_CLASS
+        ),
+    },
+    CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER: {
+        CONF_NOTIFY_STATES: [AREA_STATE_OCCUPIED, AREA_STATE_EXTENDED, AREA_STATE_SLEEP]
+    },
+    CONF_FEATURE_PRESENCE_HOLD: {},
+    CONF_FEATURE_BLE_TRACKERS: {},
+    CONF_FEATURE_WASP_IN_A_BOX: {
+        CONF_WASP_IN_A_BOX_WASP_DEVICE_CLASSES: sorted(
+            WASP_IN_A_BOX_WASP_DEVICE_CLASSES
+        )
+    },
+    CONF_FEATURE_HEALTH: {CONF_HEALTH_SENSOR_DEVICE_CLASSES: DISTRESS_SENSOR_CLASSES},
+}
+
+
+def _plain(value: Any) -> Any:
+    """Return a JSON value; device class enums become their string value."""
+    if isinstance(value, list | tuple | set):
+        return [_plain(item) for item in value]
+    if isinstance(value, str):
+        return str(value)
+    return value
+
+
+def feature_form_options() -> dict[str, dict[str, dict[str, Any]]]:
+    """Return schema defaults and choices of the panel's feature sections."""
+    return {
+        feature: {
+            "defaults": {
+                key: _plain(value)
+                for key, value in CONFIGURABLE_FEATURES[feature]({}).items()
+            },
+            "choices": {key: _plain(items) for key, items in choices.items()},
+        }
+        for feature, choices in _FEATURE_FORM_CHOICES.items()
+    }
 
 
 def validate_area_options(
