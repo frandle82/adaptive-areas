@@ -50,8 +50,11 @@ from custom_components.adaptive_areas.const import (
     DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
     DEFAULT_HEALTH_SENSOR_DEVICE_CLASSES,
     AdaptiveAreasFeatureInfoAggregates,
+    AdaptiveAreasFeatureInfoBLETrackers,
     AdaptiveAreasFeatureInfoHealth,
+    AdaptiveAreasFeatureInfoPresenceTracking,
     AdaptiveAreasFeatureInfoRoomUsage,
+    AdaptiveAreasFeatureInfoWaspInABox,
     DOMAIN,
 )
 from custom_components.adaptive_areas.base.entities import BinaryAdaptiveEntity
@@ -121,6 +124,18 @@ def discover_binary_aggregate_source_groups(
         )[1]
         for device_class in allowed
     }
+    # The Area's own presence chain (Area state, BLE tracker monitor, Wasp in a Box)
+    # is a result of its presence logic, never a source. As a source of the Area's
+    # occupancy or presence aggregate it would echo the Area state, and Wasp in a Box
+    # reads that aggregate back as a wasp (feedback loop that never releases the Area).
+    own_presence_chain = {
+        generated_ids(feature_info, BINARY_SENSOR_DOMAIN, area.slug)[1]
+        for feature_info in (
+            AdaptiveAreasFeatureInfoPresenceTracking,
+            AdaptiveAreasFeatureInfoBLETrackers,
+            AdaptiveAreasFeatureInfoWaspInABox,
+        )
+    }
     grouped: dict[str, list[str]] = {}
     for entity_id in sorted(entity_ids):
         state = area.hass.states.get(entity_id)
@@ -132,11 +147,15 @@ def discover_binary_aggregate_source_groups(
         )
         if device_class not in allowed:
             continue
-        # Never aggregate this Area's own aggregates, whatever their entity ID is.
+        # Never aggregate this Area's own aggregates or its own presence chain,
+        # whatever their entity ID is.
         if (
             entry is not None
             and entry.platform == DOMAIN
-            and entry.unique_id in own_aggregates
+            and (
+                entry.unique_id in own_aggregates
+                or entry.unique_id in own_presence_chain
+            )
         ):
             continue
         grouped.setdefault(device_class, []).append(entity_id)

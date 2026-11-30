@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Wasp in a Box never released an Area after a Home Assistant restart or an integration reload. The Area's occupancy aggregate contained the Area's own state sensor, and Wasp in a Box reads that aggregate as a wasp, so the occupied Area kept the wasp and the wasp kept the Area occupied, also after the door opened. An Area's binary aggregates no longer use the Area's own presence chain (Area state, BLE tracker monitor, Wasp in a Box sensor) as sources; the illuminance threshold stays a source. Meta Areas are unchanged.
+
+### Upgrade notes
+
+- An occupancy or presence aggregate that reached the minimum number of sources only through the Area's own state, BLE monitor or Wasp in a Box sensor is no longer created; Home Assistant removes its entity, and automations using it lose it. Entity IDs and unique IDs of the remaining aggregates are unchanged. No configuration migration.
+
 ## 1.7.0-rc.10 - 2026-11-30
 
 Pre-release for practical validation. This is not a stable release. RC.10 redesigns the Adaptive Areas panel: navigation, Area cards, the Area configuration and the analysis. Only the panel changes. Light, climate and presence decisions, the backend, the configuration schema and all interfaces are unchanged. Area Climate is unchanged.

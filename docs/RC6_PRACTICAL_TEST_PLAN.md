@@ -49,4 +49,16 @@ If a fault occurs: first save the diagnostics export, the Area configuration (pa
 23. Reload and restart: no switching without a state change; the initial decision follows the current state.
 24. Meta ALL with partial occupancy: no OFF while a child Area is occupied.
 
+## 5. Wasp in a Box after restart and reload (regression, unreleased fix)
+
+Status: **pending, not executed.** Applies to builds that contain the fix "prevent self-referencing presence sources" (CHANGELOG, Unreleased); automated coverage: `tests/test_aggregate_own_sources.py` (first setup, reload, restart).
+
+Test Area: Aggregation and Wasp in a Box enabled, at least one motion and one door sensor (if the Area has only one of each, set the aggregate minimum to 1).
+
+25. Before the test: note the Area's occupancy and presence aggregates and their `entity_id` attribute.
+26. Detect presence (motion) with the door closed: Area occupied, Wasp in a Box on.
+27. Restart Home Assistant (repeat once with an integration reload instead of a restart). With the door still closed and no motion, the Area stays occupied (wasp in the box).
+28. Open the door and leave the Area without further motion: Wasp in a Box turns off, the Area clears after its configured timeout. Before the fix it stayed occupied.
+29. The occupancy and presence aggregates list only real sensors in `entity_id`, never the Area state, BLE monitor or Wasp in a Box sensor; automations that used an aggregate which disappeared are noted.
+
 The scope of a renewed stability observation is decided separately after the final diff review.
