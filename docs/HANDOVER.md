@@ -1,5 +1,10 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (RC.10, 2026-11-30)
+
+- Branch `fix/1.7.0-completion`: Panel-Redesign nach freigegebenem Prototyp (Details in `CURRENT_STATE.md`). Nur Frontend und Dashboard-Texte; Backend unverändert.
+- Offen: praktische HAOS-Abnahme (insbesondere `ha-switch` im echten Frontend, Bereichsicons, Theme-Farben); reale Ladezeiten weiterhin getrennter Auftrag; Entwicklungsstopp bis zur Abnahme.
+
 ## Fortsetzungspunkt (RC.9, 2026-11-29)
 
 - Branch `fix/1.7.0-completion`. RC.9: System Health korrigiert, Panel-Abschnitte für die übrigen Funktionen, Ladezeiten gemessen ohne Änderung (Details und Messwerte in `CURRENT_STATE.md`).
