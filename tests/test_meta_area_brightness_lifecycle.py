@@ -21,10 +21,16 @@ pytestmark = pytest.mark.usefixtures("multi_area")
 
 
 def _meta(hass: HomeAssistant):
+    """Return the interior Meta-Area: a fixed Meta-Area with at least three children.
+
+    The tests index up to the third child. The first Meta-Area in runtime order is not
+    fixed: entries are set up concurrently and a reloaded Meta-Area is registered again.
+    """
     for area in iter_runtime_areas(hass):
-        if area.is_meta() and area.get_child_areas():
+        if area.is_meta() and area.slug == "interior":
+            assert len(area.get_child_areas()) >= 3
             return area
-    raise AssertionError("no meta area with children in the fixture")
+    raise AssertionError("no interior meta area in the fixture")
 
 
 def _child_entity(slug: str) -> str:

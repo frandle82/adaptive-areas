@@ -33,6 +33,10 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 - Not allowed: a stable Home Assistant version as beta, an old pytest pin, test shims, skipping the job, or marking it non-blocking.
 - Exit condition: a `pytest-homeassistant-custom-component` release that supports the beta version. Then the job must run tests and pass.
 
+## Meta Area reloads in tests (2026-11-30)
+
+Config entries are set up concurrently. Since the logbook texts are read in the executor during the first entry's setup, the setup order of legacy single-Area entries varies between runs: a child Area can finish after its Meta Areas. Production handles that with a debounced Meta Area reload (`AdaptiveMetaArea.schedule_reload`), which `async_block_till_done` does not wait for. `tests/helpers.py` (`init_integration`) therefore calls `async_settle_meta_area_reloads`: while a Meta Area has a reload pending, it advances the clock past the debounce and waits, and it fails the setup if the reloads do not settle within a few rounds. Tests that set up an entry later (for example `tests/test_meta_area_late_child.py`) call it themselves.
+
 ## Selection rules
 
 - Behavior changes require affected tests and, for broad changes, `scripts/test stable`.
