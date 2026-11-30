@@ -990,9 +990,15 @@ class AdaptiveMetaArea(AdaptiveArea):
             area_id,
             str(self.child_areas),
         )
-        if area_type == self.id or any(
-            area.id == area_id and area.slug in self.child_areas
-            for area in iter_runtime_areas(self.hass)
+        # A floor Meta Area matches its children by floor: a child loaded after this
+        # Meta Area is not in `child_areas` yet, so that list cannot decide.
+        if (
+            area_type == self.id
+            or (self.floor_id is not None and floor_id == self.floor_id)
+            or any(
+                area.id == area_id and area.slug in self.child_areas
+                for area in iter_runtime_areas(self.hass)
+            )
         ):
             self.schedule_reload(initial_load)
 
