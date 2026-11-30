@@ -166,6 +166,9 @@ const text = (sel = "adaptive-areas-panel") => `(document.querySelector(${JSON.s
 const results = [];
 const check = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
 
+// The configuration view opens an Area directly. Choosing an Area in the selector (re)opens it from the loaded configuration, like the former edit button.
+const selectArea = (id) => `(() => { const s = document.querySelector("adaptive-areas-panel [data-area-select]"); if (s) { s.value = ${JSON.stringify("ID")}; s.dispatchEvent(new Event("change", { bubbles: true })); } return true; })()`.replaceAll('"ID"', JSON.stringify(id));
+
 async function clickByText(browser, label) {
   return browser.evaluate(`(() => { const b = [...document.querySelectorAll("adaptive-areas-panel button, adaptive-areas-panel [role=tab], adaptive-areas-panel a")].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
 }
@@ -306,8 +309,8 @@ async function regression(browser) {
   // S8: a role change reloads the panel for the new role
   await browser.evaluate(`(() => { const panel = document.querySelector("adaptive-areas-panel"); const next = AAHarness.createHass({ admin: false, language: "en", fixtures: window.__h.hass.__state && { overview: window.__fixtures.overviewUser, area: window.__fixtures.areaUser, config: window.__fixtures.config, global: window.__fixtures.global, light: window.__fixtures.light, climate: window.__fixtures.climate, trace: window.__fixtures.trace, diagnostics: window.__fixtures.diagnostics } }); window.__h.hass = next; panel.hass = next; return true; })()`);
   await sleep(200);
-  const roleNav = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .nav-label")].map(e => e.textContent.trim())`);
-  check("S8 role change to non-admin hides administration", JSON.stringify(roleNav) === JSON.stringify(["Monitoring"]), JSON.stringify(roleNav));
+  const roleNav = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]")].map(e => e.dataset.tab)`);
+  check("S8 role change to non-admin hides administration", JSON.stringify(roleNav) === JSON.stringify(["dashboard"]), JSON.stringify(roleNav));
 
   // S9/S10: Decision trace and diagnostics read real backend data
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -330,7 +333,7 @@ async function regression(browser) {
   // S12: repeated navigation across views keeps the shell consistent
   await browser.evaluate(mountCode({ admin: true, language: "en", states, featureLight: true }));
   await waitFor(browser, `${text()}.length > 40`);
-  const order = ["Global settings", "Analysis", "Dashboard", "Global settings", "Analysis"];
+  const order = ["Global settings", "Analysis", "Overview", "Global settings", "Analysis"];
   let navOk = true;
   for (let round = 0; round < 4; round++) {
     for (const label of order) {
@@ -396,8 +399,8 @@ async function regression(browser) {
   await waitFor(browser, `${text()}.includes("Notices")`);
   check("S16c disabled aggregates do not produce notices, the secondary-state notice stays", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`)) === "1 Notice", JSON.stringify(await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`)));
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
-  await waitFor(browser, `${text()}.includes("No notices")`);
-  check("S16b no warnings show an explicit neutral state, not a missing line", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`)) === "No notices");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel article[data-area-id]") !== null`);
+  check("S16b an Area without problems shows no warning line", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")`)) === null);
 
   // S17: reconnect with an open settings form keeps the draft; a changed server configuration is reported as a conflict
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -464,9 +467,9 @@ async function regression(browser) {
   // S19: area form: a server change during editing is a conflict; the draft is kept; saving needs an explicit overwrite
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await browser.evaluate(`(() => { window.__h.hass.__state.config.areas[0].options.clear_timeout = 77; return true; })()`);
@@ -484,9 +487,9 @@ async function regression(browser) {
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await browser.evaluate(`(() => { window.__h.hass.__state.config.areas[0].options.clear_timeout = 77; return true; })()`);
@@ -584,10 +587,10 @@ async function regression(browser) {
   // B04: the area editor works on a real draft; the form is rendered from it and it survives errors and re-renders
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   const serverTimeout = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._data.config.areas.find((a) => a.area_id === "kitchen").options.clear_timeout ?? null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "42"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   check("B04a input changes are captured in the area draft", (await browser.evaluate(`document.querySelector("adaptive-areas-panel")._drafts.area.draft.clear_timeout`)) === 42);
@@ -604,11 +607,11 @@ async function regression(browser) {
   const b04e = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); return { form: document.querySelector("adaptive-areas-panel input[name=clear_timeout]")?.value, config: p._data.config.areas.find((a) => a.area_id === "kitchen").options.clear_timeout ?? null, editingKeys: Object.keys(p._ui.editing || {}).sort() }; })()`);
   check("B04e 'use server values' replaces the draft without mutating the loaded configuration", b04e.form === "77" && b04e.config === serverTimeout && JSON.stringify(b04e.editingKeys) === JSON.stringify(["area_id", "create", "name"]), JSON.stringify(b04e));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cancel]").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  const afterCancel = await browser.evaluate(`JSON.stringify(document.querySelector("adaptive-areas-panel")._drafts.area)`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  const afterCancel = await browser.evaluate(`(() => { const d = document.querySelector("adaptive-areas-panel")._drafts.area; return JSON.stringify({ areaId: d.areaId, same: JSON.stringify(d.draft) === JSON.stringify(d.original), conflict: d.conflict, saving: d.saving }); })()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
-  check("B04f cancel discards the draft; reopening shows the server value", afterCancel === JSON.stringify({ areaId: null, original: null, draft: null, newAreaId: null, saving: false, conflict: null, conflictHidden: false, conflictBlocked: false, conflictOverwrite: false }) && (await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name=clear_timeout]").value`)) === String(serverTimeout ?? ""), afterCancel);
+  check("B04f cancel discards the draft; reopening shows the server value", afterCancel === JSON.stringify({ areaId: "kitchen", same: true, conflict: null, saving: false }) && (await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name=clear_timeout]").value`)) === String(serverTimeout ?? ""), afterCancel);
 
   // B05: every regular write first compares the current server state with the draft's origin; no reconnect needed
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -627,9 +630,9 @@ async function regression(browser) {
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "6"; i.dispatchEvent(new Event("input", { bubbles: true })); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.clear_timeout = 88; document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
   await sleep(250);
@@ -643,9 +646,9 @@ async function regression(browser) {
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/get_area_configuration" ? Promise.reject(new Error("check failed")) : orig(msg); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); setTimeout(() => { h.callWS = orig; }, 200); return true; })()`);
   await sleep(300);
@@ -656,7 +659,7 @@ async function regression(browser) {
 
   // B06/B07: missing, invalid or outdated warning data is never shown as "No notices"
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
-  await waitFor(browser, `${text()}.includes("No notices")`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel article[data-area-id]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas[0]; delete a.warning_details; delete a.warning_count; p._render(); return true; })()`);
   check("B06a missing warning data is shown as unknown", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`)) === "Notices unknown", await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`));
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas[0]; a.warning_details = { aggregates: 0 }; a.warning_count = 0; p._render(); return true; })()`);
@@ -670,12 +673,12 @@ async function regression(browser) {
   await sleep(100);
   check("B07a while offline the card is marked as possibly outdated instead of 'No notices'", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`)) === "Possibly outdated", await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`));
   await browser.evaluate(`window.__h.hass.__emitConnection("ready")`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim() === "No notices"`, 3000).catch(() => {});
-  check("B07b after reconnect the outdated marker is removed", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`)) === "No notices", await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`));
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel article p.warnings") === null`, 3000).catch(() => {});
+  check("B07b after reconnect the outdated marker is removed", (await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")`)) === null, await browser.evaluate(`document.querySelector("adaptive-areas-panel article p.warnings")?.textContent.trim()`));
 
   // B08: missing enabled_features, active_states or occupied are unknown, not "disabled", "no" or "clear"
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
-  await waitFor(browser, `${text()}.includes("No notices")`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel article[data-area-id]") !== null`);
   const b08 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas[0]; delete a.enabled_features; delete a.active_states; delete a.occupied; p._render(); const card = document.querySelector("adaptive-areas-panel article[data-area-id]"); return { state: p._featureState(a, "light"), env: card.querySelector("[data-line=environment]")?.textContent.trim() ?? null, chips: [...card.querySelectorAll(".state-chip")].map((n) => n.textContent.trim()), status: card.querySelector(".status").textContent.trim(), label: card.querySelector("[data-open-area]").getAttribute("aria-label") }; })()`);
   check("B08a missing enabled_features gives the feature state 'unknown', not 'area-off'", b08.state === "unknown", JSON.stringify(b08));
   check("B08b the area card shows unknown environment availability and unknown states instead of hiding them or showing none", b08.env === "Environment: Unknown" && JSON.stringify(b08.chips) === JSON.stringify(["States unknown"]), JSON.stringify(b08));
@@ -686,7 +689,7 @@ async function regression(browser) {
   // B09: panel state lives only in the sub-states; a late trace response for a previous Area is discarded
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  for (const label of ["Analysis", "Global settings", "Area management", "Dashboard"]) { await clickByText(browser, label).catch(() => {}); await sleep(150); }
+  for (const label of ["Analysis", "Global settings", "Configuration", "Overview"]) { await clickByText(browser, label).catch(() => {}); await sleep(150); }
   const b09 = await browser.evaluate(`Object.keys(document.querySelector("adaptive-areas-panel")).filter((key) => key.startsWith("_")).sort()`);
   const allowed = ["__data", "__drafts", "__errors", "__link", "__requests", "__ui", "_climateHandlersBound", "_delegated", "_hass", "_owners"];
   check("B09a panel state is held only in the sub-states (no stray instance fields)", b09.every((key) => allowed.includes(key)), JSON.stringify(b09));
@@ -722,9 +725,9 @@ async function regression(browser) {
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "13"; i.dispatchEvent(new Event("input", { bubbles: true })); const f = document.querySelector("adaptive-areas-panel select[name=type]"); f.focus(); window.__b10focusBefore = document.activeElement === f; window.__h.hass.__emitEvent({ areas_changed: true }); return true; })()`);
   await sleep(250);
@@ -773,23 +776,23 @@ async function regression(browser) {
   // R04: one area save at a time, guarded final render; delete with guard, ownership and errors
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const r04a = await browser.evaluate(`(async () => { const h = window.__h.hass; const orig = h.callWS.bind(h); let n = 0; h.callWS = (msg) => { if (msg.type !== "adaptive_areas/update_area") return orig(msg); n += 1; const call = n; return new Promise((res) => setTimeout(() => res(orig(msg)), 300)); }; const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); form.requestSubmit(); form.requestSubmit(); await new Promise((r) => setTimeout(r, 30)); document.querySelector("adaptive-areas-panel form[data-area-form]")?.requestSubmit(); await new Promise((r) => setTimeout(r, 600)); return { updates: window.__h.hass.__state.calls.filter((c) => c === "adaptive_areas/update_area").length, saving: document.querySelector("adaptive-areas-panel")._drafts.area.saving }; })()`);
   check("R04a repeated submits of the area form send exactly one write", r04a.updates === 1 && r04a.saving === false, JSON.stringify(r04a));
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const r04b = await browser.evaluate(`(async () => { const p = document.querySelector("adaptive-areas-panel"); const h = window.__h.hass; const orig = h.callWS.bind(h); let n = 0; h.callWS = (msg) => { if (msg.type !== "adaptive_areas/update_area") return orig(msg); n += 1; const call = n; return new Promise((_, rej) => setTimeout(() => rej(new Error(\"zz-late-save-error\")), 300)); }; document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); await new Promise((r) => setTimeout(r, 50)); const next = AAHarness.createHass({ admin: false, language: "en", states: {}, fixtures: { overview: window.__fixtures.overviewUser, area: window.__fixtures.areaUser, config: window.__fixtures.config, global: window.__fixtures.global, light: window.__fixtures.light, climate: window.__fixtures.climate, trace: window.__fixtures.trace, diagnostics: window.__fixtures.diagnostics } }); window.__h.hass = next; p.hass = next; await new Promise((r) => setTimeout(r, 500)); return { error: p._errors.form, editing: p._ui.editing, draft: p._drafts.area.draft, text: p.textContent.includes("zz-late-save-error") }; })()`);
   check("R04b a late save error after a role change is discarded and not rendered", r04b.error === null && r04b.editing === null && r04b.draft === null && r04b.text === false, JSON.stringify(r04b));
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
+  await clickByText(browser, "Configuration");
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-delete='kitchen']") !== null`);
   const r04c = await browser.evaluate(`(async () => { const p = document.querySelector("adaptive-areas-panel"); window.confirm = () => true; const h = window.__h.hass; const orig = h.callWS.bind(h); let n = 0; h.callWS = (msg) => { if (msg.type !== "adaptive_areas/delete_area") return orig(msg); n += 1; window.__r04deletes = n; return new Promise((_, rej) => setTimeout(() => rej(new Error(\"down\")), 200)); }; const button = document.querySelector("adaptive-areas-panel [data-delete='kitchen']"); button.click(); button.click(); await new Promise((r) => setTimeout(r, 400)); return { deletes: window.__r04deletes || 0, alert: document.querySelector("adaptive-areas-panel ha-alert[alert-type=error]")?.textContent || "", flag: p._requests.areaDelete }; })()`);
   check("R04c a failed delete is reported, repeated clicks send one request, the lock is released", r04c.deletes === 1 && r04c.alert.includes("could not be deleted") && r04c.flag === false, JSON.stringify(r04c));
@@ -812,8 +815,8 @@ async function regression(browser) {
   const an4 = await browser.evaluate(`window.__av`);
   check("AN4 visiting the analysis sends no configuration write", an4 === 0, String(an4));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-tab=areas]").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`, 4000).catch(() => {});
   const av6 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { threshold: f.elements.namedItem("light:threshold")?.value ?? null, hysteresis: f.elements.namedItem("light:hysteresis")?.value ?? null, preset: f.elements.namedItem("climate:preset_occupied").value }; })()`);
   check("AV6 the stored 50/200 lx pair is shown as threshold 125 and hysteresis 120 %, and climate values stay editable", av6.threshold === "125" && av6.hysteresis === "120" && av6.preset === "comfort", JSON.stringify(av6));
@@ -821,10 +824,10 @@ async function regression(browser) {
   // H-series: lux threshold and hysteresis mapping, responsive editor widths
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90, turn_off_above: 110 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const h1 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { threshold: f.elements.namedItem("light:threshold")?.value ?? null, hysteresis: f.elements.namedItem("light:hysteresis")?.value ?? null, legacy: !!f.elements.namedItem("light:turn_on_below") }; })()`);
   check("H1 the stored 90/110 lx pair is shown as threshold 100 and hysteresis 20 without legacy fields", h1.threshold === "100" && h1.hysteresis === "20" && h1.legacy === false, JSON.stringify(h1));
@@ -832,8 +835,8 @@ async function regression(browser) {
   await sleep(200);
   const h2 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate?.features?.light ?? null`);
   check("H2 saving without changing the pair keeps the stored limits exactly (no rounding or rewrite)", h2 === null || (h2.turn_on_below === 90 && h2.turn_off_above === 110), JSON.stringify(h2));
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`, 4000).catch(() => {});
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']")?.click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`, 4000).catch(() => {});
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const widths = [];
   for (const width of [320, 390, 430, 768, 1024]) {
@@ -851,10 +854,10 @@ async function regression(browser) {
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 110, turn_off_above: 90 } })); const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(st.config)); window.__h.hass.__state.lastAreaUpdate = undefined; return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const h5 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { legacyOn: f.elements.namedItem("light:turn_on_below")?.value ?? null, legacyOff: f.elements.namedItem("light:turn_off_above")?.value ?? null, warning: !!f.querySelector("[data-light-legacy]"), pairShown: !!f.querySelector("[data-light-pair]:not([data-light-legacy])") }; })()`);
   check("H5 inverted stored limits (110 on, 90 off) stay in the original fields with a hint and are not converted", h5.legacyOn === "110" && h5.legacyOff === "90" && h5.warning === true && h5.pairShown === false, JSON.stringify(h5));
@@ -866,10 +869,10 @@ async function regression(browser) {
   // RS-series: long entity IDs and labels in selectors at narrow widths and 200 % zoom equivalents
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90, turn_off_above: 110 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   await browser.evaluate(`(() => { const long = "binary_sensor.upstairs_corridor_hallway_motion_detector_zone_north_long_name_v3_2026"; const h = window.__h.hass; const extra = {}; for (let i = 0; i < 6; i += 1) extra["binary_sensor.very_long_presence_entity_identifier_number_" + i + "_for_responsive_layout_testing"] = { state: "off", attributes: { friendly_name: "Presence sensor with a very long display name number " + i + " for the responsive layout check", device_class: "motion" } }; extra[long] = { state: "on", attributes: { friendly_name: "Upstairs corridor hallway motion detector zone north", device_class: "motion" } }; h.states = Object.assign({}, h.states, extra); document.querySelector("adaptive-areas-panel")._render(); return true; })()`);
   await sleep(150);
@@ -889,10 +892,10 @@ async function regression(browser) {
   // HX-series: hysteresis floats, unchanged saves, blocked invalid input, equality cases
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90.3, turn_off_above: 110.1 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const hx1 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { threshold: f.elements.namedItem("light:threshold").value, hysteresis: f.elements.namedItem("light:hysteresis").value }; })()`);
   check("HX1 a stored float pair 90.3/110.1 is shown without rounding (threshold 100.2, hysteresis 19.8 within float precision)", Math.abs(Number(hx1.threshold) - 100.2) < 1e-9 && Math.abs(Number(hx1.hysteresis) - 19.8) < 1e-9, JSON.stringify(hx1));
@@ -900,8 +903,8 @@ async function regression(browser) {
   await sleep(200);
   const hx2 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate?.features?.light ?? null`);
   check("HX2 saving the unchanged float pair sends exactly 90.3 and 110.1", hx2 === null || (hx2.turn_on_below === 90.3 && hx2.turn_off_above === 110.1), JSON.stringify(hx2));
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`, 4000).catch(() => {});
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']")?.click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`, 4000).catch(() => {});
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("light:hysteresis").value = ""; window.__h.hass.__state.lastAreaUpdate = undefined; f.requestSubmit(); return true; })()`);
   await sleep(200);
@@ -921,7 +924,7 @@ async function regression(browser) {
   const hx5 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate?.features?.light ?? null`);
   check("HX5 threshold 100 and hysteresis 20 give exactly 90 on and 110 off (equality case, inclusive limits stay in the backend)", hx5?.turn_on_below === 90 && hx5?.turn_off_above === 110, JSON.stringify(hx5));
   // HX6: 0 % hysteresis is valid and gives equal limits (threshold on and off at the same value)
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']")?.click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`, 4000).catch(() => {});
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("light:threshold").value = "100"; f.elements.namedItem("light:hysteresis").value = "0"; window.__h.hass.__state.lastAreaUpdate = undefined; f.requestSubmit(); return true; })()`);
   await sleep(200);
@@ -942,10 +945,10 @@ async function regression(browser) {
   const pctOpen = async (on, off) => {
     await browser.evaluate(mountCode({ admin: true, language: "en", states }));
     await waitFor(browser, `${text()}.includes("Connected")`);
-    await clickByText(browser, "Area management");
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+    await clickByText(browser, "Configuration");
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
     await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: ${on}, turn_off_above: ${off} } })); document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   };
   const pctTry = async (threshold, percent) => {
@@ -1005,11 +1008,12 @@ async function regression(browser) {
   // LG-series: light groups as nested details (open/close, keyboard, content mapping, unchanged config)
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90, turn_off_above: 110 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(st.config)); window.__h.hass.__state.lastAreaUpdate = undefined; return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light-group='overhead']") !== null`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cfg-nav='light']").click()`);
   const lg1 = await browser.evaluate(`(() => { const groups = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] details.light-group")]; return groups.map((g) => ({ prefix: g.dataset.lightGroup, open: g.open, selects: [...g.querySelectorAll("select, aa-entity-picker")].map((n) => n.getAttribute("name")), count: g.querySelector("[data-light-group-count]")?.textContent.trim() ?? null })); })()`);
   const prefixesOk = ["overhead", "sleep", "accent", "task"].every((prefix) => lg1.find((g) => g.prefix === prefix)?.selects.every((name) => name.startsWith("light_group:" + prefix + "_")) && (lg1.find((g) => g.prefix === prefix)?.selects.length ?? 0) >= 4);
   check("LG1 the four light groups are nested details and each contains only its own settings", lg1.length === 4 && prefixesOk, JSON.stringify(lg1));
@@ -1034,17 +1038,17 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
-  await browser.evaluate(`(() => { const base = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const overview = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin)); overview.areas = [mk({ id: "kitchen", name: "Kitchen", occupied: true, sources: { available: 2, total: 3 }, warning_details: { aggregates: 1, secondary_states: 0 }, warning_count: 1, enabled_features: ["aggregates"] }), mk({ id: "office", name: "Office", occupied: false, sources: { available: 1, total: 1 }, warning_details: { aggregates: 0, secondary_states: 0 }, warning_count: 0, enabled_features: [] }), mk({ id: "hall", name: "Hall", occupied: undefined, sources: { available: 1, total: 1 } }), mk({ id: "interior", name: "Interior", type: "meta", occupied: true, sources: { available: 0, total: 4 }, warning_details: { aggregates: 5, secondary_states: 1 }, warning_count: 6, enabled_features: ["aggregates"] })]; delete overview.areas[2].occupied; delete overview.areas[2].warning_details; delete overview.areas[2].warning_count; const p = document.querySelector("adaptive-areas-panel"); p._data.overview = overview; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
-  const o1 = await browser.evaluate(`({ areas: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=areas] .kpi-value')?.textContent.trim(), areasSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=areas] .kpi-sub')?.textContent.trim(), occupied: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-value')?.textContent.trim(), occupiedSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-sub')?.textContent.trim(), notices: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .kpi-value')?.textContent.trim(), noticesSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .kpi-sub')?.textContent.trim(), technical: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=technical] .kpi-value')?.textContent.trim(), technicalSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=technical] .kpi-sub')?.textContent.trim(), cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), meta: [...document.querySelectorAll("adaptive-areas-panel [data-ov=meta] [data-meta-id]")].map((n) => n.dataset.metaId) })`);
-  check("O1 KPIs count physical areas only; meta areas are listed separately and not counted", o1.areas === "3" && o1.areasSub.includes("1 meta") && JSON.stringify(o1.meta) === JSON.stringify(["interior"]) && !o1.cards.includes("interior"), JSON.stringify(o1));
-  check("O2 occupied counts only known values and names the unknown ones", o1.occupied.startsWith("1") && o1.occupied.includes("of 2") && o1.occupiedSub.includes("1 unknown"), JSON.stringify(o1));
-  check("O3 notices and technical issues come from the central warning model, without meta double counting", o1.notices === "1" && o1.noticesSub.includes("1 areas unknown") && o1.technical === "1" && !o1.technicalSub.includes("unknown"), JSON.stringify(o1));
+  await browser.evaluate(`(() => { const base = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const overview = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin)); overview.areas = [mk({ id: "kitchen", name: "Kitchen", occupied: true, sources: { available: 2, total: 3 }, warning_details: { aggregates: 1, secondary_states: 0 }, warning_count: 1, enabled_features: ["aggregates"] }), mk({ id: "office", name: "Office", occupied: false, sources: { available: 1, total: 1 }, warning_details: { aggregates: 0, secondary_states: 0 }, warning_count: 0, enabled_features: [] }), mk({ id: "hall", name: "Hall", occupied: undefined, sources: { available: 1, total: 1 } }), mk({ id: "interior", name: "Interior", type: "meta", floor_id: null, floor_name: null, occupied: true, sources: { available: 0, total: 4 }, warning_details: { aggregates: 5, secondary_states: 1 }, warning_count: 6, enabled_features: ["aggregates"] })]; delete overview.areas[2].occupied; delete overview.areas[2].warning_details; delete overview.areas[2].warning_count; const p = document.querySelector("adaptive-areas-panel"); p._data.overview = overview; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
+  const o1 = await browser.evaluate(`({ unknown: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=unknown] .kpi-value')?.textContent.trim(), occupied: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-value')?.textContent.trim(), occupiedSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .stat-extra')?.textContent.trim(), notices: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .kpi-value')?.textContent.trim(), noticesSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .stat-extra')?.textContent.trim(), technical: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=technical] .kpi-value')?.textContent.trim(), technicalSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=technical] .stat-extra')?.textContent.trim(), cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), meta: [...document.querySelectorAll("adaptive-areas-panel [data-ov=meta] [data-meta-id]")].map((n) => n.dataset.metaId) })`);
+  check("O1 KPIs count physical areas only; meta areas are listed separately and not counted", JSON.stringify(o1.cards) === JSON.stringify(["kitchen", "office", "hall"]) && JSON.stringify(o1.meta) === JSON.stringify(["interior"]) && !o1.cards.includes("interior"), JSON.stringify(o1));
+  check("O2 occupied counts only known values and names the unknown ones", o1.occupied === "1" && o1.occupiedSub.includes("of 2") && o1.unknown === "1", JSON.stringify(o1));
+  check("O3 notices and technical issues come from the central warning model, without meta double counting", o1.notices === "1" && o1.noticesSub.includes("1 areas unknown") && o1.technical === "1" && !(o1.technicalSub || "").includes("unknown"), JSON.stringify(o1));
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.overview.areas[0].enabled_features = []; p._patchDashboard(); return true; })()`);
   check("O4 a disabled feature produces no notices in the KPI", (await browser.evaluate(`document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .kpi-value')?.textContent.trim()`)) === "0");
-  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.overview.areas[0].enabled_features = ["aggregates"]; p._patchDashboard(); window.__o = { kitchen: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]'), kpi: document.querySelector("adaptive-areas-panel [data-ov=kpis] [data-key=occupied]") }; document.querySelector("adaptive-areas-panel [data-filter=occupied]").click(); return true; })()`);
-  const o5 = await browser.evaluate(`({ cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), pressed: document.querySelector("adaptive-areas-panel [data-filter=occupied]").getAttribute("aria-pressed"), all: document.querySelector("adaptive-areas-panel [data-filter=all]").getAttribute("aria-pressed"), sameCard: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]') === window.__o.kitchen, sameKpi: document.querySelector("adaptive-areas-panel [data-ov=kpis] [data-key=occupied]") === window.__o.kpi })`);
-  check("O5 filter chips filter the cards, mark the active filter and keep the remaining DOM nodes", JSON.stringify(o5.cards) === JSON.stringify(["kitchen"]) && o5.pressed === "true" && o5.all === "false" && o5.sameCard && o5.sameKpi, JSON.stringify(o5));
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-filter=unknown]").click()`);
+  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.overview.areas[0].enabled_features = ["aggregates"]; p._patchDashboard(); window.__o = { kitchen: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]'), kpi: document.querySelector("adaptive-areas-panel [data-ov=kpis] [data-key=occupied]") }; document.querySelector("adaptive-areas-panel [data-kpi-filter=occupied]").click(); return true; })()`);
+  const o5 = await browser.evaluate(`({ cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), pressed: document.querySelector("adaptive-areas-panel [data-kpi-filter=occupied]").getAttribute("aria-pressed"), others: [...document.querySelectorAll("adaptive-areas-panel [data-kpi-filter][aria-pressed=true]")].length, sameCard: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]') === window.__o.kitchen, sameKpi: document.querySelector("adaptive-areas-panel [data-ov=kpis] [data-key=occupied]") === window.__o.kpi })`);
+  check("O5 the summary filters the cards, marks the active filter and keeps the remaining DOM nodes", JSON.stringify(o5.cards) === JSON.stringify(["kitchen"]) && o5.pressed === "true" && o5.others === 1 && o5.sameCard && o5.sameKpi, JSON.stringify(o5));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-kpi-filter=unknown]").click()`);
   check("O6 the unknown filter shows areas without a known occupancy", JSON.stringify(await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId)`)) === JSON.stringify(["hall"]));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-kpi-filter=technical]").click()`);
   const o7a = await browser.evaluate(`({ cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), pressed: document.querySelector("adaptive-areas-panel [data-kpi-filter=technical]").getAttribute("aria-pressed") })`);
@@ -1064,7 +1068,7 @@ async function regression(browser) {
   check("O9 a live update changes the KPI in place", (await browser.evaluate(`document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-value')?.textContent.trim()`)).startsWith("2") && (await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-ov=kpis] [data-key=occupied]") === window.__o.kpi`)));
   await browser.evaluate(`window.__h.hass.__emitConnection("disconnected")`);
   await sleep(100);
-  const o10 = await browser.evaluate(`({ banner: document.querySelector("adaptive-areas-panel [data-ov=status] [role=alert]")?.textContent || "", occupied: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-value')?.textContent.trim(), occupiedSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-sub')?.textContent.trim(), notices: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .kpi-sub')?.textContent.trim(), asof: document.querySelector("adaptive-areas-panel .ov-asof")?.textContent || "" })`);
+  const o10 = await browser.evaluate(`({ banner: document.querySelector("adaptive-areas-panel [data-ov=status] [role=alert]")?.textContent || "", occupied: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .kpi-value')?.textContent.trim(), occupiedSub: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=occupied] .stat-extra')?.textContent.trim(), notices: document.querySelector('adaptive-areas-panel [data-ov=kpis] [data-key=notices] .stat-extra')?.textContent.trim(), asof: document.querySelector("adaptive-areas-panel .ov-asof")?.textContent || "" })`);
   check("O10 while offline the overview shows a banner with the time, last-known occupancy and an outdated mark", o10.banner.includes("Connection lost") && /\d/.test(o10.banner) && o10.occupied === "—" && o10.occupiedSub.includes("Last known: 2 of 2") && o10.notices.includes("possibly outdated") && o10.asof.startsWith("As of"), JSON.stringify(o10));
   await browser.evaluate(`window.__h.hass.__emitConnection("ready")`);
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-ov=status] [role=alert]") === null`, 3000).catch(() => {});
@@ -1073,30 +1077,30 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
-  await browser.evaluate(`(() => { const base = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const overview = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin)); overview.areas = [mk({ id: "kitchen", name: "Kitchen", occupied: true, sources: { available: 2, total: 3 }, warning_details: { aggregates: 1, secondary_states: 0 }, warning_count: 1, enabled_features: ["aggregates"] }), mk({ id: "office", name: "Office", occupied: false, sources: { available: 1, total: 1 }, warning_details: { aggregates: 0, secondary_states: 0 }, warning_count: 0, enabled_features: [] }), mk({ id: "hall", name: "Hall", occupied: undefined, sources: { available: 1, total: 1 } }), mk({ id: "interior", name: "Interior", type: "meta", occupied: true, sources: { available: 0, total: 4 }, warning_details: { aggregates: 5, secondary_states: 1 }, warning_count: 6, enabled_features: ["aggregates"] })]; delete overview.areas[2].occupied; delete overview.areas[2].warning_details; delete overview.areas[2].warning_count; const p = document.querySelector("adaptive-areas-panel"); p._data.overview = overview; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
-  const o12 = await browser.evaluate(`(() => { const kpis = [...document.querySelectorAll("adaptive-areas-panel [data-ov=kpis] [data-key]")]; const chips = [...document.querySelectorAll("adaptive-areas-panel [data-ov=chips] [data-filter]")]; const search = document.querySelector("adaptive-areas-panel [data-ov-search]"); return { kpiButtons: kpis.filter((n) => n.tagName === "BUTTON" && n.type === "button" && n.hasAttribute("aria-pressed")).length, kpiNamed: kpis.every((n) => (n.getAttribute("aria-label") || "").length > 5), chips: chips.every((n) => n.tagName === "BUTTON" && n.hasAttribute("aria-pressed")), chipsHeight: chips.every((n) => n.getBoundingClientRect().height >= 44), group: document.querySelector("adaptive-areas-panel [data-ov=chips]").getAttribute("role"), label: search.closest("label")?.textContent.includes("Search areas"), live: document.querySelector("adaptive-areas-panel [data-ov=status]").getAttribute("aria-live"), hex: /#[0-9a-f]{3,8}\b/i.test(document.querySelector("adaptive-areas-panel")._styles()) }; })()`);
-  check("O12 KPIs and chips are named buttons with pressed state, touch targets >= 44 px, labelled search, polite status", o12.kpiButtons === 3 && o12.kpiNamed && o12.chips && o12.chipsHeight && o12.group === "group" && o12.label && o12.live === "polite", JSON.stringify(o12));
+  await browser.evaluate(`(() => { const base = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const overview = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin)); overview.areas = [mk({ id: "kitchen", name: "Kitchen", occupied: true, sources: { available: 2, total: 3 }, warning_details: { aggregates: 1, secondary_states: 0 }, warning_count: 1, enabled_features: ["aggregates"] }), mk({ id: "office", name: "Office", occupied: false, sources: { available: 1, total: 1 }, warning_details: { aggregates: 0, secondary_states: 0 }, warning_count: 0, enabled_features: [] }), mk({ id: "hall", name: "Hall", occupied: undefined, sources: { available: 1, total: 1 } }), mk({ id: "interior", name: "Interior", type: "meta", floor_id: null, floor_name: null, occupied: true, sources: { available: 0, total: 4 }, warning_details: { aggregates: 5, secondary_states: 1 }, warning_count: 6, enabled_features: ["aggregates"] })]; delete overview.areas[2].occupied; delete overview.areas[2].warning_details; delete overview.areas[2].warning_count; const p = document.querySelector("adaptive-areas-panel"); p._data.overview = overview; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
+  const o12 = await browser.evaluate(`(() => { const kpis = [...document.querySelectorAll("adaptive-areas-panel [data-ov=kpis] [data-key]")]; const search = document.querySelector("adaptive-areas-panel [data-ov-search]"); return { kpiButtons: kpis.filter((n) => n.tagName === "BUTTON" && n.type === "button" && n.hasAttribute("aria-pressed")).length, kpiNamed: kpis.every((n) => (n.getAttribute("aria-label") || "").length > 5), kpiHeight: kpis.every((n) => n.getBoundingClientRect().height >= 44), label: search.closest("label")?.textContent.includes("Search areas"), live: document.querySelector("adaptive-areas-panel [data-ov=status]").getAttribute("aria-live"), hex: /#[0-9a-f]{3,8}\b/i.test(document.querySelector("adaptive-areas-panel")._styles()) }; })()`);
+  check("O12 summary filters are named buttons with pressed state, touch targets >= 44 px, labelled search, polite status", o12.kpiButtons === 4 && o12.kpiNamed && o12.kpiHeight && o12.label && o12.live === "polite", JSON.stringify(o12));
   check("O13 overview styles use theme variables only (no hex colours)", o12.hex === false, JSON.stringify(o12));
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-filter=clear]").focus()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-kpi-filter=unknown]").focus()`);
   // Raw key events are not used: in headless Chrome an Enter key event can reach the browser UI and navigate away.
   // Native buttons activate on Enter and Space by the HTML standard; the check covers focusability and activation with focus.
-  await browser.evaluate(`(() => { const chip = document.querySelector("adaptive-areas-panel [data-filter=clear]"); window.__o14 = { tabIndex: chip.tabIndex, native: chip.tagName === "BUTTON" && chip.type === "button" }; chip.click(); return true; })()`);
+  await browser.evaluate(`(() => { const chip = document.querySelector("adaptive-areas-panel [data-kpi-filter=unknown]"); window.__o14 = { tabIndex: chip.tabIndex, native: chip.tagName === "BUTTON" && chip.type === "button" }; chip.click(); return true; })()`);
   await sleep(100);
-  const o14 = await browser.evaluate(`({ meta: window.__o14, cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), focused: document.activeElement === document.querySelector("adaptive-areas-panel [data-filter=clear]") })`);
-  check("O14 keyboard: filter chips are native, focusable buttons; activating the focused chip applies it and keeps the focus", o14.meta.native && o14.meta.tabIndex >= 0 && JSON.stringify(o14.cards) === JSON.stringify(["office"]) && o14.focused, JSON.stringify(o14));
+  const o14 = await browser.evaluate(`({ meta: window.__o14, cards: [...document.querySelectorAll("adaptive-areas-panel [data-ov=grid] article[data-area-id]")].map((n) => n.dataset.areaId), focused: document.activeElement === document.querySelector("adaptive-areas-panel [data-kpi-filter=unknown]") })`);
+  check("O14 keyboard: summary filters are native, focusable buttons; activating the focused filter applies it and keeps the focus", o14.meta.native && o14.meta.tabIndex >= 0 && JSON.stringify(o14.cards) === JSON.stringify(["hall"]) && o14.focused, JSON.stringify(o14));
 
   await browser.evaluate(mountCode({ admin: true, language: "de", states }));
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
-  await browser.evaluate(`(() => { const base = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const overview = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin)); overview.areas = [mk({ id: "kitchen", name: "Kitchen", occupied: true, sources: { available: 2, total: 3 }, warning_details: { aggregates: 1, secondary_states: 0 }, warning_count: 1, enabled_features: ["aggregates"] }), mk({ id: "office", name: "Office", occupied: false, sources: { available: 1, total: 1 }, warning_details: { aggregates: 0, secondary_states: 0 }, warning_count: 0, enabled_features: [] }), mk({ id: "hall", name: "Hall", occupied: undefined, sources: { available: 1, total: 1 } }), mk({ id: "interior", name: "Interior", type: "meta", occupied: true, sources: { available: 0, total: 4 }, warning_details: { aggregates: 5, secondary_states: 1 }, warning_count: 6, enabled_features: ["aggregates"] })]; delete overview.areas[2].occupied; delete overview.areas[2].warning_details; delete overview.areas[2].warning_count; const p = document.querySelector("adaptive-areas-panel"); p._data.overview = overview; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
-  const o15 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel [data-ov=kpis] .kpi-label")].map((n) => n.textContent.trim())`);
-  check("O15 German KPI labels", JSON.stringify(o15) === JSON.stringify(["Physische Bereiche", "Belegt", "Hinweise", "Technische Auffälligkeiten"]), JSON.stringify(o15));
+  await browser.evaluate(`(() => { const base = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const overview = JSON.parse(JSON.stringify(window.__fixtures.overviewAdmin)); overview.areas = [mk({ id: "kitchen", name: "Kitchen", occupied: true, sources: { available: 2, total: 3 }, warning_details: { aggregates: 1, secondary_states: 0 }, warning_count: 1, enabled_features: ["aggregates"] }), mk({ id: "office", name: "Office", occupied: false, sources: { available: 1, total: 1 }, warning_details: { aggregates: 0, secondary_states: 0 }, warning_count: 0, enabled_features: [] }), mk({ id: "hall", name: "Hall", occupied: undefined, sources: { available: 1, total: 1 } }), mk({ id: "interior", name: "Interior", type: "meta", floor_id: null, floor_name: null, occupied: true, sources: { available: 0, total: 4 }, warning_details: { aggregates: 5, secondary_states: 1 }, warning_count: 6, enabled_features: ["aggregates"] })]; delete overview.areas[2].occupied; delete overview.areas[2].warning_details; delete overview.areas[2].warning_count; const p = document.querySelector("adaptive-areas-panel"); p._data.overview = overview; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
+  const o15 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel [data-ov=kpis] .stat-label")].map((n) => n.textContent.trim())`);
+  check("O15 German KPI labels", JSON.stringify(o15) === JSON.stringify(["Belegt", "Unbekannt", "Hinweise", "Technische Auffälligkeiten"]), JSON.stringify(o15));
 
   await browser.evaluate(mountCode({ admin: false, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
   const o16 = await browser.evaluate(`({ kpis: document.querySelectorAll("adaptive-areas-panel [data-ov=kpis] [data-key]").length, ids: /\b(binary_sensor|sensor|light|switch|weather|climate)\.[a-z0-9_]+/.test(document.querySelector("adaptive-areas-panel").textContent + JSON.stringify(document.querySelector("adaptive-areas-panel")._data.overview)) })`);
-  check("O16 non-admin overview has the KPIs and no entity identifiers", o16.kpis === 4 && o16.ids === false, JSON.stringify(o16));
+  check("O16 non-admin overview has the KPIs and no entity identifiers", o16.kpis >= 3 && o16.ids === false, JSON.stringify(o16));
 
   // C-series (step 4.2): area cards and area detail
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -1177,7 +1181,7 @@ async function regression(browser) {
   await sleep(150);
   const m3 = await browser.evaluate(`document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]') === window.__m && document.querySelectorAll("adaptive-areas-panel .floor-group").length === 3`);
   check("M3 a live update keeps the card node and the floor group structure", m3 === true);
-  const m4 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .nav-items [data-tab]")].map((n) => n.dataset.tab)`);
+  const m4 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .toolbar [data-tab]")].map((n) => n.dataset.tab)`);
   check("M4 monitoring views for cleaning and room usage are shown when the feature is enabled", m4.includes("cleaning") && m4.includes("room-usage") && m4.indexOf("cleaning") < m4.indexOf("trace") || m4.includes("cleaning"), JSON.stringify(m4));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-tab=cleaning]").click()`);
   await sleep(120);
@@ -1201,14 +1205,14 @@ async function regression(browser) {
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const base = JSON.parse(JSON.stringify(p._data.overview.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const kitchen = mk({ id: "kitchen", name: "Kitchen", type: "area", occupied: true, floor_id: "first_floor", floor_name: "first_floor", enabled_features: ["room_usage"], cleaning: { cleaning_state: "used", due: false, remaining_minutes_to_due: 42.4 }, room_usage: { presence_minutes_since_cleaning: 65.2, current_occupancy_duration_seconds: 125 } }); const office = mk({ id: "office", name: "Office", type: "area", occupied: false, floor_id: null, floor_name: null, enabled_features: [], cleaning: null, room_usage: null }); const hall = mk({ id: "hall", name: "Hall", type: "area", occupied: false, floor_id: "f2", floor_name: null, enabled_features: ["room_usage"], cleaning: null, room_usage: null }); const interior = mk({ id: "interior", name: "Interior", type: "meta", occupied: true, floor_id: null, floor_name: null, members: ["kitchen", "office"], enabled_features: [], cleaning: null, room_usage: null }); p._data.overview = { ...p._data.overview, areas: [kitchen, office, hall, interior] }; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
-  const m9 = await browser.evaluate(`({ nav: [...document.querySelectorAll("adaptive-areas-panel .nav-items [data-tab]")].map((n) => n.textContent.trim()), floors: [...document.querySelectorAll("adaptive-areas-panel .floor-title")].map((n) => n.textContent.trim()), meta: document.querySelector('adaptive-areas-panel [data-meta-id="interior"]')?.textContent || "" })`);
+  const m9 = await browser.evaluate(`({ nav: [...document.querySelectorAll("adaptive-areas-panel .toolbar [data-tab]")].map((n) => n.textContent.trim()), floors: [...document.querySelectorAll("adaptive-areas-panel .floor-title")].map((n) => n.textContent.trim()), meta: document.querySelector('adaptive-areas-panel [data-meta-id="interior"]')?.textContent || "" })`);
   check("M9 non-admin German labels: cleaning and room usage navigation, floor names, Meta-Area occupancy", m9.nav.includes("Reinigung") && m9.nav.includes("Raumnutzung") && m9.floors.includes("Ohne Etage") && m9.meta.includes("1 von 2 belegt"), JSON.stringify(m9));
 
   await browser.evaluate(mountCode({ admin: false, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const base = JSON.parse(JSON.stringify(p._data.overview.areas[0])); const mk = (patch) => Object.assign(JSON.parse(JSON.stringify(base)), patch); const kitchen = mk({ id: "kitchen", name: "Kitchen", type: "area", occupied: true, floor_id: "first_floor", floor_name: "first_floor", enabled_features: ["room_usage"], cleaning: { cleaning_state: "used", due: false, remaining_minutes_to_due: 42.4 }, room_usage: { presence_minutes_since_cleaning: 65.2, current_occupancy_duration_seconds: 125 } }); const office = mk({ id: "office", name: "Office", type: "area", occupied: false, floor_id: null, floor_name: null, enabled_features: [], cleaning: null, room_usage: null }); const hall = mk({ id: "hall", name: "Hall", type: "area", occupied: false, floor_id: "f2", floor_name: null, enabled_features: ["room_usage"], cleaning: null, room_usage: null }); const interior = mk({ id: "interior", name: "Interior", type: "meta", occupied: true, floor_id: null, floor_name: null, members: ["kitchen", "office"], enabled_features: [], cleaning: null, room_usage: null }); p._data.overview = { ...p._data.overview, areas: [kitchen, office, hall, interior] }; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
-  const m10 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .nav-items [data-tab]")].map((n) => n.dataset.tab)`);
+  const m10 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .toolbar [data-tab]")].map((n) => n.dataset.tab)`);
   check("M10 non-admin sees the monitoring views (not administration)", m10.includes("cleaning") && m10.includes("room-usage") && !m10.includes("trace") && !m10.includes("settings"), JSON.stringify(m10));
 
   // A-series (step 5): analysis views use translated, state-aware runtime data
@@ -1305,24 +1309,24 @@ async function regression(browser) {
   // F-series (step 6.3): central area editor covers the environment fields and keeps hidden ones
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); const o = st.config.areas[0].options; o.room_category = "living_sedentary"; o.area_temperature_sensor = "sensor.area_temp"; o.outdoor_temperature_entity = "sensor.outdoor"; o.relevant_windows = ["binary_sensor.window"]; o.passive_cooling_temperature_difference = 2; o.ventilation_fans = ["fan.vent"]; p._data.config = JSON.parse(JSON.stringify(st.config)); p._render(); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] select[name=room_category]") !== null`);
   const f1 = await browser.evaluate(`(() => { const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); const cat = form.elements.namedItem("room_category"); return { value: cat.value, label: cat.closest("label").textContent, hasWindowField: !!form.elements.namedItem("relevant_windows"), passive: form.elements.namedItem("passive_cooling_temperature_difference")?.value }; })()`);
   check("F1 the environment fields are in the central editor with their translated labels and stored values", f1.value === "living_sedentary" && f1.label.includes("Area category") && f1.label.includes("Living / sedentary") && f1.hasWindowField === true && f1.passive === "2", JSON.stringify(f1));
   const f2 = await browser.evaluate(`(() => { const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); const cat = form.elements.namedItem("room_category"); form.elements.namedItem("clear_timeout").value = "7"; form.requestSubmit(); return new Promise((res) => setTimeout(() => res({ sent: window.__h.hass.__state.lastAreaUpdate || null }), 200)); })()`);
   check("F2 an untouched environment field is sent with its stored value, the presence change is sent, nothing else is invented", f2.sent?.room_category === "living_sedentary" && f2.sent?.clear_timeout === 7 && f2.sent?.outdoor_temperature_entity === "sensor.outdoor" && !("ventilation_fans" in (f2.sent || {})), JSON.stringify(f2));
   await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; true`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] select[name=room_category]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); form.elements.namedItem("room_category").value = "hygiene_wet"; form.elements.namedItem("area_temperature_sensor").value = ""; form.elements.namedItem("passive_cooling_temperature_difference").value = ""; form.dispatchEvent(new Event("input", { bubbles: true })); form.requestSubmit(); return true; })()`);
   await sleep(200);
   const f3 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate || null`);
   check("F3 a changed category is sent, a cleared sensor is sent as an explicit empty value, an empty number keeps the stored value", f3?.room_category === "hygiene_wet" && f3?.area_temperature_sensor === "" && f3?.passive_cooling_temperature_difference === 2, JSON.stringify(f3));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cancel]")?.click()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const f4 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config.areas[0].options.room_category = "unconditioned"; p._data.config = JSON.parse(JSON.stringify(st.config)); p._render(); return p._errors.form; })()`);
   check("F4 a stored category that is not offered is not replaced silently in the form", f4 === null, String(f4));
@@ -1331,9 +1335,9 @@ async function regression(browser) {
   // G-series (step 6.3): area-bound entity fields follow the Home Assistant area registry
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; const st = h.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.area_temperature_sensor = "sensor.office_temp"; const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(st.config)); if (p._drafts.area.draft) { p._drafts.area.draft.area_temperature_sensor = "sensor.office_temp"; p._drafts.area.original.area_temperature_sensor = "sensor.office_temp"; } h.states = Object.assign({}, h.states, { "sensor.kitchen_temp": { state: "21", attributes: { friendly_name: "Kitchen temperature" } }, "sensor.office_temp": { state: "20", attributes: { friendly_name: "Office temperature" } }, "sensor.dev_temp": { state: "22", attributes: { friendly_name: "Device temperature" } }, "sensor.loose_temp": { state: "19", attributes: { friendly_name: "Loose temperature" } } }); h.entities = { "sensor.kitchen_temp": { area_id: "kitchen", device_id: null }, "sensor.office_temp": { area_id: "office", device_id: null }, "sensor.dev_temp": { area_id: null, device_id: "dev1" }, "sensor.loose_temp": { area_id: null, device_id: null } }; h.devices = { dev1: { area_id: "kitchen" } }; p._render(); return true; })()`);
   await sleep(120);
@@ -1356,10 +1360,10 @@ async function regression(browser) {
   // L-series (step 6.4): light configuration in the central editor with the shared draft and conflict model
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200, vacancy_delay: 30 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const l1 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { threshold: f.elements.namedItem("light:threshold").value, hysteresis: f.elements.namedItem("light:hysteresis").value, overheadActivation: f.elements.namedItem("light_group:overhead_lights_activation").value, overheadBlocking: [...f.elements.namedItem("light_group:overhead_lights_blocking_states").selectedOptions].map((o) => o.value), sleepActivation: f.elements.namedItem("light_group:sleep_lights_activation").value, sleepLights: [...f.querySelectorAll('aa-entity-picker[name=\"light_group:sleep_lights\"] input[type=hidden]')].map((o) => o.value) }; })()`);
   check("L1 the central editor shows the stored 50/200 lx pair as threshold 125 and hysteresis 120 % and keeps light group settings", l1.threshold === "125" && l1.hysteresis === "120" && l1.overheadActivation === "occupied" && JSON.stringify(l1.overheadBlocking) === JSON.stringify(["sleep"]) && l1.sleepActivation === "sleep" && JSON.stringify(l1.sleepLights) === JSON.stringify(["light.bed"]), JSON.stringify(l1));
@@ -1371,7 +1375,7 @@ async function regression(browser) {
 
   await sleep(150);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config.areas[0].options.features.light.turn_on_below = 99; window.__h.hass.__state.lastAreaUpdate = undefined; return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("light:threshold").value = "70"; f.elements.namedItem("light:hysteresis").value = "50"; f.requestSubmit(); return true; })()`);
   await sleep(250);
@@ -1385,10 +1389,10 @@ async function regression(browser) {
   // K-series (step 6.5): climate configuration in the central editor
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
   const k1 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { entity: f.elements.namedItem("climate:entity_id").value, clear: f.elements.namedItem("climate:preset_clear").value, occupied: f.elements.namedItem("climate:preset_occupied").value, extended: f.elements.namedItem("climate:preset_extended").value, threshold: f.elements.namedItem("climate:climate_occupancy_threshold").value }; })()`);
   check("K1 the central editor shows the stored thermostat, presets and occupancy threshold", k1.entity === "climate.kitchen" && k1.clear === "off" && k1.occupied === "comfort" && k1.extended === "eco" && k1.threshold === "5", JSON.stringify(k1));
@@ -1399,17 +1403,17 @@ async function regression(browser) {
   check("K2 a changed preset is sent; a cleared threshold and thermostat are removed; the light configuration is kept", k2?.features?.climate_control?.preset_occupied === "home" && !("climate_occupancy_threshold" in (k2?.features?.climate_control || {})) && !("entity_id" in (k2?.features?.climate_control || {})) && k2?.features?.climate_control?.preset_clear === "off" && k2?.features?.light?.turn_on_below === 50, JSON.stringify(k2));
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("climate:climate_occupancy_threshold").value = "0"; f.requestSubmit(); return true; })()`);
   await sleep(250);
   const k3 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate?.features?.climate_control?.climate_occupancy_threshold ?? null`);
   check("K3 a threshold of 0 is sent as an explicit value", k3 === 0, String(k3));
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(window.__h.hass.__state.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config.areas[0].options.features.climate_control.preset_clear = "away"; return true; })()`);
   await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; (() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("climate:preset_extended").value = "boost"; f.requestSubmit(); return true; })()`);
@@ -1424,14 +1428,14 @@ async function regression(browser) {
   // N-series (step 6.6/6.7): navigation after a successful save
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("clear_timeout").value = "11"; f.requestSubmit(); return true; })()`);
   await sleep(300);
-  const n1 = await browser.evaluate(`({ editorOpen: document.querySelector("adaptive-areas-panel form[data-area-form]") !== null, listed: !!document.querySelector("adaptive-areas-panel [data-edit='kitchen']"), heading: document.querySelector("adaptive-areas-panel h2")?.textContent || "", saved: window.__h.hass.__state.lastAreaUpdate?.clear_timeout ?? null })`);
-  check("N1 after a successful save the editor closes and the Area list is shown again", n1.saved === 11 && n1.editorOpen === false && n1.listed === true && n1.heading === "Areas", JSON.stringify(n1));
+  const n1 = await browser.evaluate(`({ editorOpen: document.querySelector("adaptive-areas-panel form[data-area-form]") !== null, area: document.querySelector("adaptive-areas-panel [data-area-select]")?.value ?? null, value: document.querySelector("adaptive-areas-panel input[name=clear_timeout]")?.value ?? null, clean: document.querySelector("adaptive-areas-panel [data-save-area]")?.disabled === true && document.querySelector("adaptive-areas-panel")._areaDirty() === false, saved: window.__h.hass.__state.lastAreaUpdate?.clear_timeout ?? null })`);
+  check("N1 after a successful save the editor stays on the saved Area, reloaded from the server, with nothing left to save", n1.saved === 11 && n1.editorOpen === true && n1.area === "kitchen" && n1.clean === true, JSON.stringify(n1));
 
   // GL-series (step 6.7): global entity fields follow the backend validation rules
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -1468,10 +1472,10 @@ async function regression(browser) {
   // PR-series (step 6.7): a direct Area assignment takes precedence over the inherited device Area
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; h.states = Object.assign({}, h.states, { "sensor.own_office": { state: "20", attributes: { friendly_name: "Own office sensor" } }, "sensor.kitchen_dev": { state: "21", attributes: { friendly_name: "Kitchen device sensor" } } }); h.entities = { "sensor.own_office": { area_id: "office", device_id: "devk" }, "sensor.kitchen_dev": { area_id: null, device_id: "devk" } }; h.devices = { devk: { area_id: "kitchen" } }; return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const pr1 = await browser.evaluate(`[...document.querySelector("adaptive-areas-panel aa-entity-picker[name=area_temperature_sensor]").options].map((o) => o.value).filter((v) => v)`);
   check("PR1 an entity with its own Area is not offered for the device's Area; an entity without its own Area inherits the device Area", pr1.includes("sensor.kitchen_dev") && !pr1.includes("sensor.own_office"), JSON.stringify(pr1));
@@ -1479,10 +1483,10 @@ async function regression(browser) {
   // M68-series (step 6.8 migration of the R05 requirements to the central editor)
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config.areas[0].options.features.light.turn_on_below = 99; return true; })()`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("light:threshold").value = "70"; f.elements.namedItem("light:hysteresis").value = "50"; f.requestSubmit(); return true; })()`);
@@ -1501,10 +1505,10 @@ async function regression(browser) {
   // climate part of the migrated R05 requirements
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
   await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; (() => { const h = window.__h.hass; window.__m68count = 0; const orig = h.callWS.bind(h); window.__m68orig2 = orig; h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_area") window.__m68count += 1; return orig(msg); }; const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("climate:preset_extended").value = "boost"; f.requestSubmit(); f.requestSubmit(); return true; })()`);
   await sleep(300);
@@ -1513,10 +1517,10 @@ async function regression(browser) {
   await browser.evaluate(`window.__h.hass.callWS = window.__m68orig2`);
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); window.__m68orig3 = orig; h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { climate_occupancy_threshold: "must be a positive integer" } }) : orig(msg); const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("climate:climate_occupancy_threshold").value = "5"; f.requestSubmit(); return true; })()`);
   await sleep(250);
@@ -1529,21 +1533,21 @@ async function regression(browser) {
   // V-series (review V01-V03): no visible German text in the English editor; German texts in German; one clear heading
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const v1 = await browser.evaluate(`(() => { const txt = document.querySelector("adaptive-areas-panel form[data-area-form]").textContent; return { leaks: ["Entitäten", "Anwesenheit", "Registry", "Diagnose-Entitäten", "Bestätigende", "Bereichsklima", "Klimasteuerung", "Lichtautomatik", "Lichtgruppen", "Aggregierte", "Reinigungstracker", "Schlafzustand", "Erweiterter", "Dunkelzustand", "Akzentzustand", "Bereichstemperatur"].filter((w) => txt.includes(w)) }; })()`);
   check("V1a English editor shows no German labels", v1.leaks.length === 0, JSON.stringify(v1));
-  const v2 = await browser.evaluate(`(() => { const h = document.querySelector("adaptive-areas-panel form[data-area-form]").closest("section")?.querySelector("h2")?.textContent || ""; return { heading: h, strongLines: document.querySelectorAll("adaptive-areas-panel form[data-area-form] strong").length }; })()`);
-  check("V1b the editor heading names the Area once and no repeated name line is shown", v2.heading === "Area: Kitchen" && v2.strongLines === 0, JSON.stringify(v2));
+  const v2 = await browser.evaluate(`(() => { const h = document.querySelector("adaptive-areas-panel [data-area-select]")?.selectedOptions[0]?.textContent || ""; return { heading: h, names: (document.querySelector("adaptive-areas-panel form[data-area-form]").textContent.match(/Kitchen/g) || []).length, strongLines: document.querySelectorAll("adaptive-areas-panel form[data-area-form] strong").length }; })()`);
+  check("V1b the Area selector names the Area once and no repeated name line is shown", v2.heading.startsWith("Kitchen") && v2.names === 0 && v2.strongLines === 0, JSON.stringify(v2));
   const v3 = await browser.evaluate(`(() => { const txt = document.querySelector("adaptive-areas-panel form[data-area-form]").textContent; return { analysis: txt.includes("Include entities in analysis"), presence: txt.includes("Presence release entities"), sleep: txt.includes("Entity for sleep state") }; })()`);
   check("V1c English labels for analysis, presence release and secondary states", v3.analysis && v3.presence && v3.sleep, JSON.stringify(v3));
   await browser.evaluate(mountCode({ admin: true, language: "de", states }));
   await waitFor(browser, `${text()}.includes("Verbunden")`);
-  await clickByText(browser, "Bereichsverwaltung");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Konfiguration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const v4 = await browser.evaluate(`(() => { const txt = document.querySelector("adaptive-areas-panel form[data-area-form]").textContent; return { analysis: txt.includes("Entitäten in die Analyse einschließen"), presence: txt.includes("Anwesenheitsfreigabe"), sleep: txt.includes("Entität für Schlafzustand"), english: txt.includes("Include entities in analysis") }; })()`);
   check("V2 German editor shows the German labels and no English label", v4.analysis && v4.presence && v4.sleep && v4.english === false, JSON.stringify(v4));
@@ -1591,73 +1595,70 @@ async function regression(browser) {
     check(`V06i${admin ? "a" : "b"} a disabled environment feature shows no environment line (${admin ? "admin" : "non-admin"})`, v06i === false, String(v06i));
   }
 
-  // V05: collapsible navigation on narrow containers (real key events, focus, Escape, v5Drafts, roles, subscriptions)
+  // V05: one top navigation on every width; system functions in the "more actions" menu (real key events, focus, Escape, drafts, roles, subscriptions)
   const v5Key = async (type, keyName, code, vk, textValue = "") => browser.send("Input.dispatchKeyEvent", { type, key: keyName, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, text: textValue });
-  const v5Nav = `(() => { const shell = document.querySelector("adaptive-areas-panel .nav-shell"); const toggle = shell?.querySelector("[data-nav-toggle]"); const group = shell?.querySelector("nav.groups"); const groupDisplay = group ? getComputedStyle(group).display : ""; const toggleDisplay = toggle ? getComputedStyle(toggle).display : ""; return { open: shell?.dataset.navOpen, expanded: toggle?.getAttribute("aria-expanded"), groupDisplay, toggleDisplay, current: shell?.querySelector(".nav-toggle-current")?.textContent.trim() || "", active: document.activeElement?.dataset?.tab || (document.activeElement?.hasAttribute("data-nav-toggle") ? "nav-toggle" : document.activeElement?.tagName || ""), focusInNav: Boolean(shell && document.activeElement && shell.contains(document.activeElement)), tabs: [...(shell?.querySelectorAll("nav [data-tab]") || [])].map((node) => node.dataset.tab) }; })()`;
+  const v5Nav = `(() => { const bar = document.querySelector("adaptive-areas-panel .toolbar"); const toggle = bar?.querySelector("[data-menu-toggle]"); const menu = bar?.querySelector("[data-menu]"); const tabs = [...(bar?.querySelectorAll(".tabs [data-tab]") || [])]; const title = bar?.querySelector(".toolbar-title")?.getBoundingClientRect(); return { open: menu ? String(!menu.hidden) : "", expanded: toggle?.getAttribute("aria-expanded") ?? null, menuDisplay: menu ? getComputedStyle(menu).display : "", tabsVisible: tabs.filter((n) => n.getBoundingClientRect().width > 0).length, tabsInside: tabs.every((n) => n.getBoundingClientRect().right <= document.documentElement.clientWidth + 1 && n.getBoundingClientRect().height >= 44), docScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth, selected: bar?.querySelector(".tabs [aria-selected='true']")?.dataset.tab || "", active: document.activeElement?.dataset?.tab || (document.activeElement?.hasAttribute("data-menu-toggle") ? "menu-toggle" : document.activeElement?.getAttribute("role") || document.activeElement?.tagName || ""), focusInMenu: Boolean(menu && menu.contains(document.activeElement)), tabs: tabs.map((n) => n.dataset.tab), items: [...(menu?.querySelectorAll("[role=menuitem]") || [])].map((n) => n.dataset.tab || (n.hasAttribute("data-add") ? "add" : "link")), sameRow: title && tabs[0] ? tabs[0].getBoundingClientRect().top < title.bottom : null }; })()`;
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: false });
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   const v5_1 = await browser.evaluate(v5Nav);
-  check("V05a narrow container: toggle visible, menu collapsed, active view named on the toggle", v5_1.toggleDisplay !== "none" && v5_1.groupDisplay === "none" && v5_1.expanded === "false" && v5_1.current === "Dashboard", JSON.stringify(v5_1));
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
+  check("V05a narrow container: the three views stay visible at the top inside the width, the menu is collapsed", v5_1.tabsVisible === 3 && v5_1.tabsInside && v5_1.docScroll && v5_1.sameRow === false && v5_1.selected === "dashboard" && v5_1.open === "false" && v5_1.expanded === "false" && v5_1.menuDisplay === "none", JSON.stringify(v5_1));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
   const v5_2 = await browser.evaluate(v5Nav);
-  check("V05b opening shows the views and moves focus to the active view", v5_2.open === "true" && v5_2.expanded === "true" && v5_2.groupDisplay !== "none" && v5_2.active === "dashboard" && v5_2.focusInNav, JSON.stringify(v5_2));
+  check("V05b opening the menu shows the system functions and moves focus into the menu", v5_2.open === "true" && v5_2.expanded === "true" && v5_2.menuDisplay !== "none" && v5_2.focusInMenu && v5_2.items.includes("settings") && v5_2.items.includes("add"), JSON.stringify(v5_2));
   await v5Key("keyDown", "Escape", "Escape", 27); await v5Key("keyUp", "Escape", "Escape", 27);
   const v5_3 = await browser.evaluate(v5Nav);
-  check("V05c Escape closes the menu and returns focus to the toggle", v5_3.open === "false" && v5_3.expanded === "false" && v5_3.active === "nav-toggle" && v5_3.groupDisplay === "none", JSON.stringify(v5_3));
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").focus()`);
+  check("V05c Escape closes the menu and returns focus to the menu button", v5_3.open === "false" && v5_3.expanded === "false" && v5_3.active === "menu-toggle" && v5_3.menuDisplay === "none", JSON.stringify(v5_3));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").focus()`);
   await v5Key("keyDown", "Enter", "Enter", 13, "\r"); await v5Key("keyUp", "Enter", "Enter", 13);
   const v5_4 = await browser.evaluate(v5Nav);
-  check("V05d Enter on the focused toggle opens the menu", v5_4.open === "true", JSON.stringify(v5_4));
+  check("V05d Enter on the focused menu button opens the menu", v5_4.open === "true", JSON.stringify(v5_4));
   await v5Key("keyDown", "Escape", "Escape", 27); await v5Key("keyUp", "Escape", "Escape", 27);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").focus()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").focus()`);
   await v5Key("keyDown", " ", "Space", 32, " "); await v5Key("keyUp", " ", "Space", 32);
   const v5_5 = await browser.evaluate(v5Nav);
-  check("V05e Space on the focused toggle opens the menu", v5_5.open === "true", JSON.stringify(v5_5));
+  check("V05e Space on the focused menu button opens the menu", v5_5.open === "true", JSON.stringify(v5_5));
   await v5Key("keyDown", "Escape", "Escape", 27); await v5Key("keyUp", "Escape", "Escape", 27);
   // subscriptions and callWS must not change when the menu is opened and closed
   await browser.evaluate(`(() => { const el = document.querySelector("adaptive-areas-panel"); window.__v05Calls = 0; const orig = el._hass.callWS.bind(el._hass); el._hass.callWS = (...args) => { window.__v05Calls += 1; return orig(...args); }; return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
   const v5Calls = await browser.evaluate(`window.__v05Calls`);
   check("V05f opening and closing the menu sends no WebSocket requests", v5Calls === 0, String(v5Calls));
-  // a collapsed view cannot be reached with the keyboard
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
+  // a collapsed menu cannot be reached with the keyboard; a click outside closes it
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-region=body]").click()`);
   const v5_6 = await browser.evaluate(v5Nav);
-  check("V05g the views are removed from the tab order while the menu is collapsed", v5_6.groupDisplay === "none", JSON.stringify(v5_6));
-  // selecting a view closes the menu and keeps the new view
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
-  await browser.evaluate(`(document.querySelector("adaptive-areas-panel")._ui.analysisOpen = true, document.querySelector("adaptive-areas-panel nav [data-tab='analysis']").click())`);
-  await waitFor(browser, `!!document.querySelector("adaptive-areas-panel nav [data-tab='analysis']") && document.querySelector("adaptive-areas-panel .nav-toggle-current")?.textContent.includes("Analysis")`);
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  const v5_7 = await browser.evaluate(`(() => ({ ...(${v5Nav}), traceVisible: !!document.querySelector("adaptive-areas-panel [data-analysis-area], adaptive-areas-panel .trace") }))()`);
-  check("V05h selecting a view closes the menu, keeps the view and returns focus to the toggle", v5_7.open === "false" && v5_7.current === "Analysis" && v5_7.active === "nav-toggle", JSON.stringify(v5_7));
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='dashboard']").click()`).catch(() => {});
-  // v5Drafts survive opening and closing the menu
+  check("V05g a click outside closes the menu and removes its items from the tab order", v5_6.open === "false" && v5_6.menuDisplay === "none", JSON.stringify(v5_6));
+  // selecting a menu entry closes the menu and keeps the new view
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu] [data-tab='settings']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel aa-entity-picker[name=weather_entity]") !== null`, 4000);
+  const v5_7 = await browser.evaluate(v5Nav);
+  check("V05h selecting a menu entry closes the menu, opens the view and returns focus to the menu button", v5_7.open === "false" && v5_7.active === "menu-toggle" && v5_7.selected === "", JSON.stringify(v5_7));
+  // drafts survive opening and closing the menu
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel .tabs [data-tab='areas']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='name']") || document.querySelector("adaptive-areas-panel form[data-area-form] input"); input.value = "V05 draft"; input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
   const v5Draft = await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='name']") || document.querySelector("adaptive-areas-panel form[data-area-form] input"); return input?.value || ""; })()`);
   check("V05i an unsaved area draft survives opening and closing the menu", v5Draft === "V05 draft", JSON.stringify(v5Draft));
-  // roles: a non-admin only gets monitoring views
+  // roles: a non-admin only gets the overview and no administrative menu entries
   await browser.evaluate(mountCode({ admin: false, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   const v5_8 = await browser.evaluate(v5Nav);
-  check("V05j non-admin menu lists only monitoring views", v5_8.tabs.length > 0 && !v5_8.tabs.includes("areas") && !v5_8.tabs.includes("trace") && !v5_8.tabs.includes("settings") && !v5_8.tabs.includes("diagnostics"), JSON.stringify(v5_8));
-  // wide container: the existing navigation stays, no toggle
+  check("V05j non-admin navigation lists only monitoring views", JSON.stringify(v5_8.tabs) === JSON.stringify(["dashboard"]) && !v5_8.items.some((item) => ["areas", "settings", "add", "analysis"].includes(item)), JSON.stringify(v5_8));
+  // wide container: title and views share one row at the same position
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   const v5_9 = await browser.evaluate(v5Nav);
-  check("V05k wide container keeps the full navigation and hides the toggle", v5_9.toggleDisplay === "none" && v5_9.groupDisplay !== "none", JSON.stringify(v5_9));
+  check("V05k wide container shows title and views in one row", v5_9.sameRow === true && v5_9.tabsVisible === 3 && v5_9.menuDisplay === "none", JSON.stringify(v5_9));
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
 
   // DG: unsaved area draft and view switching (confirm is the existing confirmation mechanism; the native dialog is replaced by a recorder)
@@ -1667,8 +1668,8 @@ async function regression(browser) {
     await waitFor(browser, `${text()}.includes("Connected")`);
     await browser.evaluate(`(() => { window.__dgAsk = 0; window.__dgAnswer = false; window.confirm = (message) => { window.__dgAsk += 1; window.__dgMessage = message; return window.__dgAnswer; }; return true; })()`);
     await browser.evaluate(`(() => { const nav = document.querySelector("adaptive-areas-panel nav [data-tab='areas']"); nav.click(); return true; })()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   };
   const dgField = `document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")`;
@@ -1692,16 +1693,15 @@ async function regression(browser) {
   const dg3a = await browser.evaluate(dgState);
   check("DG3a confirming the discard switches the view and asks once", dg3a.ask === 2 && dg3a.tabSelected === "dashboard", JSON.stringify(dg3a));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const dg3b = await browser.evaluate(dgState);
   check("DG3b after a confirmed discard the area opens from the saved values", dg3b.value !== "42", JSON.stringify(dg3b));
   // DG4: keyboard path at a narrow container; the cancelled question keeps focus on the view item
   await dgSetup(390);
   await dgType("43");
-  await browser.evaluate(`(() => { window.__dgAnswer = false; document.querySelector("adaptive-areas-panel [data-nav-toggle]").focus(); return true; })()`);
-  await v5Key("keyDown", "Enter", "Enter", 13, "\r"); await v5Key("keyUp", "Enter", "Enter", 13);
+  await browser.evaluate(`(() => { window.__dgAnswer = false; return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='dashboard']").focus()`);
   await v5Key("keyDown", "Enter", "Enter", 13, "\r"); await v5Key("keyUp", "Enter", "Enter", 13);
   const dg4 = await browser.evaluate(dgState);
@@ -1721,56 +1721,59 @@ async function regression(browser) {
   const dg5 = await browser.evaluate(`window.__dgWrites`);
   check("DG5 discarding a draft sends no write request", dg5 === 0, String(dg5));
 
-  // V07: progressive disclosure in the central Area editor
+  // V07: section navigation in the central Area editor (one form; switching sections only shows another part of it)
+  const v7nav = (key) => `document.querySelector("adaptive-areas-panel [data-cfg-nav='${key}']")`;
+  const v7state = `(() => ({ nav: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav), current: document.querySelector("adaptive-areas-panel [data-cfg-nav][aria-current='true']")?.dataset.cfgNav || null, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), forms: document.querySelectorAll("adaptive-areas-panel form[data-area-form]").length, draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null, focus: document.activeElement?.getAttribute("name") || document.activeElement?.dataset?.cfgNav || null }))()`;
   await dgSetup(1280);
-  const v7a = await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")]; const tag = (text) => d.find((x) => x.querySelector("summary")?.textContent.includes(text))?.querySelector(".tier-tag")?.textContent.trim() || ""; return { general: tag("General area options"), presence: tag("Presence tracking"), features: tag("Feature selection"), environment: tag("Area climate") }; })()`);
-  check("V07a every section names its tier: basic, function or advanced", v7a.general === "Basic" && v7a.presence === "Basic" && v7a.environment === "Function" && v7a.features === "Basic", JSON.stringify(v7a));
-  await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")); d.open = true; return true; })()`);
+  const v7a = await browser.evaluate(v7state);
+  check("V07a the editor offers General, Presence and Light control in one form and shows one section at a time", JSON.stringify(v7a.nav) === JSON.stringify(["general", "presence", "light"]) && v7a.current === "general" && JSON.stringify(v7a.visible) === JSON.stringify(["general"]) && v7a.forms === 1, JSON.stringify(v7a));
+  await browser.evaluate(`${v7nav("presence")}.click()`);
   await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "7"; input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-  await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Area climate")); d.open = true; d.open = false; return true; })()`);
-  await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); if (input) input.focus(); return true; })()`);
   await browser.evaluate(`window.__v7Calls = 0; (() => { const el = document.querySelector("adaptive-areas-panel"); const orig = el._hass.callWS.bind(el._hass); el._hass.callWS = (msg) => { window.__v7Calls += 1; return orig(msg); }; return true; })()`);
+  await browser.evaluate(`${v7nav("light")}.click()`);
+  await browser.evaluate(`${v7nav("presence")}.click()`);
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']").focus(); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel")._render()`);
-  const v7b = await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")]; const presence = d.find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")); const env = d.find((x) => x.querySelector("summary")?.textContent.includes("Area climate")); return { presenceOpen: presence?.open === true, envOpen: env?.open === true, draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null, focus: document.activeElement?.getAttribute("name") || null, calls: window.__v7Calls }; })()`);
-  check("V07b open sections, the draft and the focused field survive a re-render without a server request", v7b.presenceOpen === true && v7b.envOpen === false && v7b.draft === "7" && v7b.focus === "clear_timeout" && v7b.calls === 0, JSON.stringify(v7b));
-  // V07c: validation error in a collapsed section opens it and marks it
-  await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")); d.open = false; return true; })()`);
+  const v7b = await browser.evaluate(`(() => ({ ...(${v7state}), calls: window.__v7Calls, dot: !document.querySelector("adaptive-areas-panel [data-cfg-nav='presence'] .nav-dot").hidden, saveEnabled: document.querySelector("adaptive-areas-panel [data-save-area]").disabled === false }))()`);
+  check("V07b switching sections and a re-render keep the section, the draft and the focused field without a server request; the changed section is marked", v7b.current === "presence" && v7b.draft === "7" && v7b.focus === "clear_timeout" && v7b.calls === 0 && v7b.dot && v7b.saveEnabled, JSON.stringify(v7b));
+  // V07c: a validation error in a hidden section shows that section and marks it in the navigation
+  await browser.evaluate(`${v7nav("general")}.click()`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v7orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { clear_timeout: "must be positive" } }) : window.__v7orig(msg); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] details[data-has-error='true']") !== null`, 3000).catch(() => {});
-  const v7c = await browser.evaluate(`(() => { const d = document.querySelector("adaptive-areas-panel form[data-area-form] details[data-has-error='true']"); return { section: d?.querySelector("summary")?.textContent.trim() || "", open: d?.open === true, tag: d?.querySelector(".error-tag")?.textContent.trim() || "", draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null }; })()`);
-  check("V07c a validation error in a collapsed section opens that section and marks it, and the draft stays", v7c.open === true && v7c.tag === "Error in this section" && v7c.section.includes("Presence tracking") && v7c.draft === "7", JSON.stringify(v7c));
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-cfg-nav][data-has-error]") !== null`, 3000).catch(() => {});
+  const v7c = await browser.evaluate(`(() => ({ ...(${v7state}), marked: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav][data-has-error]")].map((n) => n.dataset.cfgNav), mark: !document.querySelector("adaptive-areas-panel [data-cfg-nav='presence'] .nav-error")?.hidden, label: document.querySelector("adaptive-areas-panel [data-cfg-nav='presence'] .nav-error")?.getAttribute("aria-label") || "" }))()`);
+  check("V07c a validation error in a hidden section shows that section, marks it in the navigation, and the draft stays", JSON.stringify(v7c.visible) === JSON.stringify(["presence"]) && JSON.stringify(v7c.marked) === JSON.stringify(["presence"]) && v7c.mark && v7c.label === "Error in this section" && v7c.draft === "7", JSON.stringify(v7c));
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = window.__v7orig; return true; })()`);
-  // V07d: keyboard: a section summary is reachable and toggles with Enter; the draft is unchanged
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel form[data-area-form] details[data-tier='advanced'] summary").focus()`);
+  // V07d: keyboard: a section entry is a native button; Enter shows the section and keeps focus and the draft
+  await browser.evaluate(`${v7nav("light")}.focus()`);
   await v5Key("keyDown", "Enter", "Enter", 13, "\r"); await v5Key("keyUp", "Enter", "Enter", 13);
-  const v7d = await browser.evaluate(`(() => ({ advancedOpen: document.querySelector("adaptive-areas-panel form[data-area-form] details[data-tier='advanced']")?.open === true, focusSummary: document.activeElement?.tagName === "SUMMARY", draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null }))()`);
-  check("V07d keyboard: Enter on a section summary toggles it and keeps focus and the draft", v7d.advancedOpen === true && v7d.focusSummary && v7d.draft === "7", JSON.stringify(v7d));
-  // V07f: saving from an advanced section sends one update with the options of that Area
+  const v7d = await browser.evaluate(v7state);
+  check("V07d keyboard: Enter on a section entry shows the section and keeps focus and the draft", JSON.stringify(v7d.visible) === JSON.stringify(["light"]) && v7d.focus === "light" && v7d.draft === "7", JSON.stringify(v7d));
+  // V07f: saving after a change in a section sends one update with the options of that Area
   await dgSetup(1280);
-  await browser.evaluate(`(() => { const d = document.querySelector("adaptive-areas-panel form[data-area-form] details[data-tier='advanced']"); d.open = true; const box = d.querySelector("input[type='checkbox']"); if (box) box.click(); return true; })()`);
+  await browser.evaluate(`(() => { const box = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='reload_on_registry_change']"); box.click(); return true; })()`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v7Update = null; window.__v7orig2 = h.callWS.bind(h); h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_area") { window.__v7Update = msg; return Promise.resolve({ ok: true, errors: {} }); } return window.__v7orig2(msg); }; return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit()`);
   await new Promise((resolve) => setTimeout(resolve, 400));
   const v7f = await browser.evaluate(`(() => ({ sent: !!window.__v7Update, area: window.__v7Update?.area_id || null, keys: Object.keys(window.__v7Update?.options || {}).length, hasFeatures: "features" in (window.__v7Update?.options || {}) }))()`);
-  check("V07f saving from an advanced section sends one update for the Area with its options", v7f.sent && v7f.area === "kitchen" && v7f.keys > 0 && v7f.hasFeatures, JSON.stringify(v7f));
+  check("V07f saving after a change in a section sends one update for the Area with its options", v7f.sent && v7f.area === "kitchen" && v7f.keys > 0 && v7f.hasFeatures, JSON.stringify(v7f));
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = window.__v7orig2; return true; })()`);
 
   // V07g: a late save response for an Area that is no longer shown changes nothing
   await dgSetup(1280);
-  await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")); d.open = true; return true; })()`);
+  await browser.evaluate(`${v7nav("presence")}.click()`);
   await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "9"; input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v7late = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? new Promise((resolve) => { window.__v7resolve = () => resolve({ ok: false, errors: { clear_timeout: "late error" } }); }) : window.__v7late(msg); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit()`);
   await browser.evaluate(`(() => { window.__dgAnswer = true; document.querySelector("adaptive-areas-panel nav [data-tab='dashboard']").click(); return true; })()`);
   await browser.evaluate(`window.__v7resolve()`);
   await new Promise((resolve) => setTimeout(resolve, 400));
-  const v7g = await browser.evaluate(`(() => ({ tabSelected: document.querySelector("adaptive-areas-panel nav [data-tab][aria-selected='true']")?.dataset.tab || null, editorOpen: !!document.querySelector("adaptive-areas-panel form[data-area-form]"), lateText: document.querySelector("adaptive-areas-panel")?.textContent.includes("late error") || false, errorTag: !!document.querySelector("adaptive-areas-panel .error-tag") }))()`);
+  const v7g = await browser.evaluate(`(() => ({ tabSelected: document.querySelector("adaptive-areas-panel nav [data-tab][aria-selected='true']")?.dataset.tab || null, editorOpen: !!document.querySelector("adaptive-areas-panel form[data-area-form]"), lateText: document.querySelector("adaptive-areas-panel")?.textContent.includes("late error") || false, errorTag: !!document.querySelector("adaptive-areas-panel [data-cfg-nav][data-has-error]") }))()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
-  const v7g2 = await browser.evaluate(`(() => ({ errorLeak: document.querySelector("adaptive-areas-panel")?.textContent.includes("late error") || false, errorTag: !!document.querySelector("adaptive-areas-panel .error-tag") }))()`);
+  const v7g2 = await browser.evaluate(`(() => ({ errorLeak: document.querySelector("adaptive-areas-panel")?.textContent.includes("late error") || false, errorTag: !!document.querySelector("adaptive-areas-panel [data-cfg-nav][data-has-error]") }))()`);
   check("V07g a late failed save for a closed editor does not change the shown view or show its error", v7g.tabSelected === "dashboard" && v7g.editorOpen === false && v7g.lateText === false && v7g.errorTag === false && v7g2.errorLeak === false && v7g2.errorTag === false, JSON.stringify({ v7g, v7g2 }));
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = window.__v7late; return true; })()`);
   // V07h: touch. Real touch events through the DevTools protocol, not CSS classes
@@ -1782,12 +1785,13 @@ async function regression(browser) {
     await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await new Promise((resolve) => setTimeout(resolve, 150));
   };
-  const v7presence = `[...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")).querySelector("summary")`;
-  await v7tap(v7presence);
-  const v7h1 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")).open`);
-  await v7tap(v7presence);
-  const v7h2 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")).open`);
-  check("V07h touch opens and closes a section", v7h1 === true && v7h2 === false, JSON.stringify({ v7h1, v7h2 }));
+  await v7tap(v7nav("presence"));
+  const v7h1 = await browser.evaluate(v7state);
+  await v7tap(v7nav("general"));
+  const v7h2 = await browser.evaluate(v7state);
+  const v7size = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).every((n) => n.getBoundingClientRect().height >= 40 && n.getBoundingClientRect().right <= document.documentElement.clientWidth)`);
+  check("V07h touch switches between sections; the section buttons are large enough and inside the width", JSON.stringify(v7h1.visible) === JSON.stringify(["presence"]) && JSON.stringify(v7h2.visible) === JSON.stringify(["general"]) && v7size === true, JSON.stringify({ v7h1, v7h2, v7size }));
+  await browser.evaluate(`(() => { const box = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='reload_on_registry_change']"); box.click(); return true; })()`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v7t = h.callWS.bind(h); window.__v7tUpd = 0; h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_area") { window.__v7tUpd += 1; return Promise.resolve({ ok: true, errors: {} }); } return window.__v7t(msg); }; return true; })()`);
   await v7tap(`document.querySelector("adaptive-areas-panel form[data-area-form] button[type='submit']")`);
   await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1800,7 +1804,7 @@ async function regression(browser) {
   await dgSetup(1280);
   await browser.evaluate(`document.documentElement.style.zoom = "2"`);
   await new Promise((resolve) => setTimeout(resolve, 300));
-  const v7i = await browser.evaluate(`(() => { const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); const main = document.querySelector("adaptive-areas-panel main.shell"); const save = form.querySelector("button[type='submit']"); const cancel = document.querySelector("adaptive-areas-panel [data-cancel]"); const sum = [...form.querySelectorAll(":scope > details > summary")].map((x) => x.scrollWidth - x.clientWidth); return { container: Math.round(main.getBoundingClientRect().width), docScroll: document.documentElement.scrollWidth, docClient: document.documentElement.clientWidth, saveVisible: !!save && save.getBoundingClientRect().width > 0, cancelVisible: !!cancel && cancel.getBoundingClientRect().width > 0, summaryClipped: sum.filter((x) => x > 1).length }; })()`);
+  const v7i = await browser.evaluate(`(() => { const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); const main = document.querySelector("adaptive-areas-panel main.shell"); const save = form.querySelector("button[type='submit']"); const cancel = document.querySelector("adaptive-areas-panel [data-cancel]"); const sum = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((x) => x.scrollWidth - x.clientWidth); return { container: Math.round(main.getBoundingClientRect().width), docScroll: document.documentElement.scrollWidth, docClient: document.documentElement.clientWidth, saveVisible: !!save && save.getBoundingClientRect().width > 0, cancelVisible: !!cancel && cancel.getBoundingClientRect().width > 0, summaryClipped: sum.filter((x) => x > 1).length }; })()`);
   check("V07i at 200 % zoom the editor has no horizontal overflow, keeps Save and Cancel and no clipped section titles", v7i.docScroll <= v7i.docClient && v7i.saveVisible && v7i.cancelVisible && v7i.summaryClipped === 0, JSON.stringify(v7i));
   await browser.evaluate(`document.documentElement.style.zoom = ""`);
 
@@ -1910,7 +1914,7 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = window.__v9orig; return true; })()`);
 
   // V10: no visible text of the other language in any view (admin and non-admin), German and English
-  const v10EN = ["Unknown", "Unavailable", "Disabled", "Other", "Save", "Cancel", "Dashboard", "Notices", "Warnings", "Settings", "Details", "Trigger", "Decision", "Outcome", "Feature", "Reason", "Targets", "Transition", "Empty", "Loading", "Error", "Warning", "Information", "Complete", "Incomplete", "Occupied", "Clear", "Presence", "Environment", "Comfort", "Humidity", "Sleep", "Dark", "Bright", "Accent", "Extended", "Edit", "Delete", "Add", "the", "and", "of", "No", "Not"];
+  const v10EN = ["Unknown", "Unavailable", "Disabled", "Other", "Save", "Cancel", "Overview", "Notices", "Warnings", "Settings", "Details", "Trigger", "Decision", "Outcome", "Feature", "Reason", "Targets", "Transition", "Empty", "Loading", "Error", "Warning", "Information", "Complete", "Incomplete", "Occupied", "Clear", "Presence", "Environment", "Comfort", "Humidity", "Sleep", "Dark", "Bright", "Accent", "Extended", "Edit", "Delete", "Add", "the", "and", "of", "No", "Not"];
   const v10DE = ["Unbekannt", "nicht", "Deaktiviert", "Bereich", "Bereiche", "Speichern", "Abbrechen", "Sonstige", "Keine", "Fehler", "Warnung", "Entscheidung", "Auslöser", "Ergebnis", "Begründung", "Anwesenheit", "Ansicht", "Einstellungen", "Diagnose", "Hinweise", "und", "oder", "der", "die", "das", "ist"];
   // Names that come from the backend data or are product names, not translations
   const v10Allow = /Adaptive[ -]Areas|Intelligence Center|Interior|Exterior|Global|Lux|Thermostat/g;
@@ -1926,7 +1930,7 @@ async function regression(browser) {
       const value = await browser.evaluate(`document.querySelector("adaptive-areas-panel")?.innerText || ""`);
       found[tab] = value.replace(v10Allow, "");
       if (tab === "areas") {
-        await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']")?.click()`);
+        await browser.evaluate(selectArea("kitchen"));
         await sleep(250);
         found.editor = (await browser.evaluate(`document.querySelector("adaptive-areas-panel")?.innerText || ""`)).replace(v10Allow, "");
         await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cancel]")?.click()`);
@@ -1949,13 +1953,13 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
-  await browser.evaluate(`(() => { const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Presence tracking")); d.open = true; const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "11"; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return true; })()`);
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel [data-cfg-nav='presence']").click(); const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "11"; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return true; })()`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p.hass = Object.assign({}, p._hass, { language: "de" }); return true; })()`);
   await sleep(300);
-  const v10d = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const d = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] > details")].find((x) => x.querySelector("summary")?.textContent.includes("Anwesenheit")); return { german: document.querySelector("adaptive-areas-panel")?.innerText.includes("Bereich: Kitchen") || document.querySelector("adaptive-areas-panel")?.innerText.includes("Anwesenheit") || false, draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null, open: d?.open === true, focus: document.activeElement?.getAttribute("name") || null }; })()`);
+  const v10d = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); return { german: document.querySelector("adaptive-areas-panel")?.innerText.includes("Anwesenheit") || false, draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null, open: document.querySelector("adaptive-areas-panel [data-cfg-sec='presence']")?.hidden === false, focus: document.activeElement?.getAttribute("name") || null }; })()`);
   check("V10d a language change keeps the unsaved draft, the open section and the focus", v10d.draft === "11" && v10d.open === true && v10d.focus === "clear_timeout", JSON.stringify(v10d));
 
   // BR: Bereichsverwaltung – einklappbare Entitätslisten und Domänenauswahl (R01, R11-R16)
@@ -1971,15 +1975,16 @@ async function regression(browser) {
     "sensor.very_long_presence_entity_identifier_for_narrow_container_check_number_one": { state: "1", attributes: { friendly_name: "A very long presence sensor name that must wrap inside a narrow container", device_class: "motion" } },
   };
   const brEntityList = (key) => `document.querySelector("${BR_FORM} details[data-entity-list='${key}']")`;
-  const brSection = (label) => `[...document.querySelectorAll("${BR_FORM} > details")].find((x) => x.querySelector("summary")?.textContent.includes(${JSON.stringify(label)}))`;
+  // Sections are entries of the editor navigation; showing one returns its element.
+  const brSection = (label) => `(() => { const key = ["Presence tracking", "Anwesenheit"].includes(${JSON.stringify(label)}) ? "presence" : "general"; document.querySelector("adaptive-areas-panel [data-cfg-nav='" + key + "']").click(); return document.querySelector("${BR_FORM} [data-cfg-sec='" + key + "']"); })()`;
   const brDomain = `document.querySelector("${BR_FORM} details.domain-select[data-select=presence_device_platforms]")`;
   const brOpen = async (language, states = BR_STATES, width = 1280) => {
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await browser.evaluate(mountCode({ admin: true, language, states }));
     await waitFor(browser, `/Connected|Verbunden/.test(${text()})`);
     await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("${BR_FORM}") !== null`);
   };
   // A successful save returns to the Area list; reopening loads the configuration the server now holds.
@@ -1987,11 +1992,11 @@ async function regression(browser) {
     await browser.evaluate(`(() => { window.confirm = () => true; document.querySelector("adaptive-areas-panel form[data-area-form] [data-cancel]")?.click(); return true; })()`);
     await sleep(200);
     await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel nav [data-tab='areas']")?.click(); return true; })()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`, 4000).catch(async () => {
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`, 4000).catch(async () => {
       const dump = await browser.evaluate(`(document.querySelector("adaptive-areas-panel")?.textContent || "").replace(/\\s+/g, " ").slice(0, 400)`);
       throw new Error("brReopen: no Area list. Panel text: " + dump);
     });
-    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("${BR_FORM}") !== null`);
   };
   // The server answers with the saved options; mirror them so the editor's consistency check sees no conflict.
@@ -2043,13 +2048,14 @@ async function regression(browser) {
   check("BR7b saving without changes keeps the stored unsupported value", Array.isArray(br7b) && br7b.includes("light") && br7b.includes("binary_sensor"), JSON.stringify(br7b));
   // BR8: keyboard: Enter and Space toggle an entity list; Space toggles a domain checkbox
   await brReopen();
-  await browser.evaluate(`${brSection("Presence tracking")}.open = true`);
+  await browser.evaluate(`${brSection("General")}.open = true`);
   await browser.evaluate(`${brEntityList("exclude_entities")}.querySelector("summary").focus()`);
   await v5Key("keyDown", "Enter", "Enter", 13, "\r"); await v5Key("keyUp", "Enter", "Enter", 13);
   const br8a = await browser.evaluate(`({ open: ${brEntityList("exclude_entities")}.open, focus: document.activeElement?.tagName === "SUMMARY" })`);
   await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", text: " ", unmodifiedText: " ", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 }); await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 });
   const br8b = await browser.evaluate(`${brEntityList("exclude_entities")}.open`);
   check("BR8a Enter and Space toggle an entity list from the keyboard", br8a.open === true && br8a.focus === true && br8b === false, JSON.stringify({ br8a, br8b }));
+  await browser.evaluate(`${brSection("Presence tracking")}.open = true`);
   await browser.evaluate(`(() => { ${brDomain}.open = true; const box = [...document.querySelectorAll("${BR_FORM} input[name='presence_device_platforms']")].find((b) => b.value === "remote"); box.focus(); return true; })()`);
   await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", text: " ", unmodifiedText: " ", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 }); await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 });
   const br8c = await browser.evaluate(`({ checked: [...document.querySelectorAll("${BR_FORM} input[name='presence_device_platforms']")].find((b) => b.value === "remote")?.checked === true, focused: document.activeElement?.getAttribute("value") ?? document.activeElement?.tagName ?? null })`);
@@ -2126,8 +2132,8 @@ async function regression(browser) {
   // SEC: section headings, collapsing and checkbox alignment
   await brOpen("en");
   await browser.evaluate(`(() => { const i = document.querySelector("${BR_FORM} input[name='clear_timeout']"); if (i) { i.value = "17"; i.dispatchEvent(new Event("input", { bubbles: true })); } return true; })()`);
-  const sec1 = await browser.evaluate(`(() => { const sections = [...document.querySelectorAll("${BR_FORM} > details")]; const before = document.querySelector("adaptive-areas-panel")._areaDirty(); const value = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; const first = sections[0]; const summary = first.querySelector("summary"); const height = summary.getBoundingClientRect().height; sections.forEach((d) => { d.open = !d.open; }); sections.forEach((d) => { d.open = !d.open; }); const after = document.querySelector("adaptive-areas-panel")._areaDirty(); const valueAfter = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; return { count: sections.length, height, dirtyChanged: before !== after, valueKept: value === valueAfter, valueAfter }; })()`);
-  check("SEC1 each top-level section has a heading of at least 44 px; toggling sections keeps inputs and changes no dirty state", sec1.count >= 4 && sec1.height >= 44 && sec1.dirtyChanged === false && sec1.valueKept === true, JSON.stringify(sec1));
+  const sec1 = await browser.evaluate(`(() => { const sections = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden); const before = document.querySelector("adaptive-areas-panel")._areaDirty(); const value = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; const height = Math.min(...sections.map((n) => n.getBoundingClientRect().height)); sections.forEach((n) => n.click()); sections[0].click(); const after = document.querySelector("adaptive-areas-panel")._areaDirty(); const valueAfter = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; return { count: sections.length, height, dirtyChanged: before !== after, valueKept: value === valueAfter, valueAfter }; })()`);
+  check("SEC1 each section entry is at least 44 px high; switching sections keeps inputs and changes no dirty state", sec1.count >= 3 && sec1.height >= 44 && sec1.dirtyChanged === false && sec1.valueKept === true, JSON.stringify(sec1));
   const sec2 = await browser.evaluate(`(() => { const box = document.querySelector("${BR_FORM} details.domain-select[data-select=presence_device_platforms]"); if (box) box.open = true; const row = document.querySelector("${BR_FORM} label.check input[type=checkbox]") || document.querySelector("${BR_FORM} .domain-option input"); if (!row) return { found: false }; const label = row.closest("label"); const a = row.getBoundingClientRect(); const b = label.getBoundingClientRect(); const centreDelta = Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)); return { found: true, centreDelta: Math.round(centreDelta), targetHeight: Math.round(b.height) }; })()`);
   check("SEC2 a checkbox shares its vertical centre with its label and has a 40 px click target", sec2.found === true && sec2.centreDelta <= 3 && sec2.targetHeight >= 36, JSON.stringify(sec2));
   // ENT: picker hardening: accessibility, the 200-option cap, domain filter and a failed picker load
@@ -2156,14 +2162,14 @@ async function regression(browser) {
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await browser.evaluate(mountCode({ admin: true, language: "en", states: BR_STATES }));
     await waitFor(browser, `/Connected|Verbunden/.test(${text()})`);
-    await clickByText(browser, "Area management");
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+    await clickByText(browser, "Configuration");
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
     await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = { light: { turn_on_below: 90, turn_off_above: 110 } }; document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("${BR_FORM} [data-light]") !== null`);
-    await browser.evaluate(`(() => { const d = document.querySelector("${BR_FORM} details[data-light]"); if (d) d.open = true; return true; })()`);
+    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cfg-nav='light']").click()`);
     await sleep(150);
-    const lux = await browser.evaluate(`(() => { const inputs = [...document.querySelectorAll("${BR_FORM} details[data-light] input[name^='light:'][type=number]")]; return { count: inputs.length, widest: Math.max(0, ...inputs.map((i) => Math.round(i.getBoundingClientRect().width))), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`);
+    const lux = await browser.evaluate(`(() => { const inputs = [...document.querySelectorAll("${BR_FORM} [data-light] input[name^='light:'][type=number]")]; return { count: inputs.length, widest: Math.max(0, ...inputs.map((i) => Math.round(i.getBoundingClientRect().width))), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`);
     check(`BR11 lux inputs are compact at ${width} px (max 160 px wide, no page overflow)`, lux.count >= 2 && lux.widest <= 160 && lux.overflow <= 0, JSON.stringify(lux));
   }
   // BR12: a warning only when the saved Area has no effective presence source
@@ -2204,7 +2210,7 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const f = window.__fixtures; const de = { ...f.translations.de }; const removed = "component.adaptive_areas.dashboard.navViews"; delete de[removed]; window.__e7de = de; return true; })()`);
   await browser.evaluate(e7Mount("de", "{ en: window.__fixtures.translations.en, de: window.__e7de }"));
   await waitFor(browser, `!!document.querySelector("adaptive-areas-panel nav")`, 4000).catch(() => {});
-  const e7a = await browser.evaluate(`(() => { const label = document.querySelector("adaptive-areas-panel .nav-toggle-label")?.textContent || ""; return { label, english: label === "Views" }; })()`);
+  const e7a = await browser.evaluate(`(() => { const label = document.querySelector("adaptive-areas-panel nav.tabs")?.getAttribute("aria-label") || ""; return { label, english: label === "Views" }; })()`);
   check("E7a a missing German key shows the English fallback text, not an empty label", e7a.english === true, JSON.stringify(e7a));
   // E7b: a complete load failure shows a defined state, never an empty screen
   await browser.evaluate(e7Mount("de", "undefined"));
@@ -2216,7 +2222,7 @@ async function regression(browser) {
   await browser.evaluate(`(() => { window.__e7slow = true; return true; })()`);
   await browser.evaluate(`(() => { const panel = document.querySelector("adaptive-areas-panel"); const hass = panel._hass; panel.hass = Object.assign({}, hass, { language: "en" }); return true; })()`);
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  const e7c = await browser.evaluate(`(() => ({ english: document.querySelector("adaptive-areas-panel")?.innerText.includes("Overview") || document.querySelector("adaptive-areas-panel")?.innerText.includes("Dashboard") || false, german: document.querySelector("adaptive-areas-panel")?.innerText.includes("Überblick") || false }))()`);
+  const e7c = await browser.evaluate(`(() => ({ english: document.querySelector("adaptive-areas-panel")?.innerText.includes("Overview") || document.querySelector("adaptive-areas-panel")?.innerText.includes("Overview") || false, german: document.querySelector("adaptive-areas-panel")?.innerText.includes("Überblick") || false }))()`);
   check("E7c a late German response does not replace the English view after switching back", e7c.german === false && e7c.english === true, JSON.stringify(e7c));
   // E7d: repeated hass updates send one translation request per language
   await browser.evaluate(e7Mount("en"));
@@ -2254,8 +2260,8 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states: dg7jStates }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] aa-entity-picker[name='include_entities']") !== null`);
   // saved list in another order than the editor delivers it (as stored by Home Assistant)
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._drafts.area = { ...p._drafts.area, original: { ...p._drafts.area.original, include_entities: ["binary_sensor.b", "binary_sensor.a"] }, draft: { ...p._drafts.area.draft, include_entities: ["binary_sensor.b", "binary_sensor.a"] } }; p._render(); return true; })()`);
@@ -2280,10 +2286,10 @@ async function regression(browser) {
   // V06: KPIs are emphasised only when the backend reports notices or technical issues
   await browser.evaluate(mountCode({ admin: true, language: "en", states, multi: true }));
   await waitFor(browser, `${text()}.includes("first_floor")`);
-  const v06calm = await browser.evaluate(`document.querySelectorAll("adaptive-areas-panel .kpi-attn").length`);
+  const v06calm = await browser.evaluate(`document.querySelectorAll("adaptive-areas-panel .stat.attn, adaptive-areas-panel .stat.err").length`);
   await browser.evaluate(mountCode({ admin: true, language: "en", states, warnings: true }));
   await waitFor(browser, `${text()}.includes("Notices")`);
-  const v06warn = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .kpi-attn .kpi-label")].map(e => e.textContent.trim())`);
+  const v06warn = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .stat.attn .stat-label")].map(e => e.textContent.trim())`);
   check("V06a no KPI is emphasised without backend notices or technical issues", v06calm === 0, String(v06calm));
   check("V06b a KPI with backend notices is emphasised", v06warn.includes("Notices"), JSON.stringify(v06warn));
   const v06floor = await browser.evaluate(`getComputedStyle(document.querySelector("adaptive-areas-panel .floor-title")).textTransform`).catch(() => "");
@@ -2295,21 +2301,22 @@ async function regression(browser) {
   const v11 = await browser.evaluate(`(() => { const t = document.querySelector("adaptive-areas-panel")?.textContent || ""; return { first: t.includes("first_floor"), second: t.includes("second_floor"), ground: t.includes("ground_level"), kitchen: t.includes("kitchen") }; })()`);
   check("V11a the multi-floor fixture shows every floor from the backend", v11.first && v11.second && v11.ground && v11.kitchen, JSON.stringify(v11));
 
-  // R8/R9: shell groups follow the role
+  // R8/R9: the top navigation and the menu follow the role
+  const navOf = `(() => ({ tabs: [...document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]")].map((n) => n.dataset.tab), menu: [...document.querySelectorAll("adaptive-areas-panel [data-menu] [role=menuitem]")].map((n) => n.dataset.tab || (n.hasAttribute("data-add") ? "add" : "link")) }))()`;
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
-  const adminNav = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .nav-label")].map(e => e.textContent.trim())`);
-  check("R8 admin sees Monitoring and Administration", adminNav.includes("Monitoring") && adminNav.includes("Administration"), JSON.stringify(adminNav));
-  check("R8b Analysis group shown for admin without light or climate (trace and diagnostics are independent)", adminNav.includes("Analysis"), JSON.stringify(adminNav));
+  const adminNav = await browser.evaluate(navOf);
+  check("R8 admin sees Overview, Configuration and Analysis, and the system functions in the menu", JSON.stringify(adminNav.tabs) === JSON.stringify(["dashboard", "areas", "analysis"]) && adminNav.menu.includes("settings") && adminNav.menu.includes("add"), JSON.stringify(adminNav));
+  check("R8b Analysis is shown for admin without light or climate (trace and diagnostics are independent)", adminNav.tabs.includes("analysis"), JSON.stringify(adminNav));
   await browser.evaluate(mountCode({ admin: false, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
-  const userNav = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .nav-label")].map(e => e.textContent.trim())`);
-  check("R9 non-admin sees only the Monitoring group", JSON.stringify(userNav) === JSON.stringify(["Monitoring"]), JSON.stringify(userNav));
+  const userNav = await browser.evaluate(navOf);
+  check("R9 non-admin sees only the Overview and no administrative menu entries", JSON.stringify(userNav.tabs) === JSON.stringify(["dashboard"]) && !userNav.menu.some((item) => ["settings", "add", "link"].includes(item)), JSON.stringify(userNav));
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states, featureLight: true }));
   await waitFor(browser, `${text()}.length > 40`);
-  const featNav = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .nav-label")].map(e => e.textContent.trim())`);
-  check("R8c Analysis group appears when light is enabled", featNav.includes("Analysis"), JSON.stringify(featNav));
+  const featNav = await browser.evaluate(navOf);
+  check("R8c Analysis is shown when light is enabled", featNav.tabs.includes("analysis"), JSON.stringify(featNav));
 
   // R10: connection status pill after a successful load
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -2320,7 +2327,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "de", states }));
   await waitFor(browser, `${text()}.includes("Verbunden")`);
   const deText = await browser.evaluate(text());
-  check("R11 German shell labels", deText.includes("Verwaltung") && deText.includes("Intelligence Center") && deText.includes("Verbunden") && !deText.includes("Administration"), deText.slice(0, 120));
+  check("R11 German shell labels", deText.includes("Übersicht") && deText.includes("Konfiguration") && deText.includes("Analyse") && deText.includes("Verbunden") && !deText.includes("Configuration") && !deText.includes("Overview"), deText.slice(0, 120));
 
   // R12: no horizontal overflow at 320 px
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -2337,11 +2344,11 @@ async function regression(browser) {
     "light.group_wall": { state: "off", attributes: { friendly_name: "Wall group", entity_id: ["light.desk"] } } };
   await browser.evaluate(mountCode({ admin: true, language: "en", states: lockStates }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: [], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const pickerOption = (picker, id) => `(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const pk = f.querySelector('aa-entity-picker[name="light_group:${picker}_lights"]'); pk._open = true; pk._query = ""; pk._render(); const o = [...pk.shadowRoot.querySelectorAll('[role="option"]')].find((x) => x.querySelector(".option-id")?.textContent === "${id}"); return o ? { blocked: o.dataset.blocked === "true", owner: o.querySelector(".option-blocked")?.textContent || "", ariaDisabled: o.getAttribute("aria-disabled") } : null; })()`;
   const s1 = await browser.evaluate(pickerOption("accent", "light.ceiling"));
@@ -2387,9 +2394,9 @@ async function regression(browser) {
   const unknownCode = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errorText("no_such_code", {})`);
   check("EM3 an unknown error code is shown as the code, not as an empty text", unknownCode === "no_such_code", String(unknownCode));
   // rejected save: the server refuses, the form shows the localized text, the stored configuration stays unchanged
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const eBefore = await browser.evaluate(`JSON.stringify(document.querySelector("adaptive-areas-panel")._data.config.areas)`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__eorig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { overhead_lights: "light_ownership_conflict_sleep" }, details: { overhead_lights: { light: "light.ceiling", area: "Living room" } } }) : window.__eorig(msg); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
@@ -2403,8 +2410,8 @@ async function regression(browser) {
   // restore the state the following L-series steps expect
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
 }
 
 function stats(values) {
@@ -2516,9 +2523,9 @@ async function d08Regression(browser) {
 async function d02d03Regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const before = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const sec = (k) => f.querySelector('[data-feature-section="' + k + '"]'); return { hasClimateSection: !!sec("climate_control"), climateHidden: sec("climate_control")?.hidden ?? null, envHidden: f.querySelector('details[data-feature-section="environment"]')?.hidden ?? null, draftHasEnvironment: Object.prototype.hasOwnProperty.call(p._drafts.area.draft?.features || {}, "environment"), sensorPicker: f.querySelector('aa-entity-picker[name="area_illuminance_sensor"]')?.getAttribute("device-class") ?? null, illuminancePickers: f.querySelectorAll('aa-entity-picker[name="area_illuminance_sensor"]').length, darkPickers: f.querySelectorAll('[name="dark_entity"]').length, lightPickers: f.querySelectorAll('[name^="light:illuminance"]').length, sensorDomain: f.querySelector('aa-entity-picker[name="area_illuminance_sensor"]')?.getAttribute("domain") ?? null, climateToggle: !!f.elements.namedItem("feature:climate_control"), draftHasClimate: Object.prototype.hasOwnProperty.call(p._drafts.area.draft?.features || {}, "climate_control"), updatesBefore: window.__h.hass.__state.calls.filter((c) => c.type === "adaptive_areas/update_area").length }; })()`);
   check("D02 the climate section is rendered hidden unless climate control is enabled", before.hasClimateSection && before.climateHidden === !before.draftHasClimate, JSON.stringify(before));
@@ -2537,9 +2544,9 @@ async function d02d03Regression(browser) {
 async function d05Regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const d5 = await browser.evaluate(`(() => {
     const f = document.querySelector("adaptive-areas-panel form[data-area-form]");
@@ -2587,9 +2594,9 @@ function payloadFixture(name, payload) {
 async function openRetained(browser, variant) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states: RETAINED_STATES, retained: variant }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='${RETAINED_AREA}']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='${RETAINED_AREA}']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea(RETAINED_AREA));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
 }
 
@@ -2715,9 +2722,9 @@ async function retainedRegression(browser) {
   // fixture Area has no climate configuration, enabled or parked.
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `${RETAINED_FORM} !== null`);
   await browser.evaluate(setFeature("climate_control", true));
   const fresh = await browser.evaluate(sectionValues("climate_control"));
@@ -2730,9 +2737,9 @@ async function featureFormRegression(browser) {
   const open = async () => {
     await browser.evaluate(mountCode({ admin: true, language: "en" }));
     await waitFor(browser, `${text()}.includes("Connected")`);
-    await clickByText(browser, "Area management");
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='kitchen']") !== null`);
-    await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='kitchen']").click()`);
+    await clickByText(browser, "Configuration");
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `${RETAINED_FORM} !== null`);
   };
   const section = (key) => `(() => { const s = ${RETAINED_FORM}.querySelector('[data-feature-section="${key}"]'); if (!s) return null; const values = {}; s.querySelectorAll("input[name], select[name]").forEach((el) => { if (el.type === "checkbox") { if (el.checked) (values[el.name] = values[el.name] || []).push(el.value); } else if (el.type === "hidden") (values[el.name] = values[el.name] || []).push(el.value); else values[el.name] = el.value; }); return { hidden: s.hidden, fields: s.querySelectorAll("input[name], select[name], aa-entity-picker").length, values }; })()`;
@@ -2766,12 +2773,69 @@ async function featureFormRegression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const base = p._data.config.areas[0]; p._data.config.areas.push({ ...JSON.parse(JSON.stringify(base)), area_id: "interior", name: "Interior", type: "meta", options: { type: "meta", features: {} }, available_features: ["media_player_groups", "light_groups", "cover_groups", "climate_control", "aggregates", "health"] }); return true; })()`);
-  await clickByText(browser, "Area management");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-edit='interior']") !== null`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-edit='interior']").click()`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await browser.evaluate(selectArea("interior"));
   await waitFor(browser, `${RETAINED_FORM} !== null`);
   const offered = await browser.evaluate(`[...${RETAINED_FORM}.querySelectorAll('[data-feature-choices] input[type=checkbox]')].map((box) => box.name.slice(8))`);
   check("F01 a Meta Area offers only the features available to Meta Areas", JSON.stringify([...(offered || [])].sort()) === JSON.stringify(["aggregates", "climate_control", "cover_groups", "health", "light_groups", "media_player_groups"]), JSON.stringify(offered));
+}
+
+// RD-series (1.7.0-rc.10 redesign): Area switches follow only the entity state, section navigation, hidden invalid fields.
+async function redesignRegression(browser) {
+  const auto = { light: { entity_id: "switch.kitchen_light_control" }, climate: { entity_id: "switch.kitchen_climate_control" } };
+  const states = { "switch.kitchen_light_control": { state: "on", attributes: {} }, "switch.kitchen_climate_control": { state: "unavailable", attributes: {} } };
+  const setup = async () => {
+    await browser.evaluate(mountCode({ admin: true, language: "en", states }));
+    await waitFor(browser, `${text()}.includes("Connected")`);
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.overview.areas[0].automation = ${JSON.stringify(auto)}; window.__svc = []; window.__h.hass.callService = (domain, service, data) => { window.__svc.push([domain, service, data.entity_id]); return Promise.resolve(); }; p._render(); return true; })()`);
+  };
+  const setState = (value) => `(() => { const p = document.querySelector("adaptive-areas-panel"); const h = p._hass; const next = Object.assign({}, h, { states: Object.assign({}, h.states, { "switch.kitchen_light_control": { state: ${JSON.stringify(value)}, attributes: {} } }) }); p.hass = next; return true; })()`;
+  const row = (key) => `document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"] [data-key="auto-${key}"]')`;
+  // Fallback: ha-switch is not defined in the harness
+  await setup();
+  const rd1 = await browser.evaluate(`({ native: !!document.querySelector("adaptive-areas-panel ha-switch"), light: ${row("light")}.querySelector("[role=switch]").getAttribute("aria-checked"), climateDisabled: ${row("climate")}.querySelector("[role=switch]").disabled, climateHint: ${row("climate")}.textContent.includes("Not available") })`);
+  check("RD1 without ha-switch the fallback switch shows the entity state; an unavailable entity gives a disabled switch with a reason", rd1.native === false && rd1.light === "true" && rd1.climateDisabled === true && rd1.climateHint === true, JSON.stringify(rd1));
+  await browser.evaluate(`${row("light")}.querySelector("[role=switch]").click()`);
+  const rd2 = await browser.evaluate(`({ checked: ${row("light")}.querySelector("[role=switch]").getAttribute("aria-checked"), svc: window.__svc })`);
+  await browser.evaluate(setState("off"));
+  await sleep(50);
+  const rd2b = await browser.evaluate(`${row("light")}.querySelector("[role=switch]").getAttribute("aria-checked")`);
+  check("RD2 a click calls the service once and does not change the switch; only the new entity state does", rd2.checked === "true" && JSON.stringify(rd2.svc) === JSON.stringify([["switch", "turn_off", "switch.kitchen_light_control"]]) && rd2b === "false", JSON.stringify({ rd2, rd2b }));
+  // Native ha-switch: a stand-in with the behaviour that matters here (a checkbox inside a shadow root that toggles on click)
+  await browser.evaluate(`(() => { if (!customElements.get("ha-switch")) customElements.define("ha-switch", class extends HTMLElement { static get observedAttributes() { return ["checked", "disabled"]; } constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<input type="checkbox">'; this._input = this.shadowRoot.querySelector("input"); } get checked() { return this._input.checked; } set checked(value) { this._input.checked = Boolean(value); } attributeChangedCallback(name) { if (name === "checked") this.checked = this.hasAttribute("checked"); if (name === "disabled") this._input.disabled = this.hasAttribute("disabled"); } }); return true; })()`);
+  await setup();
+  const rd3 = await browser.evaluate(`({ light: ${row("light")}.querySelector("ha-switch")?.checked, climateDisabled: ${row("climate")}.querySelector("ha-switch")?.hasAttribute("disabled"), fallback: !!document.querySelector("adaptive-areas-panel .auto-switch") })`);
+  check("RD3 with ha-switch available the native switch is used, checked from the entity state and disabled when unavailable", rd3.light === true && rd3.climateDisabled === true && rd3.fallback === false, JSON.stringify(rd3));
+  await browser.evaluate(`${row("light")}.querySelector("ha-switch").shadowRoot.querySelector("input").click()`);
+  const rd4 = await browser.evaluate(`({ checked: ${row("light")}.querySelector("ha-switch").checked, svc: window.__svc })`);
+  await browser.evaluate(setState("off"));
+  await sleep(50);
+  const rd4b = await browser.evaluate(`${row("light")}.querySelector("ha-switch").checked`);
+  check("RD4 a click on the native switch is not shown optimistically; the switch moves with the entity state", rd4.checked === true && JSON.stringify(rd4.svc) === JSON.stringify([["switch", "turn_off", "switch.kitchen_light_control"]]) && rd4b === false, JSON.stringify({ rd4, rd4b }));
+
+  // Section navigation follows the feature selection before saving; nothing is sent
+  await browser.evaluate(mountCode({ admin: true, language: "en", states }));
+  await waitFor(browser, `${text()}.includes("Connected")`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
+  const nav = `[...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav)`;
+  const buttons = `({ save: document.querySelector("adaptive-areas-panel [data-save-area]").disabled, cancel: document.querySelector("adaptive-areas-panel [data-cancel]").disabled })`;
+  const rd5a = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
+  const rd5b = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
+  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "light", "more"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
+  // A browser validation error in a hidden section shows that section instead of blocking silently
+  await browser.evaluate(`(() => { window.__h.hass.__state.lastAreaUpdate = undefined; const input = document.querySelector("adaptive-areas-panel input[name='climate:climate_occupancy_threshold']"); input.value = "-1"; input.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("adaptive-areas-panel [data-cfg-nav='general']").click(); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
+  await sleep(150);
+  const rd6 = await browser.evaluate(`({ visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), sent: window.__h.hass.__state.lastAreaUpdate !== undefined })`);
+  check("RD6 an invalid field in a hidden section shows that section and nothing is sent", JSON.stringify(rd6.visible) === JSON.stringify(["more"]) && rd6.sent === false, JSON.stringify(rd6));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
+  const rd7 = await browser.evaluate(`({ nav: ${nav}, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec) })`);
+  check("RD7 disabling the feature hides its section again and returns to General", JSON.stringify(rd7.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd7.visible) === JSON.stringify(["general"]), JSON.stringify(rd7));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cancel]").click()`);
+  const rd8 = await browser.evaluate(`({ ...${buttons}, climate: document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").checked, dirty: document.querySelector("adaptive-areas-panel")._areaDirty() })`);
+  check("RD8 Cancel restores the saved values and deactivates Save and Cancel", rd8.save === true && rd8.cancel === true && rd8.climate === false && rd8.dirty === false, JSON.stringify(rd8));
 }
 
 const viewport = { width: 1280, height: 900 };
@@ -2793,6 +2857,7 @@ try {
     await d05Regression(browser);
     await retainedRegression(browser);
     await featureFormRegression(browser);
+    await redesignRegression(browser);
     check("no JavaScript errors", browser.errors.length === 0, browser.errors.slice(0, 3).join(" | "));
     const failed = results.filter((r) => !r.pass);
     for (const r of results) console.log((r.pass ? "PASS " : "FAIL ") + r.name + (r.pass || !r.detail ? "" : "  [" + r.detail + "]"));

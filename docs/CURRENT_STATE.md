@@ -5,6 +5,16 @@
 - Integration version: read `custom_components/adaptive_areas/manifest.json`; do not copy it here.
 - Test baseline: the full suite passes with Home Assistant 2026.8.1 and with the CI-pinned Home Assistant 2026.10.4 (see [TESTING.md](TESTING.md)).
 
+## RC.10: panel redesign (2026-11-30)
+
+- Panel only (`frontend/adaptive-areas-panel.js`, `dashboard_texts/*.json`); backend, schema, WebSocket commands and entity IDs unchanged. Design reference: approved prototype in the local, unversioned `.agents/knowledge/notes/rc10-dashboard-redesign/`.
+- Shell: one tab bar (`dashboard`, `areas`, `analysis`, `MAIN_TABS`); `cleaning`, `room-usage`, `settings`, Add Area and the integration link in the "more actions" menu (`_menuItemsHtml`, `_setMenu`). The grouped navigation (`_navGroupsHtml`, `_setNav`) is removed.
+- Overview: summary filters (`occupied`, `unknown` when > 0, `notices`, `technical`) replace KPI tiles and filter chips (filters `clear` and `unavailable` are no longer offered). Meta Areas without a floor in one line each; a floor Meta Area is shown in its floor heading. Area icon from `hass.areas[id].icon` via `ha-icon`. The warning line is rendered only for actual problems.
+- Switches: `ha-switch` when `customElements.get("ha-switch")`, else the CSS fallback `.auto-switch`; the delegated click handler calls `preventDefault()` so a native switch does not toggle optimistically; `_syncSwitches()` sets `checked` from the entity state after a render or patch.
+- Area configuration: the Area list is replaced by an Area selector; the configuration tab opens the remembered or first Area (`_beginEdit`). Sections `general`, `presence`, `light`, `more` (`CFG_SECTIONS`) in one form; switching only toggles `hidden` (`_showCfgSection`). Light groups stay collapsible; Area Climate stays a collapsed details block with unchanged fields. Save/Cancel disabled without a change; Cancel reloads the Area from the loaded configuration; after a save the editor stays on the Area. Server errors and the browser `invalid` event show and mark the affected section. Deleting the open Area returns to the first Area.
+- Measured with the harness (`--measure`, 7 runs, median, rc.9 → rc.10): initial render 5.8 → 4.0 ms, subscription update 1.5 → 1.8 ms, settings navigation 3.8 → 3.3 ms; no new WebSocket command, call, timer or background task; one additional delegated `invalid` listener.
+- Tests: browser harness 438/438 (existing checks adapted to the new structure, new RD series for switches, section navigation and hidden invalid fields).
+
 ## RC.9: System Health, load times, panel feature settings (2026-11-29)
 
 - System Health: `async_register` is a synchronous `@callback` (HA calls `platform.async_register` without awaiting it). Area counts come from `area_configurations()` per entry, so a GlobalEntry counts its Areas; `configured_entries` still counts config entries.
