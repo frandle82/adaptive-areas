@@ -37,6 +37,8 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 
 Config entries are set up concurrently. Since the logbook texts are read in the executor during the first entry's setup, the setup order of legacy single-Area entries varies between runs: a child Area can finish after its Meta Areas. Production handles that with a debounced Meta Area reload (`AdaptiveMetaArea.schedule_reload`), which `async_block_till_done` does not wait for. `tests/helpers.py` (`init_integration`) therefore calls `async_settle_meta_area_reloads`: while a Meta Area has a reload pending, it advances the clock past the debounce and waits, and it fails the setup if the reloads do not settle within a few rounds. Tests that set up an entry later (for example `tests/test_meta_area_late_child.py`) call it themselves.
 
+Known limit (not investigated): under parallel execution (`pytest -n auto`) a light lifecycle test in `tests/test_global_entry_lifecycle.py` (for example `test_dark_bright_dark_sequence_before_and_after_reload`) fails occasionally and passes when re-run alone. The serial suite is the reference; it was stable on 2026-11-30 (five consecutive full runs, 1170 passed, at `5da37cf`).
+
 ## Selection rules
 
 - Behavior changes require affected tests and, for broad changes, `scripts/test stable`.

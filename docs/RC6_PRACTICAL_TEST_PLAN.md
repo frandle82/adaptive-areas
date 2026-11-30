@@ -61,4 +61,14 @@ Test Area: Aggregation and Wasp in a Box enabled, at least one motion and one do
 28. Open the door and leave the Area without further motion: Wasp in a Box turns off, the Area clears after its configured timeout. Before the fix it stayed occupied.
 29. The occupancy and presence aggregates list only real sensors in `entity_id`, never the Area state, BLE monitor or Wasp in a Box sensor; automations that used an aggregate which disappeared are noted.
 
+## 6. Meta Area reloads with late child Areas (unreleased fix)
+
+Status: **pending, not executed.** Applies to builds with "reload floor Meta Areas for children loaded later" (CHANGELOG, Unreleased). Relevant for installations with several Adaptive Areas config entries (before the GlobalEntry migration) and for Areas added at runtime.
+
+30. After a Home Assistant restart: every floor, interior, exterior and global Meta Area lists all its child Areas (presence sources and aggregate `entity_id` attributes), including Areas whose entries finished last.
+31. Add or reload a single child Area at runtime: the Meta Areas of its floor and type include it within a few seconds.
+32. No reload cascade: in the log, each affected Meta Area reloads once per start or child load; no repeated reloads while nothing changes (watch for 10 minutes of normal operation).
+33. Floor presence: occupying a child Area makes its floor Meta Area occupied; clearing all children clears it.
+34. Start and load time: note the time until the Adaptive Areas entities are available after a restart, compared with rc.10.
+
 The scope of a renewed stability observation is decided separately after the final diff review.
