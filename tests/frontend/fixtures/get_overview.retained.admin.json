@@ -133,10 +133,12 @@
         "on": 0,
         "total": 4
       },
+      "measurements": {},
       "name": "Arbeitszimmer",
       "occupied": false,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_arbeitszimmer_area_state",
         "state": "clear",
         "total": 1
       },

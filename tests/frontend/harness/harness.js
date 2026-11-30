@@ -78,6 +78,13 @@
           case "adaptive_areas/create_area":
           case "adaptive_areas/delete_area":
             return respond(message.type, { ok: true, errors: {} });
+          case "history/history_during_period": {
+            // Native Home Assistant history; the test sets window.__aaHistory(message).
+            state.historyRequests = (state.historyRequests || 0) + 1;
+            state.lastHistory = clone(message);
+            const history = typeof window.__aaHistory === "function" ? window.__aaHistory(message) : {};
+            return respond(message.type, history);
+          }
           default:
             return Promise.reject(new Error("Unhandled command " + message.type));
         }

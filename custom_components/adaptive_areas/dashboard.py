@@ -487,6 +487,13 @@ def build_area_summary(
                 hass, area, _source_coverage(hass, presence_sources)
             ),
             **_source_coverage(hass, presence_sources),
+            # The Area state entity (administrators only): the panel reads its native
+            # Home Assistant history for the 24-hour room usage.
+            **(
+                {"entity_id": area.area_state_entity_id() or None}
+                if include_entities
+                else {}
+            ),
         },
         "brightness": (
             {
@@ -531,7 +538,26 @@ def build_area_summary(
         "sources": _source_coverage(hass, sources),
         "enabled_features": sorted(area.config.get(CONF_ENABLED_FEATURES, {})),
         **({"controls": _controls(hass, area)} if include_entities else {}),
+        # Existing numeric aggregates shown on the Area card (administrators only); the
+        # panel reads their current Home Assistant states. Nothing is aggregated here.
+        **(
+            {"measurements": _card_measurements(aggregates)} if include_entities else {}
+        ),
         "automation": _automation(area, can_read),
+    }
+
+
+# Device classes of existing sensor aggregates the Area card displays.
+_CARD_MEASUREMENT_CLASSES = ("temperature", "humidity", "power", "energy")
+
+
+def _card_measurements(aggregates: list[dict[str, Any]]) -> dict[str, str]:
+    """Return the entity IDs of the Area's numeric aggregates for the card."""
+    return {
+        str(item["device_class"]): str(item["entity_id"])
+        for item in aggregates
+        if str(item.get("entity_id", "")).startswith("sensor.")
+        and item.get("device_class") in _CARD_MEASUREMENT_CLASSES
     }
 
 

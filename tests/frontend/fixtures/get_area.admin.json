@@ -20,6 +20,7 @@
   "id": "kitchen",
   "light_groups": [],
   "lights": null,
+  "measurements": {},
   "name": "kitchen",
   "occupied": true,
   "presence": {

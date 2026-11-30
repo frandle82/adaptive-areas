@@ -489,3 +489,38 @@ def test_automation_summary_names_the_registered_switches_only() -> None:
         "climate": {"entity_id": None, "reason": "not_permitted"},
     }
     assert _entity_reader(SimpleNamespace(user=None))("switch.x") is False
+
+
+async def test_card_measurements_and_presence_entity_are_administrator_only(
+    hass: HomeAssistant, basic_config_entry, _setup_integration_basic
+) -> None:
+    """The card reads existing numeric aggregates and the Area state entity by ID.
+
+    Only temperature, humidity, power and energy sensor aggregates are listed, and
+    only for administrators; non-administrators receive no entity identifiers.
+    """
+    from unittest.mock import patch
+
+    from custom_components.adaptive_areas.dashboard import build_area_summary
+
+    area = _area(hass, basic_config_entry)
+    aggregates = [
+        {"entity_id": "sensor.agg_temperature", "device_class": "temperature"},
+        {"entity_id": "sensor.agg_energy", "device_class": "energy"},
+        {"entity_id": "sensor.agg_pressure", "device_class": "pressure"},
+        {"entity_id": "binary_sensor.agg_power", "device_class": "power"},
+    ]
+    with patch(
+        "custom_components.adaptive_areas.dashboard._aggregates",
+        return_value=aggregates,
+    ):
+        admin = build_area_summary(hass, area, include_entities=True)
+        user = build_area_summary(hass, area, include_entities=False)
+    assert admin["measurements"] == {
+        "temperature": "sensor.agg_temperature",
+        "energy": "sensor.agg_energy",
+    }
+    assert admin["presence"]["entity_id"] == area.area_state_entity_id()
+    assert admin["presence"]["entity_id"].startswith("binary_sensor.")
+    assert "measurements" not in user
+    assert "entity_id" not in user["presence"]

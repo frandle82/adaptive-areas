@@ -97,8 +97,8 @@
       },
       "room_usage": null,
       "sources": {
-        "available": 5,
-        "total": 6
+        "available": 3,
+        "total": 4
       },
       "type": "meta",
       "warning_count": 0,
@@ -137,8 +137,8 @@
       },
       "room_usage": null,
       "sources": {
-        "available": 8,
-        "total": 9
+        "available": 5,
+        "total": 6
       },
       "type": "meta",
       "warning_count": 0,
@@ -250,8 +250,8 @@
       },
       "room_usage": null,
       "sources": {
-        "available": 20,
-        "total": 24
+        "available": 12,
+        "total": 16
       },
       "type": "meta",
       "warning_count": 0,
@@ -290,8 +290,8 @@
       },
       "room_usage": null,
       "sources": {
-        "available": 7,
-        "total": 9
+        "available": 4,
+        "total": 6
       },
       "type": "meta",
       "warning_count": 0,
@@ -367,8 +367,8 @@
       },
       "room_usage": null,
       "sources": {
-        "available": 15,
-        "total": 18
+        "available": 9,
+        "total": 12
       },
       "type": "meta",
       "warning_count": 0,
@@ -508,8 +508,8 @@
       },
       "room_usage": null,
       "sources": {
-        "available": 5,
-        "total": 6
+        "available": 3,
+        "total": 4
       },
       "type": "meta",
       "warning_count": 0,
