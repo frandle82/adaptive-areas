@@ -568,10 +568,12 @@ async def test_dashboard_diagnostics_degrades_for_malformed_optional_data(
     ):
         diagnostics = build_diagnostics(hass, "test")
 
-    assert diagnostics["warning_count"] == 1
+    # A failed diagnostics build is an actual error, not a warning.
+    assert diagnostics["warning_count"] == 0
+    assert diagnostics["error_count"] == 1
     assert diagnostics["issues"] == [
         {
-            "severity": "warning",
+            "severity": "error",
             "area_id": str(basic_config_entry.data["id"]),
             "code": "diagnostics_unavailable",
             "message": "Some diagnostics are unavailable.",
@@ -598,10 +600,13 @@ async def test_dashboard_diagnostics_reports_optional_source_and_aggregate_issue
 
     assert diagnostics["empty_aggregate_count"] == 1
     assert diagnostics["unavailable_source_count"] == 1
-    assert {issue["code"] for issue in diagnostics["issues"]} == {
-        "empty_aggregate",
-        "unavailable_source",
+    # An aggregate without sources is information; an unavailable source is a warning.
+    assert {issue["code"]: issue["severity"] for issue in diagnostics["issues"]} == {
+        "empty_aggregate": "info",
+        "unavailable_source": "warning",
     }
+    assert diagnostics["warning_count"] == 1
+    assert diagnostics["error_count"] == 0
 
 
 async def test_dashboard_subscription_websocket_command_pushes_updates(

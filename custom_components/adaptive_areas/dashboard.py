@@ -1152,7 +1152,8 @@ def build_diagnostics(hass: HomeAssistant, version: str | None) -> dict[str, Any
             )
             issues.append(
                 {
-                    "severity": "warning",
+                    # The diagnostics of this Area could not be built: an actual error.
+                    "severity": "error",
                     "area_id": str(area.id),
                     "code": "diagnostics_unavailable",
                     "message": "Some diagnostics are unavailable.",
@@ -1172,7 +1173,9 @@ def build_diagnostics(hass: HomeAssistant, version: str | None) -> dict[str, Any
             if aggregate["source_count"] == 0:
                 issues.append(
                     {
-                        "severity": "warning",
+                        # An aggregate whose sources were removed: information, the
+                        # aggregate simply has nothing to combine.
+                        "severity": "info",
                         "area_id": detail["id"],
                         "code": "empty_aggregate",
                         "message": "Aggregate has no sources.",
@@ -1215,5 +1218,6 @@ def build_diagnostics(hass: HomeAssistant, version: str | None) -> dict[str, Any
             issue["code"] == "empty_aggregate" for issue in issues
         ),
         "warning_count": sum(issue["severity"] == "warning" for issue in issues),
+        "error_count": sum(issue["severity"] == "error" for issue in issues),
         "issues": issues,
     }
