@@ -6,6 +6,7 @@
 
 - Wasp in a Box never released an Area after a Home Assistant restart or an integration reload. The Area's occupancy aggregate contained the Area's own state sensor, and Wasp in a Box reads that aggregate as a wasp, so the occupied Area kept the wasp and the wasp kept the Area occupied, also after the door opened. An Area's binary aggregates no longer use the Area's own presence chain (Area state, BLE tracker monitor, Wasp in a Box sensor) as sources; the illuminance threshold stays a source. Meta Areas are unchanged.
 - A floor Meta Area ignored a child Area that was loaded after it (legacy single-Area entries are set up in no fixed order, also at runtime): the floor's aggregates kept the child out until the next reload. A floor Meta Area now schedules its existing debounced reload for every Area loaded on its floor, like the interior, exterior and global Meta Areas do for theirs.
+- The Area detail of the panel listed the presence sources in the setup order of the Areas, so the list changed between starts. It is sorted now, like the other source lists.
 
 ### Upgrade notes
 

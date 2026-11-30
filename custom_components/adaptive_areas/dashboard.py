@@ -594,9 +594,11 @@ def build_area_detail(
             "state": _presence_state(
                 hass, area, _source_coverage(hass, area.get_presence_sensors())
             ),
+            # Sorted like the other source lists: the order of the presence sensors
+            # follows the setup order of the Areas, which varies between starts.
             "sources": [
                 _state_data(hass.states.get(source), source)
-                for source in area.get_presence_sensors()
+                for source in sorted(area.get_presence_sensors())
             ],
         },
         "brightness_detail": {

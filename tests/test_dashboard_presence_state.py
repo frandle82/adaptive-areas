@@ -236,3 +236,28 @@ async def test_counts_are_identical_for_admin_and_non_admin(hass, multi_area) ->
     admin = (await _overview(hass, admin=True))["counts"]
     user = (await _overview(hass, admin=False))["counts"]
     assert admin == user
+
+
+async def test_presence_sources_are_listed_in_a_stable_order(hass, multi_area) -> None:
+    """The detail lists presence sources sorted, whatever the setup order was.
+
+    A Meta Area's presence sensors follow the order in which its child Areas were set
+    up, which varies between starts; the read model must not.
+    """
+    from unittest.mock import patch
+
+    from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+
+    interior = next(a for a in iter_runtime_areas(hass) if a.slug == "interior")
+    sensors = sorted(interior.get_presence_sensors())
+    assert len(sensors) > 1
+    with patch.object(
+        interior, "get_presence_sensors", return_value=list(reversed(sensors))
+    ):
+        detail = await _call(
+            hass,
+            _Connection(is_admin=True),
+            "adaptive_areas/get_area",
+            area_id="interior",
+        )
+    assert [source["entity_id"] for source in detail["presence"]["sources"]] == sensors
