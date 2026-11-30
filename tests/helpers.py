@@ -255,16 +255,21 @@ async def async_settle_meta_area_reloads(hass: HomeAssistant) -> None:
     """
     from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 
-    for _ in range(_META_RELOAD_ROUNDS):
-        if not any(
+    def pending() -> bool:
+        return any(
             area.is_meta() and area.reloading for area in iter_runtime_areas(hass)
-        ):
+        )
+
+    for _ in range(_META_RELOAD_ROUNDS):
+        if not pending():
             return
         async_fire_time_changed(
             hass, utcnow() + timedelta(seconds=MetaAreaAutoReloadSettings.DELAY + 1)
         )
         await hass.async_block_till_done()
-    raise AssertionError("Debounced Meta Area reloads did not settle")
+    # Reloads that settle in the last allowed round are complete, not a failure.
+    if pending():
+        raise AssertionError("Debounced Meta Area reloads did not settle")
 
 
 async def shutdown_integration(
