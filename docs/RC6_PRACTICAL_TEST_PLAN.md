@@ -72,3 +72,15 @@ Status: **pending, not executed.** Applies to builds with "reload floor Meta Are
 34. Start and load time: note the time until the Adaptive Areas entities are available after a restart, compared with rc.10.
 
 The scope of a renewed stability observation is decided separately after the final diff review.
+
+## 7. RC.11 overview (pending)
+
+Status: **pending, not executed.** Covers 1.7.0-rc.11 together with the still pending RC.10 acceptance, sections 5 (Wasp in a Box) and 6 (Meta Area reloads).
+
+35. Area cards: same width and height on desktop, tablet and phone, across floors; no text, status dot, icon or switch outside a card; no notice or warning line on any card; no notices counter in the summary line.
+36. Presence (occupied, clear, unknown) and all active secondary states are visible on each card; only configured and enabled controls are shown, switched-off controls stay operable, switches follow the real entity state.
+37. Measurement line: temperature in the Home Assistant unit, humidity %, lx, power W, energy kWh "total"; values match the aggregate entities; unavailable values are left out.
+38. Room usage: bars and total occupied time match the logbook of the Area state for the last 24 hours; unknown periods are hatched; an Area without recorder history shows "No history in the last 24 h".
+39. Opening the panel: the overview appears without waiting for the history; exactly one `history/history_during_period` request (browser developer tools, WebSocket frames).
+40. Analysis: an aggregate without sources is listed under "Information" and does not count as a problem; unavailable sources are warnings.
+41. Light and dark theme on desktop and phone.

@@ -1,5 +1,11 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (1.7.0-rc.11, 2026-11-30)
+
+- 1.7.0-rc.11 enthält die Dashboard-Nachbesserungen (einheitliche Karten, keine Hinweise in der Übersicht, Messwerte, Leistung/Energie vorhandener Aggregate, Raumnutzung 24 h, Analyse-Stufen) sowie die Korrekturen Wasp in a Box, Etagen-Meta-Reload und Quellenreihenfolge.
+- Entwicklungsstopp bis zur praktischen HAOS-Abnahme: RC.10, Wasp-Regression (§5), Meta-Reloads (§6) und RC.11-Übersicht (§7) in [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md).
+- Weiter offen und eingefroren: Aggregations-Redesign (fünf Referenz-Commits auf `fix/light-manual-override-lifecycle`), Gesamtleistung/Gesamtenergie (fachliche Freigabe des Aggregationskonzepts), Ursachenanalyse der HAOS-Ladezeiten (separater Auftrag), Parallel-Flake (dokumentiert).
+
 ## Fortsetzungspunkt (RC.10, 2026-11-30)
 
 - Branch `fix/1.7.0-completion`: Panel-Redesign nach freigegebenem Prototyp (Details in `CURRENT_STATE.md`). Nur Frontend und Dashboard-Texte; Backend unverändert.

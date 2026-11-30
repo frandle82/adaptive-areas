@@ -1,5 +1,11 @@
 # Current state
 
+## 1.7.0-rc.11 overview completion (2026-11-30)
+
+- Area cards: uniform size through CSS (slot counts derived from the overview data, no DOM measurement), no notice or warning lines, no notices KPI; measurements from existing aggregates (administrator DTO field `measurements`); 24-hour room usage from one bundled native history request (`history/history_during_period`, administrator DTO field `presence.entity_id`), started after the overview is rendered.
+- Analysis distinguishes information, warnings and errors; `empty_aggregate` is information, `diagnostics_unavailable` an error.
+- Verified: full Python suite and browser harness (445 checks) on the release branch. Not verified on a real Home Assistant instance; acceptance plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) sections 5 to 7 (pending).
+
 ## Stable facts
 
 - Integration version: read `custom_components/adaptive_areas/manifest.json`; do not copy it here.
