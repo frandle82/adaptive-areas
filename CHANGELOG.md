@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.7.0-rc.10 - 2026-11-30
+
+Pre-release for practical validation. This is not a stable release. RC.10 redesigns the Adaptive Areas panel: navigation, Area cards, the Area configuration and the analysis. Only the panel changes. Light, climate and presence decisions, the backend, the configuration schema and all interfaces are unchanged. Area Climate is unchanged.
+
+### Upgrade
+
+- Update through HACS and restart Home Assistant. Then close every open Adaptive Areas panel tab and reload the browser completely.
+
+### Interface compared with 1.7.0-rc.9
+
+- Unchanged: entity IDs, unique IDs, devices, config entry and Area schema, services, events, WebSocket command types and parameters, Repair issue IDs.
+- Changed (panel only): new dashboard text keys `navConfiguration`, `cfgMore`, `moreActions` and `featureRetainedHint`; the `dashboard` label reads "Overview" ("Übersicht").
+
+### Changed
+
+- One top navigation with Overview, Configuration and Analysis at the same position on every screen width. Global settings, Add Area, the integration page, Cleaning and Room usage are in the "More actions" menu. The previous grouped navigation and its mobile toggle are removed.
+- Overview: a compact summary line (occupied, unknown, notices, technical issues) that also filters the cards; Meta Areas as one line each; floor Meta Areas in the floor heading. Area cards show the Area icon, presence, brightness, active secondary states, the light and climate control switches and a direct link to the Area configuration. A warning line is shown only when there is a problem.
+- Switches: the native `ha-switch` is used when Home Assistant provides it; otherwise a switch with the same states is drawn. On uses the theme's primary colour, off is neutral, an unavailable entity gives a disabled switch with a reason. A click calls the service only; the switch moves when Home Assistant reports the new entity state.
+- Area configuration: Area selector and section navigation (General, Presence, Light control, More features) on the left, the settings of the section on the right; on small screens the navigation is a 2×2 grid above the settings. All sections stay in one form, so unsaved changes are kept when the section changes. Sections of enabled features appear at once; disabled features are hidden and their settings are kept. Save and Cancel are active only when something changed and stay reachable at the bottom while scrolling. A changed section is marked; a validation error, also one reported by the browser for a hidden section, shows and marks the affected section. After saving, the editor stays on the Area.
+- Analysis: status, current problems with Area, description, hint, an action to open the Area configuration and collapsed technical details; links to Repairs, System log, Logbook and the integration page.
+
 ## 1.7.0-rc.9 - 2026-11-29
 
 Pre-release for practical validation. This is not a stable release. RC.9 fixes System Health and completes the feature settings in the panel. Light, climate and presence decisions are unchanged. Area Climate and Climate control are unchanged.
