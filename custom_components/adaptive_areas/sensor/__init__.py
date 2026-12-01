@@ -24,16 +24,15 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
-    CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DEFAULT_AGGREGATES_MIN_ENTITIES,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveAreasFeatureInfoEnvironment,
 )
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     effective_aggregate_classes,
+    minimum_source_count,
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.helpers.sources import (
@@ -154,8 +153,9 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
 
     groups: list[AggregateSourceGroup] = []
     for device_class, entities in eligible_entities.items():
-        if len(entities) < area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_MIN_ENTITIES, DEFAULT_AGGREGATES_MIN_ENTITIES
+        # Configured minimum, or one source for an aggregate another feature needs.
+        if len(entities) < minimum_source_count(
+            area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN, device_class
         ):
             continue
 

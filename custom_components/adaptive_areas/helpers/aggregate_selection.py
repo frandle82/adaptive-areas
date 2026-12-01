@@ -15,6 +15,7 @@ from typing import Any
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
     CONF_AGGREGATES_ILLUMINANCE_THRESHOLD,
+    CONF_AGGREGATES_MIN_ENTITIES,
     CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
     CONF_ENABLED_FEATURES,
     CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
@@ -24,6 +25,7 @@ from custom_components.adaptive_areas.const import (
     CONF_RETAINED_FEATURES,
     CONF_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
     DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
+    DEFAULT_AGGREGATES_MIN_ENTITIES,
     DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
     DEFAULT_FAN_GROUPS_TRACKED_DEVICE_CLASS,
     DEFAULT_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
@@ -40,6 +42,17 @@ from custom_components.adaptive_areas.helpers.aggregate_catalog import (
 
 # Requirement source for the illuminance threshold of the aggregates feature itself.
 REQUIRED_BY_ILLUMINANCE_THRESHOLD = "illuminance_threshold"
+
+# An aggregate another feature needs is created from a single suitable source.
+REQUIRED_MINIMUM_SOURCES = 1
+
+# Fallback when a stored configuration has no minimum (the schema normally fills it).
+# The binary platform historically used 0, the sensor platform the default (2); both
+# fallbacks are kept so that no existing configuration changes behaviour.
+_MINIMUM_FALLBACK = {
+    SENSOR: DEFAULT_AGGREGATES_MIN_ENTITIES,
+    BINARY_SENSOR: 0,
+}
 
 _SELECTION_KEYS = {
     SENSOR: CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
@@ -152,6 +165,35 @@ def effective_aggregate_classes(enabled_features: Any, domain: str) -> list[str]
         if device_class not in classes:
             classes.append(device_class)
     return classes
+
+
+def configured_minimum_sources(
+    aggregates_config: Mapping[str, Any] | None, domain: str
+) -> int:
+    """Return the configured minimum number of sources of a selected aggregate."""
+    value: Any = _MINIMUM_FALLBACK[domain]
+    if isinstance(aggregates_config, Mapping):
+        value = aggregates_config.get(CONF_AGGREGATES_MIN_ENTITIES, value)
+    try:
+        return max(int(value), 0)
+    except TypeError, ValueError:
+        return _MINIMUM_FALLBACK[domain]
+
+
+def minimum_source_count(enabled_features: Any, domain: str, device_class: str) -> int:
+    """Return how many suitable sources an aggregate needs before it is created.
+
+    An aggregate another enabled feature needs (Wasp in a Box, fan groups, the
+    illuminance threshold) needs one source, also when it is selected as well: the
+    requirement takes precedence. Any other aggregate needs the configured minimum.
+    Without a suitable source no aggregate is created in either case, because a
+    source group only exists for discovered sources.
+    """
+    if str(device_class) in required_aggregate_classes(enabled_features)[domain]:
+        return REQUIRED_MINIMUM_SOURCES
+    return configured_minimum_sources(
+        _feature_mapping(enabled_features, CONF_FEATURE_AGGREGATION), domain
+    )
 
 
 def legacy_aggregate_classes(selection: Iterable[str], domain: str) -> list[str]:
@@ -292,6 +334,20 @@ def aggregate_selection_dto(config: Mapping[str, Any]) -> dict[str, Any]:
         ],
         "defaults": {
             domain: selected_aggregate_classes({}, domain) for domain in _SELECTION_KEYS
+        },
+        # The backend's effective minimum: the configured one for selected aggregates,
+        # one source for aggregates another feature requires. Without a stored
+        # aggregates configuration, enabling the feature stores the schema default.
+        "minimum_sources": {
+            **{
+                domain: (
+                    configured_minimum_sources(aggregates, domain)
+                    if aggregates is not None
+                    else DEFAULT_AGGREGATES_MIN_ENTITIES
+                )
+                for domain in _SELECTION_KEYS
+            },
+            "required": REQUIRED_MINIMUM_SOURCES,
         },
         "legacy": {
             domain: legacy_aggregate_classes(

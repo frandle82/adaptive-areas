@@ -38,7 +38,6 @@ from custom_components.adaptive_areas.binary_sensor.wasp_in_a_box import (
     AreaWaspInABoxBinarySensor,
 )
 from custom_components.adaptive_areas.const import (
-    CONF_AGGREGATES_MIN_ENTITIES,
     CONF_BLE_TRACKER_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
@@ -59,6 +58,7 @@ from custom_components.adaptive_areas.const import (
 from custom_components.adaptive_areas.base.entities import BinaryAdaptiveEntity
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     effective_aggregate_classes,
+    minimum_source_count,
 )
 from custom_components.adaptive_areas.helpers.entity_identity import generated_ids
 from custom_components.adaptive_areas.helpers.area import (
@@ -88,12 +88,10 @@ def discover_binary_aggregate_source_groups(
     if not area.has_feature(CONF_FEATURE_AGGREGATION):
         return []
 
-    config = area.feature_config(CONF_FEATURE_AGGREGATION)
     # Selected classes plus the classes enabled features depend on.
     allowed = effective_aggregate_classes(
         area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN
     )
-    min_entities = config.get(CONF_AGGREGATES_MIN_ENTITIES, 0)
     registry = async_get_entity_registry(area.hass)
     if area.is_meta():
         # Meta Areas aggregate generated entities of their children, not entities
@@ -165,7 +163,11 @@ def discover_binary_aggregate_source_groups(
     return [
         BinaryAggregateSourceGroup(device_class, ids)
         for device_class, ids in grouped.items()
-        if len(ids) >= min_entities
+        # Configured minimum, or one source for an aggregate another feature needs.
+        if len(ids)
+        >= minimum_source_count(
+            area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN, device_class
+        )
     ]
 
 
@@ -502,8 +504,8 @@ def create_aggregate_sensors(area: AdaptiveArea) -> list[Entity]:
         device_class_entities[entity[ATTR_DEVICE_CLASS]].append(entity["entity_id"])
 
     for device_class, entity_list in device_class_entities.items():
-        if len(entity_list) < area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_MIN_ENTITIES, 0
+        if len(entity_list) < minimum_source_count(
+            area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN, device_class
         ):
             continue
 
