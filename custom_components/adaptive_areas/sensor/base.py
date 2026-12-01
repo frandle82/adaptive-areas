@@ -108,6 +108,22 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
             unique_id=self._attr_unique_id,
         )
         delattr(self, "_attr_name")
+        # The values Home Assistant's sensor group calculated the aggregate from:
+        # valid sources only, converted into the aggregate unit. `minimum`, `maximum`
+        # and `spread` use them, so they match the aggregate value and unit. A
+        # non-finite reading (NaN, infinity) is left out: Home Assistant refuses to
+        # write a non-finite sensor value, which kept the aggregate at an old value.
+        self._calculated_values: list[float] = []
+        calculate = self._state_calc
+
+        def _calculate_and_keep(sensor_values):
+            finite = [item for item in sensor_values if math.isfinite(item[1])]
+            self._calculated_values = [value for _, value, _ in finite]
+            if not finite:
+                return {}, None
+            return calculate(finite)
+
+        self._state_calc = _calculate_and_keep
         self._remove_member_listener: Callable[[], None] | None = None
         self._added_to_hass = False
         self._last_published_signature: tuple[Any, str] | None = None
@@ -155,6 +171,12 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
         )
 
     @callback
+    def async_update_group_state(self) -> None:
+        """Recalculate the group; without valid sources there are no statistics."""
+        self._calculated_values = []
+        SensorGroup.async_update_group_state(self)
+
+    @callback
     def async_set_entity_ids(self, entity_ids: list[str]) -> bool:
         """Update group members and refresh listeners."""
         ordered_entity_ids = sorted(dict.fromkeys(entity_ids))
@@ -182,14 +204,7 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
             if (state := self.hass.states.get(entity_id)) is not None
             and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
         ]
-        numeric_values: list[float] = []
-        for state in available_states:
-            try:
-                value = float(state.state)
-            except TypeError, ValueError:
-                continue
-            if math.isfinite(value):
-                numeric_values.append(value)
+        numeric_values = list(self._calculated_values)
         minimum = min(numeric_values) if numeric_values else None
         maximum = max(numeric_values) if numeric_values else None
         attributes.update(
