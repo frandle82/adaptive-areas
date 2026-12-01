@@ -5,7 +5,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from homeassistant.components.group.sensor import ATTR_MEAN, ATTR_SUM, SensorGroup
+from homeassistant.components.group.sensor import SensorGroup
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.sensor.const import (
     DOMAIN as SENSOR_DOMAIN,
@@ -23,8 +23,10 @@ from homeassistant.helpers.storage import Store
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.aggregate_catalog import (
+    sensor_aggregation_method,
+)
 from custom_components.adaptive_areas.const import (
-    AGGREGATE_MODE_SUM,
     AGGREGATE_MODE_TOTAL_INCREASING_SENSOR,
     AGGREGATE_MODE_TOTAL_SENSOR,
     DEFAULT_SENSOR_PRECISION,
@@ -96,13 +98,32 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
             device_class=sensor_device_class,
             entity_ids=entity_ids,
             ignore_non_numeric=True,
-            sensor_type=ATTR_SUM if device_class in AGGREGATE_MODE_SUM else ATTR_MEAN,
+            # The method per device class is defined in helpers/aggregate_catalog.py.
+            # Units are checked and converted by Home Assistant's sensor group;
+            # unknown and unavailable sources are skipped.
+            sensor_type=sensor_aggregation_method(device_class),
             state_class=state_class,
             unit_of_measurement=final_unit_of_measurement,
             name=EMPTY_STRING,
             unique_id=self._attr_unique_id,
         )
         delattr(self, "_attr_name")
+        # The values Home Assistant's sensor group calculated the aggregate from:
+        # valid sources only, converted into the aggregate unit. `minimum`, `maximum`
+        # and `spread` use them, so they match the aggregate value and unit. A
+        # non-finite reading (NaN, infinity) is left out: Home Assistant refuses to
+        # write a non-finite sensor value, which kept the aggregate at an old value.
+        self._calculated_values: list[float] = []
+        calculate = self._state_calc
+
+        def _calculate_and_keep(sensor_values):
+            finite = [item for item in sensor_values if math.isfinite(item[1])]
+            self._calculated_values = [value for _, value, _ in finite]
+            if not finite:
+                return {}, None
+            return calculate(finite)
+
+        self._state_calc = _calculate_and_keep
         self._remove_member_listener: Callable[[], None] | None = None
         self._added_to_hass = False
         self._last_published_signature: tuple[Any, str] | None = None
@@ -150,6 +171,12 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
         )
 
     @callback
+    def async_update_group_state(self) -> None:
+        """Recalculate the group; without valid sources there are no statistics."""
+        self._calculated_values = []
+        SensorGroup.async_update_group_state(self)
+
+    @callback
     def async_set_entity_ids(self, entity_ids: list[str]) -> bool:
         """Update group members and refresh listeners."""
         ordered_entity_ids = sorted(dict.fromkeys(entity_ids))
@@ -177,14 +204,7 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
             if (state := self.hass.states.get(entity_id)) is not None
             and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
         ]
-        numeric_values: list[float] = []
-        for state in available_states:
-            try:
-                value = float(state.state)
-            except TypeError, ValueError:
-                continue
-            if math.isfinite(value):
-                numeric_values.append(value)
+        numeric_values = list(self._calculated_values)
         minimum = min(numeric_values) if numeric_values else None
         maximum = max(numeric_values) if numeric_values else None
         attributes.update(
@@ -248,16 +268,13 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         )
         self._attr_device_class = SensorDeviceClass.ENERGY
         self._attr_state_class = SensorStateClass.TOTAL
-        self._attr_native_unit_of_measurement = self._target_unit(
-            area, unit_of_measurement
-        )
+        # The total and every stored source value are kWh (`_to_kwh`), so the
+        # published value is kWh too. Home Assistant converts it for display and for
+        # long-term statistics recorded in another energy unit. Before 1.7.0-rc.12 the
+        # most common source unit was used here, which mislabelled the kWh value.
+        # `unit_of_measurement` (the discovered source unit) is not used.
+        self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
         self._attr_suggested_display_precision = DEFAULT_SENSOR_PRECISION
-
-    @staticmethod
-    def _target_unit(area: AdaptiveArea, fallback: str) -> str:
-        """Return the configured HA energy unit, or the discovered unit."""
-        configured = getattr(area.hass.config.units, "energy", None)
-        return str(configured or fallback)
 
     @staticmethod
     def _to_kwh(value: float, unit: str) -> float | None:
@@ -421,6 +438,8 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             self._process_current_states()
             self._store.async_delay_save(self._serialize, 1)
             self._publish()
+            # The source counts change even when the total does not.
+            self.async_write_ha_state()
         return True
 
     def _publish(self) -> None:

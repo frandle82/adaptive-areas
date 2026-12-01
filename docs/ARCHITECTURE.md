@@ -6,6 +6,8 @@
 
 Platform modules create Home Assistant entities for binary sensors, sensors, switches, lights, covers, numbers, fans, and media players. Shared policy and runtime work belongs in `helpers/`; configuration validation and panel updates use `area_config.py` and `config_flow.py`.
 
+Aggregating sensors: the offered types, categories, defaults and methods are defined once in `helpers/aggregate_catalog.py`; `helpers/aggregate_selection.py` derives the effective classes of an Area (stored selection plus the classes in `AGGREGATE_REQUIREMENT_RULES`: Wasp in a Box, fan control, illuminance threshold), the minimum per class (`minimum_source_count`), the legacy classes, the save rule, the 2.12 migration and the panel DTO `aggregate_selection`, which carries the same rules so the panel applies them to the edited configuration. The sensor and binary sensor platforms discover sources from the registries at runtime (`aggregate_source_candidates`, `binary_aggregate_source_candidates`), then apply the minimum; `aggregate_sources.py` counts the same candidates for the panel (`aggregate_sources` in `get_area_configuration`). An Area never uses its own aggregates or its own presence chain (Area state, BLE monitor, Wasp in a Box) as sources.
+
 ## Data flow
 
 ```text

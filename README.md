@@ -57,7 +57,7 @@ Adaptive Areas includes an administrator-only, read-only sidebar dashboard at **
 * **🧠 Wasp in a Box:** Reliable presence sensing that accounts for people entering/leaving rooms with doors. Combines motion and door/garage sensors to prevent lights from turning off while you’re still inside.
 * **🔥 Fan Groups:** Auto-creates a `fan` group entity for each area and lets you control it using an aggregated value like temperature, humidity, or CO₂. Great for exhaust fans, ceiling fans, or air quality fans.
 * **📶 Area-Aware Media Player:** Play media (like TTS alerts) only in rooms that are currently occupied. Forward notifications to the right areas — not empty ones.
-* **🧮 Sensor Aggregates:** Aggregates all `sensor` and `binary_sensor` entities in the area by `device_class` and `unit_of_measurement`. Great for dashboards, alerts, and logic.
+* **🧮 Sensor Aggregates:** Combines the Area's sensors into one entity per type, chosen from a grouped selection: room climate (average), air quality (highest value), presence and room state, safety (on when any source is on) and optional power and energy (sum). Great for dashboards, alerts, and logic.
 * **🚨 Health Sensor:** Auto-aggregated binary sensors for safety-related device classes:
     * `gas`, `smoke`, `moisture` (leaks), `problem`, `safety`
 * **📡 BLE Tracker Integration:** Track text-based BLE sensors (like ESPresense, Bermuda, or Room Assistant) directly. Adaptive Areas will convert their values into usable presence sensors automatically.

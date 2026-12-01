@@ -23,6 +23,10 @@ from custom_components.adaptive_areas.dashboard import (
     build_diagnostics,
     build_overview,
 )
+from custom_components.adaptive_areas.aggregate_sources import aggregate_source_counts
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    aggregate_selection_dto,
+)
 from custom_components.adaptive_areas.area_config import (
     area_configuration,
     area_configurations,
@@ -184,6 +188,10 @@ async def websocket_get_area_configuration(hass, connection, msg):
             ),
             "available_areas": available_areas(hass),
             "feature_options": feature_form_options(),
+            # Catalog and rules for an Area that does not exist yet.
+            "aggregate_selection": aggregate_selection_dto({}),
+            # Suitable sources per loaded Area and device class (runtime, read-only).
+            "aggregate_sources": aggregate_source_counts(hass),
         },
     )
 

@@ -60,16 +60,31 @@ def _panel_fields() -> dict[str, list[str]]:
     }
 
 
+# Schema keys edited by a dedicated panel section instead of a generic field: the
+# aggregate types are chosen in the aggregating sensors section (`_aggKey`).
+SECTION_FIELDS = {
+    "aggregates": {
+        "aggregates_sensor_device_classes",
+        "aggregates_binary_sensor_device_classes",
+    }
+}
+
+
 def test_feature_options_mirror_the_feature_schemas() -> None:
     """Defaults are the schema defaults and every panel field is a schema key."""
     options = feature_form_options()
     assert set(options) == set(PANEL_VALUES)
     panel_fields = _panel_fields()
     assert set(panel_fields) == set(options)
+    source = PANEL.read_text(encoding="utf-8")
     for feature, spec in options.items():
         defaults = CONFIGURABLE_FEATURES[feature]({})
         assert spec["defaults"] == json.loads(json.dumps(defaults, default=str))
-        assert set(panel_fields[feature]) == set(defaults)
+        section = SECTION_FIELDS.get(feature, set())
+        assert set(panel_fields[feature]) == set(defaults) - section
+        assert not set(panel_fields[feature]) & section
+        for key in section:
+            assert f'"{key}"' in source, key
         assert set(spec["choices"]) <= set(defaults)
     json.dumps(options)
 

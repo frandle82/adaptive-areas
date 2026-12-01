@@ -15,6 +15,9 @@ Nothing here is shipped with the integration. No npm packages are needed; the ru
     # 3. Baseline measurements as JSON (written next to this file)
     node tests/frontend/run.mjs --measure
 
+    # 4. Cold start regression checks: real loader as module script, element created before its definition
+    node tests/frontend/cold-start.mjs
+
 Set `CHROME_BIN` if Chrome is not at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`; Chromium works the same way (for example `CHROME_BIN=/usr/bin/chromium`).
 
 The runner sets the markup of `harness/index.html` directly with `Page.setDocumentContent` instead of navigating to a `file://` URL, so the browser needs no file access (sandboxed Chromium packages often cannot read files outside their allowed folders). If the page is not ready, the runner stops with the page URL, ready state and body content instead of a bare timeout.
@@ -27,12 +30,15 @@ The runner sets the markup of `harness/index.html` directly with `Page.setDocume
 - `run.mjs` – runner: regression checks (all check groups, no JavaScript errors), `--measure`, `--verbose`, `--cdp-timeout=<ms>`. Exit codes and diagnostics: `docs/TESTING.md`, "Browser harness diagnostics".
 - `cdp.mjs` – Chrome DevTools Protocol session and Chromium lifecycle: time limit per command, rejection on lost connection or Chromium exit, unexpected dialogs, dynamic DevTools port, cleanup of process and temporary profile.
 - `runner-selftest.mjs` – negative tests of the runner infrastructure: `node tests/frontend/runner-selftest.mjs`.
+- `cold-start.mjs` – cold start regression checks. Serves the real `adaptive-areas-loader.js`, `aa-entity-picker.js` and `adaptive-areas-panel.js` over HTTP from a local server (ETag and Last-Modified, no Cache-Control, like Home Assistant's static path for the panel) and opens `harness/cold-start.html` in a new browser document per scenario. `--frontend=<dir>` runs the checks against another copy of the frontend folder, for example a saved pre-fix copy; `--verbose`, `--cdp-timeout=<ms>` and the exit codes are the same as for `run.mjs`.
+- `harness/cold-start.html` – loads the loader like Home Assistant (`<script type="module">`, then `document.createElement`, property assignment and `appendChild` when the script's load event fires; no `customElements.whenDefined`), with the simulated `hass` from `harness.js`.
 - `baseline-before-modernisation.json` – measurements of the Phase E panel before the modernisation.
 - `measure-after-step2.json` – measurements after the shell change (step 2). Focus is lost on subscription updates; this is the defect step 3 removes.
 
 ## Limits
 
 - Only the harness is simulated. The real Home Assistant frontend, its theme engine and its translation loader are not part of this test.
+- `run.mjs` injects the panel file directly and does not load the loader; the loader and the loading order of Home Assistant are covered only by `cold-start.mjs`, which reproduces that order from the Home Assistant frontend source (`load_resource.ts`, `ha-panel-custom.ts`) instead of running the real Home Assistant frontend.
 - The backend fixtures come from a test instance; they are not captured from a live system.
 - Fixtures contain one area (`kitchen`). Larger installations are not covered yet.
 

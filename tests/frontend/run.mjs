@@ -2855,8 +2855,171 @@ async function dashboardCardRegression(browser) {
   check("DC7 analysis: information alone is no problem; warnings and errors are problems, errors are marked as errors", onlyInfo.verdict.includes("ok") && onlyInfo.problems === 0 && onlyInfo.none && onlyInfo.info === 1 && mixed.verdict.includes("warn") && mixed.problems === 1 && mixed.info === 1 && failed.verdict.includes("err") && failed.sev.includes("Error"), JSON.stringify({ onlyInfo, mixed, failed }));
 }
 
+// AS-series (1.7.0-rc.12): aggregating sensors section of the Area editor. The catalog,
+// rules and source counts come from the backend DTO (aggregate_selection,
+// aggregate_sources); the panel applies the rules to the draft. AS11 compares the
+// panel's rule evaluation with the backend results recorded by
+// tests/test_aggregate_requirement_cases.py.
+async function aggregateSelectionRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const AGG = `${RETAINED_FORM}?.querySelector("[data-agg-selection]")`;
+  const row = (domain, dc) => `${AGG}?.querySelector('[data-agg-type="${domain}:${dc}"]')`;
+  const info = (domain, dc) => `(() => { const r = ${row(domain, dc)}; if (!r) return null; const i = r.querySelector("input"); return { checked: i.checked, disabled: i.disabled, required: r.hasAttribute("data-agg-required"), badge: r.querySelector(".agg-req")?.textContent ?? null, method: r.querySelector(".agg-method")?.textContent ?? null, name: r.querySelector(".agg-name").textContent, status: r.querySelector("[data-agg-status]").textContent }; })()`;
+  const toggle = (domain, dc, on) => `(async () => { const i = ${row(domain, dc)}.querySelector("input"); i.focus(); i.checked = ${on}; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return true; })()`;
+  const wait = () => sleep(80);
+  const FEATURE_LABELS_EN = JSON.parse(readFileSync(join(ROOT, "custom_components/adaptive_areas/dashboard_texts/en.json"), "utf8")).featureLabels;
+  const SOURCES = { sensor: { temperature: 2, humidity: 1, power: 3, carbon_dioxide: 1, illuminance: 1 }, binary_sensor: { motion: 1, door: 1, occupancy: 2 } };
+  const open = async ({ language = "en", features = {}, sources = SOURCES, legacy = null, type = null, localize = null } = {}) => {
+    await browser.evaluate(mountCode({ admin: true, language }));
+    await waitFor(browser, `Boolean(${P}?._data.overview && ${P}._data.config)`);
+    await browser.evaluate(`(() => { const p = ${P}, st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); for (const c of [st.config, p._data.config]) { const a = c.areas[0]; a.options = { ...a.options, features: JSON.parse(${JSON.stringify(JSON.stringify(features))}) }; ${type ? `a.options.type = ${JSON.stringify(type)}; c.areas[0].type = ${JSON.stringify(type)};` : ""} if (${JSON.stringify(legacy)}) a.aggregate_selection = { ...a.aggregate_selection, legacy: ${JSON.stringify(legacy)} }; if (${JSON.stringify(sources)} === null) delete c.aggregate_sources; else c.aggregate_sources = { [a.area_id]: ${JSON.stringify(sources)} }; } return true; })()`);
+    if (localize) await browser.evaluate(`(() => { const map = ${JSON.stringify(localize)}; window.__h.hass.localize = (key) => map[key] ?? ""; return true; })()`);
+    await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-tab="areas"]').click(); return true; })()`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await browser.evaluate(selectArea("kitchen"));
+    await waitFor(browser, `${RETAINED_FORM} !== null`);
+    await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="more"]')?.click(); return true; })()`);
+  };
+
+  // Structure and defaults: a newly enabled aggregates feature.
+  await open();
+  await browser.evaluate(setFeature("aggregates", true));
+  const layout = await browser.evaluate(`(() => { const box = ${AGG}; if (!box) return null; return { inMore: box.closest('[data-cfg-sec]')?.dataset.cfgSec, categories: [...box.querySelectorAll("details[data-agg-category]")].map((d) => ({ key: d.dataset.aggCategory, icon: d.querySelector("summary ha-icon")?.getAttribute("icon") || "", title: d.querySelector(".agg-title").textContent, count: d.querySelector("[data-agg-count]").textContent, hint: d.querySelector(":scope > small").textContent, open: d.open })), rows: box.querySelectorAll("[data-agg-type]").length, checked: [...box.querySelectorAll("[data-agg-type] input:checked")].map((i) => i.name.slice(4)).sort(), legacy: box.querySelector("[data-agg-legacy]") !== null, oldDropdowns: ${RETAINED_FORM}.querySelectorAll('[name="ff:aggregates:aggregates_sensor_device_classes"], [name="ff:aggregates:aggregates_binary_sensor_device_classes"]').length, reset: box.querySelector("[data-agg-reset]")?.textContent }; })()`);
+  check("AS1 the aggregating sensors section is part of the aggregates settings under More, with five collapsed groups", layout?.inMore === "more" && JSON.stringify(layout.categories.map((c) => c.key)) === JSON.stringify(["room_climate", "air_quality", "presence", "safety", "energy"]) && layout.categories.every((c) => c.icon.startsWith("mdi:") && c.title && c.hint && !c.open) && layout.rows === 22 && !layout.legacy && layout.oldDropdowns === 0, JSON.stringify(layout));
+  const defaults = ["binary_sensor:carbon_monoxide", "binary_sensor:door", "binary_sensor:gas", "binary_sensor:moisture", "binary_sensor:motion", "binary_sensor:occupancy", "binary_sensor:presence", "binary_sensor:smoke", "binary_sensor:window", "sensor:carbon_dioxide", "sensor:carbon_monoxide", "sensor:humidity", "sensor:illuminance", "sensor:pm10", "sensor:pm25", "sensor:temperature", "sensor:volatile_organic_compounds", "sensor:volatile_organic_compounds_parts"];
+  check("AS2 the default selection is checked; optional types (opening, safety, power, energy) are not", JSON.stringify(layout?.checked) === JSON.stringify(defaults), JSON.stringify(layout?.checked));
+  check("AS2 each group shows how many of its types are selected", JSON.stringify(layout?.categories.map((c) => c.count)) === JSON.stringify(["3 of 3 selected", "6 of 6 selected", "5 of 6 selected", "4 of 5 selected", "0 of 2 selected"]), JSON.stringify(layout?.categories.map((c) => c.count)));
+  const co2 = await browser.evaluate(info("sensor", "carbon_dioxide"));
+  const door = await browser.evaluate(info("binary_sensor", "door"));
+  check("AS3 each type has a clear name, a description and its aggregation method", co2?.name.includes("Carbon dioxide (CO₂)") && co2.method === "highest value" && door?.method === "on when any source is on" && (await browser.evaluate(`${row("sensor", "temperature")}.querySelector("small").textContent.length > 10`)), JSON.stringify({ co2, door }));
+  const temp = await browser.evaluate(info("sensor", "temperature"));
+  const hum = await browser.evaluate(info("sensor", "humidity"));
+  const win = await browser.evaluate(info("binary_sensor", "window"));
+  const power = await browser.evaluate(info("sensor", "power"));
+  check("AS4 suitable sources and the effective minimum are shown per type", temp?.status === "Suitable sources: 2 · minimum 2." && hum?.status === "Suitable sources: 1 · minimum 2 – not created yet." && win?.status === "No suitable source – nothing is created." && power?.status === "Suitable sources in this Area: 3." && !power.checked, JSON.stringify({ temp, hum, win, power }));
+  await browser.evaluate(setField("ff:aggregates:aggregates_min_entities", "1"));
+  await wait();
+  check("AS5 a changed minimum in the draft updates the shown minimum", (await browser.evaluate(info("sensor", "humidity")))?.status === "Suitable sources: 1 · minimum 1.", JSON.stringify(await browser.evaluate(info("sensor", "humidity"))));
+
+  // Draft dependencies.
+  await browser.evaluate(setFeature("wasp_in_a_box", true));
+  await wait();
+  const waspDoor = await browser.evaluate(info("binary_sensor", "door"));
+  const extra = await browser.evaluate(`${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null`);
+  check("AS6 enabling Wasp in a Box in the draft marks its aggregates as required with one source", waspDoor?.required && waspDoor.disabled && waspDoor.checked && waspDoor.badge === "Required" && waspDoor.status === `Needed by ${FEATURE_LABELS_EN.wasp_in_a_box}. Suitable sources: 1 · minimum 1.` && (await browser.evaluate(info("binary_sensor", "occupancy")))?.required === true, JSON.stringify(waspDoor));
+  check("AS6 a required type outside the catalog is named (garage door)", extra === "Also created because other features need them: Garage door (binary sensor).", String(extra));
+  await browser.evaluate(`(async () => { for (const [value, on] of [["occupancy", false], ["presence", true]]) { const box = ${RETAINED_FORM}.querySelector('input[type=checkbox][name="ff:wasp_in_a_box:wasp_device_classes"][value="' + value + '"]'); box.checked = on; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); } return true; })()`);
+  const occ = await browser.evaluate(info("binary_sensor", "occupancy"));
+  const pres = await browser.evaluate(info("binary_sensor", "presence"));
+  check("AS7 changed Wasp in a Box classes in the draft change the required types", occ && !occ.required && !occ.disabled && occ.checked && pres?.required && pres.disabled, JSON.stringify({ occ, pres }));
+  await browser.evaluate(setFeature("wasp_in_a_box", false));
+  await wait();
+  const doorOff = await browser.evaluate(info("binary_sensor", "door"));
+  check("AS8 disabling Wasp in a Box releases its types; the selection is unchanged", doorOff && !doorOff.required && !doorOff.disabled && doorOff.checked && (await browser.evaluate(`${AGG}?.querySelector("[data-agg-extra]") === null`)), JSON.stringify(doorOff));
+  await browser.evaluate(setFeature("fan_groups", true));
+  await wait();
+  const fanTemp = await browser.evaluate(info("sensor", "temperature"));
+  await browser.evaluate(`(async () => { const s = ${RETAINED_FORM}.elements.namedItem("ff:fan_groups:tracked_device_class"); s.value = "carbon_dioxide"; s.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return true; })()`);
+  const fanCo2 = await browser.evaluate(info("sensor", "carbon_dioxide"));
+  const fanTempAfter = await browser.evaluate(info("sensor", "temperature"));
+  check("AS9 fan control requires its tracked class; changing the class in the draft moves the requirement", fanTemp?.required && fanTemp.status.startsWith(`Needed by ${FEATURE_LABELS_EN.fan_groups}.`) && fanCo2?.required && fanTempAfter && !fanTempAfter.required, JSON.stringify({ fanTemp, fanCo2, fanTempAfter }));
+  await browser.evaluate(setField("ff:aggregates:aggregates_illuminance_threshold", "150"));
+  await wait();
+  const lux = await browser.evaluate(info("sensor", "illuminance"));
+  await browser.evaluate(setField("ff:aggregates:aggregates_illuminance_threshold", "0"));
+  await wait();
+  const luxOff = await browser.evaluate(info("sensor", "illuminance"));
+  check("AS10 an illuminance threshold in the draft requires the illuminance aggregate; 0 does not", lux?.required && lux.status.startsWith("Needed by Illuminance threshold.") && luxOff && !luxOff.required, JSON.stringify({ lux, luxOff }));
+
+  // AS11: the panel applies the backend rules exactly like the backend.
+  const cases = JSON.parse(readFileSync(join(FIXTURES, "aggregate_requirement_cases.json"), "utf8"));
+  const derived = await browser.evaluate(`(() => { const p = ${P}, data = ${JSON.stringify(cases)}; return data.cases.map((c) => { const req = p._aggRequired(data.dto, c.features); const minimum = {}; for (const [domain, classes] of Object.entries(c.minimum)) { minimum[domain] = {}; for (const dc of Object.keys(classes)) minimum[domain][dc] = p._aggMinimum(data.dto, c.features, domain, dc, req); } return { name: c.name, required: req, minimum }; }); })()`);
+  const mismatches = cases.cases.filter((c, index) => sortedJson(derived?.[index]?.required) !== sortedJson(c.required) || sortedJson(derived?.[index]?.minimum) !== sortedJson(c.minimum)).map((c) => c.name);
+  check("AS11 the panel derives the same required types and minimums as the backend for every recorded case", derived?.length === cases.cases.length && mismatches.length === 0, mismatches.join(", "));
+
+  // Saving, cancelling, reset.
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } } });
+  const untouched = await submitRetained(browser);
+  check("AS12 saving without touching the selection writes no selection", untouched && !("aggregates_sensor_device_classes" in (untouched.features?.aggregates || {})) && !("aggregates_binary_sensor_device_classes" in (untouched.features?.aggregates || {})), JSON.stringify(untouched?.features));
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } } });
+  await browser.evaluate(`(() => { const d = ${AGG}.querySelector('details[data-agg-category="room_climate"]'); d.open = true; return true; })()`);
+  await browser.evaluate(toggle("sensor", "temperature", false));
+  const focus = await browser.evaluate(`document.activeElement?.getAttribute("name")`);
+  const keptOpen = await browser.evaluate(`${AGG}.querySelector('details[data-agg-category="room_climate"]').open`);
+  check("AS13 a selection change keeps the focus and the open group", focus === "agg:sensor:temperature" && keptOpen === true, JSON.stringify({ focus, keptOpen }));
+  await browser.evaluate(toggle("sensor", "power", true));
+  const dirty = await browser.evaluate(`(() => { const f = ${RETAINED_FORM}; return { save: !f.querySelector("[data-save-area]")?.disabled, dot: !document.querySelector('adaptive-areas-panel [data-cfg-nav="more"] .nav-dot')?.hidden, count: ${AGG}.querySelector('details[data-agg-category="room_climate"] [data-agg-count]').textContent }; })()`);
+  check("AS13 a selection change marks the Area as changed and updates the group count", dirty?.save && dirty.dot && dirty.count === "2 of 3 selected", JSON.stringify(dirty));
+  const saved = await submitRetained(browser);
+  const sentSensor = saved?.features?.aggregates?.aggregates_sensor_device_classes || [];
+  check("AS14 the changed selection is saved through the existing save path", sentSensor.includes("power") && !sentSensor.includes("temperature") && sentSensor.includes("humidity") && !("aggregates_binary_sensor_device_classes" in (saved?.features?.aggregates || {})) && saved?.features?.aggregates?.aggregates_min_entities === 2, JSON.stringify(saved?.features?.aggregates));
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } } });
+  await browser.evaluate(toggle("sensor", "temperature", false));
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel [data-cancel]").click(); return true; })()`);
+  await sleep(100);
+  await browser.evaluate(selectArea("kitchen"));
+  await waitFor(browser, `${RETAINED_FORM} !== null`);
+  check("AS15 cancelling discards the selection change", (await browser.evaluate(info("sensor", "temperature")))?.checked === true && (await browser.evaluate("window.__h.hass.__state.lastAreaUpdate === undefined")), JSON.stringify(await browser.evaluate(info("sensor", "temperature"))));
+
+  // Legacy types and reset.
+  await open({ features: { aggregates: { aggregates_min_entities: 2, aggregates_binary_sensor_device_classes: ["motion", "connectivity"] } }, legacy: { sensor: [], binary_sensor: ["connectivity"] }, sources: { sensor: {}, binary_sensor: { connectivity: 2 } } });
+  const legacy = await browser.evaluate(`(() => { const g = ${AGG}?.querySelector("[data-agg-legacy]"); return g ? { title: g.querySelector(".agg-title").textContent, rows: [...g.querySelectorAll("[data-agg-type]")].map((r) => r.dataset.aggType), checked: g.querySelector("input").checked } : null; })()`);
+  check("AS16 a stored type that is no longer offered is shown in its own group and stays selected", legacy?.title === "No longer offered" && JSON.stringify(legacy.rows) === JSON.stringify(["binary_sensor:connectivity"]) && legacy.checked && (await browser.evaluate(info("binary_sensor", "connectivity")))?.status === "Suitable sources: 2 · minimum 2.", JSON.stringify(legacy));
+  await browser.evaluate(toggle("sensor", "temperature", false));
+  await browser.evaluate(toggle("sensor", "energy", true));
+  await browser.evaluate(`(async () => { ${AGG}.querySelector("[data-agg-reset]").click(); await new Promise((r) => setTimeout(r, 60)); return true; })()`);
+  const afterReset = await browser.evaluate(`(() => { const d = ${P}._drafts.area.draft.features.aggregates; return { sensor: d.aggregates_sensor_device_classes ?? null, binary: d.aggregates_binary_sensor_device_classes ?? null, note: ${AGG}.querySelector("[data-agg-note]").textContent, legacyShown: ${AGG}.querySelector("[data-agg-legacy]") !== null }; })()`);
+  check("AS17 restoring the default selection keeps a stored type that is no longer offered", afterReset && afterReset.sensor === null && JSON.stringify(afterReset.binary) === JSON.stringify(["motion", "occupancy", "presence", "window", "door", "smoke", "gas", "moisture", "carbon_monoxide", "connectivity"]) && afterReset.note.startsWith("Default selection restored.") && afterReset.legacyShown, JSON.stringify(afterReset));
+  await browser.evaluate(toggle("binary_sensor", "connectivity", false));
+  const legacyOff = await browser.evaluate(`${AGG}?.querySelector("[data-agg-legacy]") !== null`);
+  const removed = await submitRetained(browser);
+  check("AS18 a legacy type can be removed; the group stays visible until saved", legacyOff && removed && !(removed.features?.aggregates?.aggregates_binary_sensor_device_classes || []).includes("connectivity"), JSON.stringify(removed?.features?.aggregates));
+
+  // Conflict handling: a server change during editing blocks the save and keeps the draft.
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } } });
+  await browser.evaluate(toggle("sensor", "temperature", false));
+  await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.clear_timeout = 77; return true; })()`);
+  await submitRetained(browser);
+  const conflict = await browser.evaluate(`({ written: window.__h.hass.__state.lastAreaUpdate !== undefined, banner: document.querySelector("adaptive-areas-panel [data-conflict-scope=area]") !== null, kept: ${P}._drafts.area.draft.features.aggregates.aggregates_sensor_device_classes?.includes("temperature") === false })`);
+  check("AS19 a server change during editing is reported, nothing is written and the selection draft is kept", conflict && !conflict.written && conflict.banner && conflict.kept, JSON.stringify(conflict));
+
+  // Source counts refer to the saved Area scope; legacy and extra types use Home Assistant's
+  // own device class names; the energy group warns about main and sub meters.
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } } });
+  const scope = await browser.evaluate(`${AGG}?.querySelector("[data-agg-scope]")?.textContent ?? null`);
+  await browser.evaluate(`(async () => { const picker = ${RETAINED_FORM}.querySelector('aa-entity-picker[name="include_entities"]'); const input = document.createElement("input"); input.type = "hidden"; input.name = "include_entities"; input.value = "sensor.extra_temperature"; picker.appendChild(input); ${RETAINED_FORM}.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return true; })()`);
+  const scopeChanged = await browser.evaluate(`(() => { const n = ${AGG}?.querySelector("[data-agg-scope]"); return n ? { text: n.textContent, flagged: n.hasAttribute("data-changed") } : null; })()`);
+  check("AS23 the section says that sources are counted for the saved Area settings, and says so clearly after a scope change", scope === "Suitable sources are counted for the saved Area settings." && scopeChanged?.flagged && scopeChanged.text.startsWith("Included or excluded entities were changed"), JSON.stringify({ scope, scopeChanged }));
+  const localized = { "component.binary_sensor.entity_component.connectivity.name": "Verbindung", "component.binary_sensor.entity_component.garage_door.name": "Garagentor" };
+  const legacyOpen = { features: { aggregates: { aggregates_min_entities: 2, aggregates_binary_sensor_device_classes: ["motion", "connectivity"] }, wasp_in_a_box: {} }, legacy: { sensor: [], binary_sensor: ["connectivity"] }, sources: { sensor: {}, binary_sensor: { connectivity: 1 } } };
+  await open({ ...legacyOpen, language: "de", localize: localized });
+  const de = await browser.evaluate(`({ legacy: ${row("binary_sensor", "connectivity")}?.querySelector(".agg-name")?.firstChild?.textContent.trim() ?? null, extra: ${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null })`);
+  await open({ ...legacyOpen, localize: { "component.binary_sensor.entity_component.connectivity.name": "Connectivity", "component.binary_sensor.entity_component.garage_door.name": "Garage door" } });
+  const en = await browser.evaluate(`({ legacy: ${row("binary_sensor", "connectivity")}?.querySelector(".agg-name")?.firstChild?.textContent.trim() ?? null, extra: ${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null })`);
+  await open({ ...legacyOpen, localize: { "component.binary_sensor.entity_component.connectivity.name": "" } });
+  const fallback = await browser.evaluate(`({ legacy: ${row("binary_sensor", "connectivity")}?.querySelector(".agg-name")?.firstChild?.textContent.trim() ?? null, extra: ${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null })`);
+  check("AS24 types outside the catalog use Home Assistant's device class names (German and English) and fall back to the technical name", de.legacy === "Verbindung" && de.extra === "Zusätzlich erzeugt, weil andere Funktionen sie benötigen: Garagentor (Binärsensor)." && en.legacy === "Connectivity" && en.extra === "Also created because other features need them: Garage door (binary sensor)." && fallback.legacy === "Connectivity" && fallback.extra === "Also created because other features need them: Garage door (binary sensor).", JSON.stringify({ de, en, fallback }));
+  const energy = await browser.evaluate(`({ group: ${AGG}.querySelector('[data-agg-category="energy"] > small').textContent, power: ${row("sensor", "power")}.querySelector("small").textContent, energy: ${row("sensor", "energy")}.querySelector("small").textContent })`);
+  check("AS25 the energy group and its types warn that a main meter and its sub meters are counted twice", [energy.group, energy.power, energy.energy].every((text) => text.includes("main meter") && text.includes("counted twice")), JSON.stringify(energy));
+
+  // Meta Area, unknown counts, phone width, German.
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } }, type: "meta", sources: { sensor: { temperature: 3 }, binary_sensor: {} } });
+  check("AS20 a Meta Area counts the aggregates of its member Areas", (await browser.evaluate(info("sensor", "temperature")))?.status === "Aggregates of member Areas: 3 · minimum 2.", JSON.stringify(await browser.evaluate(info("sensor", "temperature"))));
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } }, sources: null });
+  check("AS20 without loaded sources the count is reported as unknown, never as zero", (await browser.evaluate(info("sensor", "temperature")))?.status === "Suitable sources cannot be counted: the Area is not loaded.", JSON.stringify(await browser.evaluate(info("sensor", "temperature"))));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 800, deviceScaleFactor: 1, mobile: false });
+  await browser.evaluate(`(() => { ${AGG}.querySelectorAll("details").forEach((d) => { d.open = true; }); return true; })()`);
+  await sleep(100);
+  const narrow = await browser.evaluate(`(() => { const box = ${AGG}, rect = box.getBoundingClientRect(); const outside = [...box.querySelectorAll("*")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > rect.right + 1 || r.left < rect.left - 1); }).length; return { boxRight: Math.round(rect.right), viewport: window.innerWidth, outside, fits: box.scrollWidth <= box.clientWidth + 1 }; })()`);
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  check("AS21 on a phone width the section fits without horizontal overflow", narrow && narrow.outside === 0 && narrow.fits && narrow.boxRight <= narrow.viewport, JSON.stringify(narrow));
+  await open({ language: "de", features: { aggregates: { aggregates_min_entities: 2 } } });
+  const german = await browser.evaluate(`(() => { const box = ${AGG}; return { title: box.querySelector('[data-agg-category="room_climate"] .agg-title').textContent, method: box.querySelector('[data-agg-type="sensor:pm25"] .agg-method').textContent, status: box.querySelector('[data-agg-type="sensor:temperature"] [data-agg-status]').textContent, heading: box.querySelector(".agg-heading").textContent }; })()`);
+  check("AS22 the section is translated (German)", german?.title === "Raumklima" && german.method === "Höchstwert" && german.status === "Geeignete Quellen: 2 · Mindestanzahl 2." && german.heading === "Aggregierende Sensoren", JSON.stringify(german));
+}
+
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, redesignRegression, dashboardCardRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

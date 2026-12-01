@@ -17,17 +17,19 @@ from homeassistant.helpers.entity import Entity
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    effective_aggregate_classes,
+)
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_ILLUMINANCE_THRESHOLD,
     CONF_AGGREGATES_ILLUMINANCE_THRESHOLD_HYSTERESIS,
-    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
+    CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
     DEFAULT_AGGREGATES_ILLUMINANCE_THRESHOLD,
     DEFAULT_AGGREGATES_ILLUMINANCE_THRESHOLD_HYSTERESIS,
-    DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
     EMPTY_STRING,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveAreasFeatureInfoThrehsold,
@@ -51,10 +53,10 @@ def create_illuminance_threshold(
     if illuminance_threshold == 0:
         return None
 
-    if SensorDeviceClass.ILLUMINANCE not in area.feature_config(
-        CONF_FEATURE_AGGREGATION
-    ).get(
-        CONF_AGGREGATES_SENSOR_DEVICE_CLASSES, DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES
+    # A configured threshold requires the illuminance aggregate (see
+    # helpers/aggregate_selection.py), so it is effective even when not selected.
+    if SensorDeviceClass.ILLUMINANCE not in effective_aggregate_classes(
+        area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN
     ):
         return None
 

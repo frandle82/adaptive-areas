@@ -35,6 +35,9 @@ from homeassistant.const import (
 )
 from homeassistant.helpers import config_validation as cv
 
+from custom_components.adaptive_areas.helpers.aggregate_catalog import (
+    default_aggregate_classes,
+)
 from custom_components.adaptive_areas.helpers.brightness import (
     CONF_TURN_OFF_ABOVE,
     CONF_TURN_ON_BELOW,
@@ -322,14 +325,6 @@ SWITCH_GROUP_CATEGORIES = [
     CONF_TASK_SWITCHES,
 ]
 
-AGGREGATE_BINARY_SENSOR_CLASSES = [
-    BinarySensorDeviceClass.WINDOW,
-    BinarySensorDeviceClass.DOOR,
-    BinarySensorDeviceClass.MOTION,
-    BinarySensorDeviceClass.MOISTURE,
-    BinarySensorDeviceClass.LIGHT,
-]
-
 AGGREGATE_MODE_ALL = [
     BinarySensorDeviceClass.CONNECTIVITY,
     BinarySensorDeviceClass.PLUG,
@@ -357,21 +352,6 @@ WASP_IN_A_BOX_BOX_DEVICE_CLASSES = [
 ]
 
 # Aggregates
-AGGREGATE_SENSOR_CLASSES = (
-    SensorDeviceClass.CURRENT,
-    SensorDeviceClass.ENERGY,
-    SensorDeviceClass.HUMIDITY,
-    SensorDeviceClass.ILLUMINANCE,
-    SensorDeviceClass.POWER,
-    SensorDeviceClass.TEMPERATURE,
-)
-
-AGGREGATE_MODE_SUM = [
-    SensorDeviceClass.POWER,
-    SensorDeviceClass.CURRENT,
-    SensorDeviceClass.ENERGY,
-]
-
 AGGREGATE_MODE_TOTAL_SENSOR = [
     SensorDeviceClass.ENERGY,
 ]
@@ -386,7 +366,7 @@ class AdaptiveConfigEntryVersion(IntEnum):
     """Adaptive Area config entry version."""
 
     MAJOR = 2
-    MINOR = 11
+    MINOR = 12
 
 
 class AdaptiveAreasFeatureInfo:
@@ -598,6 +578,8 @@ class SelectorTranslationKeys(StrEnum):
     LIGHT_ACTIVATION = auto()
     LIGHT_BRIGHTNESS = auto()
     ROOM_CATEGORY = auto()
+    AGGREGATE_SENSOR_DEVICE_CLASSES = auto()
+    AGGREGATE_BINARY_SENSOR_DEVICE_CLASSES = auto()
 
 
 ALL_BINARY_SENSOR_DEVICE_CLASSES = [cls.value for cls in BinarySensorDeviceClass]
@@ -807,60 +789,18 @@ CONF_AGGREGATES_MIN_ENTITIES, DEFAULT_AGGREGATES_MIN_ENTITIES = (
     "aggregates_min_entities",
     2,
 )  # cv.positive_int
+# Offered aggregate types, their categories and defaults: helpers/aggregate_catalog.py.
+# Power and energy are offered but not selected by default.
 (
     CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
     DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
 ) = (
     "aggregates_binary_sensor_device_classes",
-    [
-        BinarySensorDeviceClass.CONNECTIVITY,
-        BinarySensorDeviceClass.DOOR,
-        BinarySensorDeviceClass.GARAGE_DOOR,
-        BinarySensorDeviceClass.GAS,
-        BinarySensorDeviceClass.HEAT,
-        BinarySensorDeviceClass.LIGHT,
-        BinarySensorDeviceClass.LOCK,
-        BinarySensorDeviceClass.MOISTURE,
-        BinarySensorDeviceClass.MOTION,
-        BinarySensorDeviceClass.MOVING,
-        BinarySensorDeviceClass.OCCUPANCY,
-        BinarySensorDeviceClass.PRESENCE,
-        BinarySensorDeviceClass.PROBLEM,
-        BinarySensorDeviceClass.SAFETY,
-        BinarySensorDeviceClass.SMOKE,
-        BinarySensorDeviceClass.SOUND,
-        BinarySensorDeviceClass.TAMPER,
-        BinarySensorDeviceClass.UPDATE,
-        BinarySensorDeviceClass.VIBRATION,
-        BinarySensorDeviceClass.WINDOW,
-    ],
+    default_aggregate_classes(BINARY_SENSOR_DOMAIN),
 )  # cv.ensure_list
 CONF_AGGREGATES_SENSOR_DEVICE_CLASSES, DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES = (
     "aggregates_sensor_device_classes",
-    [
-        SensorDeviceClass.AQI,
-        SensorDeviceClass.ATMOSPHERIC_PRESSURE,
-        SensorDeviceClass.CO,
-        SensorDeviceClass.CO2,
-        SensorDeviceClass.CURRENT,
-        SensorDeviceClass.ENERGY,
-        SensorDeviceClass.ENERGY_STORAGE,
-        SensorDeviceClass.GAS,
-        SensorDeviceClass.HUMIDITY,
-        SensorDeviceClass.ILLUMINANCE,
-        SensorDeviceClass.IRRADIANCE,
-        SensorDeviceClass.MOISTURE,
-        SensorDeviceClass.NITROGEN_DIOXIDE,
-        SensorDeviceClass.NITROGEN_MONOXIDE,
-        SensorDeviceClass.NITROUS_OXIDE,
-        SensorDeviceClass.OZONE,
-        SensorDeviceClass.POWER,
-        SensorDeviceClass.PRESSURE,
-        SensorDeviceClass.SULPHUR_DIOXIDE,
-        SensorDeviceClass.TEMPERATURE,
-        SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS,
-        SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS,
-    ],
+    default_aggregate_classes(SENSOR_DOMAIN),
 )  # cv.ensure_list
 CONF_AGGREGATES_ILLUMINANCE_THRESHOLD, DEFAULT_AGGREGATES_ILLUMINANCE_THRESHOLD = (
     "aggregates_illuminance_threshold",

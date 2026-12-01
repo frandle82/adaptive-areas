@@ -24,15 +24,16 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
-    CONF_AGGREGATES_MIN_ENTITIES,
-    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
+    CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DEFAULT_AGGREGATES_MIN_ENTITIES,
-    DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveAreasFeatureInfoEnvironment,
 )
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    effective_aggregate_classes,
+    minimum_source_count,
+)
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.helpers.sources import (
     area_entity_ids,
@@ -93,14 +94,16 @@ async def _async_setup_area(
         )
 
 
-def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSourceGroup]:
-    """Discover aggregate source groups for the area."""
+def aggregate_source_candidates(
+    area: AdaptiveArea, allowed: list[str]
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Return the suitable sources and their units per allowed device class.
 
+    A suitable source has the device class and a unit of measurement. The minimum
+    number of sources is not applied here; the panel counts sources with this too.
+    """
     eligible_entities: dict[str, list[str]] = {}
     unit_of_measurement_map: dict[str, list[str]] = {}
-
-    if not area.has_feature(CONF_FEATURE_AGGREGATION):
-        return []
 
     entity_ids = area_entity_ids(
         area.hass, area.hass_config, area.config, domain=SENSOR_DOMAIN
@@ -113,12 +116,7 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
 
     for entity_id in sorted(entity_ids):
         device_class = entity_device_class(area.hass, entity_id)
-        if device_class is None or device_class not in area.feature_config(
-            CONF_FEATURE_AGGREGATION
-        ).get(
-            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
-            DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
-        ):
+        if device_class is None or device_class not in allowed:
             _LOGGER.debug(
                 "Entity %s does not have device_class defined",
                 entity_id,
@@ -150,16 +148,27 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
         )
         eligible_entities[device_class].append(entity_id)
 
+    return eligible_entities, unit_of_measurement_map
+
+
+def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSourceGroup]:
+    """Discover aggregate source groups for the area."""
+    if not area.has_feature(CONF_FEATURE_AGGREGATION):
+        return []
+
+    # Selected classes plus the classes enabled features depend on.
+    allowed = effective_aggregate_classes(
+        area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN
+    )
+    eligible_entities, unit_of_measurement_map = aggregate_source_candidates(
+        area, allowed
+    )
+
     groups: list[AggregateSourceGroup] = []
     for device_class, entities in eligible_entities.items():
-        if len(entities) < area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_MIN_ENTITIES, DEFAULT_AGGREGATES_MIN_ENTITIES
-        ):
-            continue
-
-        if device_class not in area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
-            DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
+        # Configured minimum, or one source for an aggregate another feature needs.
+        if len(entities) < minimum_source_count(
+            area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN, device_class
         ):
             continue
 
@@ -343,8 +352,10 @@ class AreaAggregateSensorManager:
         @callback
         def _run(_now=None) -> None:
             self._remove_refresh_timer = None
+            # Kept for the lifetime of the platform (like the binary sensor manager):
+            # an aggregate discovered later, for example the first source of a type
+            # another feature needs, must be added too.
             add_entities = self._pending_add_entities
-            self._pending_add_entities = None
             prune = self._pending_prune_missing
             self._pending_prune_missing = False
             self.async_refresh(add_entities, prune_missing=prune)

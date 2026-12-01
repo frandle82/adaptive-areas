@@ -38,16 +38,14 @@ from custom_components.adaptive_areas.binary_sensor.wasp_in_a_box import (
     AreaWaspInABoxBinarySensor,
 )
 from custom_components.adaptive_areas.const import (
-    CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-    CONF_AGGREGATES_MIN_ENTITIES,
     CONF_BLE_TRACKER_ENTITIES,
+    CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
     CONF_FEATURE_BLE_TRACKERS,
     CONF_FEATURE_HEALTH,
     CONF_FEATURE_ROOM_USAGE,
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_HEALTH_SENSOR_DEVICE_CLASSES,
-    DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
     DEFAULT_HEALTH_SENSOR_DEVICE_CLASSES,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveAreasFeatureInfoBLETrackers,
@@ -58,6 +56,10 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
 )
 from custom_components.adaptive_areas.base.entities import BinaryAdaptiveEntity
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    effective_aggregate_classes,
+    minimum_source_count,
+)
 from custom_components.adaptive_areas.helpers.entity_identity import generated_ids
 from custom_components.adaptive_areas.helpers.area import (
     generated_entities_for_area,
@@ -79,19 +81,14 @@ class BinaryAggregateSourceGroup:
     entity_ids: list[str]
 
 
-def discover_binary_aggregate_source_groups(
-    area: AdaptiveArea,
-) -> list[BinaryAggregateSourceGroup]:
-    """Discover binary aggregate sources, including own generated entities."""
-    if not area.has_feature(CONF_FEATURE_AGGREGATION):
-        return []
+def binary_aggregate_source_candidates(
+    area: AdaptiveArea, allowed: list[str]
+) -> dict[str, list[str]]:
+    """Return the suitable sources per allowed device class, own entities excluded.
 
-    config = area.feature_config(CONF_FEATURE_AGGREGATION)
-    allowed = config.get(
-        CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-        DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-    )
-    min_entities = config.get(CONF_AGGREGATES_MIN_ENTITIES, 0)
+    The minimum number of sources is not applied here; the panel counts sources with
+    this too.
+    """
     registry = async_get_entity_registry(area.hass)
     if area.is_meta():
         # Meta Areas aggregate generated entities of their children, not entities
@@ -159,11 +156,29 @@ def discover_binary_aggregate_source_groups(
         ):
             continue
         grouped.setdefault(device_class, []).append(entity_id)
+    return grouped
 
+
+def discover_binary_aggregate_source_groups(
+    area: AdaptiveArea,
+) -> list[BinaryAggregateSourceGroup]:
+    """Discover binary aggregate sources, including own generated entities."""
+    if not area.has_feature(CONF_FEATURE_AGGREGATION):
+        return []
+
+    # Selected classes plus the classes enabled features depend on.
+    allowed = effective_aggregate_classes(
+        area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN
+    )
+    grouped = binary_aggregate_source_candidates(area, allowed)
     return [
         BinaryAggregateSourceGroup(device_class, ids)
         for device_class, ids in grouped.items()
-        if len(ids) >= min_entities
+        # Configured minimum, or one source for an aggregate another feature needs.
+        if len(ids)
+        >= minimum_source_count(
+            area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN, device_class
+        )
     ]
 
 
@@ -500,14 +515,13 @@ def create_aggregate_sensors(area: AdaptiveArea) -> list[Entity]:
         device_class_entities[entity[ATTR_DEVICE_CLASS]].append(entity["entity_id"])
 
     for device_class, entity_list in device_class_entities.items():
-        if len(entity_list) < area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_MIN_ENTITIES, 0
+        if len(entity_list) < minimum_source_count(
+            area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN, device_class
         ):
             continue
 
-        if device_class not in area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-            DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
+        if device_class not in effective_aggregate_classes(
+            area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN
         ):
             continue
 
