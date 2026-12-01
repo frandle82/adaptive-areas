@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-rc.12 - 2026-12-01
 
-Planned content of 1.7.0-rc.12: the panel cold start fix and the reworked aggregating sensors. Not released.
+Pre-release for practical validation. This is not a stable release. RC.12 fixes the panel cold start, reworks the aggregating sensors (grouped selection of 22 types, configuration version 2.12) and fixes the energy aggregate unit, the statistical attributes and aggregates that appear at runtime. Tested automatically with Home Assistant 2026.10.4; compatibility with the Home Assistant beta is not tested. The practical acceptance on Home Assistant OS is pending.
 
 ### Interface compared with 1.7.0-rc.11
 
