@@ -1,6 +1,7 @@
 """Common code for running the tests."""
 
 from asyncio import get_running_loop
+from datetime import timedelta
 from collections.abc import Sequence
 import functools
 import logging
@@ -8,7 +9,10 @@ import pathlib
 from typing import Any, NoReturn
 from unittest.mock import Mock, patch
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 import voluptuous as vol
 
 from homeassistant import loader
@@ -43,6 +47,7 @@ from custom_components.adaptive_areas.const import (
     CONF_TYPE,
     DEFAULT_PRESENCE_DEVICE_SENSOR_CLASS,
     DOMAIN,
+    MetaAreaAutoReloadSettings,
 )
 
 from tests.const import DEFAULT_MOCK_AREA, MOCK_AREAS, MockAreaIds
@@ -228,6 +233,43 @@ async def init_integration(
 
     for config_entry in config_entries:
         assert config_entry.state is ConfigEntryState.LOADED
+
+    await async_settle_meta_area_reloads(hass)
+
+
+# Upper bound of debounced Meta Area reload rounds; each round may announce reloaded
+# Meta Areas, which the global Meta Area answers with one more reload.
+_META_RELOAD_ROUNDS = 5
+
+
+async def async_settle_meta_area_reloads(hass: HomeAssistant) -> None:
+    """Let the debounced Meta Area reloads that a late child Area scheduled run.
+
+    Config entries are set up concurrently, so a child Area's entry can finish after
+    the entry of one of its Meta Areas (for example while the first entry waits for
+    an executor job). The Meta Area then schedules a debounced reload
+    (`AdaptiveMetaArea.schedule_reload`, `MetaAreaAutoReloadSettings.DELAY`) and only
+    sees the child after it. `async_block_till_done` does not wait for that timer.
+    The clock is advanced past the debounce only while a Meta Area has such a reload
+    pending, until none is left; a reload that never settles fails the setup.
+    """
+    from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+
+    def pending() -> bool:
+        return any(
+            area.is_meta() and area.reloading for area in iter_runtime_areas(hass)
+        )
+
+    for _ in range(_META_RELOAD_ROUNDS):
+        if not pending():
+            return
+        async_fire_time_changed(
+            hass, utcnow() + timedelta(seconds=MetaAreaAutoReloadSettings.DELAY + 1)
+        )
+        await hass.async_block_till_done()
+    # Reloads that settle in the last allowed round are complete, not a failure.
+    if pending():
+        raise AssertionError("Debounced Meta Area reloads did not settle")
 
 
 async def shutdown_integration(

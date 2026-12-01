@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.7.0-rc.11 - 2026-11-30
+
+Pre-release for practical validation. This is not a stable release. RC.11 completes the overview of the panel: uniform Area cards without diagnostic notices, measurements, power and energy of existing aggregates, and the room usage of the last 24 hours. It also contains the Wasp in a Box, floor Meta Area and source-order fixes listed below. Light, climate and presence control logic is unchanged. Area Climate is unchanged.
+
+### Upgrade
+
+- Update through HACS and restart Home Assistant. Then close every open Adaptive Areas panel tab and reload the browser completely.
+
+### Interface compared with 1.7.0-rc.10
+
+- Unchanged: entity IDs and unique IDs of all remaining entities, devices, config entry and Area schema, services, events, WebSocket command types and parameters, Repair issue IDs.
+- Extended (administrators only, additive): `get_overview` and the update events add `presence.entity_id` (the Area state entity) and `measurements` (entity IDs of existing temperature, humidity, power and energy sensor aggregates).
+- Changed: `get_diagnostics` reports `empty_aggregate` with severity `info` (was `warning`) and `diagnostics_unavailable` with severity `error` (was `warning`), and adds `error_count`.
+- New dashboard text keys for measurements, room usage and the analysis levels.
+
+### Changed
+
+- Area cards have the same width and height in each layout, also across floors; controls are aligned at the bottom of the card; the Area name is shortened with an ellipsis and shown in full as a tooltip.
+- Area cards no longer show notice or warning lines, and the summary line no longer has a notices counter. Technical issues stay in the summary line; details are in the analysis.
+- Brightness is shown as dark or bright in the status line and the illuminance in lx in the new measurement line.
+- Analysis: information, warnings and errors are separated. Information (for example an aggregate without sources) is listed under "Information" and is no longer counted as a problem; the verdict reports problems only for warnings and errors.
+
+### Added
+
+- Measurement line on the Area card from existing aggregates: temperature in the Home Assistant temperature unit, humidity in %, illuminance in lx, current power in W and the energy meter total in kWh (labelled "total", not a daily value). Values are rounded uniformly and formatted with the user's number format; unavailable values are left out, never shown as 0.
+- Room usage of the last 24 hours on the Area card: occupied periods on a common 24-hour axis, the total occupied time and unknown time shown separately. The data comes from one bundled request to the native Home Assistant history after the overview is shown; the overview does not wait for it. Without history nothing is invented ("No history in the last 24 h").
+
+### Fixed
+
+- Wasp in a Box never released an Area after a Home Assistant restart or an integration reload. The Area's occupancy aggregate contained the Area's own state sensor, and Wasp in a Box reads that aggregate as a wasp, so the occupied Area kept the wasp and the wasp kept the Area occupied, also after the door opened. An Area's binary aggregates no longer use the Area's own presence chain (Area state, BLE tracker monitor, Wasp in a Box sensor) as sources; the illuminance threshold stays a source. Meta Areas are unchanged.
+- A floor Meta Area ignored a child Area that was loaded after it (legacy single-Area entries are set up in no fixed order, also at runtime): the floor's aggregates kept the child out until the next reload. A floor Meta Area now schedules its existing debounced reload for every Area loaded on its floor, like the interior, exterior and global Meta Areas do for theirs.
+- The Area detail of the panel listed the presence sources in the setup order of the Areas, so the list changed between starts. It is sorted now, like the other source lists.
+- Diagnostics classified an aggregate without sources and a failed diagnostics build both as warnings; see Changed.
+
+### Upgrade notes
+
+- An occupancy or presence aggregate that reached the minimum number of sources only through the Area's own state, BLE monitor or Wasp in a Box sensor is no longer created; Home Assistant removes its entity, and automations using it lose it. Entity IDs and unique IDs of the remaining aggregates are unchanged. No configuration migration.
+
 ## 1.7.0-rc.10 - 2026-11-30
 
 Pre-release for practical validation. This is not a stable release. RC.10 redesigns the Adaptive Areas panel: navigation, Area cards, the Area configuration and the analysis. Only the panel changes. Light, climate and presence decisions, the backend, the configuration schema and all interfaces are unchanged. Area Climate is unchanged.

@@ -16,10 +16,12 @@
       "floor_name": "ground_level",
       "id": "backyard",
       "lights": null,
+      "measurements": {},
       "name": "backyard",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_backyard_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -51,10 +53,12 @@
       "floor_name": "first_floor",
       "id": "dining_room",
       "lights": null,
+      "measurements": {},
       "name": "dining_room",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_dining_room_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -86,6 +90,7 @@
       "floor_name": null,
       "id": "exterior",
       "lights": null,
+      "measurements": {},
       "members": [
         "backyard",
         "front_yard"
@@ -95,8 +100,52 @@
       "occupied": true,
       "presence": {
         "available": 2,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_exterior_area_state",
         "state": "occupied",
         "total": 2
+      },
+      "room_usage": null,
+      "sources": {
+        "available": 4,
+        "total": 4
+      },
+      "type": "meta",
+      "warning_count": 0,
+      "warning_details": {
+        "aggregates": 0,
+        "secondary_states": 0
+      }
+    },
+    {
+      "active_states": [
+        "occupied"
+      ],
+      "automation": {},
+      "brightness": null,
+      "cleaning": null,
+      "controls": [],
+      "enabled_features": [
+        "aggregates"
+      ],
+      "environment": null,
+      "floor_id": "first_floor",
+      "floor_name": "first_floor",
+      "id": "first_floor",
+      "lights": null,
+      "measurements": {},
+      "members": [
+        "dining_room",
+        "kitchen",
+        "living_room"
+      ],
+      "members_total": 3,
+      "name": "first_floor",
+      "occupied": true,
+      "presence": {
+        "available": 3,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_first_floor_area_state",
+        "state": "occupied",
+        "total": 3
       },
       "room_usage": null,
       "sources": {
@@ -122,55 +171,16 @@
         "aggregates"
       ],
       "environment": null,
-      "floor_id": "first_floor",
-      "floor_name": "first_floor",
-      "id": "first_floor",
-      "lights": null,
-      "members": [
-        "dining_room",
-        "kitchen",
-        "living_room"
-      ],
-      "members_total": 3,
-      "name": "first_floor",
-      "occupied": true,
-      "presence": {
-        "available": 3,
-        "state": "occupied",
-        "total": 3
-      },
-      "room_usage": null,
-      "sources": {
-        "available": 9,
-        "total": 9
-      },
-      "type": "meta",
-      "warning_count": 0,
-      "warning_details": {
-        "aggregates": 0,
-        "secondary_states": 0
-      }
-    },
-    {
-      "active_states": [
-        "occupied"
-      ],
-      "automation": {},
-      "brightness": null,
-      "cleaning": null,
-      "controls": [],
-      "enabled_features": [
-        "aggregates"
-      ],
-      "environment": null,
       "floor_id": "ground_level",
       "floor_name": "ground_level",
       "id": "front_yard",
       "lights": null,
+      "measurements": {},
       "name": "front_yard",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_front_yard_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -202,10 +212,12 @@
       "floor_name": "ground_level",
       "id": "garage",
       "lights": null,
+      "measurements": {},
       "name": "garage",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_garage_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -237,6 +249,7 @@
       "floor_name": null,
       "id": "global",
       "lights": null,
+      "measurements": {},
       "members": [
         "backyard",
         "dining_room",
@@ -252,13 +265,14 @@
       "occupied": true,
       "presence": {
         "available": 8,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_global_area_state",
         "state": "occupied",
         "total": 8
       },
       "room_usage": null,
       "sources": {
-        "available": 24,
-        "total": 24
+        "available": 16,
+        "total": 16
       },
       "type": "meta",
       "warning_count": 0,
@@ -283,6 +297,7 @@
       "floor_name": "ground_level",
       "id": "ground_level",
       "lights": null,
+      "measurements": {},
       "members": [
         "backyard",
         "front_yard",
@@ -293,13 +308,14 @@
       "occupied": true,
       "presence": {
         "available": 3,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_ground_level_area_state",
         "state": "occupied",
         "total": 3
       },
       "room_usage": null,
       "sources": {
-        "available": 9,
-        "total": 9
+        "available": 6,
+        "total": 6
       },
       "type": "meta",
       "warning_count": 0,
@@ -324,10 +340,12 @@
       "floor_name": "second_floor",
       "id": "guest_bedroom",
       "lights": null,
+      "measurements": {},
       "name": "guest_bedroom",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_guest_bedroom_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -359,6 +377,7 @@
       "floor_name": null,
       "id": "interior",
       "lights": null,
+      "measurements": {},
       "members": [
         "dining_room",
         "garage",
@@ -372,13 +391,14 @@
       "occupied": true,
       "presence": {
         "available": 6,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_interior_area_state",
         "state": "occupied",
         "total": 6
       },
       "room_usage": null,
       "sources": {
-        "available": 18,
-        "total": 18
+        "available": 12,
+        "total": 12
       },
       "type": "meta",
       "warning_count": 0,
@@ -403,10 +423,12 @@
       "floor_name": "first_floor",
       "id": "kitchen",
       "lights": null,
+      "measurements": {},
       "name": "kitchen",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_kitchen_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -438,10 +460,12 @@
       "floor_name": "first_floor",
       "id": "living_room",
       "lights": null,
+      "measurements": {},
       "name": "living_room",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_living_room_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -473,10 +497,12 @@
       "floor_name": "second_floor",
       "id": "master_bedroom",
       "lights": null,
+      "measurements": {},
       "name": "master_bedroom",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_master_bedroom_area_state",
         "state": "occupied",
         "total": 1
       },
@@ -508,6 +534,7 @@
       "floor_name": "second_floor",
       "id": "second_floor",
       "lights": null,
+      "measurements": {},
       "members": [
         "guest_bedroom",
         "master_bedroom"
@@ -517,13 +544,14 @@
       "occupied": true,
       "presence": {
         "available": 2,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_second_floor_area_state",
         "state": "occupied",
         "total": 2
       },
       "room_usage": null,
       "sources": {
-        "available": 6,
-        "total": 6
+        "available": 4,
+        "total": 4
       },
       "type": "meta",
       "warning_count": 0,

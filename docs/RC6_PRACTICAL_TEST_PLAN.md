@@ -49,4 +49,38 @@ If a fault occurs: first save the diagnostics export, the Area configuration (pa
 23. Reload and restart: no switching without a state change; the initial decision follows the current state.
 24. Meta ALL with partial occupancy: no OFF while a child Area is occupied.
 
+## 5. Wasp in a Box after restart and reload (regression, unreleased fix)
+
+Status: **pending, not executed.** Applies to builds that contain the fix "prevent self-referencing presence sources" (CHANGELOG, Unreleased); automated coverage: `tests/test_aggregate_own_sources.py` (first setup, reload, restart).
+
+Test Area: Aggregation and Wasp in a Box enabled, at least one motion and one door sensor (if the Area has only one of each, set the aggregate minimum to 1).
+
+25. Before the test: note the Area's occupancy and presence aggregates and their `entity_id` attribute.
+26. Detect presence (motion) with the door closed: Area occupied, Wasp in a Box on.
+27. Restart Home Assistant (repeat once with an integration reload instead of a restart). With the door still closed and no motion, the Area stays occupied (wasp in the box).
+28. Open the door and leave the Area without further motion: Wasp in a Box turns off, the Area clears after its configured timeout. Before the fix it stayed occupied.
+29. The occupancy and presence aggregates list only real sensors in `entity_id`, never the Area state, BLE monitor or Wasp in a Box sensor; automations that used an aggregate which disappeared are noted.
+
+## 6. Meta Area reloads with late child Areas (unreleased fix)
+
+Status: **pending, not executed.** Applies to builds with "reload floor Meta Areas for children loaded later" (CHANGELOG, Unreleased). Relevant for installations with several Adaptive Areas config entries (before the GlobalEntry migration) and for Areas added at runtime.
+
+30. After a Home Assistant restart: every floor, interior, exterior and global Meta Area lists all its child Areas (presence sources and aggregate `entity_id` attributes), including Areas whose entries finished last.
+31. Add or reload a single child Area at runtime: the Meta Areas of its floor and type include it within a few seconds.
+32. No reload cascade: in the log, each affected Meta Area reloads once per start or child load; no repeated reloads while nothing changes (watch for 10 minutes of normal operation).
+33. Floor presence: occupying a child Area makes its floor Meta Area occupied; clearing all children clears it.
+34. Start and load time: note the time until the Adaptive Areas entities are available after a restart, compared with rc.10.
+
 The scope of a renewed stability observation is decided separately after the final diff review.
+
+## 7. RC.11 overview (pending)
+
+Status: **pending, not executed.** Covers 1.7.0-rc.11 together with the still pending RC.10 acceptance, sections 5 (Wasp in a Box) and 6 (Meta Area reloads).
+
+35. Area cards: same width and height on desktop, tablet and phone, across floors; no text, status dot, icon or switch outside a card; no notice or warning line on any card; no notices counter in the summary line.
+36. Presence (occupied, clear, unknown) and all active secondary states are visible on each card; only configured and enabled controls are shown, switched-off controls stay operable, switches follow the real entity state.
+37. Measurement line: temperature in the Home Assistant unit, humidity %, lx, power W, energy kWh "total"; values match the aggregate entities; unavailable values are left out.
+38. Room usage: bars and total occupied time match the logbook of the Area state for the last 24 hours; unknown periods are hatched; an Area without recorder history shows "No history in the last 24 h".
+39. Opening the panel: the overview appears without waiting for the history; exactly one `history/history_during_period` request (browser developer tools, WebSocket frames).
+40. Analysis: an aggregate without sources is listed under "Information" and does not count as a problem; unavailable sources are warnings.
+41. Light and dark theme on desktop and phone.

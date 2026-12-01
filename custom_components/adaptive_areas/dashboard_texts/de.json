@@ -610,5 +610,23 @@
     "wasp_device_classes": "Geräteklassen der Wespe",
     "health_binary_sensor_device_classes": "Zu verfolgende Geräteklassen"
   },
-  "ffChoiceHint": "Einen oder mehrere Werte auswählen."
+  "ffChoiceHint": "Einen oder mehrere Werte auswählen.",
+  "diagSevError": "Fehler",
+  "anInformation": "Informationen",
+  "measureLabels": {
+    "temperature": "Temperatur",
+    "humidity": "Luftfeuchtigkeit",
+    "illuminance": "Helligkeit",
+    "power": "Aktuelle Leistung",
+    "energy": "Energiezähler gesamt"
+  },
+  "measureEnergyTotal": "gesamt",
+  "usageOccupied": "Belegt {duration}",
+  "usageUnknown": "unbekannt {duration}",
+  "usageNoData": "Kein Verlauf in den letzten 24 h",
+  "usageFailed": "Verlauf nicht verfügbar",
+  "usageLoading": "Letzte 24 h werden geladen …",
+  "usageAxisStart": "vor 24 h",
+  "usageAxisEnd": "jetzt",
+  "usageWindow": "Raumnutzung der letzten 24 Stunden"
 }

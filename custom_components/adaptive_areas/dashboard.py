@@ -487,6 +487,13 @@ def build_area_summary(
                 hass, area, _source_coverage(hass, presence_sources)
             ),
             **_source_coverage(hass, presence_sources),
+            # The Area state entity (administrators only): the panel reads its native
+            # Home Assistant history for the 24-hour room usage.
+            **(
+                {"entity_id": area.area_state_entity_id() or None}
+                if include_entities
+                else {}
+            ),
         },
         "brightness": (
             {
@@ -531,7 +538,26 @@ def build_area_summary(
         "sources": _source_coverage(hass, sources),
         "enabled_features": sorted(area.config.get(CONF_ENABLED_FEATURES, {})),
         **({"controls": _controls(hass, area)} if include_entities else {}),
+        # Existing numeric aggregates shown on the Area card (administrators only); the
+        # panel reads their current Home Assistant states. Nothing is aggregated here.
+        **(
+            {"measurements": _card_measurements(aggregates)} if include_entities else {}
+        ),
         "automation": _automation(area, can_read),
+    }
+
+
+# Device classes of existing sensor aggregates the Area card displays.
+_CARD_MEASUREMENT_CLASSES = ("temperature", "humidity", "power", "energy")
+
+
+def _card_measurements(aggregates: list[dict[str, Any]]) -> dict[str, str]:
+    """Return the entity IDs of the Area's numeric aggregates for the card."""
+    return {
+        str(item["device_class"]): str(item["entity_id"])
+        for item in aggregates
+        if str(item.get("entity_id", "")).startswith("sensor.")
+        and item.get("device_class") in _CARD_MEASUREMENT_CLASSES
     }
 
 
@@ -594,9 +620,11 @@ def build_area_detail(
             "state": _presence_state(
                 hass, area, _source_coverage(hass, area.get_presence_sensors())
             ),
+            # Sorted like the other source lists: the order of the presence sensors
+            # follows the setup order of the Areas, which varies between starts.
             "sources": [
                 _state_data(hass.states.get(source), source)
-                for source in area.get_presence_sensors()
+                for source in sorted(area.get_presence_sensors())
             ],
         },
         "brightness_detail": {
@@ -1150,7 +1178,8 @@ def build_diagnostics(hass: HomeAssistant, version: str | None) -> dict[str, Any
             )
             issues.append(
                 {
-                    "severity": "warning",
+                    # The diagnostics of this Area could not be built: an actual error.
+                    "severity": "error",
                     "area_id": str(area.id),
                     "code": "diagnostics_unavailable",
                     "message": "Some diagnostics are unavailable.",
@@ -1170,7 +1199,9 @@ def build_diagnostics(hass: HomeAssistant, version: str | None) -> dict[str, Any
             if aggregate["source_count"] == 0:
                 issues.append(
                     {
-                        "severity": "warning",
+                        # An aggregate whose sources were removed: information, the
+                        # aggregate simply has nothing to combine.
+                        "severity": "info",
                         "area_id": detail["id"],
                         "code": "empty_aggregate",
                         "message": "Aggregate has no sources.",
@@ -1213,5 +1244,6 @@ def build_diagnostics(hass: HomeAssistant, version: str | None) -> dict[str, Any
             issue["code"] == "empty_aggregate" for issue in issues
         ),
         "warning_count": sum(issue["severity"] == "warning" for issue in issues),
+        "error_count": sum(issue["severity"] == "error" for issue in issues),
         "issues": issues,
     }

@@ -1,5 +1,11 @@
 # Current state
 
+## 1.7.0-rc.11 overview completion (2026-11-30)
+
+- Area cards: uniform size through CSS (slot counts derived from the overview data, no DOM measurement), no notice or warning lines, no notices KPI; measurements from existing aggregates (administrator DTO field `measurements`); 24-hour room usage from one bundled native history request (`history/history_during_period`, administrator DTO field `presence.entity_id`), started after the overview is rendered.
+- Analysis distinguishes information, warnings and errors; `empty_aggregate` is information, `diagnostics_unavailable` an error.
+- Verified: full Python suite and browser harness (445 checks) on the release branch. Not verified on a real Home Assistant instance; acceptance plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) sections 5 to 7 (pending).
+
 ## Stable facts
 
 - Integration version: read `custom_components/adaptive_areas/manifest.json`; do not copy it here.
@@ -42,6 +48,7 @@ Verified against a real Home Assistant 2026.10.4 instance (1.6.18 set up with it
 - Fixed: a completely empty Light automation configuration is valid because both Lux limits are optional. `features.light: {}` is explicit and stays empty; it no longer restores parked limits. Missing/non-submitted feature data keeps the stored configuration, while the panel sends retained limits explicitly when re-enabling them unchanged. Other parked-feature semantics are unchanged.
 - Local RC.6 QA on source commit `d715984`: the stable backend suite passed three times with 1154 tests each; the coverage run passed with 92%; the shipped-panel browser harness passed 430/430; Ruff, Black, all pre-commit hooks, JSON and manifest validation, and `git diff --check` passed. No new skip, skipif or xfail marker was added. The final documentation-only head has identical production and test code.
 - Known: the panel's blocking-state multi-select sends the states in alphabetical order (also before RC.6); order has no meaning.
+- Unreleased fix (after rc.10): an Area's binary aggregates no longer use the Area's own presence chain (Area state, BLE monitor, Wasp in a Box) as sources; this removes a Wasp in a Box feedback loop that kept the Area occupied after a restart or reload (`tests/test_aggregate_own_sources.py`). Not verified on HAOS; plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) §5 (pending). The aggregate redesign (catalog, migration, panel) is not part of this branch.
 - Not verified on a real Home Assistant frontend; browser checks run the shipped panel in the harness, backend contract tests apply the recorded panel payloads to the real handlers. RC.6 acceptance plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md).
 
 ## Phase J.3: deterministic light lifecycle (2026-11-28)

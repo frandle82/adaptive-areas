@@ -33,6 +33,14 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 - Not allowed: a stable Home Assistant version as beta, an old pytest pin, test shims, skipping the job, or marking it non-blocking.
 - Exit condition: a `pytest-homeassistant-custom-component` release that supports the beta version. Then the job must run tests and pass.
 
+## Meta Area reloads in tests (2026-11-30)
+
+Config entries are set up concurrently. Since the logbook texts are read in the executor during the first entry's setup, the setup order of legacy single-Area entries varies between runs: a child Area can finish after its Meta Areas. Production handles that with a debounced Meta Area reload (`AdaptiveMetaArea.schedule_reload`), which `async_block_till_done` does not wait for. `tests/helpers.py` (`init_integration`) therefore calls `async_settle_meta_area_reloads`: while a Meta Area has a reload pending, it advances the clock past the debounce and waits, and it fails the setup if the reloads do not settle within a few rounds. Tests that set up an entry later (for example `tests/test_meta_area_late_child.py`) call it themselves. Reloads that settle in the last allowed round count as settled (`tests/test_settle_meta_area_reloads.py`). Late floor children, other floors, Areas without a floor, several late children, a child set up while the reload runs and the GlobalEntry (no Meta Area reload) are covered in `tests/test_meta_area_late_child.py`.
+
+Stability evidence at `9e7af8b` (2026-11-30): the formerly unstable test groups (`test_meta_aggregates`, `test_media_player`, `test_presence_control_activity`, `test_migration_dashboard_e2e`, `test_dashboard_presence_state`) together with the late-child, brightness-lifecycle, Wasp and settle tests passed 30 consecutive serial runs (74 tests each); five consecutive full serial runs passed with 1180 tests each; the browser harness passed 445/445 (one earlier harness run hung without output and was stopped; the rerun passed). The assertions of the five formerly unstable tests are unchanged since `031b9b0`.
+
+Known limit (not investigated): under parallel execution (`pytest -n auto`) a light lifecycle test in `tests/test_global_entry_lifecycle.py` (for example `test_dark_bright_dark_sequence_before_and_after_reload`) fails occasionally and passes when re-run alone. The serial suite is the reference; it was stable on 2026-11-30 (five consecutive full runs, 1170 passed, at `5da37cf`).
+
 ## Selection rules
 
 - Behavior changes require affected tests and, for broad changes, `scripts/test stable`.
@@ -50,6 +58,17 @@ Test-only harness for the shipped panel (`tests/frontend/`). See `tests/frontend
 - Fixtures are generated from the real backend: `ADAPTIVE_AREAS_WRITE_FIXTURES=1 .tox/ha-stable/bin/pytest tests/test_frontend_fixtures.py`.
 - Panel payload contract (RC.6, N-series): `tests/frontend/fixtures/panel_payload.retained_*.json` are what the shipped panel sends in the retained-feature scenario; `run.mjs` fails when the panel sends anything else, and `tests/test_retained_feature_reactivation.py` applies the same payloads to the real `update_area` handler. After an intended panel change: `node tests/frontend/run.mjs --write-payload-fixtures`, then review the fixture diff and run the backend tests. 430 checks on 2026-11-28, including the explicitly empty Light threshold payload.
 - Not covered: the real Home Assistant frontend, theme engine and translation loader; a live instance.
+
+### Browser harness diagnostics (2026-12-01)
+
+- Output: a start line (Chromium process ID, DevTools port, CDP time limit, panel file), one progress line per check group (`[n/10] group: checks, failed, duration`), every failed check immediately with its details, and the final `passed/total` line. `--verbose` (or `AA_HARNESS_VERBOSE=1`) also prints every passing check.
+- Time limits: every Chrome DevTools Protocol command has a limit of 30 s (`--cdp-timeout=<ms>` or `AA_CDP_TIMEOUT_MS`). The longest regular command is a `Runtime.evaluate` that awaits a short panel action (well below 2 s); `waitFor` polls with its own 6 to 8 s limits. A command without an answer, including an evaluation of a promise that never settles, fails with `HARNESS ERROR: CDP <method> got no answer within <ms> ms (group: <group>, last check: <check>)`. There are no automatic repetitions.
+- A closed CDP connection or an unexpected Chromium exit rejects every pending command. An unexpected JavaScript dialog (alert, confirm, prompt) stops the run with its type, text and the current check; tests that expect a confirmation replace `window.confirm` and are not affected.
+- Chromium gets a free DevTools port from the operating system (`--remote-debugging-port=0`, read from `DevToolsActivePort`) and a temporary profile. Both the process and the profile are removed at every end: success, failure, harness error, SIGINT and SIGTERM.
+- Exit codes: `0` all checks passed; `1` checks failed or a test step aborted (for example a `waitFor` timeout); `2` harness infrastructure error (CDP timeout, lost connection, Chromium exit, unexpected dialog, start failure); `130` SIGINT; `143` SIGTERM.
+- Runner self-tests: `node tests/frontend/runner-selftest.mjs` covers a successful command, a command without an answer, a lost connection, a Chromium exit, a promise that never settles, an unexpected dialog, the regular end, SIGINT and SIGTERM, an infrastructure error and the CLI options `--measure`, `--label`, `--panel` (11 scenarios; 11/11 on 2026-12-01, three runs).
+- macOS: start longer local runs with `caffeinate -i node tests/frontend/run.mjs`. Incident of 2026-11-30: a run started at 20:02:37 printed nothing for two hours; the macOS power log shows `Idle Sleep` at 20:03:10 and the next full wake at 22:03:38. The run was stopped by hand; three instrumented repetitions and later runs passed 445/445 without a hang or dialog. No fault of the panel was found. The old runner had no progress output and no CDP time limits, so the sleep looked like a silent hang.
+- Verified 2026-12-01 at the hardened runner: five consecutive full runs passed 445/445 (exit code 0), the fifth with `--verbose` (445 PASS lines); no Chromium process or temporary profile remained.
 
 ## Light regression mapping (RC.3)
 

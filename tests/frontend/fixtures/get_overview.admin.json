@@ -14,10 +14,12 @@
       "floor_name": "first_floor",
       "id": "kitchen",
       "lights": null,
+      "measurements": {},
       "name": "kitchen",
       "occupied": true,
       "presence": {
         "available": 1,
+        "entity_id": "binary_sensor.adaptive_areas_presence_tracking_kitchen_area_state",
         "state": "occupied",
         "total": 1
       },

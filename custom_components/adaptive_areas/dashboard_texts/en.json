@@ -610,5 +610,23 @@
     "wasp_device_classes": "Wasp sensor device classes",
     "health_binary_sensor_device_classes": "Device classes to track"
   },
-  "ffChoiceHint": "Select one or more values."
+  "ffChoiceHint": "Select one or more values.",
+  "diagSevError": "Error",
+  "anInformation": "Information",
+  "measureLabels": {
+    "temperature": "Temperature",
+    "humidity": "Humidity",
+    "illuminance": "Illuminance",
+    "power": "Current power",
+    "energy": "Energy meter total"
+  },
+  "measureEnergyTotal": "total",
+  "usageOccupied": "Occupied {duration}",
+  "usageUnknown": "unknown {duration}",
+  "usageNoData": "No history in the last 24 h",
+  "usageFailed": "History not available",
+  "usageLoading": "Loading the last 24 h …",
+  "usageAxisStart": "24 h ago",
+  "usageAxisEnd": "now",
+  "usageWindow": "Room usage in the last 24 hours"
 }
