@@ -1,20 +1,29 @@
 // Browser harness runner for the Adaptive Areas panel (test-only, no npm dependencies).
 //
 // Usage:
-//   node tests/frontend/run.mjs            # regression checks, exit 1 on failure
+//   node tests/frontend/run.mjs            # regression checks
 //   node tests/frontend/run.mjs --measure  # baseline measurements as JSON
+//   node tests/frontend/run.mjs --verbose  # also print every passing check
+//   --panel=<path>  --label=<name>  --write-payload-fixtures  (unchanged)
+//   --cdp-timeout=<ms>  time limit per CDP command (default 30000)
 //
 // Environment:
-//   CHROME_BIN   path to a Chrome/Chromium executable (default: macOS Google Chrome)
+//   CHROME_BIN          path to a Chrome/Chromium executable (default: macOS Google Chrome)
+//   AA_CDP_TIMEOUT_MS   same as --cdp-timeout
+//   AA_HARNESS_VERBOSE  1 = same as --verbose
+//
+// Exit codes: 0 all checks passed; 1 checks failed or a test step aborted (for
+// example a waitFor timeout); 2 harness infrastructure error (CDP timeout, lost CDP
+// connection, Chromium exit, unexpected JavaScript dialog, start failure);
+// 130 SIGINT; 143 SIGTERM. Chromium and its temporary profile are removed in all cases.
 //
 // The runner loads the shipped panel file itself, so the tested code is the
 // released code. Fixtures come from tests/test_frontend_fixtures.py.
 
-import { spawn } from "node:child_process";
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HarnessError, installSignalHandlers, launchChrome } from "./cdp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HARNESS = join(ROOT, "tests", "frontend", "harness");
@@ -24,7 +33,11 @@ const LABEL_ARG = process.argv.find((a) => a.startsWith("--label="));
 const LABEL = LABEL_ARG ? LABEL_ARG.slice(8) : "current";
 const FIXTURES = join(ROOT, "tests", "frontend", "fixtures");
 const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const PORT = 9400 + Math.floor(Math.random() * 300);
+const CDP_TIMEOUT_ARG = process.argv.find((a) => a.startsWith("--cdp-timeout="));
+// 30 s per CDP command: the longest regular command is a Runtime.evaluate that awaits
+// a short panel action (well below 2 s); waitFor polls with its own 6 to 8 s limits.
+const CDP_TIMEOUT_MS = Number(CDP_TIMEOUT_ARG ? CDP_TIMEOUT_ARG.slice(14) : process.env.AA_CDP_TIMEOUT_MS || 30000);
+const VERBOSE = process.argv.includes("--verbose") || process.env.AA_HARNESS_VERBOSE === "1";
 const MEASURE = process.argv.includes("--measure");
 const WRITE_PAYLOAD_FIXTURES = process.argv.includes("--write-payload-fixtures");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,53 +81,12 @@ function loadFixtures() {
   };
 }
 
-async function launch() {
-  const profile = mkdtempSync(join(tmpdir(), "aa-harness-"));
-  const proc = spawn(CHROME, [
-    "--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--no-first-run",
-    `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: "ignore" });
-  let targets = [];
-  for (let i = 0; i < 150; i++) {
-    try {
-      targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      if (targets.some((t) => t.type === "page")) break;
-    } catch { /* Chrome starts */ }
-    await sleep(200);
-  }
-  const page = targets.find((t) => t.type === "page");
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
-  let id = 0;
-  const pending = new Map();
-  const errors = [];
-  ws.addEventListener("message", (msg) => {
-    const m = JSON.parse(msg.data);
-    if (m.id && pending.has(m.id)) {
-      const { res, rej } = pending.get(m.id);
-      pending.delete(m.id);
-      m.error ? rej(new Error(JSON.stringify(m.error))) : res(m.result);
-    } else if (m.method === "Runtime.exceptionThrown") {
-      const d = m.params.exceptionDetails;
-      errors.push(d.exception?.description || d.text);
-    } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
-      errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
-    }
-  });
-  const send = (method, params = {}) => new Promise((res, rej) => {
-    const i = ++id;
-    pending.set(i, { res, rej });
-    ws.send(JSON.stringify({ id: i, method, params }));
-  });
-  const evaluate = async (expression) => {
-    const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  await send("Page.enable");
-  await send("Runtime.enable");
-  const cleanup = () => { try { ws.close(); } catch { /* ignore */ } proc.kill(); };
-  return { send, evaluate, errors, cleanup };
+// Harness context for error messages: current group and last finished check.
+const progress = { group: "start", lastCheck: "(none)" };
+const context = () => `group: ${progress.group}, last check: ${progress.lastCheck}`;
+
+function launch() {
+  return launchChrome({ chrome: CHROME, cdpTimeoutMs: CDP_TIMEOUT_MS, context });
 }
 
 async function setupPage(browser, viewport) {
@@ -140,7 +112,7 @@ async function waitFor(browser, expression, timeout = 6000) {
     if (await browser.evaluate(expression)) return true;
     await sleep(25);
   }
-  throw new Error("timeout waiting for: " + expression);
+  throw new Error(`timeout after ${timeout} ms waiting for: ${expression} (${context()})`);
 }
 
 function mountCode(options) {
@@ -164,7 +136,12 @@ function mountCode(options) {
 
 const text = (sel = "adaptive-areas-panel") => `(document.querySelector(${JSON.stringify(sel)})?.textContent || "")`;
 const results = [];
-const check = (name, pass, detail = "") => results.push({ name, pass: Boolean(pass), detail: String(detail) });
+const check = (name, pass, detail = "") => {
+  results.push({ name, pass: Boolean(pass), detail: String(detail) });
+  progress.lastCheck = name;
+  if (!pass) console.log(`FAIL ${name}${detail ? `  [${detail}]` : ""}`);
+  else if (VERBOSE) console.log(`PASS ${name}`);
+};
 
 // The configuration view opens an Area directly. Choosing an Area in the selector (re)opens it from the loaded configuration, like the former edit button.
 const selectArea = (id) => `(() => { const s = document.querySelector("adaptive-areas-panel [data-area-select]"); if (s) { s.value = ${JSON.stringify("ID")}; s.dispatchEvent(new Event("change", { bubbles: true })); } return true; })()`.replaceAll('"ID"', JSON.stringify(id));
@@ -2879,33 +2856,42 @@ async function dashboardCardRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const browser = await launch();
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, redesignRegression, dashboardCardRegression];
+let browser = null;
+installSignalHandlers(() => browser?.cleanup());
 try {
+  browser = await launch();
+  console.log(`Browser harness: Chromium pid ${browser.pid}, DevTools port ${browser.port}, CDP timeout ${CDP_TIMEOUT_MS} ms, panel ${PANEL}`);
+  progress.group = "setup";
   await setupPage(browser, viewport);
   if (MEASURE) {
+    progress.group = "measure";
     const result = await measure(browser);
     const outFile = join(ROOT, "tests", "frontend", "measure-" + LABEL + ".json");
     writeFileSync(outFile, JSON.stringify(result, null, 2) + "\n");
     console.log(JSON.stringify(result, null, 2));
     console.log("written:", outFile);
   } else {
-    await registrationRegression(browser);
-    await regression(browser);
-    await d07Regression(browser);
-    await d08Regression(browser);
-    await d02d03Regression(browser);
-    await d05Regression(browser);
-    await retainedRegression(browser);
-    await featureFormRegression(browser);
-    await redesignRegression(browser);
-    await dashboardCardRegression(browser);
+    for (const [index, group] of GROUPS.entries()) {
+      progress.group = group.name;
+      const before = results.length, failedBefore = results.filter((r) => !r.pass).length;
+      const started = Date.now();
+      await group(browser);
+      const failedNow = results.filter((r) => !r.pass).length - failedBefore;
+      console.log(`[${index + 1}/${GROUPS.length}] ${group.name}: ${results.length - before} checks, ${failedNow} failed (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    }
+    progress.group = "final";
     check("no JavaScript errors", browser.errors.length === 0, browser.errors.slice(0, 3).join(" | "));
     const failed = results.filter((r) => !r.pass);
-    for (const r of results) console.log((r.pass ? "PASS " : "FAIL ") + r.name + (r.pass || !r.detail ? "" : "  [" + r.detail + "]"));
     console.log(`${results.length - failed.length}/${results.length} passed`);
     if (failed.length) process.exitCode = 1;
   }
+} catch (error) {
+  const infrastructure = error instanceof HarnessError;
+  console.error(`${infrastructure ? "HARNESS ERROR" : "TEST ABORTED"}: ${error.message}${infrastructure ? "" : ` (${context()})`}`);
+  console.error(`checks so far: ${results.filter((r) => r.pass).length} passed, ${results.filter((r) => !r.pass).length} failed`);
+  process.exitCode = infrastructure ? 2 : 1;
 } finally {
-  if (browser.errors.length) console.log("JS_ERRORS:", browser.errors.slice(0, 5).join(" | "));
-  browser.cleanup();
+  if (browser?.errors.length) console.log("JS_ERRORS:", browser.errors.slice(0, 5).join(" | "));
+  await browser?.cleanup();
 }
