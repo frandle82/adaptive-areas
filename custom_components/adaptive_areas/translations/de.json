@@ -218,8 +218,10 @@
           "aggregates_illuminance_threshold_hysteresis": "Hysterese für Beleuchtungsstärkeschwellensensor"
         },
         "data_description": {
-          "aggregates_illuminance_threshold": "Adaptive Areas erstellt einen binären `Licht` Sensor, der erkennt, wenn die Gesamtbeleuchtungsstärke des Bereichs diesen Schwellenwert überschreitet. Erfordert, dass die Geräteklasse `Beleuchtungsstärke` für den aggregierten Sensor ausgewählt ist. Zum Deaktivieren auf 0 setzen.",
-          "aggregates_illuminance_threshold_hysteresis": "Hysterese definiert, wie empfindlich der Sensor auf Änderungen reagiert. Ein Wert von 0 bewirkt, dass der Sensorzustand jedes Mal umschaltet, wenn die Beleuchtungsstärke den festgelegten Schwellenwert überschreitet. Positive Werte bedeuten, dass der Sensor nur dann den Zustand ändert, wenn der Schwellenwert um einen bestimmten Betrag überschritten wird (ausgedrückt als Prozentsatz des zuvor festgelegten Schwellenwertes). Das Erhöhen dieses Werts kann nützlich sein, wenn der Sensor als Lichtsensor für seinen eigenen Bereich verwenden werden soll."
+          "aggregates_illuminance_threshold": "Adaptive Areas erstellt einen binären `Licht` Sensor, der erkennt, wenn die Gesamtbeleuchtungsstärke des Bereichs diesen Schwellenwert überschreitet. Das dafür benötigte Helligkeitsaggregat wird automatisch erzeugt. Zum Deaktivieren auf 0 setzen.",
+          "aggregates_illuminance_threshold_hysteresis": "Hysterese definiert, wie empfindlich der Sensor auf Änderungen reagiert. Ein Wert von 0 bewirkt, dass der Sensorzustand jedes Mal umschaltet, wenn die Beleuchtungsstärke den festgelegten Schwellenwert überschreitet. Positive Werte bedeuten, dass der Sensor nur dann den Zustand ändert, wenn der Schwellenwert um einen bestimmten Betrag überschritten wird (ausgedrückt als Prozentsatz des zuvor festgelegten Schwellenwertes). Das Erhöhen dieses Werts kann nützlich sein, wenn der Sensor als Lichtsensor für seinen eigenen Bereich verwenden werden soll.",
+          "aggregates_sensor_device_classes": "Sensortypen, die zu einem Wert der Area zusammengefasst werden. Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box, die Lüftersteuerung oder die Helligkeitsschwelle benötigen, werden automatisch erzeugt.",
+          "aggregates_binary_sensor_device_classes": "Binärsensortypen, die zu einem Zustand der Area zusammengefasst werden (an, sobald eine Quelle an ist). Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box benötigt, werden automatisch erzeugt."
         }
       },
       "feature_conf_fan_groups": {
@@ -1116,6 +1118,36 @@
         "service_storage": "Technik / Lager",
         "unconditioned": "Unbeheizt",
         "manual": "Manuell"
+      }
+    },
+    "aggregate_sensor_device_classes": {
+      "options": {
+        "temperature": "Raumklima · Temperatur (Mittelwert)",
+        "humidity": "Raumklima · Luftfeuchtigkeit (Mittelwert)",
+        "illuminance": "Raumklima · Helligkeit (Mittelwert)",
+        "carbon_dioxide": "Luftqualität · Kohlendioxid (Mittelwert)",
+        "carbon_monoxide": "Luftqualität · Kohlenmonoxid (Mittelwert)",
+        "pm25": "Luftqualität · Feinstaub PM2,5 (Mittelwert)",
+        "pm10": "Luftqualität · Feinstaub PM10 (Mittelwert)",
+        "volatile_organic_compounds": "Luftqualität · VOC-Konzentration (Mittelwert)",
+        "volatile_organic_compounds_parts": "Luftqualität · VOC-Anteil (Mittelwert)",
+        "power": "Energie · Leistung (Summe, optional)",
+        "energy": "Energie · Energie (Summe, optional)"
+      }
+    },
+    "aggregate_binary_sensor_device_classes": {
+      "options": {
+        "motion": "Präsenz · Bewegung (mindestens eine erkannt)",
+        "occupancy": "Präsenz · Belegung (mindestens eine belegt)",
+        "presence": "Präsenz · Anwesenheit (mindestens eine anwesend)",
+        "window": "Raumzustand · Fenster (mindestens eines offen)",
+        "door": "Raumzustand · Tür (mindestens eine offen)",
+        "opening": "Raumzustand · Öffnung (mindestens eine offen, optional)",
+        "smoke": "Sicherheit · Rauch (mindestens ein Alarm)",
+        "gas": "Sicherheit · Gas (mindestens ein Alarm)",
+        "moisture": "Sicherheit · Feuchtigkeit/Wasser (mindestens einer nass)",
+        "carbon_monoxide": "Sicherheit · Kohlenmonoxid-Alarm (mindestens ein Alarm)",
+        "safety": "Sicherheit · Sicherheit (mindestens einer unsicher, optional)"
       }
     }
   },

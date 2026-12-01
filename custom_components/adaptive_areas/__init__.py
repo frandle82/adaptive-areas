@@ -78,6 +78,9 @@ from custom_components.adaptive_areas.const import (
     SIGNAL_AREAS_CHANGED,
     AdaptiveConfigEntryVersion,
 )
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    materialize_legacy_aggregate_selection,
+)
 from custom_components.adaptive_areas.helpers.area import (
     assign_area_slugs,
     generated_entities_for_area,
@@ -935,15 +938,48 @@ async def async_remove_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     await async_remove_config_entry_issues(hass, config_entry)
 
 
+def _needs_aggregate_selection_migration(config_entry: ConfigEntry) -> bool:
+    """Return whether the entry predates the explicit aggregate selection (12)."""
+    return (config_entry.version, config_entry.minor_version) < (
+        AdaptiveConfigEntryVersion.MAJOR,
+        12,
+    )
+
+
+def _migrate_aggregate_selection_in_areas(areas: Any) -> tuple[Any, bool]:
+    """Write the former aggregate defaults into every stored GlobalEntry Area."""
+    if not isinstance(areas, dict):
+        return areas, False
+    migrated: dict[str, Any] = {}
+    changed = False
+    for area_id, config in areas.items():
+        if isinstance(config, dict):
+            config, area_changed = materialize_legacy_aggregate_selection(config)
+            changed |= area_changed
+        migrated[area_id] = config
+    return migrated, changed
+
+
 # Update config version
 async def async_migrate_entry(hass, config_entry: ConfigEntry):
     """Migrate old entry."""
     if config_entry.data.get(CONF_GLOBAL_ENTRY):
-        # The container intentionally has no legacy Area name or feature schema.
+        # The container intentionally has no legacy Area name or feature schema. Its
+        # Areas only receive the explicit aggregate selection of minor version 12.
+        update: dict[str, Any] = {}
+        if _needs_aggregate_selection_migration(config_entry):
+            for source, key in (("options", "options"), ("data", "data")):
+                stored = getattr(config_entry, source)
+                areas, changed = _migrate_aggregate_selection_in_areas(
+                    stored.get(CONF_AREAS)
+                )
+                if changed:
+                    update[key] = {**stored, CONF_AREAS: areas}
         hass.config_entries.async_update_entry(
             config_entry,
             version=AdaptiveConfigEntryVersion.MAJOR,
             minor_version=AdaptiveConfigEntryVersion.MINOR,
+            **update,
         )
         return True
 
@@ -1006,6 +1042,16 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         )
         data_changed |= primary_data_changed
         options_changed |= primary_options_changed
+
+    if _needs_aggregate_selection_migration(config_entry):
+        migrated_data, aggregate_data_changed = materialize_legacy_aggregate_selection(
+            migrated_data
+        )
+        migrated_options, aggregate_options_changed = (
+            materialize_legacy_aggregate_selection(migrated_options)
+        )
+        data_changed |= aggregate_data_changed
+        options_changed |= aggregate_options_changed
 
     update: dict[str, Any] = {
         "minor_version": AdaptiveConfigEntryVersion.MINOR,

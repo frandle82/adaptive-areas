@@ -5,7 +5,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from homeassistant.components.group.sensor import ATTR_MEAN, ATTR_SUM, SensorGroup
+from homeassistant.components.group.sensor import SensorGroup
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.sensor.const import (
     DOMAIN as SENSOR_DOMAIN,
@@ -23,8 +23,10 @@ from homeassistant.helpers.storage import Store
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.aggregate_catalog import (
+    sensor_aggregation_method,
+)
 from custom_components.adaptive_areas.const import (
-    AGGREGATE_MODE_SUM,
     AGGREGATE_MODE_TOTAL_INCREASING_SENSOR,
     AGGREGATE_MODE_TOTAL_SENSOR,
     DEFAULT_SENSOR_PRECISION,
@@ -96,7 +98,10 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
             device_class=sensor_device_class,
             entity_ids=entity_ids,
             ignore_non_numeric=True,
-            sensor_type=ATTR_SUM if device_class in AGGREGATE_MODE_SUM else ATTR_MEAN,
+            # The method per device class is defined in helpers/aggregate_catalog.py.
+            # Units are checked and converted by Home Assistant's sensor group;
+            # unknown and unavailable sources are skipped.
+            sensor_type=sensor_aggregation_method(device_class),
             state_class=state_class,
             unit_of_measurement=final_unit_of_measurement,
             name=EMPTY_STRING,

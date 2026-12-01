@@ -218,8 +218,10 @@
           "aggregates_illuminance_threshold_hysteresis": "Hysteresis for Illuminance threshold sensor"
         },
         "data_description": {
-          "aggregates_illuminance_threshold": "Adaptive Areas will create a `light` binary sensor that will track when the area's aggregate illuminance goes over this threshold. Requires the device class `illuminance` to be selected for aggregation. Set to 0 to disable.",
-          "aggregates_illuminance_threshold_hysteresis": "Hysteresis defines how sensitive the sensor is to changes on its value. A value of zero will flip the sensor state whenever the illuminance crosses the threshold above. Positive values means that the sensor will only change state if the threshold is surpassed by a given amount, expressed in percentage of the threshold set above. Ramping up this value might be useful if you're trying to use this sensor as its own area's light sensor."
+          "aggregates_illuminance_threshold": "Adaptive Areas will create a `light` binary sensor that will track when the area's aggregate illuminance goes over this threshold. The illuminance aggregate it needs is created automatically. Set to 0 to disable.",
+          "aggregates_illuminance_threshold_hysteresis": "Hysteresis defines how sensitive the sensor is to changes on its value. A value of zero will flip the sensor state whenever the illuminance crosses the threshold above. Positive values means that the sensor will only change state if the threshold is surpassed by a given amount, expressed in percentage of the threshold set above. Ramping up this value might be useful if you're trying to use this sensor as its own area's light sensor.",
+          "aggregates_sensor_device_classes": "Sensor types to combine into one Area value. Only the listed types are offered; a type that is no longer offered stays until you remove it. Types that Wasp in a Box, fan control or the illuminance threshold need are created automatically.",
+          "aggregates_binary_sensor_device_classes": "Binary sensor types to combine into one Area state (on when any source is on). Only the listed types are offered; a type that is no longer offered stays until you remove it. Types that Wasp in a Box needs are created automatically."
         }
       },
       "feature_conf_fan_groups": {
@@ -1116,6 +1118,36 @@
         "service_storage": "Service / storage",
         "unconditioned": "Unconditioned",
         "manual": "Manual"
+      }
+    },
+    "aggregate_sensor_device_classes": {
+      "options": {
+        "temperature": "Room climate · Temperature (average)",
+        "humidity": "Room climate · Humidity (average)",
+        "illuminance": "Room climate · Illuminance (average)",
+        "carbon_dioxide": "Air quality · Carbon dioxide (average)",
+        "carbon_monoxide": "Air quality · Carbon monoxide (average)",
+        "pm25": "Air quality · Fine particles PM2.5 (average)",
+        "pm10": "Air quality · Particles PM10 (average)",
+        "volatile_organic_compounds": "Air quality · VOC concentration (average)",
+        "volatile_organic_compounds_parts": "Air quality · VOC parts (average)",
+        "power": "Energy · Power (sum, optional)",
+        "energy": "Energy · Energy (sum, optional)"
+      }
+    },
+    "aggregate_binary_sensor_device_classes": {
+      "options": {
+        "motion": "Presence · Motion (any detected)",
+        "occupancy": "Presence · Occupancy (any occupied)",
+        "presence": "Presence · Presence (any present)",
+        "window": "Room state · Window (any open)",
+        "door": "Room state · Door (any open)",
+        "opening": "Room state · Opening (any open, optional)",
+        "smoke": "Safety · Smoke (any alarm)",
+        "gas": "Safety · Gas (any alarm)",
+        "moisture": "Safety · Moisture (any wet)",
+        "carbon_monoxide": "Safety · Carbon monoxide alarm (any alarm)",
+        "safety": "Safety · Safety (any unsafe, optional)"
       }
     }
   },

@@ -65,6 +65,9 @@ from custom_components.adaptive_areas.const import (
     META_AREA_SCHEMA,
     REGULAR_AREA_SCHEMA,
 )
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    new_unsupported_aggregate_classes,
+)
 from custom_components.adaptive_areas.helpers.light_ownership import GROUP_MEMBER_KEYS
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     excluded_members_by_group,
@@ -448,6 +451,13 @@ async def async_update_area(
     )
     if unsupported:
         return {CONF_ENABLED_FEATURES: "Unsupported feature selection"}
+    # Aggregate types outside the catalog are no longer offered: a stored legacy type
+    # may stay or be removed, but a save never adds one.
+    if refused := new_unsupported_aggregate_classes(current, updates):
+        return {
+            CONF_ENABLED_FEATURES: "Unsupported aggregate sensor type: "
+            + ", ".join(refused)
+        }
     updates = _with_retained_features(current, updates)
     if CONF_AREA_ILLUMINANCE_SENSOR in updates:
         code = illuminance_sensor_error(

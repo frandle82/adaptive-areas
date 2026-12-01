@@ -25,14 +25,16 @@ from homeassistant.helpers.event import async_track_state_change_event
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
-    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
+    CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
     DEFAULT_AGGREGATES_MIN_ENTITIES,
-    DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveAreasFeatureInfoEnvironment,
 )
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    effective_aggregate_classes,
+)
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.helpers.sources import (
     area_entity_ids,
@@ -111,14 +113,14 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
         if isinstance(entity.get(ATTR_ENTITY_ID), str)
     )
 
+    # Selected classes plus the classes enabled features depend on.
+    allowed = effective_aggregate_classes(
+        area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN
+    )
+
     for entity_id in sorted(entity_ids):
         device_class = entity_device_class(area.hass, entity_id)
-        if device_class is None or device_class not in area.feature_config(
-            CONF_FEATURE_AGGREGATION
-        ).get(
-            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
-            DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
-        ):
+        if device_class is None or device_class not in allowed:
             _LOGGER.debug(
                 "Entity %s does not have device_class defined",
                 entity_id,
@@ -154,12 +156,6 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
     for device_class, entities in eligible_entities.items():
         if len(entities) < area.feature_config(CONF_FEATURE_AGGREGATION).get(
             CONF_AGGREGATES_MIN_ENTITIES, DEFAULT_AGGREGATES_MIN_ENTITIES
-        ):
-            continue
-
-        if device_class not in area.feature_config(CONF_FEATURE_AGGREGATION).get(
-            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
-            DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
         ):
             continue
 

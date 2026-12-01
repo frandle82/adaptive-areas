@@ -44,7 +44,6 @@ from .const import (
     ADDITIONAL_LIGHT_TRACKING_ENTITIES,
     ALL_BINARY_SENSOR_DEVICE_CLASSES,
     ALL_PRESENCE_DEVICE_PLATFORMS,
-    ALL_SENSOR_DEVICE_CLASSES,
     AREA_STATE_DARK,
     AREA_STATE_ACCENT,
     AREA_STATE_EXTENDED,
@@ -207,6 +206,9 @@ from .const import (
     SWITCH_GROUP_ACTION_OPTIONS,
 )
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    selectable_aggregate_classes,
+)
 from custom_components.adaptive_areas.helpers.area import (
     basic_area_from_floor,
     basic_area_from_meta,
@@ -1876,15 +1878,24 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
     async def async_step_feature_conf_aggregates(self, user_input=None):
         """Configure the sensor aggregates feature."""
 
+        # Only the catalog types are offered (helpers/aggregate_catalog.py), in
+        # category order; a stored legacy type stays selectable so it can be removed.
+        saved = self.area_options.get(CONF_ENABLED_FEATURES, {}).get(
+            CONF_FEATURE_AGGREGATION, {}
+        )
         selectors = {
             CONF_AGGREGATES_MIN_ENTITIES: self._build_selector_number(
                 unit_of_measurement="entities"
             ),
             CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES: self._build_selector_select(
-                sorted(ALL_BINARY_SENSOR_DEVICE_CLASSES), multiple=True
+                selectable_aggregate_classes(saved, BINARY_SENSOR_DOMAIN),
+                multiple=True,
+                translation_key=SelectorTranslationKeys.AGGREGATE_BINARY_SENSOR_DEVICE_CLASSES,
             ),
             CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: self._build_selector_select(
-                sorted(ALL_SENSOR_DEVICE_CLASSES), multiple=True
+                selectable_aggregate_classes(saved, SENSOR_DOMAIN),
+                multiple=True,
+                translation_key=SelectorTranslationKeys.AGGREGATE_SENSOR_DEVICE_CLASSES,
             ),
             CONF_AGGREGATES_ILLUMINANCE_THRESHOLD: self._build_selector_number(
                 unit_of_measurement="lx",

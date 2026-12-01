@@ -184,7 +184,7 @@ async def test_cleaning_threshold_migrates_from_seconds_to_minutes(
 
     await init_integration(hass, [entry])
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     feature_config = entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_ROOM_USAGE]
     assert feature_config[CONF_PRESENCE_MINUTES_TO_DUE] == 120
     assert CONF_PRESENCE_SECONDS_TO_DUE not in feature_config
@@ -211,7 +211,7 @@ async def test_pollutant_schema_upgrade_removes_manual_overrides(
 
     await init_integration(hass, [entry])
 
-    assert entry.minor_version == 11
+    assert entry.minor_version == 12
     assert "manual_pm25_sensors" not in entry.options
     assert "manual_pm25_unit" not in entry.options
 
