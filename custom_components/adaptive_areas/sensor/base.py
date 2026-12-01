@@ -253,16 +253,13 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         )
         self._attr_device_class = SensorDeviceClass.ENERGY
         self._attr_state_class = SensorStateClass.TOTAL
-        self._attr_native_unit_of_measurement = self._target_unit(
-            area, unit_of_measurement
-        )
+        # The total and every stored source value are kWh (`_to_kwh`), so the
+        # published value is kWh too. Home Assistant converts it for display and for
+        # long-term statistics recorded in another energy unit. Before 1.7.0-rc.12 the
+        # most common source unit was used here, which mislabelled the kWh value.
+        # `unit_of_measurement` (the discovered source unit) is not used.
+        self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
         self._attr_suggested_display_precision = DEFAULT_SENSOR_PRECISION
-
-    @staticmethod
-    def _target_unit(area: AdaptiveArea, fallback: str) -> str:
-        """Return the configured HA energy unit, or the discovered unit."""
-        configured = getattr(area.hass.config.units, "energy", None)
-        return str(configured or fallback)
 
     @staticmethod
     def _to_kwh(value: float, unit: str) -> float | None:
@@ -426,6 +423,8 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             self._process_current_states()
             self._store.async_delay_save(self._serialize, 1)
             self._publish()
+            # The source counts change even when the total does not.
+            self.async_write_ha_state()
         return True
 
     def _publish(self) -> None:
