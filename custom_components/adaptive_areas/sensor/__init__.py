@@ -352,8 +352,10 @@ class AreaAggregateSensorManager:
         @callback
         def _run(_now=None) -> None:
             self._remove_refresh_timer = None
+            # Kept for the lifetime of the platform (like the binary sensor manager):
+            # an aggregate discovered later, for example the first source of a type
+            # another feature needs, must be added too.
             add_entities = self._pending_add_entities
-            self._pending_add_entities = None
             prune = self._pending_prune_missing
             self._pending_prune_missing = False
             self.async_refresh(add_entities, prune_missing=prune)

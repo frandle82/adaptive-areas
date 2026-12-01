@@ -91,10 +91,10 @@ class AreaWaspInABoxBinarySensor(AdaptiveEntity, BinarySensorEntity):
                 self.area.slug,
                 device_class,
             )
-            dc_state = self.hass.states.get(dc_entity_id)
-            if not dc_state:
-                continue
-            self._wasp_sensors.append(dc_entity_id)
+            # Tracked also while the aggregate does not exist yet: it appears when its
+            # first source is added. Missing states are ignored by the logic.
+            if dc_entity_id:
+                self._wasp_sensors.append(dc_entity_id)
 
         for device_class in WASP_IN_A_BOX_BOX_DEVICE_CLASSES:
             dc_entity_id = resolve_generated_entity_id(
@@ -104,10 +104,8 @@ class AreaWaspInABoxBinarySensor(AdaptiveEntity, BinarySensorEntity):
                 self.area.slug,
                 device_class,
             )
-            dc_state = self.hass.states.get(dc_entity_id)
-            if not dc_state:
-                continue
-            self._box_sensors.append(dc_entity_id)
+            if dc_entity_id:
+                self._box_sensors.append(dc_entity_id)
 
         # Initialize timer if timeout configured
         if self._wasp_timeout > 0:

@@ -25,7 +25,13 @@ from homeassistant.components.sensor.const import (
     DOMAIN as SENSOR_DOMAIN,
     SensorDeviceClass,
 )
-from homeassistant.const import LIGHT_LUX, PERCENTAGE, STATE_OFF, STATE_ON
+from homeassistant.const import (
+    LIGHT_LUX,
+    PERCENTAGE,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -325,8 +331,8 @@ async def test_required_aggregate_follows_sources_added_and_removed_at_runtime(
 ) -> None:
     """Case 10: a required aggregate follows runtime sources.
 
-    It appears with its first source and empties when that source is removed; the
-    entity stays until the next setup.
+    It appears with its first source and becomes unavailable when that source is
+    removed; the entity stays until the next setup.
     """
     entry = _entry(_aggregates(binary=[]), **{CONF_FEATURE_WASP_IN_A_BOX: WASP})
     await init_integration(hass, [entry])
@@ -349,7 +355,9 @@ async def test_required_aggregate_follows_sources_added_and_removed_at_runtime(
 
         registry.async_remove(source.entity_id)
         await hass.async_block_till_done()
-        assert hass.states.get(door).attributes["source_count"] == 0
+        # Without a source the aggregate has no value: it is unavailable and does not
+        # keep the last state of the removed source.
+        assert hass.states.get(door).state == STATE_UNAVAILABLE
     finally:
         await shutdown_integration(hass, [entry])
 
