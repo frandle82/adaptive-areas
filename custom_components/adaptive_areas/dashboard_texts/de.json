@@ -668,7 +668,7 @@
     "air_quality": "Luftschadstoffe. Verwendet wird der höchste Wert aller Quellen, damit ein einzelner schlechter Messwert nicht weggemittelt wird.",
     "presence": "Bewegung, Belegung und offene Fenster oder Türen. An, sobald eine Quelle an ist.",
     "safety": "Alarme für Rauch, Gas, Wasser und Kohlenmonoxid. An, sobald eine Quelle Alarm meldet.",
-    "energy": "Gesamtleistung und -energie der Area. Standardmäßig aus: Ein Gerät, das von zwei Zählern gemessen wird, würde doppelt gezählt."
+    "energy": "Gesamtleistung und -energie der Area. Standardmäßig aus: nur auswählen, wenn jedes Gerät von genau einem Zähler gemessen wird. Ein Hauptzähler zusammen mit seinen Unterzählern oder Zwischensteckern in derselben Area wird doppelt gezählt."
   },
   "aggTypes": {
     "sensor_temperature": "Temperatur",
@@ -715,7 +715,9 @@
     "binary_sensor_moisture": "An, solange ein Wassersensor Feuchtigkeit meldet.",
     "binary_sensor_carbon_monoxide": "An, solange ein Kohlenmonoxidmelder Alarm auslöst.",
     "binary_sensor_safety": "An, solange ein Sicherheitssensor einen unsicheren Zustand meldet.",
-    "sensor_power": "Summe der aktuellen Leistung aller Leistungssensoren.",
-    "sensor_energy": "Summe des Verbrauchs aller Energiezähler; zählt über Zählerrücksetzungen hinweg weiter."
-  }
+    "sensor_power": "Summe der aktuellen Leistung aller Leistungssensoren. Ein Hauptzähler und seine Unterzähler oder Zwischenstecker in derselben Area werden doppelt gezählt.",
+    "sensor_energy": "Summe des Verbrauchs aller Energiezähler; zählt über Zählerrücksetzungen hinweg weiter. Ein Hauptzähler und seine Unterzähler oder Zwischenstecker in derselben Area werden doppelt gezählt."
+  },
+  "aggSourcesSaved": "Geeignete Quellen werden für die gespeicherten Area-Einstellungen gezählt.",
+  "aggSourcesScopeChanged": "Ein- oder ausgeschlossene Entitäten wurden geändert: Die Zahlen zeigen noch die gespeicherten Einstellungen und werden nach dem Speichern aktualisiert."
 }

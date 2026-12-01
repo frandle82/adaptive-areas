@@ -398,6 +398,8 @@ def test_texts_exist_for_every_offered_type_in_both_languages() -> None:
             "aggSourcesMetaTooFew",
             "aggSourcesUnknown",
             "aggSourcesNew",
+            "aggSourcesSaved",
+            "aggSourcesScopeChanged",
             "aggRequired",
             "aggRequiredBadge",
             "aggRequiredExtra",

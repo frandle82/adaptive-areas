@@ -668,7 +668,7 @@
     "air_quality": "Air pollutants. The highest value of all sources is used, so a single poor reading is never averaged away.",
     "presence": "Motion, occupancy and open windows or doors. On as soon as one source is on.",
     "safety": "Alarms for smoke, gas, water and carbon monoxide. On as soon as one source reports an alarm.",
-    "energy": "Total power and energy of the Area. Off by default: a device measured by two meters would be counted twice."
+    "energy": "Total power and energy of the Area. Off by default: select them only when each device is measured by exactly one meter. A main meter together with its sub meters or smart plugs in the same Area is counted twice."
   },
   "aggTypes": {
     "sensor_temperature": "Temperature",
@@ -715,7 +715,9 @@
     "binary_sensor_moisture": "On while any water sensor reports moisture.",
     "binary_sensor_carbon_monoxide": "On while any carbon monoxide detector raises an alarm.",
     "binary_sensor_safety": "On while any safety sensor reports an unsafe state.",
-    "sensor_power": "Sum of the current power of all power sensors.",
-    "sensor_energy": "Sum of the consumption of all energy meters; keeps counting across meter resets."
-  }
+    "sensor_power": "Sum of the current power of all power sensors. A main meter and its sub meters or smart plugs in the same Area are counted twice.",
+    "sensor_energy": "Sum of the consumption of all energy meters; keeps counting across meter resets. A main meter and its sub meters or smart plugs in the same Area are counted twice."
+  },
+  "aggSourcesSaved": "Suitable sources are counted for the saved Area settings.",
+  "aggSourcesScopeChanged": "Included or excluded entities were changed: the counts still show the saved settings and are updated after saving."
 }

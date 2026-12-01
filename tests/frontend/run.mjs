@@ -2869,10 +2869,11 @@ async function aggregateSelectionRegression(browser) {
   const wait = () => sleep(80);
   const FEATURE_LABELS_EN = JSON.parse(readFileSync(join(ROOT, "custom_components/adaptive_areas/dashboard_texts/en.json"), "utf8")).featureLabels;
   const SOURCES = { sensor: { temperature: 2, humidity: 1, power: 3, carbon_dioxide: 1, illuminance: 1 }, binary_sensor: { motion: 1, door: 1, occupancy: 2 } };
-  const open = async ({ language = "en", features = {}, sources = SOURCES, legacy = null, type = null } = {}) => {
+  const open = async ({ language = "en", features = {}, sources = SOURCES, legacy = null, type = null, localize = null } = {}) => {
     await browser.evaluate(mountCode({ admin: true, language }));
     await waitFor(browser, `Boolean(${P}?._data.overview && ${P}._data.config)`);
     await browser.evaluate(`(() => { const p = ${P}, st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); for (const c of [st.config, p._data.config]) { const a = c.areas[0]; a.options = { ...a.options, features: JSON.parse(${JSON.stringify(JSON.stringify(features))}) }; ${type ? `a.options.type = ${JSON.stringify(type)}; c.areas[0].type = ${JSON.stringify(type)};` : ""} if (${JSON.stringify(legacy)}) a.aggregate_selection = { ...a.aggregate_selection, legacy: ${JSON.stringify(legacy)} }; if (${JSON.stringify(sources)} === null) delete c.aggregate_sources; else c.aggregate_sources = { [a.area_id]: ${JSON.stringify(sources)} }; } return true; })()`);
+    if (localize) await browser.evaluate(`(() => { const map = ${JSON.stringify(localize)}; window.__h.hass.localize = (key) => map[key] ?? ""; return true; })()`);
     await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-tab="areas"]').click(); return true; })()`);
     await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
     await browser.evaluate(selectArea("kitchen"));
@@ -2981,6 +2982,25 @@ async function aggregateSelectionRegression(browser) {
   await submitRetained(browser);
   const conflict = await browser.evaluate(`({ written: window.__h.hass.__state.lastAreaUpdate !== undefined, banner: document.querySelector("adaptive-areas-panel [data-conflict-scope=area]") !== null, kept: ${P}._drafts.area.draft.features.aggregates.aggregates_sensor_device_classes?.includes("temperature") === false })`);
   check("AS19 a server change during editing is reported, nothing is written and the selection draft is kept", conflict && !conflict.written && conflict.banner && conflict.kept, JSON.stringify(conflict));
+
+  // Source counts refer to the saved Area scope; legacy and extra types use Home Assistant's
+  // own device class names; the energy group warns about main and sub meters.
+  await open({ features: { aggregates: { aggregates_min_entities: 2 } } });
+  const scope = await browser.evaluate(`${AGG}?.querySelector("[data-agg-scope]")?.textContent ?? null`);
+  await browser.evaluate(`(async () => { const picker = ${RETAINED_FORM}.querySelector('aa-entity-picker[name="include_entities"]'); const input = document.createElement("input"); input.type = "hidden"; input.name = "include_entities"; input.value = "sensor.extra_temperature"; picker.appendChild(input); ${RETAINED_FORM}.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return true; })()`);
+  const scopeChanged = await browser.evaluate(`(() => { const n = ${AGG}?.querySelector("[data-agg-scope]"); return n ? { text: n.textContent, flagged: n.hasAttribute("data-changed") } : null; })()`);
+  check("AS23 the section says that sources are counted for the saved Area settings, and says so clearly after a scope change", scope === "Suitable sources are counted for the saved Area settings." && scopeChanged?.flagged && scopeChanged.text.startsWith("Included or excluded entities were changed"), JSON.stringify({ scope, scopeChanged }));
+  const localized = { "component.binary_sensor.entity_component.connectivity.name": "Verbindung", "component.binary_sensor.entity_component.garage_door.name": "Garagentor" };
+  const legacyOpen = { features: { aggregates: { aggregates_min_entities: 2, aggregates_binary_sensor_device_classes: ["motion", "connectivity"] }, wasp_in_a_box: {} }, legacy: { sensor: [], binary_sensor: ["connectivity"] }, sources: { sensor: {}, binary_sensor: { connectivity: 1 } } };
+  await open({ ...legacyOpen, language: "de", localize: localized });
+  const de = await browser.evaluate(`({ legacy: ${row("binary_sensor", "connectivity")}?.querySelector(".agg-name")?.firstChild?.textContent.trim() ?? null, extra: ${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null })`);
+  await open({ ...legacyOpen, localize: { "component.binary_sensor.entity_component.connectivity.name": "Connectivity", "component.binary_sensor.entity_component.garage_door.name": "Garage door" } });
+  const en = await browser.evaluate(`({ legacy: ${row("binary_sensor", "connectivity")}?.querySelector(".agg-name")?.firstChild?.textContent.trim() ?? null, extra: ${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null })`);
+  await open({ ...legacyOpen, localize: { "component.binary_sensor.entity_component.connectivity.name": "" } });
+  const fallback = await browser.evaluate(`({ legacy: ${row("binary_sensor", "connectivity")}?.querySelector(".agg-name")?.firstChild?.textContent.trim() ?? null, extra: ${AGG}?.querySelector("[data-agg-extra]")?.textContent ?? null })`);
+  check("AS24 types outside the catalog use Home Assistant's device class names (German and English) and fall back to the technical name", de.legacy === "Verbindung" && de.extra === "Zusätzlich erzeugt, weil andere Funktionen sie benötigen: Garagentor (Binärsensor)." && en.legacy === "Connectivity" && en.extra === "Also created because other features need them: Garage door (binary sensor)." && fallback.legacy === "Connectivity" && fallback.extra === "Also created because other features need them: Garage door (binary sensor).", JSON.stringify({ de, en, fallback }));
+  const energy = await browser.evaluate(`({ group: ${AGG}.querySelector('[data-agg-category="energy"] > small').textContent, power: ${row("sensor", "power")}.querySelector("small").textContent, energy: ${row("sensor", "energy")}.querySelector("small").textContent })`);
+  check("AS25 the energy group and its types warn that a main meter and its sub meters are counted twice", [energy.group, energy.power, energy.energy].every((text) => text.includes("main meter") && text.includes("counted twice")), JSON.stringify(energy));
 
   // Meta Area, unknown counts, phone width, German.
   await open({ features: { aggregates: { aggregates_min_entities: 2 } }, type: "meta", sources: { sensor: { temperature: 3 }, binary_sensor: {} } });
