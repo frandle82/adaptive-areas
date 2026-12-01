@@ -6,7 +6,7 @@
 - Inhalt und Entscheidungen: `CURRENT_STATE.md`, `DECISIONS.md` (Abschnitt „Aggregating sensors: reduced catalog and Area editor section“), CHANGELOG „Unreleased“.
 - Offen: praktische Prüfung §8 (Cold Start) und §9 (Aggregate) in [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) (PENDING); Push, PR, Merge, Version 1.7.0-rc.12, Release und Tags nicht freigegeben; die Beta-CI-Ausnahme von rc.11 gilt nicht für rc.12.
 - Die fünf Referenz-Commits auf `fix/light-manual-override-lifecycle` bleiben unverändert als Referenz.
-- Abschluss-QA (2026-12-01): UX-Korrekturen in `aca0abe`; Backend-Review in `CURRENT_STATE.md` („Aggregation review“). Offene Entscheidung: vorbestehender Einheitenfehler des Energie-Aggregats bei Wh-Quellen (Reproduktion und Lösungsvorschlag dort), nicht behoben.
+- Abschluss-QA (2026-12-01): UX-Korrekturen in `aca0abe`; Backend-Review in `CURRENT_STATE.md` („Aggregation review“). Die drei Review-Befunde (Energie-Einheit, Statistik-Attribute, zur Laufzeit entstehende Pflichtaggregate) sind am 2026-12-01 in `92d9d4f`, `51cf016`, `fe623cd` behoben (lokal, nicht gepusht). Historische Energiewerte bleiben unverändert; Hinweis zur Statistikkorrektur im CHANGELOG.
 
 ## Fortsetzungspunkt (Cold-Start-Fix nach rc.11, 2026-12-01)
 

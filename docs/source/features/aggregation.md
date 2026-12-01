@@ -62,14 +62,16 @@ The panel shows the result per type, for example "Suitable sources: 1 · minimum
 ## 📊 How values are combined
 
 - **Average** (room climate) and **highest value** (air pollutants) use Home Assistant's sensor group. A single poor air reading is never averaged away.
-- **Sum** for power; energy uses its own monotonic total.
+- **Sum** for power; energy uses its own monotonic total in **kWh** (sources in Wh, MWh, J and other energy units are converted). Home Assistant shows it in another energy unit if one is chosen for the entity.
 - **Binary sensors** are `on` when any source is `on` (logical OR).
 - **Units:** convertible units (for example °C and °F) are converted to the aggregate's unit. A source with an incompatible unit is left out of the calculation and Home Assistant logs a warning. Sources without a unit are not aggregated.
 - **Unknown and unavailable** sources are skipped. If no source has a valid value, the aggregate has no value; nothing is estimated.
 - **Sources** are found through the entity and device registry of the Home Assistant Area plus explicitly included entities, minus excluded ones. New, removed or renamed sensors are picked up at runtime.
 - An Area never aggregates its own aggregates or its own presence results (Area state, BLE tracker monitor, Wasp in a Box sensor). The generated illuminance threshold can be a source of a `light` aggregate.
 
-Every aggregate exposes `source_count`, `available_count` and `unavailable_count`. Numeric aggregates also expose `minimum`, `maximum`, `spread` (`maximum - minimum`), `source_units` and `source_device_class`. Sources are not discarded as outliers.
+Every aggregate exposes `source_count`, `available_count` and `unavailable_count`. Numeric aggregates also expose `minimum`, `maximum`, `spread` (`maximum - minimum`), `source_units` and `source_device_class`; minimum, maximum and spread use the same converted, valid values as the aggregate. NaN and infinite readings are left out. Sources are not discarded as outliers. An aggregate without any source is unavailable.
+
+Aggregates that another feature needs and that get their first source at runtime are created and used by Wasp in a Box and fan control without a reload.
 
 ## 🧭 Meta Areas
 
@@ -82,6 +84,10 @@ A Meta Area (interior, exterior, global, floors) aggregates the aggregates of it
 - **Behaviour change:** the air pollutant aggregates (CO₂, CO, PM2.5, PM10, VOC) now report the highest source value instead of the average. Automations with fixed limits react earlier, and fan control that tracks one of these classes switches on the highest room value; long-term statistics show a step at the update.
 - Aggregates another feature needs (Wasp in a Box, fan control, illuminance threshold) are now created from one suitable source, also when the minimum is higher. Such an Area can get an aggregate entity it did not have before.
 - New Areas use the reduced default selection; power and energy are off unless selected.
+
+### Energy aggregates with Wh sources
+
+From 1.6.9 to 1.7.0-rc.11 an energy aggregate whose sources report Wh showed its kWh total labelled as Wh (1000 times too small). After the update the value is correct. Home Assistant keeps the former unit (Wh) as display unit, so dashboards and statistics keep their unit. The long-term statistics and the Energy dashboard show one consumption step at the update, of the size of the former error; earlier values stay too small and are not corrected automatically. If the step matters, correct it under Developer tools → Statistics (adjust sum) for the hour of the update. Energy aggregates with kWh sources are not affected.
 
 ### Downgrade
 
