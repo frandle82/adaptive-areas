@@ -24,7 +24,9 @@ The runner sets the markup of `harness/index.html` directly with `Page.setDocume
 - `harness/harness.js` – simulated `hass` object: `callWS`, `connection.subscribeMessage`, `user.is_admin`, `language`, failure and latency injection, connection loss.
 - `harness/index.html` – empty stage page.
 - `fixtures/*.json` – backend responses written by `tests/test_frontend_fixtures.py`. Not hand-written.
-- `run.mjs` – runner: regression checks (`R1` to `R7`, no JavaScript errors) and `--measure`.
+- `run.mjs` – runner: regression checks (all check groups, no JavaScript errors), `--measure`, `--verbose`, `--cdp-timeout=<ms>`. Exit codes and diagnostics: `docs/TESTING.md`, "Browser harness diagnostics".
+- `cdp.mjs` – Chrome DevTools Protocol session and Chromium lifecycle: time limit per command, rejection on lost connection or Chromium exit, unexpected dialogs, dynamic DevTools port, cleanup of process and temporary profile.
+- `runner-selftest.mjs` – negative tests of the runner infrastructure: `node tests/frontend/runner-selftest.mjs`.
 - `baseline-before-modernisation.json` – measurements of the Phase E panel before the modernisation.
 - `measure-after-step2.json` – measurements after the shell change (step 2). Focus is lost on subscription updates; this is the defect step 3 removes.
 
