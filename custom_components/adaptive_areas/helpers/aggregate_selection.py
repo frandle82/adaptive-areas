@@ -100,6 +100,53 @@ def selected_aggregate_classes(
     return _as_class_list(_DEFAULTS[domain])
 
 
+# Which aggregates other features depend on, as data. `required_aggregate_classes`
+# evaluates these rules for a stored configuration, and the panel receives the same
+# rules (`aggregate_selection_dto`) to evaluate them for the configuration being
+# edited, so the rule exists once. Each rule applies while its feature is enabled
+# (and the aggregates feature too, which creates aggregates):
+# - "classes": fixed device classes;
+# - "option"/"default": the device classes stored in an option of the feature;
+# - "positive": the rule applies only while that option is a number above 0.
+AGGREGATE_REQUIREMENT_RULES: tuple[dict[str, Any], ...] = (
+    {
+        "source": CONF_FEATURE_WASP_IN_A_BOX,
+        "feature": CONF_FEATURE_WASP_IN_A_BOX,
+        "domain": BINARY_SENSOR,
+        "option": CONF_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
+        "default": [str(item) for item in DEFAULT_WASP_IN_A_BOX_WASP_DEVICE_CLASSES],
+    },
+    {
+        "source": CONF_FEATURE_WASP_IN_A_BOX,
+        "feature": CONF_FEATURE_WASP_IN_A_BOX,
+        "domain": BINARY_SENSOR,
+        "classes": [str(item) for item in WASP_IN_A_BOX_BOX_DEVICE_CLASSES],
+    },
+    {
+        "source": CONF_FEATURE_FAN_GROUPS,
+        "feature": CONF_FEATURE_FAN_GROUPS,
+        "domain": SENSOR,
+        "option": CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
+        "default": [str(DEFAULT_FAN_GROUPS_TRACKED_DEVICE_CLASS)],
+    },
+    {
+        "source": REQUIRED_BY_ILLUMINANCE_THRESHOLD,
+        "feature": CONF_FEATURE_AGGREGATION,
+        "domain": SENSOR,
+        "positive": CONF_AGGREGATES_ILLUMINANCE_THRESHOLD,
+        "classes": ["illuminance"],
+    },
+)
+
+
+def _positive(value: Any) -> bool:
+    """Return whether an option value is a number above 0 (empty and invalid: no)."""
+    try:
+        return float(value or 0) > 0
+    except TypeError, ValueError:
+        return False
+
+
 def required_aggregate_classes(
     enabled_features: Any,
 ) -> dict[str, dict[str, list[str]]]:
@@ -108,50 +155,26 @@ def required_aggregate_classes(
     Wasp in a Box reads the wasp and box aggregates; fan control reads the aggregate of
     its tracked device class; the illuminance threshold needs the illuminance aggregate.
     Requirements exist only while the aggregates feature itself is enabled, because only
-    that feature creates aggregates.
+    that feature creates aggregates. The rules are `AGGREGATE_REQUIREMENT_RULES`.
     """
     required: dict[str, dict[str, list[str]]] = {SENSOR: {}, BINARY_SENSOR: {}}
-
-    def add(domain: str, device_class: Any, source: str) -> None:
-        if not device_class:
-            return
-        sources = required[domain].setdefault(str(device_class), [])
-        if source not in sources:
-            sources.append(source)
-
-    aggregates = _feature_mapping(enabled_features, CONF_FEATURE_AGGREGATION)
-    if aggregates is None:
+    if _feature_mapping(enabled_features, CONF_FEATURE_AGGREGATION) is None:
         return required
-
-    wasp = _feature_mapping(enabled_features, CONF_FEATURE_WASP_IN_A_BOX)
-    if wasp is not None:
-        for device_class in _as_class_list(
-            wasp.get(
-                CONF_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
-                DEFAULT_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
-            )
-        ):
-            add(BINARY_SENSOR, device_class, CONF_FEATURE_WASP_IN_A_BOX)
-        for device_class in WASP_IN_A_BOX_BOX_DEVICE_CLASSES:
-            add(BINARY_SENSOR, device_class, CONF_FEATURE_WASP_IN_A_BOX)
-
-    fans = _feature_mapping(enabled_features, CONF_FEATURE_FAN_GROUPS)
-    if fans is not None:
-        add(
-            SENSOR,
-            fans.get(
-                CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
-                DEFAULT_FAN_GROUPS_TRACKED_DEVICE_CLASS,
-            ),
-            CONF_FEATURE_FAN_GROUPS,
+    for rule in AGGREGATE_REQUIREMENT_RULES:
+        config = _feature_mapping(enabled_features, rule["feature"])
+        if config is None:
+            continue
+        if "positive" in rule and not _positive(config.get(rule["positive"])):
+            continue
+        classes = (
+            rule["classes"]
+            if "classes" in rule
+            else _as_class_list(config.get(rule["option"], rule["default"]))
         )
-
-    try:
-        threshold = float(aggregates.get(CONF_AGGREGATES_ILLUMINANCE_THRESHOLD) or 0)
-    except TypeError, ValueError:
-        threshold = 0
-    if threshold > 0:
-        add(SENSOR, "illuminance", REQUIRED_BY_ILLUMINANCE_THRESHOLD)
+        for device_class in classes:
+            sources = required[rule["domain"]].setdefault(str(device_class), [])
+            if rule["source"] not in sources:
+                sources.append(rule["source"])
     return required
 
 
@@ -289,32 +312,20 @@ def materialize_legacy_aggregate_selection(
 def aggregate_selection_dto(config: Mapping[str, Any]) -> dict[str, Any]:
     """Describe the aggregate selection of a stored configuration for the panel.
 
-    Contains the catalog (categories, types, defaults, methods), the classes each
-    feature would require when enabled, and the stored legacy classes. Labels and
-    descriptions are panel texts; this DTO carries identifiers only.
+    Contains the catalog (categories, types, defaults, methods), the stored legacy
+    classes, the requirement rules and the minimum rule. The panel applies the rules
+    to the configuration being edited (enabled features, Wasp in a Box classes, the
+    tracked fan class, the illuminance threshold and the minimum), so a change shows
+    before it is saved. Labels and descriptions are panel texts; this DTO carries
+    identifiers only.
     """
-    enabled = config.get(CONF_ENABLED_FEATURES)
-    retained = config.get(CONF_RETAINED_FEATURES)
-    aggregates = _feature_mapping(enabled, CONF_FEATURE_AGGREGATION)
-    if aggregates is None:
-        aggregates = _feature_mapping(retained, CONF_FEATURE_AGGREGATION)
-
-    def requirements_if_enabled(feature: str) -> dict[str, list[str]]:
-        """Return what a feature requires when enabled with its stored settings."""
-        features: dict[str, Any] = {CONF_FEATURE_AGGREGATION: {}}
-        for source in (retained, enabled):
-            stored = _feature_mapping(source, feature)
-            if stored is not None:
-                features[feature] = stored
-        features.setdefault(feature, {})
-        required = required_aggregate_classes(features)
-        return {
-            domain: sorted(classes) for domain, classes in required.items() if classes
-        }
-
-    threshold_required = required_aggregate_classes(
-        {CONF_FEATURE_AGGREGATION: aggregates or {}}
+    aggregates = _feature_mapping(
+        config.get(CONF_ENABLED_FEATURES), CONF_FEATURE_AGGREGATION
     )
+    if aggregates is None:
+        aggregates = _feature_mapping(
+            config.get(CONF_RETAINED_FEATURES), CONF_FEATURE_AGGREGATION
+        )
     return {
         "categories": [
             {
@@ -335,35 +346,19 @@ def aggregate_selection_dto(config: Mapping[str, Any]) -> dict[str, Any]:
         "defaults": {
             domain: selected_aggregate_classes({}, domain) for domain in _SELECTION_KEYS
         },
-        # The backend's effective minimum: the configured one for selected aggregates,
-        # one source for aggregates another feature requires. Without a stored
-        # aggregates configuration, enabling the feature stores the schema default.
-        "minimum_sources": {
-            **{
-                domain: (
-                    configured_minimum_sources(aggregates, domain)
-                    if aggregates is not None
-                    else DEFAULT_AGGREGATES_MIN_ENTITIES
-                )
-                for domain in _SELECTION_KEYS
-            },
-            "required": REQUIRED_MINIMUM_SOURCES,
-        },
         "legacy": {
             domain: legacy_aggregate_classes(
                 selected_aggregate_classes(aggregates, domain), domain
             )
             for domain in _SELECTION_KEYS
         },
-        "required_by": {
-            CONF_FEATURE_WASP_IN_A_BOX: requirements_if_enabled(
-                CONF_FEATURE_WASP_IN_A_BOX
-            ),
-            CONF_FEATURE_FAN_GROUPS: requirements_if_enabled(CONF_FEATURE_FAN_GROUPS),
-            REQUIRED_BY_ILLUMINANCE_THRESHOLD: {
-                domain: sorted(classes)
-                for domain, classes in threshold_required.items()
-                if classes
-            },
+        "requirements": [dict(rule) for rule in AGGREGATE_REQUIREMENT_RULES],
+        # minimum_source_count: one source for a required aggregate, otherwise the
+        # configured minimum (option `aggregates_min_entities`), or the fallback of
+        # the domain when the configuration has none.
+        "minimum": {
+            "option": CONF_AGGREGATES_MIN_ENTITIES,
+            "required": REQUIRED_MINIMUM_SOURCES,
+            "fallback": dict(_MINIMUM_FALLBACK),
         },
     }

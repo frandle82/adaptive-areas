@@ -24,6 +24,7 @@ from custom_components.adaptive_areas.const import (
     DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
     DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
 )
+from tests.aggregate_rules import apply_dto_requirements
 from custom_components.adaptive_areas.helpers.aggregate_catalog import (
     AGGREGATE_CATEGORIES,
     AGGREGATE_TYPES,
@@ -34,6 +35,7 @@ from custom_components.adaptive_areas.helpers.aggregate_catalog import (
     supported_aggregate_classes,
 )
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    AGGREGATE_REQUIREMENT_RULES,
     aggregate_selection_dto,
     effective_aggregate_classes,
     legacy_aggregate_classes,
@@ -342,12 +344,81 @@ def test_panel_dto() -> None:
     ]
     assert dto["defaults"]["sensor"] == list(DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES)
     assert dto["legacy"] == {"sensor": ["pressure"], "binary_sensor": []}
-    assert dto["required_by"]["wasp_in_a_box"] == {
-        "binary_sensor": ["door", "garage_door", "motion", "occupancy"]
+    # The DTO carries the backend rules; applied to the stored or edited features
+    # they give exactly what the backend requires.
+    assert dto["requirements"] == [dict(rule) for rule in AGGREGATE_REQUIREMENT_RULES]
+    wasp = {CONF_FEATURE_AGGREGATION: {}, CONF_FEATURE_WASP_IN_A_BOX: {}}
+    assert apply_dto_requirements(dto, wasp)["binary_sensor"] == {
+        "door": ["wasp_in_a_box"],
+        "garage_door": ["wasp_in_a_box"],
+        "motion": ["wasp_in_a_box"],
+        "occupancy": ["wasp_in_a_box"],
     }
-    # The parked fan configuration is what an enabled fan feature would require.
-    assert dto["required_by"]["fan_groups"] == {"sensor": ["co2"]}
-    assert dto["required_by"]["illuminance_threshold"] == {"sensor": ["illuminance"]}
+    # A fan configuration restored from the parked settings requires its class.
+    fans = {
+        CONF_FEATURE_AGGREGATION: {},
+        CONF_FEATURE_FAN_GROUPS: {CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS: "co2"},
+    }
+    assert apply_dto_requirements(dto, fans)["sensor"] == {"co2": ["fan_groups"]}
+    threshold = {CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_ILLUMINANCE_THRESHOLD: 100}}
+    assert apply_dto_requirements(dto, threshold)["sensor"] == {
+        "illuminance": ["illuminance_threshold"]
+    }
+    for features in (wasp, fans, threshold):
+        assert apply_dto_requirements(dto, features) == required_aggregate_classes(
+            features
+        )
     json.dumps(dto)
     # A new Area: no legacy classes.
     assert aggregate_selection_dto({})["legacy"] == {"sensor": [], "binary_sensor": []}
+
+
+def test_texts_exist_for_every_offered_type_in_both_languages() -> None:
+    """Panel and options flow texts cover the whole catalog in English and German."""
+    for lang in ("en", "de"):
+        panel = json.loads((ROOT / "dashboard_texts" / f"{lang}.json").read_text())
+        flow = json.loads((ROOT / "translations" / f"{lang}.json").read_text())
+        for category in AGGREGATE_CATEGORIES:
+            assert panel["aggCategories"][category.key]
+            assert panel["aggCategoryHints"][category.key]
+        for item in AGGREGATE_TYPES:
+            assert panel["aggTypes"][item.key], (lang, item.key)
+            assert panel["aggTypeHints"][item.key], (lang, item.key)
+            assert panel["aggMethods"][item.method]
+        # Legacy and extra rows use the domain labels.
+        assert panel["aggDomainSensor"] and panel["aggDomainBinary"]
+        for key in (
+            "aggSources",
+            "aggSourcesOff",
+            "aggSourcesNone",
+            "aggSourcesTooFew",
+            "aggSourcesMeta",
+            "aggSourcesMetaOff",
+            "aggSourcesMetaNone",
+            "aggSourcesMetaTooFew",
+            "aggSourcesUnknown",
+            "aggSourcesNew",
+            "aggRequired",
+            "aggRequiredBadge",
+            "aggRequiredExtra",
+            "aggRequiredThreshold",
+            "aggReset",
+            "aggResetDone",
+            "aggLegacyTitle",
+            "aggLegacyHint",
+        ):
+            assert panel[key], (lang, key)
+        for item in AGGREGATE_TYPES:
+            selector = (
+                "aggregate_sensor_device_classes"
+                if item.domain == "sensor"
+                else "aggregate_binary_sensor_device_classes"
+            )
+            assert flow["selector"][selector]["options"][item.device_class]
+    strings = json.loads((ROOT / "strings.json").read_text())
+    english = json.loads((ROOT / "translations" / "en.json").read_text())
+    for selector in (
+        "aggregate_sensor_device_classes",
+        "aggregate_binary_sensor_device_classes",
+    ):
+        assert strings["selector"][selector] == english["selector"][selector]

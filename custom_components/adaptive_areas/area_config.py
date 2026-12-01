@@ -13,13 +13,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 
 from custom_components.adaptive_areas.const import (
-    ALL_BINARY_SENSOR_DEVICE_CLASSES,
-    ALL_SENSOR_DEVICE_CLASSES,
     AREA_STATE_EXTENDED,
     AREA_STATE_OCCUPIED,
     AREA_STATE_SLEEP,
-    CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
     CONF_FAN_GROUPS_REQUIRED_STATE,
     CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
     CONF_FEATURE_AGGREGATION,
@@ -66,6 +62,7 @@ from custom_components.adaptive_areas.const import (
     REGULAR_AREA_SCHEMA,
 )
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
+    aggregate_selection_dto,
     new_unsupported_aggregate_classes,
 )
 from custom_components.adaptive_areas.helpers.light_ownership import GROUP_MEMBER_KEYS
@@ -135,12 +132,8 @@ def _available_features(config: Mapping[str, Any]) -> list[str]:
 # Choices of the panel's feature sections. Same sources as the Options Flow steps
 # `feature_conf_<feature>`, so both offer the same values.
 _FEATURE_FORM_CHOICES: dict[str, dict[str, list[str]]] = {
-    CONF_FEATURE_AGGREGATION: {
-        CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES: sorted(
-            ALL_BINARY_SENSOR_DEVICE_CLASSES
-        ),
-        CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: sorted(ALL_SENSOR_DEVICE_CLASSES),
-    },
+    # The aggregate types are chosen in their own panel section (aggregate_selection).
+    CONF_FEATURE_AGGREGATION: {},
     CONF_FEATURE_ROOM_USAGE: {},
     CONF_FEATURE_FAN_GROUPS: {
         CONF_FAN_GROUPS_REQUIRED_STATE: [AREA_STATE_OCCUPIED, AREA_STATE_EXTENDED],
@@ -250,6 +243,9 @@ def area_configuration(
         "type": config[CONF_TYPE],
         "options": validated if validated is not None else config,
         "available_features": _available_features(config),
+        "aggregate_selection": aggregate_selection_dto(
+            validated if validated is not None else config
+        ),
         "validation_errors": errors,
     }
 

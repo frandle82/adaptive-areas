@@ -81,17 +81,14 @@ class BinaryAggregateSourceGroup:
     entity_ids: list[str]
 
 
-def discover_binary_aggregate_source_groups(
-    area: AdaptiveArea,
-) -> list[BinaryAggregateSourceGroup]:
-    """Discover binary aggregate sources, including own generated entities."""
-    if not area.has_feature(CONF_FEATURE_AGGREGATION):
-        return []
+def binary_aggregate_source_candidates(
+    area: AdaptiveArea, allowed: list[str]
+) -> dict[str, list[str]]:
+    """Return the suitable sources per allowed device class, own entities excluded.
 
-    # Selected classes plus the classes enabled features depend on.
-    allowed = effective_aggregate_classes(
-        area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN
-    )
+    The minimum number of sources is not applied here; the panel counts sources with
+    this too.
+    """
     registry = async_get_entity_registry(area.hass)
     if area.is_meta():
         # Meta Areas aggregate generated entities of their children, not entities
@@ -159,7 +156,21 @@ def discover_binary_aggregate_source_groups(
         ):
             continue
         grouped.setdefault(device_class, []).append(entity_id)
+    return grouped
 
+
+def discover_binary_aggregate_source_groups(
+    area: AdaptiveArea,
+) -> list[BinaryAggregateSourceGroup]:
+    """Discover binary aggregate sources, including own generated entities."""
+    if not area.has_feature(CONF_FEATURE_AGGREGATION):
+        return []
+
+    # Selected classes plus the classes enabled features depend on.
+    allowed = effective_aggregate_classes(
+        area.config.get(CONF_ENABLED_FEATURES), BINARY_SENSOR_DOMAIN
+    )
+    grouped = binary_aggregate_source_candidates(area, allowed)
     return [
         BinaryAggregateSourceGroup(device_class, ids)
         for device_class, ids in grouped.items()

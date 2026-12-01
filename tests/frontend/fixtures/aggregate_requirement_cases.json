@@ -1,0 +1,781 @@
+{
+  "cases": [
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_min_entities": 2
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 2,
+          "door": 2,
+          "garage_door": 2,
+          "gas": 2,
+          "moisture": 2,
+          "motion": 2,
+          "occupancy": 2,
+          "opening": 2,
+          "presence": 2,
+          "safety": 2,
+          "smoke": 2,
+          "window": 2
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "aggregates only",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {}
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_min_entities": 2
+        },
+        "wasp_in_a_box": {}
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 2,
+          "door": 1,
+          "garage_door": 1,
+          "gas": 2,
+          "moisture": 2,
+          "motion": 1,
+          "occupancy": 1,
+          "opening": 2,
+          "presence": 2,
+          "safety": 2,
+          "smoke": 2,
+          "window": 2
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "wasp in a box with defaults",
+      "required": {
+        "binary_sensor": {
+          "door": [
+            "wasp_in_a_box"
+          ],
+          "garage_door": [
+            "wasp_in_a_box"
+          ],
+          "motion": [
+            "wasp_in_a_box"
+          ],
+          "occupancy": [
+            "wasp_in_a_box"
+          ]
+        },
+        "sensor": {}
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_min_entities": 3
+        },
+        "wasp_in_a_box": {
+          "wasp_device_classes": [
+            "presence"
+          ]
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 3,
+          "door": 1,
+          "garage_door": 1,
+          "gas": 3,
+          "moisture": 3,
+          "motion": 3,
+          "occupancy": 3,
+          "opening": 3,
+          "presence": 1,
+          "safety": 3,
+          "smoke": 3,
+          "window": 3
+        },
+        "sensor": {
+          "aqi": 3,
+          "carbon_dioxide": 3,
+          "carbon_monoxide": 3,
+          "energy": 3,
+          "humidity": 3,
+          "illuminance": 3,
+          "pm10": 3,
+          "pm25": 3,
+          "power": 3,
+          "temperature": 3,
+          "volatile_organic_compounds": 3,
+          "volatile_organic_compounds_parts": 3
+        }
+      },
+      "name": "wasp in a box with presence as wasp",
+      "required": {
+        "binary_sensor": {
+          "door": [
+            "wasp_in_a_box"
+          ],
+          "garage_door": [
+            "wasp_in_a_box"
+          ],
+          "presence": [
+            "wasp_in_a_box"
+          ]
+        },
+        "sensor": {}
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_min_entities": 2
+        },
+        "fan_groups": {}
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 2,
+          "door": 2,
+          "garage_door": 2,
+          "gas": 2,
+          "moisture": 2,
+          "motion": 2,
+          "occupancy": 2,
+          "opening": 2,
+          "presence": 2,
+          "safety": 2,
+          "smoke": 2,
+          "window": 2
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 1,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "fan control with the default class",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {
+          "temperature": [
+            "fan_groups"
+          ]
+        }
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_min_entities": 2
+        },
+        "fan_groups": {
+          "tracked_device_class": "carbon_dioxide"
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 2,
+          "door": 2,
+          "garage_door": 2,
+          "gas": 2,
+          "moisture": 2,
+          "motion": 2,
+          "occupancy": 2,
+          "opening": 2,
+          "presence": 2,
+          "safety": 2,
+          "smoke": 2,
+          "window": 2
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 1,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "fan control tracking carbon dioxide",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {
+          "carbon_dioxide": [
+            "fan_groups"
+          ]
+        }
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_illuminance_threshold": 150,
+          "aggregates_min_entities": 2
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 2,
+          "door": 2,
+          "garage_door": 2,
+          "gas": 2,
+          "moisture": 2,
+          "motion": 2,
+          "occupancy": 2,
+          "opening": 2,
+          "presence": 2,
+          "safety": 2,
+          "smoke": 2,
+          "window": 2
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 1,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "illuminance threshold set",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {
+          "illuminance": [
+            "illuminance_threshold"
+          ]
+        }
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_illuminance_threshold": 0,
+          "aggregates_min_entities": 2
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 2,
+          "door": 2,
+          "garage_door": 2,
+          "gas": 2,
+          "moisture": 2,
+          "motion": 2,
+          "occupancy": 2,
+          "opening": 2,
+          "presence": 2,
+          "safety": 2,
+          "smoke": 2,
+          "window": 2
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "illuminance threshold zero",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {}
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_min_entities": 1
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 1,
+          "door": 1,
+          "garage_door": 1,
+          "gas": 1,
+          "moisture": 1,
+          "motion": 1,
+          "occupancy": 1,
+          "opening": 1,
+          "presence": 1,
+          "safety": 1,
+          "smoke": 1,
+          "window": 1
+        },
+        "sensor": {
+          "aqi": 1,
+          "carbon_dioxide": 1,
+          "carbon_monoxide": 1,
+          "energy": 1,
+          "humidity": 1,
+          "illuminance": 1,
+          "pm10": 1,
+          "pm25": 1,
+          "power": 1,
+          "temperature": 1,
+          "volatile_organic_compounds": 1,
+          "volatile_organic_compounds_parts": 1
+        }
+      },
+      "name": "minimum one",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {}
+      }
+    },
+    {
+      "features": {
+        "aggregates": {
+          "aggregates_illuminance_threshold": 80,
+          "aggregates_min_entities": 4
+        },
+        "fan_groups": {
+          "tracked_device_class": "humidity"
+        },
+        "wasp_in_a_box": {
+          "wasp_device_classes": [
+            "motion",
+            "presence"
+          ]
+        }
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 4,
+          "door": 1,
+          "garage_door": 1,
+          "gas": 4,
+          "moisture": 4,
+          "motion": 1,
+          "occupancy": 4,
+          "opening": 4,
+          "presence": 1,
+          "safety": 4,
+          "smoke": 4,
+          "window": 4
+        },
+        "sensor": {
+          "aqi": 4,
+          "carbon_dioxide": 4,
+          "carbon_monoxide": 4,
+          "energy": 4,
+          "humidity": 1,
+          "illuminance": 1,
+          "pm10": 4,
+          "pm25": 4,
+          "power": 4,
+          "temperature": 4,
+          "volatile_organic_compounds": 4,
+          "volatile_organic_compounds_parts": 4
+        }
+      },
+      "name": "minimum four with every requirement",
+      "required": {
+        "binary_sensor": {
+          "door": [
+            "wasp_in_a_box"
+          ],
+          "garage_door": [
+            "wasp_in_a_box"
+          ],
+          "motion": [
+            "wasp_in_a_box"
+          ],
+          "presence": [
+            "wasp_in_a_box"
+          ]
+        },
+        "sensor": {
+          "humidity": [
+            "fan_groups"
+          ],
+          "illuminance": [
+            "illuminance_threshold"
+          ]
+        }
+      }
+    },
+    {
+      "features": {
+        "aggregates": {}
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 0,
+          "door": 0,
+          "garage_door": 0,
+          "gas": 0,
+          "moisture": 0,
+          "motion": 0,
+          "occupancy": 0,
+          "opening": 0,
+          "presence": 0,
+          "safety": 0,
+          "smoke": 0,
+          "window": 0
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "no minimum stored",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {}
+      }
+    },
+    {
+      "features": {
+        "fan_groups": {},
+        "wasp_in_a_box": {}
+      },
+      "minimum": {
+        "binary_sensor": {
+          "carbon_monoxide": 0,
+          "door": 0,
+          "garage_door": 0,
+          "gas": 0,
+          "moisture": 0,
+          "motion": 0,
+          "occupancy": 0,
+          "opening": 0,
+          "presence": 0,
+          "safety": 0,
+          "smoke": 0,
+          "window": 0
+        },
+        "sensor": {
+          "aqi": 2,
+          "carbon_dioxide": 2,
+          "carbon_monoxide": 2,
+          "energy": 2,
+          "humidity": 2,
+          "illuminance": 2,
+          "pm10": 2,
+          "pm25": 2,
+          "power": 2,
+          "temperature": 2,
+          "volatile_organic_compounds": 2,
+          "volatile_organic_compounds_parts": 2
+        }
+      },
+      "name": "requirements without the aggregates feature",
+      "required": {
+        "binary_sensor": {},
+        "sensor": {}
+      }
+    }
+  ],
+  "dto": {
+    "categories": [
+      {
+        "icon": "mdi:home-thermometer-outline",
+        "key": "room_climate",
+        "types": [
+          {
+            "default": true,
+            "device_class": "temperature",
+            "domain": "sensor",
+            "method": "mean"
+          },
+          {
+            "default": true,
+            "device_class": "humidity",
+            "domain": "sensor",
+            "method": "mean"
+          },
+          {
+            "default": true,
+            "device_class": "illuminance",
+            "domain": "sensor",
+            "method": "mean"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:air-filter",
+        "key": "air_quality",
+        "types": [
+          {
+            "default": true,
+            "device_class": "carbon_dioxide",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "carbon_monoxide",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "pm25",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "pm10",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "volatile_organic_compounds",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "volatile_organic_compounds_parts",
+            "domain": "sensor",
+            "method": "max"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:motion-sensor",
+        "key": "presence",
+        "types": [
+          {
+            "default": true,
+            "device_class": "motion",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "occupancy",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "presence",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "window",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "door",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": false,
+            "device_class": "opening",
+            "domain": "binary_sensor",
+            "method": "any"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:shield-alert-outline",
+        "key": "safety",
+        "types": [
+          {
+            "default": true,
+            "device_class": "smoke",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "gas",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "moisture",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "carbon_monoxide",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": false,
+            "device_class": "safety",
+            "domain": "binary_sensor",
+            "method": "any"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:lightning-bolt-outline",
+        "key": "energy",
+        "types": [
+          {
+            "default": false,
+            "device_class": "power",
+            "domain": "sensor",
+            "method": "sum"
+          },
+          {
+            "default": false,
+            "device_class": "energy",
+            "domain": "sensor",
+            "method": "sum"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "binary_sensor": [
+        "motion",
+        "occupancy",
+        "presence",
+        "window",
+        "door",
+        "smoke",
+        "gas",
+        "moisture",
+        "carbon_monoxide"
+      ],
+      "sensor": [
+        "temperature",
+        "humidity",
+        "illuminance",
+        "carbon_dioxide",
+        "carbon_monoxide",
+        "pm25",
+        "pm10",
+        "volatile_organic_compounds",
+        "volatile_organic_compounds_parts"
+      ]
+    },
+    "legacy": {
+      "binary_sensor": [],
+      "sensor": []
+    },
+    "minimum": {
+      "fallback": {
+        "binary_sensor": 0,
+        "sensor": 2
+      },
+      "option": "aggregates_min_entities",
+      "required": 1
+    },
+    "requirements": [
+      {
+        "default": [
+          "motion",
+          "occupancy"
+        ],
+        "domain": "binary_sensor",
+        "feature": "wasp_in_a_box",
+        "option": "wasp_device_classes",
+        "source": "wasp_in_a_box"
+      },
+      {
+        "classes": [
+          "door",
+          "garage_door"
+        ],
+        "domain": "binary_sensor",
+        "feature": "wasp_in_a_box",
+        "source": "wasp_in_a_box"
+      },
+      {
+        "default": [
+          "temperature"
+        ],
+        "domain": "sensor",
+        "feature": "fan_groups",
+        "option": "tracked_device_class",
+        "source": "fan_groups"
+      },
+      {
+        "classes": [
+          "illuminance"
+        ],
+        "domain": "sensor",
+        "feature": "aggregates",
+        "positive": "aggregates_illuminance_threshold",
+        "source": "illuminance_threshold"
+      }
+    ]
+  }
+}

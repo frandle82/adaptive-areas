@@ -1,6 +1,494 @@
 {
+  "aggregate_selection": {
+    "categories": [
+      {
+        "icon": "mdi:home-thermometer-outline",
+        "key": "room_climate",
+        "types": [
+          {
+            "default": true,
+            "device_class": "temperature",
+            "domain": "sensor",
+            "method": "mean"
+          },
+          {
+            "default": true,
+            "device_class": "humidity",
+            "domain": "sensor",
+            "method": "mean"
+          },
+          {
+            "default": true,
+            "device_class": "illuminance",
+            "domain": "sensor",
+            "method": "mean"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:air-filter",
+        "key": "air_quality",
+        "types": [
+          {
+            "default": true,
+            "device_class": "carbon_dioxide",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "carbon_monoxide",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "pm25",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "pm10",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "volatile_organic_compounds",
+            "domain": "sensor",
+            "method": "max"
+          },
+          {
+            "default": true,
+            "device_class": "volatile_organic_compounds_parts",
+            "domain": "sensor",
+            "method": "max"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:motion-sensor",
+        "key": "presence",
+        "types": [
+          {
+            "default": true,
+            "device_class": "motion",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "occupancy",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "presence",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "window",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "door",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": false,
+            "device_class": "opening",
+            "domain": "binary_sensor",
+            "method": "any"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:shield-alert-outline",
+        "key": "safety",
+        "types": [
+          {
+            "default": true,
+            "device_class": "smoke",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "gas",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "moisture",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": true,
+            "device_class": "carbon_monoxide",
+            "domain": "binary_sensor",
+            "method": "any"
+          },
+          {
+            "default": false,
+            "device_class": "safety",
+            "domain": "binary_sensor",
+            "method": "any"
+          }
+        ]
+      },
+      {
+        "icon": "mdi:lightning-bolt-outline",
+        "key": "energy",
+        "types": [
+          {
+            "default": false,
+            "device_class": "power",
+            "domain": "sensor",
+            "method": "sum"
+          },
+          {
+            "default": false,
+            "device_class": "energy",
+            "domain": "sensor",
+            "method": "sum"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "binary_sensor": [
+        "motion",
+        "occupancy",
+        "presence",
+        "window",
+        "door",
+        "smoke",
+        "gas",
+        "moisture",
+        "carbon_monoxide"
+      ],
+      "sensor": [
+        "temperature",
+        "humidity",
+        "illuminance",
+        "carbon_dioxide",
+        "carbon_monoxide",
+        "pm25",
+        "pm10",
+        "volatile_organic_compounds",
+        "volatile_organic_compounds_parts"
+      ]
+    },
+    "legacy": {
+      "binary_sensor": [],
+      "sensor": []
+    },
+    "minimum": {
+      "fallback": {
+        "binary_sensor": 0,
+        "sensor": 2
+      },
+      "option": "aggregates_min_entities",
+      "required": 1
+    },
+    "requirements": [
+      {
+        "default": [
+          "motion",
+          "occupancy"
+        ],
+        "domain": "binary_sensor",
+        "feature": "wasp_in_a_box",
+        "option": "wasp_device_classes",
+        "source": "wasp_in_a_box"
+      },
+      {
+        "classes": [
+          "door",
+          "garage_door"
+        ],
+        "domain": "binary_sensor",
+        "feature": "wasp_in_a_box",
+        "source": "wasp_in_a_box"
+      },
+      {
+        "default": [
+          "temperature"
+        ],
+        "domain": "sensor",
+        "feature": "fan_groups",
+        "option": "tracked_device_class",
+        "source": "fan_groups"
+      },
+      {
+        "classes": [
+          "illuminance"
+        ],
+        "domain": "sensor",
+        "feature": "aggregates",
+        "positive": "aggregates_illuminance_threshold",
+        "source": "illuminance_threshold"
+      }
+    ]
+  },
+  "aggregate_sources": {
+    "arbeitszimmer": {
+      "binary_sensor": {},
+      "sensor": {}
+    }
+  },
   "areas": [
     {
+      "aggregate_selection": {
+        "categories": [
+          {
+            "icon": "mdi:home-thermometer-outline",
+            "key": "room_climate",
+            "types": [
+              {
+                "default": true,
+                "device_class": "temperature",
+                "domain": "sensor",
+                "method": "mean"
+              },
+              {
+                "default": true,
+                "device_class": "humidity",
+                "domain": "sensor",
+                "method": "mean"
+              },
+              {
+                "default": true,
+                "device_class": "illuminance",
+                "domain": "sensor",
+                "method": "mean"
+              }
+            ]
+          },
+          {
+            "icon": "mdi:air-filter",
+            "key": "air_quality",
+            "types": [
+              {
+                "default": true,
+                "device_class": "carbon_dioxide",
+                "domain": "sensor",
+                "method": "max"
+              },
+              {
+                "default": true,
+                "device_class": "carbon_monoxide",
+                "domain": "sensor",
+                "method": "max"
+              },
+              {
+                "default": true,
+                "device_class": "pm25",
+                "domain": "sensor",
+                "method": "max"
+              },
+              {
+                "default": true,
+                "device_class": "pm10",
+                "domain": "sensor",
+                "method": "max"
+              },
+              {
+                "default": true,
+                "device_class": "volatile_organic_compounds",
+                "domain": "sensor",
+                "method": "max"
+              },
+              {
+                "default": true,
+                "device_class": "volatile_organic_compounds_parts",
+                "domain": "sensor",
+                "method": "max"
+              }
+            ]
+          },
+          {
+            "icon": "mdi:motion-sensor",
+            "key": "presence",
+            "types": [
+              {
+                "default": true,
+                "device_class": "motion",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "occupancy",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "presence",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "window",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "door",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": false,
+                "device_class": "opening",
+                "domain": "binary_sensor",
+                "method": "any"
+              }
+            ]
+          },
+          {
+            "icon": "mdi:shield-alert-outline",
+            "key": "safety",
+            "types": [
+              {
+                "default": true,
+                "device_class": "smoke",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "gas",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "moisture",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": true,
+                "device_class": "carbon_monoxide",
+                "domain": "binary_sensor",
+                "method": "any"
+              },
+              {
+                "default": false,
+                "device_class": "safety",
+                "domain": "binary_sensor",
+                "method": "any"
+              }
+            ]
+          },
+          {
+            "icon": "mdi:lightning-bolt-outline",
+            "key": "energy",
+            "types": [
+              {
+                "default": false,
+                "device_class": "power",
+                "domain": "sensor",
+                "method": "sum"
+              },
+              {
+                "default": false,
+                "device_class": "energy",
+                "domain": "sensor",
+                "method": "sum"
+              }
+            ]
+          }
+        ],
+        "defaults": {
+          "binary_sensor": [
+            "motion",
+            "occupancy",
+            "presence",
+            "window",
+            "door",
+            "smoke",
+            "gas",
+            "moisture",
+            "carbon_monoxide"
+          ],
+          "sensor": [
+            "temperature",
+            "humidity",
+            "illuminance",
+            "carbon_dioxide",
+            "carbon_monoxide",
+            "pm25",
+            "pm10",
+            "volatile_organic_compounds",
+            "volatile_organic_compounds_parts"
+          ]
+        },
+        "legacy": {
+          "binary_sensor": [],
+          "sensor": []
+        },
+        "minimum": {
+          "fallback": {
+            "binary_sensor": 0,
+            "sensor": 2
+          },
+          "option": "aggregates_min_entities",
+          "required": 1
+        },
+        "requirements": [
+          {
+            "default": [
+              "motion",
+              "occupancy"
+            ],
+            "domain": "binary_sensor",
+            "feature": "wasp_in_a_box",
+            "option": "wasp_device_classes",
+            "source": "wasp_in_a_box"
+          },
+          {
+            "classes": [
+              "door",
+              "garage_door"
+            ],
+            "domain": "binary_sensor",
+            "feature": "wasp_in_a_box",
+            "source": "wasp_in_a_box"
+          },
+          {
+            "default": [
+              "temperature"
+            ],
+            "domain": "sensor",
+            "feature": "fan_groups",
+            "option": "tracked_device_class",
+            "source": "fan_groups"
+          },
+          {
+            "classes": [
+              "illuminance"
+            ],
+            "domain": "sensor",
+            "feature": "aggregates",
+            "positive": "aggregates_illuminance_threshold",
+            "source": "illuminance_threshold"
+          }
+        ]
+      },
       "area_id": "arbeitszimmer",
       "available_features": [
         "media_player_groups",
@@ -18,7 +506,7 @@
         "fan_groups",
         "wasp_in_a_box"
       ],
-      "entry_id": "01M8M35PWP9DKCKTA4FH9FCC0W",
+      "entry_id": "01M8S8ZY1PA32RHEXN1QXQ6P2R",
       "name": "Arbeitszimmer",
       "options": {
         "area_humidity_sensor": "",
@@ -126,150 +614,30 @@
   "available_areas": [],
   "feature_options": {
     "aggregates": {
-      "choices": {
-        "aggregates_binary_sensor_device_classes": [
-          "battery",
-          "battery_charging",
-          "carbon_monoxide",
-          "cold",
-          "connectivity",
-          "door",
-          "garage_door",
-          "gas",
-          "glass_break",
-          "heat",
-          "light",
-          "lock",
-          "moisture",
-          "motion",
-          "moving",
-          "occupancy",
-          "opening",
-          "plug",
-          "power",
-          "presence",
-          "problem",
-          "running",
-          "safety",
-          "smoke",
-          "sound",
-          "tamper",
-          "update",
-          "vibration",
-          "window"
-        ],
-        "aggregates_sensor_device_classes": [
-          "absolute_humidity",
-          "apparent_power",
-          "aqi",
-          "area",
-          "atmospheric_pressure",
-          "battery",
-          "blood_glucose_concentration",
-          "carbon_dioxide",
-          "carbon_monoxide",
-          "conductivity",
-          "current",
-          "data_rate",
-          "data_size",
-          "date",
-          "distance",
-          "duration",
-          "energy",
-          "energy_distance",
-          "energy_storage",
-          "enum",
-          "frequency",
-          "gas",
-          "humidity",
-          "illuminance",
-          "irradiance",
-          "moisture",
-          "monetary",
-          "nitrogen_dioxide",
-          "nitrogen_monoxide",
-          "nitrous_oxide",
-          "ozone",
-          "ph",
-          "pm1",
-          "pm10",
-          "pm25",
-          "pm4",
-          "power",
-          "power_factor",
-          "precipitation",
-          "precipitation_intensity",
-          "pressure",
-          "radon",
-          "reactive_energy",
-          "reactive_power",
-          "signal_strength",
-          "sound_pressure",
-          "speed",
-          "sulphur_dioxide",
-          "temperature",
-          "temperature_delta",
-          "timestamp",
-          "uptime",
-          "volatile_organic_compounds",
-          "volatile_organic_compounds_parts",
-          "voltage",
-          "volume",
-          "volume_flow_rate",
-          "volume_storage",
-          "water",
-          "weight",
-          "wind_direction",
-          "wind_speed"
-        ]
-      },
+      "choices": {},
       "defaults": {
         "aggregates_binary_sensor_device_classes": [
-          "connectivity",
-          "door",
-          "garage_door",
-          "gas",
-          "heat",
-          "light",
-          "lock",
-          "moisture",
           "motion",
-          "moving",
           "occupancy",
           "presence",
-          "problem",
-          "safety",
+          "window",
+          "door",
           "smoke",
-          "sound",
-          "tamper",
-          "update",
-          "vibration",
-          "window"
+          "gas",
+          "moisture",
+          "carbon_monoxide"
         ],
         "aggregates_illuminance_threshold": 0,
         "aggregates_illuminance_threshold_hysteresis": 0,
         "aggregates_min_entities": 2,
         "aggregates_sensor_device_classes": [
-          "aqi",
-          "atmospheric_pressure",
-          "carbon_monoxide",
-          "carbon_dioxide",
-          "current",
-          "energy",
-          "energy_storage",
-          "gas",
+          "temperature",
           "humidity",
           "illuminance",
-          "irradiance",
-          "moisture",
-          "nitrogen_dioxide",
-          "nitrogen_monoxide",
-          "nitrous_oxide",
-          "ozone",
-          "power",
-          "pressure",
-          "sulphur_dioxide",
-          "temperature",
+          "carbon_dioxide",
+          "carbon_monoxide",
+          "pm25",
+          "pm10",
           "volatile_organic_compounds",
           "volatile_organic_compounds_parts"
         ]

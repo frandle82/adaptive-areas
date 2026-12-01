@@ -53,6 +53,7 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
     configured_minimum_sources,
     minimum_source_count,
 )
+from tests.aggregate_rules import apply_dto_minimum
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -159,30 +160,29 @@ def test_configured_minimum_keeps_the_former_fallbacks() -> None:
 
 
 def test_panel_minimum_matches_the_backend_rule() -> None:
-    """The DTO minimum equals minimum_source_count for selected and required types."""
+    """The DTO minimum rule gives minimum_source_count for selected and required types."""
     for config in (
         {CONF_FEATURE_AGGREGATION: _aggregates()},
         {CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1}},
         {CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 4}},
+        {CONF_FEATURE_AGGREGATION: {}},
     ):
         features = {**config, CONF_FEATURE_WASP_IN_A_BOX: {}}
         dto = aggregate_selection_dto({CONF_ENABLED_FEATURES: features})
-        minimum = dto["minimum_sources"]
-        assert minimum["required"] == REQUIRED_MINIMUM_SOURCES
-        assert minimum["required"] == minimum_source_count(
-            features, "binary_sensor", "door"
-        )
-        assert minimum["binary_sensor"] == minimum_source_count(
-            features, "binary_sensor", "window"
-        )
-        assert minimum["sensor"] == minimum_source_count(
-            features, "sensor", "temperature"
-        )
-    # Without a stored aggregates configuration, enabling stores the schema default.
-    assert aggregate_selection_dto({})["minimum_sources"] == {
-        "sensor": 2,
-        "binary_sensor": 2,
+        assert dto["minimum"]["required"] == REQUIRED_MINIMUM_SOURCES
+        for domain, device_class in (
+            ("binary_sensor", "door"),
+            ("binary_sensor", "window"),
+            ("sensor", "temperature"),
+        ):
+            assert apply_dto_minimum(
+                dto, features, domain, device_class
+            ) == minimum_source_count(features, domain, device_class)
+    # The fallbacks without a configured minimum are the former platform fallbacks.
+    assert aggregate_selection_dto({})["minimum"] == {
+        "option": CONF_AGGREGATES_MIN_ENTITIES,
         "required": 1,
+        "fallback": {"sensor": 2, "binary_sensor": 0},
     }
 
 

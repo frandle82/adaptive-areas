@@ -94,14 +94,16 @@ async def _async_setup_area(
         )
 
 
-def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSourceGroup]:
-    """Discover aggregate source groups for the area."""
+def aggregate_source_candidates(
+    area: AdaptiveArea, allowed: list[str]
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Return the suitable sources and their units per allowed device class.
 
+    A suitable source has the device class and a unit of measurement. The minimum
+    number of sources is not applied here; the panel counts sources with this too.
+    """
     eligible_entities: dict[str, list[str]] = {}
     unit_of_measurement_map: dict[str, list[str]] = {}
-
-    if not area.has_feature(CONF_FEATURE_AGGREGATION):
-        return []
 
     entity_ids = area_entity_ids(
         area.hass, area.hass_config, area.config, domain=SENSOR_DOMAIN
@@ -110,11 +112,6 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
         entity[ATTR_ENTITY_ID]
         for entity in area.entities.get(SENSOR_DOMAIN, [])
         if isinstance(entity.get(ATTR_ENTITY_ID), str)
-    )
-
-    # Selected classes plus the classes enabled features depend on.
-    allowed = effective_aggregate_classes(
-        area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN
     )
 
     for entity_id in sorted(entity_ids):
@@ -150,6 +147,22 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
             entity_state.attributes[ATTR_UNIT_OF_MEASUREMENT]
         )
         eligible_entities[device_class].append(entity_id)
+
+    return eligible_entities, unit_of_measurement_map
+
+
+def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSourceGroup]:
+    """Discover aggregate source groups for the area."""
+    if not area.has_feature(CONF_FEATURE_AGGREGATION):
+        return []
+
+    # Selected classes plus the classes enabled features depend on.
+    allowed = effective_aggregate_classes(
+        area.config.get(CONF_ENABLED_FEATURES), SENSOR_DOMAIN
+    )
+    eligible_entities, unit_of_measurement_map = aggregate_source_candidates(
+        area, allowed
+    )
 
     groups: list[AggregateSourceGroup] = []
     for device_class, entities in eligible_entities.items():
