@@ -1125,12 +1125,12 @@
         "temperature": "Room climate · Temperature (average)",
         "humidity": "Room climate · Humidity (average)",
         "illuminance": "Room climate · Illuminance (average)",
-        "carbon_dioxide": "Air quality · Carbon dioxide (average)",
-        "carbon_monoxide": "Air quality · Carbon monoxide (average)",
-        "pm25": "Air quality · Fine particles PM2.5 (average)",
-        "pm10": "Air quality · Particles PM10 (average)",
-        "volatile_organic_compounds": "Air quality · VOC concentration (average)",
-        "volatile_organic_compounds_parts": "Air quality · VOC parts (average)",
+        "carbon_dioxide": "Air quality · Carbon dioxide (highest value)",
+        "carbon_monoxide": "Air quality · Carbon monoxide (highest value)",
+        "pm25": "Air quality · Fine particles PM2.5 (highest value)",
+        "pm10": "Air quality · Particles PM10 (highest value)",
+        "volatile_organic_compounds": "Air quality · VOC concentration (highest value)",
+        "volatile_organic_compounds_parts": "Air quality · VOC parts (highest value)",
         "power": "Energy · Power (sum, optional)",
         "energy": "Energy · Energy (sum, optional)"
       }

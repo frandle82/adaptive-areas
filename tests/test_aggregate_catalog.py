@@ -114,6 +114,15 @@ def test_aggregation_methods() -> None:
     assert sensor_aggregation_method("temperature") == "mean"
     assert sensor_aggregation_method("humidity") == "mean"
     assert sensor_aggregation_method("illuminance") == "mean"
+    for pollutant in (
+        "carbon_dioxide",
+        "carbon_monoxide",
+        "pm25",
+        "pm10",
+        "volatile_organic_compounds",
+        "volatile_organic_compounds_parts",
+    ):
+        assert sensor_aggregation_method(pollutant) == "max"
     assert sensor_aggregation_method("power") == "sum"
     assert sensor_aggregation_method("energy") == "sum"
     # Legacy and dependency classes keep their former method.

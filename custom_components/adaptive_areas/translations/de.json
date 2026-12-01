@@ -1125,12 +1125,12 @@
         "temperature": "Raumklima · Temperatur (Mittelwert)",
         "humidity": "Raumklima · Luftfeuchtigkeit (Mittelwert)",
         "illuminance": "Raumklima · Helligkeit (Mittelwert)",
-        "carbon_dioxide": "Luftqualität · Kohlendioxid (Mittelwert)",
-        "carbon_monoxide": "Luftqualität · Kohlenmonoxid (Mittelwert)",
-        "pm25": "Luftqualität · Feinstaub PM2,5 (Mittelwert)",
-        "pm10": "Luftqualität · Feinstaub PM10 (Mittelwert)",
-        "volatile_organic_compounds": "Luftqualität · VOC-Konzentration (Mittelwert)",
-        "volatile_organic_compounds_parts": "Luftqualität · VOC-Anteil (Mittelwert)",
+        "carbon_dioxide": "Luftqualität · Kohlendioxid (Höchstwert)",
+        "carbon_monoxide": "Luftqualität · Kohlenmonoxid (Höchstwert)",
+        "pm25": "Luftqualität · Feinstaub PM2,5 (Höchstwert)",
+        "pm10": "Luftqualität · Feinstaub PM10 (Höchstwert)",
+        "volatile_organic_compounds": "Luftqualität · VOC-Konzentration (Höchstwert)",
+        "volatile_organic_compounds_parts": "Luftqualität · VOC-Anteil (Höchstwert)",
         "power": "Energie · Leistung (Summe, optional)",
         "energy": "Energie · Energie (Summe, optional)"
       }

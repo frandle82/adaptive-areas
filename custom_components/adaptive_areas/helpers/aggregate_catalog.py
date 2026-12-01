@@ -76,12 +76,12 @@ AGGREGATE_CATEGORIES: Final[tuple[AggregateCategory, ...]] = (
         "air_quality",
         "mdi:air-filter",
         (
-            _sensor(SensorDeviceClass.CO2, METHOD_MEAN),
-            _sensor(SensorDeviceClass.CO, METHOD_MEAN),
-            _sensor(SensorDeviceClass.PM25, METHOD_MEAN),
-            _sensor(SensorDeviceClass.PM10, METHOD_MEAN),
-            _sensor(SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS, METHOD_MEAN),
-            _sensor(SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, METHOD_MEAN),
+            _sensor(SensorDeviceClass.CO2, METHOD_MAX),
+            _sensor(SensorDeviceClass.CO, METHOD_MAX),
+            _sensor(SensorDeviceClass.PM25, METHOD_MAX),
+            _sensor(SensorDeviceClass.PM10, METHOD_MAX),
+            _sensor(SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS, METHOD_MAX),
+            _sensor(SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, METHOD_MAX),
         ),
     ),
     AggregateCategory(

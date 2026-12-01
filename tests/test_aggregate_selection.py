@@ -22,7 +22,10 @@ from homeassistant.components.sensor.const import (
     SensorDeviceClass,
 )
 from homeassistant.const import (
+    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
     UnitOfElectricCurrent,
     UnitOfPower,
     UnitOfTemperature,
@@ -323,6 +326,51 @@ async def test_optional_power_is_summed_when_selected(hass: HomeAssistant) -> No
         await shutdown_integration(hass, [entry])
 
 
+async def test_pollutants_use_the_highest_value_and_skip_missing_values(
+    hass: HomeAssistant,
+) -> None:
+    """CO2 uses the maximum; unknown and unavailable sources are not counted."""
+    await setup_mock_entities(
+        hass,
+        SENSOR_DOMAIN,
+        {
+            DEFAULT_MOCK_AREA: [
+                _sensor(
+                    "co2_a", SensorDeviceClass.CO2, 400, CONCENTRATION_PARTS_PER_MILLION
+                ),
+                _sensor(
+                    "co2_b",
+                    SensorDeviceClass.CO2,
+                    1200,
+                    CONCENTRATION_PARTS_PER_MILLION,
+                ),
+            ]
+        },
+    )
+    entry = _entry({CONF_AGGREGATES_MIN_ENTITIES: 1}, minor=12)
+    await init_integration(hass, [entry])
+    try:
+        aggregate = _aggregate_id(SENSOR_DOMAIN, "carbon_dioxide")
+        assert float(hass.states.get(aggregate).state) == 1200
+
+        unit = {"unit_of_measurement": CONCENTRATION_PARTS_PER_MILLION}
+        hass.states.async_set("sensor.co2_b", STATE_UNAVAILABLE, unit)
+        await hass.async_block_till_done()
+        assert float(hass.states.get(aggregate).state) == 400
+        assert hass.states.get(aggregate).attributes["unavailable_count"] == 1
+
+        hass.states.async_set("sensor.co2_a", STATE_UNKNOWN, unit)
+        await hass.async_block_till_done()
+        # No valid source: never a guessed value.
+        assert hass.states.get(aggregate).state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+        hass.states.async_set("sensor.co2_a", "650", unit)
+        await hass.async_block_till_done()
+        assert float(hass.states.get(aggregate).state) == 650
+    finally:
+        await shutdown_integration(hass, [entry])
+
+
 async def test_units_are_converted_or_excluded(hass: HomeAssistant) -> None:
     """Convertible units are converted; an incompatible unit is not aggregated."""
     await setup_mock_entities(
@@ -483,6 +531,79 @@ async def test_panel_save_refuses_to_add_a_no_longer_offered_class(
         assert stored() == ["pm25"]
     finally:
         await shutdown_integration(hass, [entry])
+
+
+async def test_meta_area_aggregates_only_child_aggregates(
+    hass: HomeAssistant,
+    all_areas_with_meta_config_entry: list[MockConfigEntry],
+) -> None:
+    """A Meta Area combines its children's aggregates once, never raw sources."""
+    await setup_mock_entities(
+        hass,
+        SENSOR_DOMAIN,
+        {
+            MockAreaIds.KITCHEN: [
+                _sensor(
+                    "co2_kitchen",
+                    SensorDeviceClass.CO2,
+                    900,
+                    CONCENTRATION_PARTS_PER_MILLION,
+                )
+            ],
+            MockAreaIds.LIVING_ROOM: [
+                _sensor(
+                    "co2_living",
+                    SensorDeviceClass.CO2,
+                    500,
+                    CONCENTRATION_PARTS_PER_MILLION,
+                )
+            ],
+        },
+    )
+    entries = all_areas_with_meta_config_entry
+    for entry in entries:
+        entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION][
+            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES
+        ] = ["carbon_dioxide"]
+    non_meta = [
+        area
+        for area in MockAreaIds
+        if area
+        not in (
+            MockAreaIds.INTERIOR,
+            MockAreaIds.EXTERIOR,
+            MockAreaIds.GLOBAL,
+            MockAreaIds.GROUND_LEVEL,
+            MockAreaIds.FIRST_FLOOR,
+            MockAreaIds.SECOND_FLOOR,
+        )
+    ]
+    await init_integration(hass, entries, non_meta)
+    try:
+        await hass.async_block_till_done()
+        children = {
+            _aggregate_id(SENSOR_DOMAIN, "carbon_dioxide", "kitchen"),
+            _aggregate_id(SENSOR_DOMAIN, "carbon_dioxide", "living_room"),
+        }
+        for meta in (MockAreaIds.FIRST_FLOOR, MockAreaIds.INTERIOR, MockAreaIds.GLOBAL):
+            area = next(
+                runtime[DATA_AREA_OBJECT]
+                for runtime in hass.data[MODULE_DATA].values()
+                if runtime[DATA_AREA_OBJECT].id == meta
+            )
+            groups = {
+                group.device_class: group.entity_ids
+                for group in discover_aggregate_source_groups(area)
+            }
+            assert set(groups["carbon_dioxide"]) == children, meta
+            state = hass.states.get(
+                _aggregate_id(SENSOR_DOMAIN, "carbon_dioxide", meta.value)
+            )
+            assert state is not None, meta
+            assert float(state.state) == 900, meta
+            assert state.attributes["source_count"] == 2, meta
+    finally:
+        await shutdown_integration(hass, entries)
 
 
 async def test_options_flow_offers_only_the_catalog_and_stored_legacy_types(
