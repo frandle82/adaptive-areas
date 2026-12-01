@@ -9,7 +9,7 @@ The fans will automatically turn `on` 🔛 when the tracked sensor’s value ris
 | Option                 | Type    | Default   | Description                                                                 |
 |------------------------|--------|-----------|-----------------------------------------------------------------------------|
 | Required state         | string | `extended` | Area must be in this state for fans to activate.                            |
-| Tracked device class   | string | `temperature` | Aggregate device class to monitor (e.g., `temperature`, `humidity`, `co2`). |
+| Tracked device class   | string | `temperature` | Aggregate device class to monitor (e.g., `temperature`, `humidity`, `co2`). Its aggregate is created automatically while Fan groups and Aggregation are enabled, also when the type is not selected. |
 | Setpoint               | number | `0`       | Value threshold at which fans turn on/off.                                   |
 
 When the area becomes clear, Fan Control turns the group off regardless of the tracked value.

@@ -2,13 +2,37 @@
 
 ## Unreleased
 
+Planned content of 1.7.0-rc.12: the panel cold start fix and the reworked aggregating sensors. Not released.
+
+### Interface compared with 1.7.0-rc.11
+
+- Config entry minor version 2.12 with a migration of the stored aggregate selection (see Upgrade notes). Entity IDs and unique IDs of existing aggregates are unchanged.
+- Additive in `get_area_configuration`: `aggregate_selection` (catalog, defaults, stored legacy types, requirement and minimum rules; per Area and for new Areas) and `aggregate_sources` (suitable sources per loaded Area and type). The aggregates entry of `feature_options` no longer lists device class choices.
+- New selector translation keys `aggregate_sensor_device_classes` and `aggregate_binary_sensor_device_classes` and two new `data_description` texts; new dashboard text keys for the aggregating sensors section.
+
+### Changed
+
+- **Aggregating sensors (behaviour change):** the selection is reduced to 22 types in five groups: room climate (temperature, humidity, illuminance; average), air quality (CO₂, CO, PM2.5, PM10, VOC, VOC parts; highest value), presence and room state (motion, occupancy, presence, window, door, optional opening; on when any source is on), safety (smoke, gas, moisture, CO alarm, optional safety; on when any source is on) and energy (optional power and energy; sum). New Areas select every non-optional type; power and energy are off by default. Other device classes are no longer offered. The catalog (`helpers/aggregate_catalog.py`) is the single source for the backend, the options flow and the panel.
+- **BREAKING (behaviour change) – air pollutant aggregates:** CO₂, CO, PM2.5, PM10 and VOC aggregates report the highest source value instead of the average. Entity and unique IDs are unchanged, but the value differs as soon as an Area has more than one source. Automations with fixed limits react earlier, fan control that tracks one of these classes follows the highest room value, and long-term statistics show a step.
+- Aggregates that Wasp in a Box (wasp and box classes), fan control (tracked device class) and the illuminance threshold read are created while these features are enabled, also when the type is not selected, and they need one suitable source instead of the configured minimum. Selected types keep the configured minimum. Without a suitable source nothing is created.
+- Panel Area editor, section More: the device class lists of the aggregates settings are replaced by "Aggregating sensors": five collapsible groups with icon, description and selection count; per type a name, description, aggregation method, the number of suitable sources and the effective minimum; required types are locked and name the feature that needs them; a "No longer offered" group only when such types are stored; "Restore default selection" (keeps stored legacy types). The section follows unsaved changes of Wasp in a Box, its classes, fan control and its tracked class, the illuminance threshold and the minimum. Saving, cancelling and conflict handling use the existing path of the Area editor. English and German.
+- The legacy per-Area options flow offers only the catalog types (plus stored legacy types) with grouped labels.
+
 ### Fixed
 
 - The panel stayed on its loading indicator when it was opened for the first time in a new browser document (for example after a browser restart) and appeared only after Home Assistant created it again, for example after switching to another dashboard and back. Home Assistant loads `adaptive-areas-loader.js` as a module script and creates the panel once the script's load event fires. That event does not wait for the loader's imports, so the panel element was created and received `hass`, `panel`, `narrow` and `route` before it was defined. These values became own properties of the element and hid the panel's `hass` setter after the definition, so the panel never started loading and sent no WebSocket request. The panel now takes over properties assigned before its definition when it is connected (`hass` last, because it starts loading). The loader is unchanged. The fault existed since the loader was introduced in 1.6.19-rc.15.
 
 ### Tests
 
+- Aggregating sensors: catalog and defaults (`tests/test_aggregate_catalog.py`), migration, unit handling, pollutant maximum, requirements and Meta Areas on a real Home Assistant instance (`tests/test_aggregate_selection.py`, `tests/test_aggregate_minimum.py`), source counting (`tests/test_aggregate_sources.py`), and one set of requirement cases that the backend records and the panel must reproduce (`tests/test_aggregate_requirement_cases.py`, browser checks AS1–AS22 in `tests/frontend/run.mjs`).
 - New browser regression checks `tests/frontend/cold-start.mjs`: they serve the real loader, entity picker and panel over HTTP with the cache headers of Home Assistant's static path, load the loader as a module script and create the element before its definition, as Home Assistant does. Covered: new document with a new profile and with the browser cache, early property assignment, take-over of all properties, one initialisation and one subscription, a later `hass` update, reconnecting the element, opening the panel again in the same document, tab navigation, delayed picker and panel modules and a delayed backend answer. The checks fail without the fix.
+
+### Upgrade notes (aggregating sensors)
+
+- Config entry version 2.12. Areas without a stored aggregate selection receive the former default selection, so every existing aggregate stays with its entity ID and unique ID. Explicit selections are unchanged. The migration runs once per entry; no registry entry is removed by the update.
+- Types that are no longer offered (for example `current`, `pressure`, `ozone`, `connectivity`, `tamper`) stay active and appear in the panel under "No longer offered". Removing one and saving removes its aggregate entity; automations and dashboards using it stop working, and it cannot be selected again.
+- Aggregates needed by Wasp in a Box, fan control or the illuminance threshold are created from a single suitable source. New entities can appear (for example a door aggregate in an Area with one door sensor), and fan control can start acting in Areas with one sensor of its tracked class. Switching such a feature off removes an aggregate that does not reach the configured minimum on its own; automations using it lose the entity.
+- Check automations on the changed aggregates: numeric triggers and conditions on `…_aggregate_carbon_dioxide`, `…_carbon_monoxide`, `…_pm25`, `…_pm10`, `…_volatile_organic_compounds(_parts)` (now the maximum), and automations and dashboards on legacy aggregates you remove.
 
 ## 1.7.0-rc.11 - 2026-11-30
 

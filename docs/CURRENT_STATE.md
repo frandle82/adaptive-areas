@@ -1,5 +1,13 @@
 # Current state
 
+## Aggregating sensors rework (unreleased, planned for 1.7.0-rc.12, 2026-12-01)
+
+- Ported to `fix/1.7.0-completion` from the reference commits on `fix/light-manual-override-lifecycle` (backend of 1b57f93, e42bba8, 282d1de; the panel rebuilt for the rc.11 Area editor, not copied). 71a68e2 (Wasp in a Box own sources) was already in rc.11 and was not taken again.
+- Catalog of 22 types in five groups (`helpers/aggregate_catalog.py`), pollutants as maximum, config entry migration 2.12 (former defaults written where no selection was stored; runs once), required aggregates from one source (`minimum_source_count`), requirement rules as data (`AGGREGATE_REQUIREMENT_RULES`) sent to the panel, source counts from the backend discovery (`aggregate_sources.py`).
+- Panel: section "Aggregating sensors" in the aggregates settings under More; follows unsaved changes; existing save, cancel and conflict path.
+- Verified on the branch: full serial Python suite 1219 passed (Home Assistant 2026.10.4); browser harness 471/471 in three consecutive runs (445 earlier checks plus AS1–AS22); cold start 41/41; runner self-tests 11/11. Not verified on a real Home Assistant instance; plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) §9 (pending).
+- Known limits: source counts use the saved Area scope (changes of included or excluded entities show after saving); legacy and required types outside the catalog are named by their device class.
+
 ## Panel cold start fix (unreleased, 2026-12-01)
 
 - HAOS acceptance of 1.7.0-rc.11: 42 of 43 grouped checks passed; the first opening of the panel in a new browser document stayed on the loading indicator (measured on HAOS: 200 s), later switches took about 1 s.

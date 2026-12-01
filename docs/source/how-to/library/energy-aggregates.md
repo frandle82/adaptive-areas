@@ -19,7 +19,7 @@ Your dashboard stays up to date on its own.
 
 ## 🛠 How to use aggregates
 
-1. Make sure **Aggregation** is enabled.
+1. Make sure **Aggregation** is enabled and **Energy consumption** is selected under **Aggregating sensors** (energy is off by default, because a device measured by two meters would be counted twice).
 2. Ensure your devices expose energy consumption sensors.
 3. Aggregates will appear automatically, e.g.:
    - `sensor.adaptive_areas_aggregates_living_room_aggregate_energy`

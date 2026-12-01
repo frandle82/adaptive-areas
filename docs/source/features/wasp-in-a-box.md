@@ -43,7 +43,7 @@ Motion sensors might flicker when doors are closed, causing a false-positive dea
 |-----------------------|--------|---------|-----------------------------------------------------------------------------|
 | Delay | Integer   | `90`     | Time to wait before checking for wasps again (set to `0` to disable). |
 | Wasp timeout | Integer   | `0` (disabled)     | Wasp will be forgotten if not seen after this time (minutes). |
-| Wasp sensor device classes | list(str)   | `motion`,`occupancy`     | Device classes of the [aggregate](aggregation.md) sensors to track as wasps. |
+| Wasp sensor device classes | list(str)   | `motion`,`occupancy`     | Device classes of the [aggregate](aggregation.md) sensors to track as wasps. These aggregates and the box aggregates (`door`, `garage_door`) are created automatically while Aggregation is enabled. The wasp aggregates contain only real sensors, never the Area's own state or Wasp in a Box sensor. |
 
 ## 📦 Sensor Types Used
 

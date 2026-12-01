@@ -79,6 +79,13 @@ Test-only harness for the shipped panel (`tests/frontend/`). See `tests/frontend
 - Five consecutive runs with the fix (each with a new profile and five new documents): 41/41, exit code 0. Harness timings from the module load to the visible overview, simulated backend without latency: new profile 13 to 24 ms, browser cache 2 to 3 ms. These are harness values, not Home Assistant measurements.
 - Same state: `run.mjs` 445/445, `runner-selftest.mjs` 11/11, full serial Python suite 1180 passed (Home Assistant 2026.10.4).
 
+### Aggregating sensors (2026-12-01)
+
+- Backend: `tests/test_aggregate_catalog.py` (catalog, defaults, methods, legacy and save rule, migration function, DTO, texts in both languages), `tests/test_aggregate_selection.py` (migration on a real instance, including a second run and a 2.12 entry; reduced defaults; pollutant maximum; units; requirements; legacy options flow), `tests/test_aggregate_minimum.py` (one-source requirements, lifecycle, Wasp in a Box with one door and one motion sensor, runtime sources, Meta Area), `tests/test_aggregate_sources.py` (counts equal the discovery before the minimum, own aggregates excluded, counted without the feature, legacy types counted).
+- Backend and panel use one rule set: `tests/test_aggregate_requirement_cases.py` records the backend requirements and minimums for edited configurations in `tests/frontend/fixtures/aggregate_requirement_cases.json` (the test fails when the fixture differs from the backend; rewrite with `ADAPTIVE_AREAS_WRITE_FIXTURES=1`); `tests/aggregate_rules.py` is the Python reference of the panel evaluation; check AS11 in `run.mjs` requires the panel to give the same results.
+- Browser checks AS1–AS22 (`aggregateSelectionRegression` in `tests/frontend/run.mjs`): structure, defaults, texts, source counts and minimum, draft changes (minimum, Wasp in a Box and its classes, fan control and its class, illuminance threshold), save without and with changes, focus and open groups, cancel, reset with legacy types, legacy removal, conflict, Meta Area, unknown counts, phone width, German.
+- Results on the branch: full serial suite 1219 passed; `run.mjs` 471/471 in three consecutive runs; `cold-start.mjs` 41/41; `runner-selftest.mjs` 11/11. One earlier `run.mjs` run during development did not finish within 7 minutes and was stopped; no output was captured (the output went through a buffering pipe), the cause is unknown; the three later runs and two runs before it finished in about 75 s.
+
 ## Light regression mapping (RC.3)
 
 Where each light requirement is checked. "Gap" names what is not covered by an automated test.

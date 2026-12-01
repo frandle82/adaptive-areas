@@ -37,7 +37,7 @@ Sensor logic, tracking, and hazard detection.
   Adds support for BLE presence sensors (e.g., Bermuda, ESPresence, Room Assistant). Automatically maps tracked devices to areas.
 
 * 📊 [Aggregation](aggregation.md)
-  Creates aggregate `sensor` or `binary_sensor` for supported device classes (e.g., temperature, humidity, occupancy).
+  Creates one aggregate `sensor` or `binary_sensor` per selected type, grouped into room climate, air quality, presence and room state, safety, and energy.
 
 * 🚨 [Health Sensor](health-sensor.md)
   Creates a binary sensor per area to represent health problems (e.g., leaks, smoke, gas).
