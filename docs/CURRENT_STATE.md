@@ -1,5 +1,13 @@
 # Current state
 
+## Panel cold start fix (unreleased, 2026-12-01)
+
+- HAOS acceptance of 1.7.0-rc.11: 42 of 43 grouped checks passed; the first opening of the panel in a new browser document stayed on the loading indicator (measured on HAOS: 200 s), later switches took about 1 s.
+- Cause: Home Assistant creates the panel when the module script of `adaptive-areas-loader.js` fires its load event, which does not wait for the loader's top-level awaits. The element is created and receives `hass`, `panel`, `narrow` and `route` before it is defined; the own `hass` property hides the setter, so the panel never loads. Present since the loader was introduced (1.6.19-rc.15).
+- Fix: `_upgradeProperties()` at the start of `connectedCallback` in `frontend/adaptive-areas-panel.js` moves properties assigned before the definition onto the setters (`hass` last). Only `hass` has a setter; the other three keep their values. Loader unchanged.
+- Tests: `tests/frontend/cold-start.mjs` (41 checks; fails without the fix). Not verified on a real Home Assistant instance; plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) §8 (pending).
+- Known and unchanged: a module request that never answers (for example `aa-entity-picker.js`) still blocks the panel without a message, and `callWS`/`subscribeMessage` have no time limit; both are outside this fix.
+
 ## 1.7.0-rc.11 overview completion (2026-11-30)
 
 - Area cards: uniform size through CSS (slot counts derived from the overview data, no DOM measurement), no notice or warning lines, no notices KPI; measurements from existing aggregates (administrator DTO field `measurements`); 24-hour room usage from one bundled native history request (`history/history_during_period`, administrator DTO field `presence.entity_id`), started after the overview is rendered.

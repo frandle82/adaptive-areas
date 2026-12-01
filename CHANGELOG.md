@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The panel stayed on its loading indicator when it was opened for the first time in a new browser document (for example after a browser restart) and appeared only after Home Assistant created it again, for example after switching to another dashboard and back. Home Assistant loads `adaptive-areas-loader.js` as a module script and creates the panel once the script's load event fires. That event does not wait for the loader's imports, so the panel element was created and received `hass`, `panel`, `narrow` and `route` before it was defined. These values became own properties of the element and hid the panel's `hass` setter after the definition, so the panel never started loading and sent no WebSocket request. The panel now takes over properties assigned before its definition when it is connected (`hass` last, because it starts loading). The loader is unchanged. The fault existed since the loader was introduced in 1.6.19-rc.15.
+
+### Tests
+
+- New browser regression checks `tests/frontend/cold-start.mjs`: they serve the real loader, entity picker and panel over HTTP with the cache headers of Home Assistant's static path, load the loader as a module script and create the element before its definition, as Home Assistant does. Covered: new document with a new profile and with the browser cache, early property assignment, take-over of all properties, one initialisation and one subscription, a later `hass` update, reconnecting the element, opening the panel again in the same document, tab navigation, delayed picker and panel modules and a delayed backend answer. The checks fail without the fix.
+
 ## 1.7.0-rc.11 - 2026-11-30
 
 Pre-release for practical validation. This is not a stable release. RC.11 completes the overview of the panel: uniform Area cards without diagnostic notices, measurements, power and energy of existing aggregates, and the room usage of the last 24 hours. It also contains the Wasp in a Box, floor Meta Area and source-order fixes listed below. Light, climate and presence control logic is unchanged. Area Climate is unchanged.

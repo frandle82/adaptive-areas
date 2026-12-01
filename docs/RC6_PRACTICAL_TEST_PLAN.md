@@ -84,3 +84,15 @@ Status: **pending, not executed.** Covers 1.7.0-rc.11 together with the still pe
 39. Opening the panel: the overview appears without waiting for the history; exactly one `history/history_during_period` request (browser developer tools, WebSocket frames).
 40. Analysis: an aggregate without sources is listed under "Information" and does not count as a problem; unavailable sources are warnings.
 41. Light and dark theme on desktop and phone.
+
+## 8. Panel cold start (unreleased fix)
+
+Status: **pending, not executed.** Applies to builds that contain the fix "restore properties assigned before custom element upgrade" (CHANGELOG, Unreleased). Finding from the 1.7.0-rc.11 acceptance: the first opening of the panel in a new browser document showed only the loading indicator (measured: 200 s until it appeared); later switches took about 1 s. Automated coverage: `tests/frontend/cold-start.mjs` (headless Chrome with a simulated backend; not a real Home Assistant frontend).
+
+42. Quit the browser completely (all windows; on a phone also close the app or tab).
+43. Start the browser, open Home Assistant and open Adaptive Areas directly: by its URL (`/adaptive-areas`) and, in a second attempt after another full quit, through the sidebar.
+44. The overview appears without first switching to another dashboard and back. Note the time from opening to the visible overview.
+45. Browser developer tools before opening: Console has no errors from Adaptive Areas. WebSocket frames (Network, `/api/websocket`, filter `adaptive_areas`): `get_dashboard_texts`, `get_overview` and, for administrators, `get_area_configuration` are each sent once, followed by exactly one `subscribe_updates`.
+46. Switch to another dashboard and back, then open the configuration and analysis tabs and return to the overview: the panel behaves as before (no repeated loading indicator beyond a short reload, no second subscription in the WebSocket frames).
+47. Leave the panel tab in the background for more than 5 minutes, then bring it back: the overview is shown again without a manual reload.
+48. Repeat 42 to 46 on desktop and on a phone (Home Assistant Companion app or mobile browser).

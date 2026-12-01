@@ -55,6 +55,7 @@ Test-only harness for the shipped panel (`tests/frontend/`). See `tests/frontend
 
 - Regression checks: `node tests/frontend/run.mjs` (exit code 1 on failure; 213 checks on 2026-11-20). `--panel=<path>` runs the checks against another panel file, for example a saved pre-fix copy in an isolated directory. The runner sets the harness markup directly (no `file://` navigation), so sandboxed Chromium builds work; set `CHROME_BIN` for Chromium.
 - Baseline measurements: `node tests/frontend/run.mjs --measure`.
+- Cold start regression checks: `node tests/frontend/cold-start.mjs` (exit code 1 on failure). They load the real loader as a module script and create the panel element before its definition, as Home Assistant does on the first opening in a new browser document; `run.mjs` does not cover this path. `--frontend=<dir>` runs them against another copy of the frontend folder. Results: see "Panel cold start (2026-12-01)".
 - Fixtures are generated from the real backend: `ADAPTIVE_AREAS_WRITE_FIXTURES=1 .tox/ha-stable/bin/pytest tests/test_frontend_fixtures.py`.
 - Panel payload contract (RC.6, N-series): `tests/frontend/fixtures/panel_payload.retained_*.json` are what the shipped panel sends in the retained-feature scenario; `run.mjs` fails when the panel sends anything else, and `tests/test_retained_feature_reactivation.py` applies the same payloads to the real `update_area` handler. After an intended panel change: `node tests/frontend/run.mjs --write-payload-fixtures`, then review the fixture diff and run the backend tests. 430 checks on 2026-11-28, including the explicitly empty Light threshold payload.
 - Not covered: the real Home Assistant frontend, theme engine and translation loader; a live instance.
@@ -69,6 +70,14 @@ Test-only harness for the shipped panel (`tests/frontend/`). See `tests/frontend
 - Runner self-tests: `node tests/frontend/runner-selftest.mjs` covers a successful command, a command without an answer, a lost connection, a Chromium exit, a promise that never settles, an unexpected dialog, the regular end, SIGINT and SIGTERM, an infrastructure error and the CLI options `--measure`, `--label`, `--panel` (11 scenarios; 11/11 on 2026-12-01, three runs).
 - macOS: start longer local runs with `caffeinate -i node tests/frontend/run.mjs`. Incident of 2026-11-30: a run started at 20:02:37 printed nothing for two hours; the macOS power log shows `Idle Sleep` at 20:03:10 and the next full wake at 22:03:38. The run was stopped by hand; three instrumented repetitions and later runs passed 445/445 without a hang or dialog. No fault of the panel was found. The old runner had no progress output and no CDP time limits, so the sleep looked like a silent hang.
 - Verified 2026-12-01 at the hardened runner: five consecutive full runs passed 445/445 (exit code 0), the fifth with `--verbose` (445 PASS lines); no Chromium process or temporary profile remained.
+
+### Panel cold start (2026-12-01)
+
+- Finding of the 1.7.0-rc.11 HAOS acceptance: the first opening of the panel in a new browser document stayed on the loading indicator. Cause, reproduced in headless Chrome: the module script's load event does not wait for the loader's top-level awaits, so Home Assistant creates the element and assigns `hass` before the element is defined; the own property hides the `hass` setter and the panel sends no WebSocket request.
+- `node tests/frontend/cold-start.mjs`: 41 checks in five scenario groups (new document with a new profile, new document with the browser cache, delayed `aa-entity-picker.js`, delayed `adaptive-areas-panel.js`, delayed `get_overview`; delays 1500 ms).
+- Counter-check against the unchanged 1.7.0-rc.11 frontend folder (`--frontend=<extracted 21f9522>`): 17/41, exit code 1. No dashboard in any new document; only opening the panel again in the same document worked. With the fix: 41/41.
+- Five consecutive runs with the fix (each with a new profile and five new documents): 41/41, exit code 0. Harness timings from the module load to the visible overview, simulated backend without latency: new profile 13 to 24 ms, browser cache 2 to 3 ms. These are harness values, not Home Assistant measurements.
+- Same state: `run.mjs` 445/445, `runner-selftest.mjs` 11/11, full serial Python suite 1180 passed (Home Assistant 2026.10.4).
 
 ## Light regression mapping (RC.3)
 

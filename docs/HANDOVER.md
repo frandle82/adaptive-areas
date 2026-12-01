@@ -1,5 +1,11 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (Cold-Start-Fix nach rc.11, 2026-12-01)
+
+- `origin/main` (Squash von PR #9 und Release-Commit rc.11) in `fix/1.7.0-completion` gemergt; einzige Inhaltsänderung war die Manifest-Version.
+- Behoben: Das Panel blieb beim ersten Aufruf in einem neuen Browser-Dokument im Ladezustand (vorab gesetzte Properties überschatteten den `hass`-Setter). Details in `CURRENT_STATE.md`, Regressionstests `tests/frontend/cold-start.mjs`.
+- Offen: praktische Prüfung [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) §8 (PENDING); Push, Release und Tags nicht freigegeben.
+
 ## Fortsetzungspunkt (1.7.0-rc.11, 2026-11-30)
 
 - 1.7.0-rc.11 enthält die Dashboard-Nachbesserungen (einheitliche Karten, keine Hinweise in der Übersicht, Messwerte, Leistung/Energie vorhandener Aggregate, Raumnutzung 24 h, Analyse-Stufen) sowie die Korrekturen Wasp in a Box, Etagen-Meta-Reload und Quellenreihenfolge.
