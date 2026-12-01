@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Adaptive Areas – cold start harness (test)</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px}</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="/harness/harness.js"></script>
+<script>
+// Cold start of the panel as Home Assistant performs it (test-only).
+//
+// Home Assistant frontend, src/common/dom/load_resource.ts: a module_url panel is loaded
+// through a <script type="module"> element; the promise resolves on its load event.
+// src/panels/custom/ha-panel-custom.ts: then it creates the element
+// (document.createElement(name)), assigns panel, hass, narrow and route with
+// root[key] = value, and appends it. Nothing waits for customElements.whenDefined.
+//
+// The loader below is the real adaptive-areas-loader.js, served over HTTP by
+// tests/frontend/cold-start.mjs with the cache headers of Home Assistant's static path.
+(function () {
+  "use strict";
+  const t0 = performance.now();
+  const now = () => Math.round(performance.now() - t0);
+  const TAG = "adaptive-areas-panel";
+  const URL = "/adaptive_areas_panel/adaptive-areas-loader.js?v=test";
+
+  function loadModule(url) {
+    return new Promise((resolve, reject) => {
+      const element = document.createElement("script");
+      element.onload = () => resolve(url);
+      element.onerror = () => reject(url);
+      element.async = true;
+      element.type = "module";
+      element.src = url;
+      document.body.appendChild(element);
+    });
+  }
+
+  const own = (el, key) => Object.prototype.hasOwnProperty.call(el, key);
+  const isUpgraded = (el) => {
+    const ctor = customElements.get(TAG);
+    return Boolean(ctor && el instanceof ctor);
+  };
+
+  function observe(el, record) {
+    const seen = new Set();
+    const note = () => {
+      if (!seen.has("spinner") && el.querySelector(".loading")) { seen.add("spinner"); record.firstSpinnerAt = now(); }
+      if (!seen.has("dashboard") && el.querySelector("[data-overview]")) { seen.add("dashboard"); record.dashboardAt = now(); }
+    };
+    new MutationObserver(note).observe(el, { childList: true, subtree: true });
+    note();
+  }
+
+  // Creates the panel exactly like ha-panel-custom after loadModule resolved.
+  function createPanel(hass, record) {
+    const el = document.createElement(TAG);
+    record.definedAtCreate = Boolean(customElements.get(TAG));
+    observe(el, record);
+    const props = { panel: { url_path: "adaptive-areas", config: { _panel_custom: { name: TAG } } }, hass, narrow: false, route: { prefix: "/adaptive-areas", path: "" } };
+    for (const key of Object.keys(props)) el[key] = props[key];
+    record.props = props;
+    record.ownBeforeAppend = ["panel", "hass", "narrow", "route"].filter((key) => own(el, key));
+    document.getElementById("stage").appendChild(el);
+    record.upgradedAtAppend = isUpgraded(el);
+    customElements.whenDefined(TAG).then(() => {
+      record.upgradedAt = now();
+      record.ownAfterUpgrade = ["panel", "hass", "narrow", "route"].filter((key) => own(el, key));
+    });
+    return el;
+  }
+
+  window.__aaCold = {
+    records: [],
+    el: null,
+    hass: null,
+    // options: { latency } for the simulated backend (AAHarness.createHass)
+    async start(options = {}) {
+      const fixtures = await (await fetch("/fixtures.json")).json();
+      const hass = AAHarness.createHass({ admin: true, language: "en", fixtures, latency: options.latency || {} });
+      this.hass = hass;
+      const record = { mode: "cold", loadStartAt: now() };
+      this.records.push(record);
+      try {
+        await loadModule(URL);
+      } catch (error) {
+        record.loadError = String(error);
+        return record;
+      }
+      record.loadResolvedAt = now();
+      record.definedAtLoad = Boolean(customElements.get(TAG));
+      this.el = createPanel(hass, record);
+      return record;
+    },
+    // A second panel in the same document: Home Assistant switches back to the panel and
+    // loadModule resolves for an already evaluated module.
+    async remount() {
+      document.getElementById("stage").replaceChildren();
+      const record = { mode: "remount", loadStartAt: now() };
+      this.records.push(record);
+      await loadModule(URL);
+      record.loadResolvedAt = now();
+      record.definedAtLoad = Boolean(customElements.get(TAG));
+      this.el = createPanel(this.hass, record);
+      return record;
+    },
+    now,
+  };
+})();
+</script>
+</body>
+</html>
