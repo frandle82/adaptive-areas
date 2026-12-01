@@ -99,7 +99,7 @@ Status: **pending, not executed.** Applies to builds that contain the fix "resto
 
 ## 9. Aggregating sensors (unreleased, planned for 1.7.0-rc.12)
 
-Status: **pending, not executed.** Applies to builds with the aggregating sensors rework (CHANGELOG, Unreleased). Automated coverage: `tests/test_aggregate_catalog.py`, `tests/test_aggregate_selection.py`, `tests/test_aggregate_minimum.py`, `tests/test_aggregate_sources.py`, `tests/test_aggregate_requirement_cases.py`, browser checks AS1–AS22 in `tests/frontend/run.mjs` (headless Chrome, simulated `hass`, no Home Assistant theme). Record for every item: result, date, Home Assistant version, screenshot or diagnostics export on failure.
+Status: **pending, not executed.** Applies to builds with the aggregating sensors rework (CHANGELOG, Unreleased). Automated coverage: `tests/test_aggregate_catalog.py`, `tests/test_aggregate_selection.py`, `tests/test_aggregate_minimum.py`, `tests/test_aggregate_sources.py`, `tests/test_aggregate_requirement_cases.py`, browser checks AS1–AS25 in `tests/frontend/run.mjs` (headless Chrome, simulated `hass`, no Home Assistant theme). Record for every item: result, date, Home Assistant version, screenshot or diagnostics export on failure.
 
 Preparation:
 
@@ -116,7 +116,7 @@ Migration:
 
 Area editor:
 
-56. Five groups (room climate, air quality, presence and room state, safety, energy) with icon, description and "n of m selected"; groups open and close; per type name, description, method and "Suitable sources: n · minimum m" matching the real sensors of the Area.
+56. Five groups (room climate, air quality, presence and room state, safety, energy) with icon, description and "n of m selected"; groups open and close; per type name, description, method and "Suitable sources: n · minimum m" matching the real sensors of the Area; the note "Suitable sources are counted for the saved Area settings." is shown, and after adding an included entity without saving the note says that the counts follow after saving. The energy group and its types warn about main meters and sub meters.
 57. Change the minimum without saving: the shown minimum and the "not created yet" hints change immediately.
 58. Enable Wasp in a Box without saving: door, motion and occupancy become checked, locked, "Required", "Needed by Wasp in a box", minimum 1; garage door is named below the groups. Change its wasp classes (for example occupancy off, presence on): the locked types follow. Disable it again: the types are released and show the stored selection.
 59. Enable fan control and change the tracked class: the locked type follows the class. Set an illuminance threshold above 0 and back to 0: illuminance is locked and released.
@@ -141,4 +141,5 @@ Air pollutants and Meta Areas:
 Presentation:
 
 71. Desktop and phone (about 390 px, Companion app or browser): no horizontal scrolling, checkboxes reachable, light and dark theme readable (group borders, method and "Required" labels, icons).
-72. German and English: all texts translated; device class names appear only for types under "No longer offered" and for required types outside the catalog.
+72. German and English: all texts translated; types under "No longer offered" and required types outside the catalog (for example garage door) show Home Assistant's device class name in the UI language.
+73. Energy aggregate with sources that report Wh (for example smart plugs): compare the aggregate value and unit with the sum of the sources. Known defect (see CURRENT_STATE.md, "Aggregation review"): the value is in kWh but labelled with the source unit; record the result.

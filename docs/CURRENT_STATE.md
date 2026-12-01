@@ -6,7 +6,34 @@
 - Catalog of 22 types in five groups (`helpers/aggregate_catalog.py`), pollutants as maximum, config entry migration 2.12 (former defaults written where no selection was stored; runs once), required aggregates from one source (`minimum_source_count`), requirement rules as data (`AGGREGATE_REQUIREMENT_RULES`) sent to the panel, source counts from the backend discovery (`aggregate_sources.py`).
 - Panel: section "Aggregating sensors" in the aggregates settings under More; follows unsaved changes; existing save, cancel and conflict path.
 - Verified on the branch: full serial Python suite 1219 passed (Home Assistant 2026.10.4); browser harness 471/471 in three consecutive runs (445 earlier checks plus AS1–AS22); cold start 41/41; runner self-tests 11/11. Not verified on a real Home Assistant instance; plan: [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) §9 (pending).
-- Known limits: source counts use the saved Area scope (changes of included or excluded entities show after saving); legacy and required types outside the catalog are named by their device class.
+- Known limits: source counts use the saved Area scope; the panel says so and points out changed included or excluded entities (counted after saving). Types outside the catalog use Home Assistant's device class names, otherwise the technical name.
+
+### Aggregation review (read-only, 2026-12-01)
+
+Checked against the code and Home Assistant 2026.10.4 (`homeassistant/components/group/sensor.py`).
+
+| Case | Result | Evidence |
+|---|---|---|
+| Unit conversion before mean, maximum and sum | Home Assistant's sensor group converts every source into the aggregate unit before the calculation (classes with a converter: temperature, CO, VOC, VOC parts, power, energy). Classes with one unit (humidity, illuminance, CO₂, PM2.5, PM10) accept only that unit. | `SensorGroup.async_update_group_state`; `tests/test_aggregate_selection.py::test_units_are_converted_or_excluded` |
+| Incompatible units | The source is left out of the calculation and logged once; the aggregate uses the remaining sources. | same test |
+| Non-numeric, unknown, unavailable | Skipped (`ignore_non_numeric=True`, any mode); no valid source gives no value, never 0; all sources unavailable makes the aggregate unavailable. Binary aggregates: Home Assistant's binary sensor group, OR for every catalog class. | `tests/test_aggregates.py` |
+| Meta Areas, double counting | A Meta Area aggregates only its regular members' aggregates, each once, never raw sensors; the mean of a Meta Area is the mean of the member means (not weighted). | `tests/test_aggregate_selection.py::test_meta_area_aggregates_only_child_aggregates` |
+| State and device classes | Numeric aggregates `measurement` with the source device class; energy `total` with device class `energy`. | `sensor/base.py`, `tests/test_aggregates.py` |
+| Energy reset and source changes | Monotonic: a lower reading counts as a meter reset (the new reading is added), a new source counts only its later increase, a removed source keeps the energy counted so far; persisted across restarts. | `tests/test_aggregates.py` energy tests |
+| Maximum and fan control | Fan control switches on when the tracked aggregate is at or above the set point; with a pollutant class it follows the highest room value (earlier activation, documented). A missing or non-numeric aggregate counts as "not reached" (warning in the log, no switching). | `switch/fan_control.py::is_setpoint_reached` |
+| Required aggregates without a source | No entity is created; the panel says so. Fan control then does not switch; Wasp in a Box has no box or wasp source. | `tests/test_aggregate_minimum.py` |
+
+Findings (not fixed; reported for a decision):
+
+1. **Energy aggregate unit (pre-existing since 1c2fbe1, 2026-10-15):** the total is kept in kWh, but the unit is `hass.config.units.energy`, which no Home Assistant unit system defines, so the most common source unit is used. Sources that report Wh produce a value in kWh labelled Wh (reproduced: two plugs with 1000 Wh and 2000 Wh give `3.0 Wh` instead of 3000 Wh). Existing tests create the aggregate with kWh sources only. Proposed fix: always publish kWh (`UnitOfEnergy.KILO_WATT_HOUR`) as the native unit and let Home Assistant convert for display, plus a regression test with Wh sources; affected long-term statistics change their unit once (Home Assistant reports a unit change for the statistic). Not part of the approved scope; needs a separate approval.
+2. **Attributes `minimum`, `maximum`, `spread` (pre-existing):** computed from the raw source values without unit conversion; with mixed units (for example °C and °F) they are not comparable. The aggregate value itself is converted. Proposed fix: compute them from the converted values of the sensor group. Low impact (attributes only).
+3. **Aggregates that appear at runtime:** fan control and Wasp in a Box resolve their aggregate entity at setup; an aggregate that is created later is used after the next reload (documented limit, unchanged).
+
+Migration and upgrade (2.11 → 2.12):
+
+- 1.6.18 and 1.7.0-rc.11 both write config entry version 2.11, so both run the same step. Legacy single-Area entries of 1.6.18 are migrated to 2.12 first and then taken over into the GlobalEntry with their explicit selection.
+- Explicit selection: unchanged. Former implicit defaults: written explicitly (all 20 binary and 22 sensor types of rc.11). A deliberately empty selection (`[]`) stays empty; aggregates other features need are still created. Stored types outside the catalog stay active. The migration runs only below 2.12 and is idempotent; entity IDs and unique IDs are unchanged; no registry entry is removed. Enabled and parked aggregate settings and every Area of a GlobalEntry (including Meta Areas) are covered (`tests/test_aggregate_catalog.py`, `tests/test_aggregate_selection.py`).
+- Downgrade to rc.11: Home Assistant calls the older migration, which resets the version to 2.11 and keeps the data. Pollutants return to the average; one-source aggregates disappear. After updating again, an Area that was saved without a selection receives the former defaults. 1.6.18 cannot read the GlobalEntry. A full Home Assistant backup before the update is the only complete way back.
 
 ## Panel cold start fix (unreleased, 2026-12-01)
 

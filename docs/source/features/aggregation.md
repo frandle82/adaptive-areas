@@ -32,7 +32,7 @@ The selection is limited to a fixed catalog, grouped by function. It is configur
 | Energy | Power (`power`) | sum | no |
 | | Energy consumption (`energy`) | sum (keeps counting across meter resets) | no |
 
-Power and energy are off by default: a device measured by two meters (for example a smart plug and a sub-meter) would be counted twice, and Adaptive Areas cannot detect that.
+Power and energy are off by default: a device measured by two meters (for example a main meter and its sub meters, or a smart plug behind a sub meter) would be counted twice, and Adaptive Areas cannot detect that. The panel repeats this warning in the energy group. Select power or energy only when every device in the Area is measured by exactly one meter.
 
 Other device classes (for example `current`, `pressure`, `ozone`, `connectivity`, `tamper`) are no longer offered. See [Upgrade](#upgrade-from-170-rc10-and-earlier).
 
@@ -54,7 +54,7 @@ The panel shows the result per type, for example "Suitable sources: 1 · minimum
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| **Aggregating sensors** | Selection | see table above | Types to aggregate, in five collapsible groups with the number of selected types per group. The panel shows per type the aggregation method, how many suitable sources the Area has and the effective minimum. The counts come from the same source discovery the aggregates use, for the saved Area scope (included and excluded entities); a Meta Area counts the aggregates of its member Areas. An Area that is not loaded shows the count as unknown, a new Area after it is saved. **Restore default selection** selects the defaults again; types that are no longer offered are kept. |
+| **Aggregating sensors** | Selection | see table above | Types to aggregate, in five collapsible groups with the number of selected types per group. The panel shows per type the aggregation method, how many suitable sources the Area has and the effective minimum. The counts come from the same source discovery the aggregates use, for the saved Area scope (included and excluded entities), and the section says so; after included or excluded entities are changed it notes that the counts follow after saving. A Meta Area counts the aggregates of its member Areas. An Area that is not loaded shows the count as unknown, a new Area after it is saved. **Restore default selection** selects the defaults again; types that are no longer offered are kept. |
 | **Minimum number of entities** | Integer | `2` | Minimum number of matching sources for a selected aggregate. Set to `1` to aggregate a single sensor. Aggregates another feature needs always use one. |
 | **Illuminance threshold** | Integer | `0` (disabled) | Creates an informational [threshold](https://www.home-assistant.io/integrations/threshold/) sensor of device class `light` on the illuminance aggregate. Area brightness (`dark`/`bright`) and light control do not read it; they use the numeric Area illuminance sensor and the Light Lux limits (see [Area states](../concepts/area-states.md#secondary-states)). |
 | **Threshold sensor hysteresis** | Integer | `0` | [Hysteresis](https://www.home-assistant.io/integrations/threshold/#hysteresis) of the threshold sensor, in percent of the threshold. |
@@ -82,6 +82,14 @@ A Meta Area (interior, exterior, global, floors) aggregates the aggregates of it
 - **Behaviour change:** the air pollutant aggregates (CO₂, CO, PM2.5, PM10, VOC) now report the highest source value instead of the average. Automations with fixed limits react earlier, and fan control that tracks one of these classes switches on the highest room value; long-term statistics show a step at the update.
 - Aggregates another feature needs (Wasp in a Box, fan control, illuminance threshold) are now created from one suitable source, also when the minimum is higher. Such an Area can get an aggregate entity it did not have before.
 - New Areas use the reduced default selection; power and energy are off unless selected.
+
+### Downgrade
+
+Make a full Home Assistant backup before the update; restoring it is the only complete way back.
+
+- A downgrade to 1.7.0-rc.11 keeps working with the stored selections: Home Assistant runs the older migration, which only sets the entry back to version 2.11. The air pollutant aggregates return to the average, and aggregates that exist only because of the one-source rule disappear (their entities are removed by Home Assistant).
+- After an update again, an Area that was created or saved without touching the aggregate selection receives the former default selection (up to 22 sensor and 20 binary sensor types), because the migration treats it like an Area from before the update.
+- 1.6.18 cannot read the GlobalEntry of 1.7.0; downgrading below 1.7.0 needs the backup.
 
 ## 💡 Example use cases
 
