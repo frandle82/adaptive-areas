@@ -24,6 +24,16 @@ They can also be linked to an area's **secondary states** (e.g., `sleep`, `accen
 !!! warning
     🧠 To enable automation, turn on the `Light Control ($Area)` switch created by Adaptive Areas.
 
+## 🖥️ Configuring light control in the dashboard
+
+In the Area editor, the section **Light control** combines the former light automation (brightness limits) and the light groups. Both are still switched on separately under *General → Features* ("Light control: brightness limits" and "Light control: light groups"). Nothing is enabled automatically, and collapsing the section or a group changes neither the activation nor any entered value.
+
+- **General settings:** the brightness source (Area illuminance sensor), the brightness limits (threshold and hysteresis in %) with a scale that shows *dark*, *in between* and *bright*, and the accent state entity.
+- **Brightness limits:** *dark* is at or below the lower limit, *bright* at or above the upper limit. In between, the last known state is kept. Without a sensor value, without limits, or in between without an earlier state (for example after a restart), the brightness is *unknown*, and unknown is never treated as dark or bright. Stored limits also apply while the brightness limits are switched off.
+- **Light groups (ceiling, accent, task, sleep):** each group is collapsible and shows its name, the number of lights, whether it is configured and its brightness mode. Inside, the order is: assigned lights, brightness dependency, activating area states, blocking area states and a summary of the resulting behaviour.
+- **Summary:** a description of the form values only. It runs no decision logic and sends no request; the runtime behaviour is the one described below.
+- **Total lighting (ALL):** has no settings. It switches the lights off together when the Area is vacated and never switches on automatically.
+
 ## ⚙️ Configuration Options
 
 | Option                              | Type             | Default      | Description                                                                                      |
