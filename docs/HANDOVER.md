@@ -1,5 +1,10 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (Lichtsteuerung Phase 1, 1.7.0-rc.13, 2026-12-02)
+
+- Freeze nur für Phase 1 aufgehoben (Freigabe Andreas): Lichtautomatik und Lichtgruppen sind im Bereichseditor ein gemeinsamer, einklappbarer Abschnitt „Lichtsteuerung“. Nur Panel und Dashboard-Texte; Laufzeitsteuerung unverändert. Details: `CURRENT_STATE.md`.
+- Nach der Veröffentlichung von rc.13 gilt wieder der Freeze bis zur praktischen HAOS-Abnahme; die offenen Punkte aus RC.12 bleiben bestehen.
+
 ## Fortsetzungspunkt (Aggregations-Redesign für 1.7.0-rc.12, 2026-12-01)
 
 - Freeze für das Aggregations-Redesign aufgehoben (Freigabe Andreas); umgesetzt auf `fix/1.7.0-completion` in vier Commits plus Doku. Der Cold-Start-Fix (`101a605`) ist unverändert enthalten.

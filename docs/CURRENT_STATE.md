@@ -1,5 +1,13 @@
 # Current state
 
+## Light control configuration (planned for 1.7.0-rc.13, 2026-12-02)
+
+- Panel and dashboard texts only (`203189d` and follow-ups); `light.py`, `light_transition.py`, ownership, entity IDs and stored options are untouched. `light` and `light_groups` stay separate features with their own switches under General → Features; nothing is enabled by the update.
+- Area editor, section "Light control": one collapsible block. General settings (brightness source, brightness limits with a scale, accent state), then four collapsible light groups (name, light count, configuration state, brightness mode) with the order lights, brightness mode, activation, blocking, summary. The summary and the chips are filled from the form values by `_lightGroupsRefresh`; there is no second decision logic and no WebSocket request.
+- Explanations follow `helpers/light_transition.py` and `helpers/brightness.py`: decisions on transitions only, vacancy switches off in every mode, bright switches off in `turn_off` and `dark_on_bright_off`, unknown brightness never switches on in `require_dark` and `dark_on_bright_off`, a blocking or non-matching activation state switches off and never on, a manual override ends on CLEAR or an active blocker, the ALL group switches off only. Brightness limits also apply while the `light` feature is off (parked configuration).
+- Tests: browser checks LC1 to LC5 in `tests/frontend/run.mjs` (479 checks).
+- Open: practical HAOS acceptance (RC.12 points and the light configuration).
+
 ## Aggregating sensors rework (unreleased, planned for 1.7.0-rc.12, 2026-12-01)
 
 - Ported to `fix/1.7.0-completion` from the reference commits on `fix/light-manual-override-lifecycle` (backend of 1b57f93, e42bba8, 282d1de; the panel rebuilt for the rc.11 Area editor, not copied). 71a68e2 (Wasp in a Box own sources) was already in rc.11 and was not taken again.

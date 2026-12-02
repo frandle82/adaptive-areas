@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0-rc.13 - 2026-12-02
+
+Pre-release for practical validation. This is not a stable release. RC.13 reorganises the light configuration in the Area editor. The runtime light control, entity IDs, ownership rules and stored options are unchanged. The open acceptance points of RC.12 remain open.
+
+### Changed
+
+- **Light control (panel only):** light automation and light groups are shown as one collapsible section "Light control" in the Area editor. General settings come first (brightness source, brightness limits with a dark / in between / bright scale, accent state), followed by the four light groups. Each group is collapsible and shows its name, the number of lights, its configuration state and its brightness mode. Inside a group the order is: lights, brightness dependency, activating states, blocking states and a summary of the resulting switching behaviour that follows the form values immediately.
+- The four brightness modes have clearer names and explanations (English and German) that follow the implemented behaviour, including unknown brightness and the manual override.
+- Blocking area states are listed with translated names.
+- The total lighting (ALL) is explained in its own block.
+- The internal keys `light` and `light_groups` stay. Each function is still switched on separately under General → Features; no function is enabled by this update. Collapsing the section or a group keeps all unsaved changes.
+
 ## 1.7.0-rc.12 - 2026-12-01
 
 Pre-release for practical validation. This is not a stable release. RC.12 fixes the panel cold start, reworks the aggregating sensors (grouped selection of 22 types, configuration version 2.12) and fixes the energy aggregate unit, the statistical attributes and aggregates that appear at runtime. Tested automatically with Home Assistant 2026.10.4; compatibility with the Home Assistant beta is not tested. The practical acceptance on Home Assistant OS is pending.
