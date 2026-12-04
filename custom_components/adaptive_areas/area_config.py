@@ -335,7 +335,10 @@ def available_areas(hass: HomeAssistant) -> list[dict[str, str]]:
 
 
 async def async_create_area(
-    hass: HomeAssistant, area_id: str, updates: Mapping[str, Any]
+    hass: HomeAssistant,
+    area_id: str,
+    updates: Mapping[str, Any],
+    details: dict[str, dict[str, str]] | None = None,
 ) -> tuple[ConfigEntry | None, dict[str, str]]:
     """Create one regular Area in the unique GlobalEntry container."""
     entries = get_global_entries(hass)
@@ -366,6 +369,18 @@ async def async_create_area(
     stamp_climate_units(hass, defaults.get(CONF_ENABLED_FEATURES))
     if errors := climate_profile_errors(hass, {}, defaults.get(CONF_ENABLED_FEATURES)):
         return None, errors
+    # A new Area must not take a lamp that another Area already controls.
+    if CONF_FEATURE_LIGHT_GROUPS in (updates.get(CONF_ENABLED_FEATURES) or {}):
+        problem = light_group_ownership_problem(
+            hass,
+            f"{entry.entry_id}/{area_id}",
+            defaults[CONF_ENABLED_FEATURES].get(CONF_FEATURE_LIGHT_GROUPS) or {},
+        )
+        if problem is not None:
+            key, error, placeholders = problem
+            if details is not None:
+                details[key] = placeholders
+            return None, {key: error}
     data = {**defaults, CONF_ID: area_id, CONF_NAME: area.name}
     areas[area_id] = data
     hass.config_entries.async_update_entry(
@@ -542,9 +557,10 @@ async def async_update_area(
     validated.pop(CONF_ID, None)
     validated.pop(CONF_NAME, None)
     # Same ownership rule as the options flow: a light belongs to one individual group only,
-    # within one Area and across all Areas. Checked only when the light groups are saved, so
-    # unrelated edits never fail on a light that Home Assistant no longer knows.
-    # Refused saves leave the stored config untouched.
+    # within one Area and across all Areas. Only what this save changes is refused, so stored
+    # conflicts and unreadable entries never block independent edits or repairs. The panel
+    # sends the whole feature map on every save. Refused saves leave the stored config
+    # untouched.
     submitted = updates.get(CONF_ENABLED_FEATURES) or {}
     if CONF_FEATURE_LIGHT_GROUPS in submitted:
         # A configured group member (also a nested native group) must not switch an

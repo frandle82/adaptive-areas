@@ -128,6 +128,28 @@ def find_ownership_conflicts(
     ]
 
 
+def new_ownership_conflicts(
+    before: Mapping[str, Mapping[str, object]],
+    after: Mapping[str, Mapping[str, object]],
+    group_members: Mapping[str, Iterable[str]] | None = None,
+) -> list[OwnershipConflict]:
+    """Return the conflicts of `after` that `before` did not already contain.
+
+    A conflict is new or worsened when a place controls a shared lamp that did not control
+    it before. Unchanged, reduced and removed conflicts are not returned. Both snapshots are
+    resolved with the same `group_members`.
+    """
+    held = {
+        conflict.light: set(conflict.areas)
+        for conflict in find_ownership_conflicts(before, group_members)
+    }
+    return [
+        conflict
+        for conflict in find_ownership_conflicts(after, group_members)
+        if not set(conflict.areas) <= held.get(conflict.light, set())
+    ]
+
+
 def describe(conflicts: Iterable[OwnershipConflict]) -> list[str]:
     """Human-readable diagnosis lines (no personal data, entity and area ids only)."""
     return [

@@ -1,8 +1,8 @@
 """Runtime enforcement of light ownership for stored configurations.
 
 Product rule: a physical light is an automatically controlled member of at most one Area.
-The options flow refuses new conflicts. A configuration stored before that rule can still
-contain one, so the automatic paths ask this module on every command:
+Saving refuses new or worsened conflicts. A configuration stored before that rule, or
+changed outside Adaptive Areas, can still contain one, so the automatic paths ask this module on every command:
 
 - A conflicted light is never controlled automatically.
 - A light group with a conflicted member is suppressed as one unit. It is never split into
@@ -35,10 +35,12 @@ from homeassistant.helpers.entity_registry import async_get as entityreg_async_g
 from custom_components.adaptive_areas.helpers.light_ownership import (
     GROUP_MEMBER_KEYS,
     OwnershipConflict,
+    controllable_members,
     describe,
     expand_members,
     find_ownership_conflicts,
     group_units,
+    new_ownership_conflicts,
     ownership_conflict_error,
     resolve_group_tree,
 )
@@ -85,36 +87,39 @@ def light_group_configs_of_entry(entry) -> dict[str, dict]:
     }
 
 
-def _owner_details(hass, light, key, areas, members, own_key):
-    """Owning group key and placeholders: the first other (Area, group) that reaches the lamp.
+def _owner_details(
+    hass: HomeAssistant, conflict: OwnershipConflict, own_key: str, saved_unit: str
+) -> tuple[str, dict[str, str]]:
+    """Return (owning group key, placeholders) for the message about a refused save.
 
-    The message names the group that already holds the lamp, not the one being saved.
+    `conflict.areas` holds "<area key>#<group key>" units resolved to physical lamps, so a
+    lamp reached through nested groups names its owner too. Another Area is preferred over
+    another group of the saving Area.
     """
-    area_registry = areareg_async_get(hass)
-    for area_key, groups in areas.items():
-        for group_key in GROUP_MEMBER_KEYS:
-            if (area_key, group_key) == (own_key, key):
-                continue
-            for item in _as_list(groups.get(group_key)):
-                item = str(item)
-                if light == item or light in members.get(item, []):
-                    area_id = area_key.split("/", 1)[-1]
-                    area = area_registry.async_get_area(area_id)
-                    return group_key, {
-                        "light": light,
-                        "area": area.name if area else area_id,
-                    }
-    return key, {"light": light, "area": ""}
+
+    def rank(unit: str) -> tuple[bool, str, int]:
+        area_key, group_key = unit.rsplit("#", 1)
+        return area_key == own_key, area_key, GROUP_MEMBER_KEYS.index(group_key)
+
+    owner = min((unit for unit in conflict.areas if unit != saved_unit), key=rank)
+    area_key, group_key = owner.rsplit("#", 1)
+    area_id = area_key.split("/", 1)[-1]
+    area = areareg_async_get(hass).async_get_area(area_id)
+    return group_key, {
+        "light": conflict.light,
+        "area": area.name if area else area_id,
+    }
 
 
 def light_group_ownership_problem(
     hass: HomeAssistant, own_key: str, own_groups: Mapping
 ) -> tuple[str, str, dict[str, str]] | None:
-    """Return (field key, error key, placeholders) if saving own_groups breaks ownership.
+    """Return (field key, error key, placeholders) if saving own_groups must be refused.
 
-    Checks every stored Area of every Config Entry (GlobalEntry included); own_key's stored
-    groups are replaced by own_groups. A group that cannot be resolved is an error, never
-    conflict-free. Nothing is stored here; the caller refuses the save.
+    Compares every stored Area of every Config Entry (GlobalEntry included) before and
+    after replacing own_key's groups. Refused is only what the save changes: a new or
+    worsened conflict, or newly added lamps that cannot be verified. Stored conflicts stay
+    saveable and are blocked at runtime. Nothing is stored or reassigned here.
     """
     areas: dict[str, dict] = {}
     own_before: dict = {}
@@ -124,6 +129,7 @@ def light_group_ownership_problem(
                 own_before = groups
             else:
                 areas[area_key] = groups
+    stored = {**areas, own_key: own_before}
     areas[own_key] = {
         key: own_groups[key] for key in GROUP_MEMBER_KEYS if key in own_groups
     }
@@ -131,22 +137,22 @@ def light_group_ownership_problem(
     members, unresolved, unknown = _resolve_stored(
         hass, _listed(areas) + _listed({own_key: own_before})
     )
-    fallback = next(
-        (key for key in GROUP_MEMBER_KEYS if key in own_groups), GROUP_MEMBER_KEYS[0]
-    )
-    conflicts = find_ownership_conflicts(group_units(areas), members)
+    units_before = group_units(stored)
+    conflicts = new_ownership_conflicts(units_before, group_units(areas), members)
     if conflicts:
-        light = conflicts[0].light
+        conflict = conflicts[0]
+        held = {
+            unit
+            for unit, groups in units_before.items()
+            if conflict.light in controllable_members(groups, members)
+        }
+        # Only the saving Area changes, so every new place of the lamp is one of its groups.
         key = next(
-            (
-                k
-                for k in GROUP_MEMBER_KEYS
-                if light in _as_list(own_groups.get(k))
-                or light in members.get(light, [])
-            ),
-            fallback,
+            key
+            for key in GROUP_MEMBER_KEYS
+            if f"{own_key}#{key}" in conflict.areas and f"{own_key}#{key}" not in held
         )
-        owner, details = _owner_details(hass, light, key, areas, members, own_key)
+        owner, details = _owner_details(hass, conflict, own_key, f"{own_key}#{key}")
         return key, ownership_conflict_error(owner), details
     return _unverifiable_save(
         own_before,

@@ -77,6 +77,8 @@ async def test_update_area_two_fields_persist_together(hass) -> None:
     entry = flow["result"]
     await hass.async_block_till_done()
     hass.states.async_set("weather.home", "sunny")
+    # Creating an Area checks light ownership, so its configured lamp has to exist.
+    hass.states.async_set("light.mock_light_1", "off")
     hass.states.async_set(
         "sensor.outdoor_lux",
         "unavailable",
