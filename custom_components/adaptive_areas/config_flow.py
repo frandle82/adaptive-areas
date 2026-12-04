@@ -56,6 +56,7 @@ from .const import (
     BUILTIN_AREA_STATES,
     CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT,
     CLIMATE_CONTROL_FEATURE_SCHEMA_PRESET_SELECT,
+    CLIMATE_CONTROL_PROFILE_KEYS,
     CONF_ACCENT_ENTITY,
     CONF_ACCENT_LIGHTS,
     CONF_ACCENT_LIGHTS_ACTIVATION,
@@ -1770,13 +1771,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         if not entity_object:
             return self.async_abort(reason="invalid_entity")
 
-        if (
-            not entity_object.capabilities
-            or ATTR_PRESET_MODES not in entity_object.capabilities
-        ):
-            return self.async_abort(reason="climate_no_preset_support")
-
-        available_preset_modes = entity_object.capabilities[ATTR_PRESET_MODES]
+        available_preset_modes = list(
+            (entity_object.capabilities or {}).get(ATTR_PRESET_MODES) or []
+        )
         _LOGGER.debug(
             "OptionsFlow (%s): Available preset modes for %s: %s",
             self.area.name,
@@ -1784,49 +1781,62 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             str(available_preset_modes),
         )
 
+        # Only preset assignments that take effect are edited here. "No change" and
+        # individual profiles are edited in the panel; the form leaves them and their
+        # stored preset untouched. A device without presets only has the delay.
+        stored = self.area_options[CONF_ENABLED_FEATURES][
+            AdaptiveAreasFeatures.CLIMATE_CONTROL
+        ]
+        preset_keys = [
+            preset_key
+            for preset_key, profile_key in zip(
+                (
+                    CONF_CLIMATE_CONTROL_PRESET_CLEAR,
+                    CONF_CLIMATE_CONTROL_PRESET_OCCUPIED,
+                    CONF_CLIMATE_CONTROL_PRESET_EXTENDED,
+                    CONF_CLIMATE_CONTROL_PRESET_SLEEP,
+                ),
+                CLIMATE_CONTROL_PROFILE_KEYS,
+            )
+            if available_preset_modes
+            and not (stored.get(profile_key) or {}).get("type")
+        ]
+        offered = {*preset_keys, CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD}
+        options = [option for option in OPTIONS_CLIMATE_CONTROL if option[0] in offered]
+        schema = vol.Schema(
+            {
+                marker: validator
+                for marker, validator in (
+                    CLIMATE_CONTROL_FEATURE_SCHEMA_PRESET_SELECT.schema.items()
+                )
+                if str(marker) in offered
+            },
+            extra=vol.REMOVE_EXTRA,
+        )
+
         selectors = {
-            CONF_CLIMATE_CONTROL_PRESET_CLEAR: self._build_selector_select(
+            preset_key: self._build_selector_select(
                 EMPTY_ENTRY + available_preset_modes,
                 translation_key=SelectorTranslationKeys.CLIMATE_PRESET_LIST,
-            ),
-            CONF_CLIMATE_CONTROL_PRESET_OCCUPIED: self._build_selector_select(
-                EMPTY_ENTRY + available_preset_modes,
-                translation_key=SelectorTranslationKeys.CLIMATE_PRESET_LIST,
-            ),
-            CONF_CLIMATE_CONTROL_PRESET_SLEEP: self._build_selector_select(
-                EMPTY_ENTRY + available_preset_modes,
-                translation_key=SelectorTranslationKeys.CLIMATE_PRESET_LIST,
-            ),
-            CONF_CLIMATE_CONTROL_PRESET_EXTENDED: self._build_selector_select(
-                EMPTY_ENTRY + available_preset_modes,
-                translation_key=SelectorTranslationKeys.CLIMATE_PRESET_LIST,
-            ),
-            CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD: self._build_selector_number(
-                unit_of_measurement="minutes"
-            ),
+            )
+            for preset_key in preset_keys
         }
+        selectors[CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD] = (
+            self._build_selector_number(unit_of_measurement="minutes")
+        )
+        dynamic_validators = {
+            preset_key: vol.In(EMPTY_ENTRY + available_preset_modes)
+            for preset_key in preset_keys
+        }
+        dynamic_validators[CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD] = cv.positive_int
 
         return await self.do_feature_config(
             name=CONF_FEATURE_CLIMATE_CONTROL,
             step_name="feature_conf_climate_control_select_presets",
-            options=OPTIONS_CLIMATE_CONTROL,
-            custom_schema=CLIMATE_CONTROL_FEATURE_SCHEMA_PRESET_SELECT,
+            options=options,
+            custom_schema=schema,
             merge_options=True,
-            dynamic_validators={
-                CONF_CLIMATE_CONTROL_PRESET_CLEAR: vol.In(
-                    EMPTY_ENTRY + available_preset_modes
-                ),
-                CONF_CLIMATE_CONTROL_PRESET_OCCUPIED: vol.In(
-                    EMPTY_ENTRY + available_preset_modes
-                ),
-                CONF_CLIMATE_CONTROL_PRESET_SLEEP: vol.In(
-                    EMPTY_ENTRY + available_preset_modes
-                ),
-                CONF_CLIMATE_CONTROL_PRESET_EXTENDED: vol.In(
-                    EMPTY_ENTRY + available_preset_modes
-                ),
-                CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD: cv.positive_int,
-            },
+            dynamic_validators=dynamic_validators,
             selectors=selectors,
             user_input=user_input,
         )
