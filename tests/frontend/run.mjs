@@ -144,7 +144,9 @@ const check = (name, pass, detail = "") => {
 };
 
 // The configuration view opens an Area directly. Choosing an Area in the selector (re)opens it from the loaded configuration, like the former edit button.
-const selectArea = (id) => `(() => { const s = document.querySelector("adaptive-areas-panel [data-area-select]"); if (s) { s.value = ${JSON.stringify("ID")}; s.dispatchEvent(new Event("change", { bubbles: true })); } return true; })()`.replaceAll('"ID"', JSON.stringify(id));
+// Choosing the Area that is already shown reopens it from the loaded data (as the former
+// select's change event did); a user click on the current field does nothing.
+const selectArea = (id) => `(() => { const p = document.querySelector("adaptive-areas-panel"); const b = p?.querySelector('[data-area-pick="ID"]'); if (!b) return true; if (b.getAttribute("aria-current") !== "true") { b.click(); return true; } if (p._confirmAreaLeave()) { const area = p._data.config.areas.find((item) => item.area_id === "ID"); p._ui.editing = null; p._openArea(area); } return true; })()`.replaceAll("ID", id);
 
 async function clickByText(browser, label) {
   return browser.evaluate(`(() => { const b = [...document.querySelectorAll("adaptive-areas-panel button, adaptive-areas-panel [role=tab], adaptive-areas-panel a")].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
@@ -443,7 +445,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
@@ -463,7 +465,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
@@ -563,7 +565,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   const serverTimeout = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._data.config.areas.find((a) => a.area_id === "kitchen").options.clear_timeout ?? null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
@@ -582,7 +584,7 @@ async function regression(browser) {
   const b04e = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); return { form: document.querySelector("adaptive-areas-panel input[name=clear_timeout]")?.value, config: p._data.config.areas.find((a) => a.area_id === "kitchen").options.clear_timeout ?? null, editingKeys: Object.keys(p._ui.editing || {}).sort() }; })()`);
   check("B04e 'use server values' replaces the draft without mutating the loaded configuration", b04e.form === "77" && b04e.config === serverTimeout && JSON.stringify(b04e.editingKeys) === JSON.stringify(["area_id", "create", "name"]), JSON.stringify(b04e));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cancel]").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   const afterCancel = await browser.evaluate(`(() => { const d = document.querySelector("adaptive-areas-panel")._drafts.area; return JSON.stringify({ areaId: d.areaId, same: JSON.stringify(d.draft) === JSON.stringify(d.original), conflict: d.conflict, saving: d.saving }); })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
@@ -606,7 +608,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "6"; i.dispatchEvent(new Event("input", { bubbles: true })); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.clear_timeout = 88; document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
@@ -622,7 +624,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/get_area_configuration" ? Promise.reject(new Error("check failed")) : orig(msg); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); setTimeout(() => { h.callWS = orig; }, 200); return true; })()`);
@@ -701,7 +703,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel input[name=clear_timeout]") !== null`);
   await browser.evaluate(`(() => { const i = document.querySelector("adaptive-areas-panel input[name=clear_timeout]"); i.value = "13"; i.dispatchEvent(new Event("input", { bubbles: true })); const f = document.querySelector("adaptive-areas-panel select[name=type]"); f.focus(); window.__b10focusBefore = document.activeElement === f; window.__h.hass.__emitEvent({ areas_changed: true }); return true; })()`);
@@ -752,7 +754,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const r04a = await browser.evaluate(`(async () => { const h = window.__h.hass; const orig = h.callWS.bind(h); let n = 0; h.callWS = (msg) => { if (msg.type !== "adaptive_areas/update_area") return orig(msg); n += 1; const call = n; return new Promise((res) => setTimeout(() => res(orig(msg)), 300)); }; const form = document.querySelector("adaptive-areas-panel form[data-area-form]"); form.requestSubmit(); form.requestSubmit(); await new Promise((r) => setTimeout(r, 30)); document.querySelector("adaptive-areas-panel form[data-area-form]")?.requestSubmit(); await new Promise((r) => setTimeout(r, 600)); return { updates: window.__h.hass.__state.calls.filter((c) => c === "adaptive_areas/update_area").length, saving: document.querySelector("adaptive-areas-panel")._drafts.area.saving }; })()`);
@@ -760,7 +762,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const r04b = await browser.evaluate(`(async () => { const p = document.querySelector("adaptive-areas-panel"); const h = window.__h.hass; const orig = h.callWS.bind(h); let n = 0; h.callWS = (msg) => { if (msg.type !== "adaptive_areas/update_area") return orig(msg); n += 1; const call = n; return new Promise((_, rej) => setTimeout(() => rej(new Error(\"zz-late-save-error\")), 300)); }; document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); await new Promise((r) => setTimeout(r, 50)); const next = AAHarness.createHass({ admin: false, language: "en", states: {}, fixtures: { overview: window.__fixtures.overviewUser, area: window.__fixtures.areaUser, config: window.__fixtures.config, global: window.__fixtures.global, light: window.__fixtures.light, climate: window.__fixtures.climate, trace: window.__fixtures.trace, diagnostics: window.__fixtures.diagnostics } }); window.__h.hass = next; p.hass = next; await new Promise((r) => setTimeout(r, 500)); return { error: p._errors.form, editing: p._ui.editing, draft: p._drafts.area.draft, text: p.textContent.includes("zz-late-save-error") }; })()`);
@@ -790,7 +792,7 @@ async function regression(browser) {
   const an4 = await browser.evaluate(`window.__av`);
   check("AN4 visiting the analysis sends no configuration write", an4 === 0, String(an4));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-tab=areas]").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`, 4000).catch(() => {});
   const av6 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); return { threshold: f.elements.namedItem("light:threshold")?.value ?? null, hysteresis: f.elements.namedItem("light:hysteresis")?.value ?? null, preset: f.elements.namedItem("climate:preset_occupied").value }; })()`);
@@ -800,7 +802,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90, turn_off_above: 110 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -810,7 +812,7 @@ async function regression(browser) {
   await sleep(200);
   const h2 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate?.features?.light ?? null`);
   check("H2 saving without changing the pair keeps the stored limits exactly (no rounding or rewrite)", h2 === null || (h2.turn_on_below === 90 && h2.turn_off_above === 110), JSON.stringify(h2));
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`, 4000).catch(() => {});
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`, 4000).catch(() => {});
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const widths = [];
@@ -830,7 +832,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 110, turn_off_above: 90 } })); const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(st.config)); window.__h.hass.__state.lastAreaUpdate = undefined; return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -845,7 +847,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90, turn_off_above: 110 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -868,7 +870,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90.3, turn_off_above: 110.1 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -878,7 +880,7 @@ async function regression(browser) {
   await sleep(200);
   const hx2 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate?.features?.light ?? null`);
   check("HX2 saving the unchanged float pair sends exactly 90.3 and 110.1", hx2 === null || (hx2.turn_on_below === 90.3 && hx2.turn_off_above === 110.1), JSON.stringify(hx2));
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`, 4000).catch(() => {});
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`, 4000).catch(() => {});
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("light:hysteresis").value = ""; window.__h.hass.__state.lastAreaUpdate = undefined; f.requestSubmit(); return true; })()`);
@@ -921,7 +923,7 @@ async function regression(browser) {
     await browser.evaluate(mountCode({ admin: true, language: "en", states }));
     await waitFor(browser, `${text()}.includes("Connected")`);
     await clickByText(browser, "Configuration");
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: ${on}, turn_off_above: ${off} } })); document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -984,7 +986,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 90, turn_off_above: 110 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(st.config)); window.__h.hass.__state.lastAreaUpdate = undefined; return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light-group='overhead']") !== null`);
@@ -1302,7 +1304,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); const o = st.config.areas[0].options; o.room_category = "living_sedentary"; o.area_temperature_sensor = "sensor.area_temp"; o.outdoor_temperature_entity = "sensor.outdoor"; o.relevant_windows = ["binary_sensor.window"]; o.passive_cooling_temperature_difference = 2; o.ventilation_fans = ["fan.vent"]; p._data.config = JSON.parse(JSON.stringify(st.config)); p._render(); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] select[name=room_category]") !== null`);
@@ -1328,7 +1330,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; const st = h.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.area_temperature_sensor = "sensor.office_temp"; const p = document.querySelector("adaptive-areas-panel"); p._data.config = JSON.parse(JSON.stringify(st.config)); if (p._drafts.area.draft) { p._drafts.area.draft.area_temperature_sensor = "sensor.office_temp"; p._drafts.area.original.area_temperature_sensor = "sensor.office_temp"; } h.states = Object.assign({}, h.states, { "sensor.kitchen_temp": { state: "21", attributes: { friendly_name: "Kitchen temperature" } }, "sensor.office_temp": { state: "20", attributes: { friendly_name: "Office temperature" } }, "sensor.dev_temp": { state: "22", attributes: { friendly_name: "Device temperature" } }, "sensor.loose_temp": { state: "19", attributes: { friendly_name: "Loose temperature" } } }); h.entities = { "sensor.kitchen_temp": { area_id: "kitchen", device_id: null }, "sensor.office_temp": { area_id: "office", device_id: null }, "sensor.dev_temp": { area_id: null, device_id: "dev1" }, "sensor.loose_temp": { area_id: null, device_id: null } }; h.devices = { dev1: { area_id: "kitchen" } }; p._render(); return true; })()`);
@@ -1353,7 +1355,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200, vacancy_delay: 30 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: ["sleep"], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -1382,7 +1384,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
@@ -1396,7 +1398,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
@@ -1421,12 +1423,12 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("clear_timeout").value = "11"; f.requestSubmit(); return true; })()`);
   await sleep(300);
-  const n1 = await browser.evaluate(`({ editorOpen: document.querySelector("adaptive-areas-panel form[data-area-form]") !== null, area: document.querySelector("adaptive-areas-panel [data-area-select]")?.value ?? null, value: document.querySelector("adaptive-areas-panel input[name=clear_timeout]")?.value ?? null, clean: document.querySelector("adaptive-areas-panel [data-save-area]")?.disabled === true && document.querySelector("adaptive-areas-panel")._areaDirty() === false, saved: window.__h.hass.__state.lastAreaUpdate?.clear_timeout ?? null })`);
+  const n1 = await browser.evaluate(`({ editorOpen: document.querySelector("adaptive-areas-panel form[data-area-form]") !== null, area: document.querySelector('adaptive-areas-panel [data-area-pick][aria-current="true"]')?.dataset.areaPick ?? null, value: document.querySelector("adaptive-areas-panel input[name=clear_timeout]")?.value ?? null, clean: document.querySelector("adaptive-areas-panel [data-save-area]")?.disabled === true && document.querySelector("adaptive-areas-panel")._areaDirty() === false, saved: window.__h.hass.__state.lastAreaUpdate?.clear_timeout ?? null })`);
   check("N1 after a successful save the editor stays on the saved Area, reloaded from the server, with nothing left to save", n1.saved === 11 && n1.editorOpen === true && n1.area === "kitchen" && n1.clean === true, JSON.stringify(n1));
 
   // GL-series (step 6.7): global entity fields follow the backend validation rules
@@ -1465,7 +1467,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const h = window.__h.hass; h.states = Object.assign({}, h.states, { "sensor.own_office": { state: "20", attributes: { friendly_name: "Own office sensor" } }, "sensor.kitchen_dev": { state: "21", attributes: { friendly_name: "Kitchen device sensor" } } }); h.entities = { "sensor.own_office": { area_id: "office", device_id: "devk" }, "sensor.kitchen_dev": { area_id: null, device_id: "devk" } }; h.devices = { devk: { area_id: "kitchen" } }; return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
@@ -1476,7 +1478,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
@@ -1498,7 +1500,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
@@ -1510,7 +1512,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, climate_control: { entity_id: "climate.kitchen", preset_clear: "off", preset_occupied: "comfort", preset_sleep: "sleep", preset_extended: "eco", climate_occupancy_threshold: 5 } })); p._hass.states = { ...(p._hass.states || {}), "climate.kitchen": { entity_id: "climate.kitchen", state: "heat", attributes: { friendly_name: "climate.kitchen", preset_modes: ["off", "comfort", "home", "away", "sleep", "eco", "boost"] } } }; p._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-climate]") !== null`);
@@ -1526,19 +1528,19 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const v1 = await browser.evaluate(`(() => { const txt = document.querySelector("adaptive-areas-panel form[data-area-form]").textContent; return { leaks: ["Entitäten", "Anwesenheit", "Registry", "Diagnose-Entitäten", "Bestätigende", "Bereichsklima", "Klimasteuerung", "Lichtautomatik", "Lichtgruppen", "Aggregierte", "Reinigungstracker", "Schlafzustand", "Erweiterter", "Dunkelzustand", "Akzentzustand", "Bereichstemperatur"].filter((w) => txt.includes(w)) }; })()`);
   check("V1a English editor shows no German labels", v1.leaks.length === 0, JSON.stringify(v1));
-  const v2 = await browser.evaluate(`(() => { const h = document.querySelector("adaptive-areas-panel [data-area-select]")?.selectedOptions[0]?.textContent || ""; return { heading: h, names: (document.querySelector("adaptive-areas-panel form[data-area-form]").textContent.match(/Kitchen/g) || []).length, strongLines: document.querySelectorAll("adaptive-areas-panel form[data-area-form] strong").length }; })()`);
+  const v2 = await browser.evaluate(`(() => { const h = document.querySelector('adaptive-areas-panel [data-area-pick][aria-current="true"]')?.textContent || ""; return { heading: h, names: (document.querySelector("adaptive-areas-panel form[data-area-form]").textContent.match(/Kitchen/g) || []).length, strongLines: document.querySelectorAll("adaptive-areas-panel form[data-area-form] strong").length }; })()`);
   check("V1b the Area selector names the Area once and no repeated name line is shown", v2.heading.startsWith("Kitchen") && v2.names === 0 && v2.strongLines === 0, JSON.stringify(v2));
   const v3 = await browser.evaluate(`(() => { const txt = document.querySelector("adaptive-areas-panel form[data-area-form]").textContent; return { analysis: txt.includes("Include entities in analysis"), presence: txt.includes("Presence release entities"), sleep: txt.includes("Entity for sleep state") }; })()`);
   check("V1c English labels for analysis, presence release and secondary states", v3.analysis && v3.presence && v3.sleep, JSON.stringify(v3));
   await browser.evaluate(mountCode({ admin: true, language: "de", states }));
   await waitFor(browser, `${text()}.includes("Verbunden")`);
   await clickByText(browser, "Konfiguration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const v4 = await browser.evaluate(`(() => { const txt = document.querySelector("adaptive-areas-panel form[data-area-form]").textContent; return { analysis: txt.includes("Entitäten in die Analyse einschließen"), presence: txt.includes("Anwesenheitsfreigabe"), sleep: txt.includes("Entität für Schlafzustand"), english: txt.includes("Include entities in analysis") }; })()`);
@@ -1632,7 +1634,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel .tabs [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='name']") || document.querySelector("adaptive-areas-panel form[data-area-form] input"); input.value = "V05 draft"; input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
@@ -1660,7 +1662,7 @@ async function regression(browser) {
     await waitFor(browser, `${text()}.includes("Connected")`);
     await browser.evaluate(`(() => { window.__dgAsk = 0; window.__dgAnswer = false; window.confirm = (message) => { window.__dgAsk += 1; window.__dgMessage = message; return window.__dgAnswer; }; return true; })()`);
     await browser.evaluate(`(() => { const nav = document.querySelector("adaptive-areas-panel nav [data-tab='areas']"); nav.click(); return true; })()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   };
@@ -1685,7 +1687,7 @@ async function regression(browser) {
   const dg3a = await browser.evaluate(dgState);
   check("DG3a confirming the discard switches the view and asks once", dg3a.ask === 2 && dg3a.tabSelected === "dashboard", JSON.stringify(dg3a));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const dg3b = await browser.evaluate(dgState);
@@ -1763,7 +1765,7 @@ async function regression(browser) {
   await new Promise((resolve) => setTimeout(resolve, 400));
   const v7g = await browser.evaluate(`(() => ({ tabSelected: document.querySelector("adaptive-areas-panel nav [data-tab][aria-selected='true']")?.dataset.tab || null, editorOpen: !!document.querySelector("adaptive-areas-panel form[data-area-form]"), lateText: document.querySelector("adaptive-areas-panel")?.textContent.includes("late error") || false, errorTag: !!document.querySelector("adaptive-areas-panel [data-cfg-nav][data-has-error]") }))()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const v7g2 = await browser.evaluate(`(() => ({ errorLeak: document.querySelector("adaptive-areas-panel")?.textContent.includes("late error") || false, errorTag: !!document.querySelector("adaptive-areas-panel [data-cfg-nav][data-has-error]") }))()`);
@@ -1947,7 +1949,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel [data-cfg-nav='presence']").click(); const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "11"; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); return true; })()`);
@@ -1977,7 +1979,7 @@ async function regression(browser) {
     await browser.evaluate(mountCode({ admin: true, language, states }));
     await waitFor(browser, `/Connected|Verbunden/.test(${text()})`);
     await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("${BR_FORM}") !== null`);
   };
@@ -1986,7 +1988,7 @@ async function regression(browser) {
     await browser.evaluate(`(() => { window.confirm = () => true; document.querySelector("adaptive-areas-panel form[data-area-form] [data-cancel]")?.click(); return true; })()`);
     await sleep(200);
     await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel nav [data-tab='areas']")?.click(); return true; })()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`, 4000).catch(async () => {
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`, 4000).catch(async () => {
       const dump = await browser.evaluate(`(document.querySelector("adaptive-areas-panel")?.textContent || "").replace(/\\s+/g, " ").slice(0, 400)`);
       throw new Error("brReopen: no Area list. Panel text: " + dump);
     });
@@ -2157,7 +2159,7 @@ async function regression(browser) {
     await browser.evaluate(mountCode({ admin: true, language: "en", states: BR_STATES }));
     await waitFor(browser, `/Connected|Verbunden/.test(${text()})`);
     await clickByText(browser, "Configuration");
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = { light: { turn_on_below: 90, turn_off_above: 110 } }; document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `document.querySelector("${BR_FORM} [data-light]") !== null`);
@@ -2254,7 +2256,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states: dg7jStates }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='areas']").click()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] aa-entity-picker[name='include_entities']") !== null`);
   // saved list in another order than the editor delivers it (as stored by Home Assistant)
@@ -2339,9 +2341,9 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states: lockStates }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas[0].options.features = JSON.parse(JSON.stringify({ light: { turn_on_below: 50, turn_off_above: 200 }, light_groups: { overhead_lights: ["light.ceiling"], overhead_lights_activation: "occupied", overhead_lights_blocking_states: [], overhead_lights_brightness: "require_dark", sleep_lights: ["light.bed"], sleep_lights_activation: "sleep", sleep_lights_blocking_states: [], sleep_lights_brightness: "ignore", accent_lights: [], accent_lights_activation: "disabled", accent_lights_blocking_states: [], accent_lights_brightness: "require_dark", task_lights: [], task_lights_activation: "disabled", task_lights_blocking_states: [], task_lights_brightness: "require_dark" } })); document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const pickerOption = (picker, id) => `(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const pk = f.querySelector('aa-entity-picker[name="light_group:${picker}_lights"]'); pk._open = true; pk._query = ""; pk._render(); const o = [...pk.shadowRoot.querySelectorAll('[role="option"]')].find((x) => x.querySelector(".option-id")?.textContent === "${id}"); return o ? { blocked: o.dataset.blocked === "true", owner: o.querySelector(".option-blocked")?.textContent || "", ariaDisabled: o.getAttribute("aria-disabled") } : null; })()`;
@@ -2389,7 +2391,7 @@ async function regression(browser) {
   check("EM3 an unknown error code is shown as the code, not as an empty text", unknownCode === "no_such_code", String(unknownCode));
   // rejected save: the server refuses, the form shows the localized text, the stored configuration stays unchanged
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const eBefore = await browser.evaluate(`JSON.stringify(document.querySelector("adaptive-areas-panel")._data.config.areas)`);
@@ -2405,7 +2407,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
 }
 
 function stats(values) {
@@ -2518,7 +2520,7 @@ async function d02d03Regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const before = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const sec = (k) => f.querySelector('[data-feature-section="' + k + '"]'); return { hasClimateSection: !!sec("climate_control"), climateHidden: sec("climate_control")?.hidden ?? null, envHidden: f.querySelector('[data-feature-section="environment"]')?.hidden ?? null, draftHasEnvironment: Object.prototype.hasOwnProperty.call(p._drafts.area.draft?.features || {}, "environment"), sensorPicker: f.querySelector('aa-entity-picker[name="area_illuminance_sensor"]')?.getAttribute("device-class") ?? null, illuminancePickers: f.querySelectorAll('aa-entity-picker[name="area_illuminance_sensor"]').length, darkPickers: f.querySelectorAll('[name="dark_entity"]').length, lightPickers: f.querySelectorAll('[name^="light:illuminance"]').length, sensorDomain: f.querySelector('aa-entity-picker[name="area_illuminance_sensor"]')?.getAttribute("domain") ?? null, climateToggle: !!f.elements.namedItem("feature:climate_control"), draftHasClimate: Object.prototype.hasOwnProperty.call(p._drafts.area.draft?.features || {}, "climate_control"), updatesBefore: window.__h.hass.__state.calls.filter((c) => c.type === "adaptive_areas/update_area").length }; })()`);
@@ -2539,7 +2541,7 @@ async function d05Regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const d5 = await browser.evaluate(`(() => {
@@ -2589,7 +2591,7 @@ async function openRetained(browser, variant) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states: RETAINED_STATES, retained: variant }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea(RETAINED_AREA));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
 }
@@ -2717,7 +2719,7 @@ async function retainedRegression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en" }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `${RETAINED_FORM} !== null`);
   await browser.evaluate(setFeature("climate_control", true));
@@ -2807,7 +2809,7 @@ async function configPageRegression(browser) {
   check("CP5 every section has exactly one heading", cp1.titles >= cp1.available.length && (await browser.evaluate(`[...${F}.querySelectorAll("[data-cfg-sec]")].every((n) => n.querySelectorAll(".cfg-title").length === 1)`)), JSON.stringify(cp1));
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
   await sleep(150);
-  const cp6 = await browser.evaluate(`({ nav: getComputedStyle(document.querySelector("adaptive-areas-panel .cfg-nav")).display, tabs: document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]").length, gap: Math.round(${F}.getBoundingClientRect().top - document.querySelector("adaptive-areas-panel [data-area-select]").getBoundingClientRect().bottom), overflow: document.documentElement.scrollWidth - window.innerWidth })`);
+  const cp6 = await browser.evaluate(`({ nav: getComputedStyle(document.querySelector("adaptive-areas-panel .cfg-nav")).display, tabs: document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]").length, gap: Math.round(${F}.getBoundingClientRect().top - document.querySelector("adaptive-areas-panel [data-area-bar]").getBoundingClientRect().bottom), overflow: document.documentElement.scrollWidth - window.innerWidth })`);
   check("CP6 on a phone the sections follow the Area selection directly; the main navigation stays", cp6.nav === "none" && cp6.tabs >= 3 && cp6.gap >= 0 && cp6.gap <= 24 && cp6.overflow <= 0, JSON.stringify(cp6));
   const cp13 = await browser.evaluate(`(() => { window.scrollTo(0, 0); document.querySelector("adaptive-areas-panel")._goCfgSection("light"); return { head: Math.round(${sec("light")}.getBoundingClientRect().top), bar: Math.round(document.querySelector("adaptive-areas-panel .toolbar").getBoundingClientRect().bottom) }; })()`);
   check("CP13 on a phone a section that is jumped to (validation error) starts below the sticky toolbar", cp13.head >= cp13.bar, JSON.stringify(cp13));
@@ -2840,6 +2842,52 @@ async function configPageRegression(browser) {
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
+// AB-series (1.7.0-rc.16): the Area is chosen with fields grouped by floor; higher-level
+// Areas stand apart. Built from loaded data, no request, same unsaved-changes behaviour.
+async function areaBarRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const bar = `${P}.querySelector("[data-area-bar]")`;
+  const pick = (id) => `${bar}.querySelector('[data-area-pick="${id}"]')`;
+  const state = `(() => ({ groups: [...${bar}.querySelectorAll("[data-area-group]")].map((g) => ({ key: g.dataset.areaGroup, title: g.querySelector(".area-group-title").textContent, ids: [...g.querySelectorAll("[data-area-pick]")].map((b) => b.dataset.areaPick) })), current: [...${bar}.querySelectorAll('[aria-current="true"]')].map((b) => b.dataset.areaPick), editing: ${P}._ui.editing?.area_id, select: ${P}.querySelectorAll("select[data-area-select]").length }))()`;
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => {
+    const p = ${P};
+    const mk = (id, name, type, floor, floorName) => ({ config: { area_id: id, name, type, options: { type: type === "meta" ? "meta" : "interior", features: {}, secondary_states: {} } }, info: { id, name, type: type === "meta" ? "meta" : "area", floor_id: floor, floor_name: floorName } });
+    const list = [mk("global", "Global", "meta", null, null), mk("interior", "Interior", "meta", null, null), mk("upper", "Upper floor meta", "meta", "og", "Upper floor"), mk("bath", "Bathroom", "interior", "og", "Upper floor"), mk("bed", "Bedroom", "interior", "og", "Upper floor"), mk("hall", "Hall with a rather long display name for wrapping", "interior", "eg", "Ground floor"), mk("kitchen", "Kitchen", "interior", "eg", "Ground floor"), mk("shed", "Shed", "exterior", null, null)];
+    p._data.config = { ...p._data.config, areas: list.map((item) => item.config) };
+    p._data.overview = { ...p._data.overview, areas: list.map((item) => item.info) };
+    p._ui.editing = null; p._ui.cfgArea = "bath"; p._render(); return true;
+  })()`);
+  await sleep(150);
+  const ab1 = await browser.evaluate(state);
+  check("AB1 higher-level Areas come first, then floors in the overview order, Areas without a floor last; a floor meta Area leads its floor", JSON.stringify(ab1.groups.map((g) => g.title)) === JSON.stringify(["Higher-level Areas", "Ground floor", "Upper floor", "No floor"]) && JSON.stringify(ab1.groups.map((g) => g.ids)) === JSON.stringify([["global", "interior"], ["hall", "kitchen"], ["upper", "bath", "bed"], ["shed"]]) && ab1.select === 0 && JSON.stringify(ab1.current) === JSON.stringify(["bath"]), JSON.stringify(ab1));
+  const calls = `(window.__h.hass.__state.calls || []).length`;
+  const before = await browser.evaluate(calls);
+  await browser.evaluate(`(() => { ${pick("kitchen")}.focus(); ${pick("kitchen")}.click(); return true; })()`);
+  await sleep(150);
+  const ab2 = await browser.evaluate(state);
+  const ab2f = await browser.evaluate(`({ focus: document.activeElement?.dataset.areaPick || null, calls: ${calls} })`);
+  check("AB2 choosing an Area opens it, keeps the focus on the field and sends no request", ab2.editing === "kitchen" && JSON.stringify(ab2.current) === JSON.stringify(["kitchen"]) && ab2f.focus === "kitchen" && ab2f.calls === before, JSON.stringify({ ab2, ab2f }));
+  await browser.evaluate(setField("clear_timeout", "21"));
+  await browser.evaluate(`(() => { window.__abAsk = 0; window.__abOrig = window.confirm; window.confirm = () => { window.__abAsk += 1; return false; }; ${pick("bed")}.click(); ${pick("kitchen")}.click(); return true; })()`);
+  await sleep(100);
+  const ab3 = await browser.evaluate(`({ ask: window.__abAsk, editing: ${P}._ui.editing?.area_id, value: ${RETAINED_FORM}.elements.namedItem("clear_timeout").value })`);
+  await browser.evaluate(`(() => { window.confirm = () => true; ${pick("bed")}.click(); return true; })()`);
+  await sleep(100);
+  const ab4 = await browser.evaluate(state);
+  await browser.evaluate(`(() => { window.confirm = window.__abOrig; return true; })()`);
+  check("AB3 with unsaved changes the existing question is asked; declining keeps Area and input, the current field asks nothing, confirming switches", ab3.ask === 1 && ab3.editing === "kitchen" && ab3.value === "21" && ab4.editing === "bed", JSON.stringify({ ab3, ab4 }));
+  const ab5 = await browser.evaluate(`(() => { const b = ${pick("hall")}; b.focus(); return { tag: b.tagName, height: b.getBoundingClientRect().height, tab: b.tabIndex, metaMarked: ${pick("global")}.classList.contains("meta") && ${pick("global")}.textContent.includes("Meta area") }; })()`);
+  check("AB4 the fields are keyboard operable buttons at least 44 px high; meta Areas are marked by more than colour", ab5.tag === "BUTTON" && ab5.height >= 44 && ab5.tab === 0 && ab5.metaMarked, JSON.stringify(ab5));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+  await browser.evaluate(`(() => { ${P}._ui.editing = null; ${P}._ui.cfgArea = "shed"; ${P}._drafts.area = ${P}._areaDraftState(); ${P}._render(); return true; })()`);
+  await sleep(150);
+  const ab6 = await browser.evaluate(`(() => { const b = ${bar}, box = b.getBoundingClientRect(), chip = ${pick("shed")}.getBoundingClientRect(); return { scrolls: b.scrollWidth > b.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth, visible: chip.left >= box.left - 1 && chip.right <= box.right + 1, oneRow: new Set([...b.querySelectorAll("[data-area-pick]")].map((n) => Math.round(n.getBoundingClientRect().top))).size, side: getComputedStyle(${P}.querySelector(".cfg-side")).display, y: window.scrollY }; })()`);
+  check("AB5 on a phone the selection scrolls horizontally in one row, shows the selected field and never widens the page", ab6.scrolls && ab6.page <= 0 && ab6.visible && ab6.oneRow === 1 && ab6.side === "none", JSON.stringify(ab6));
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
+}
+
 // RS-series (1.7.0-rc.14): room sensors as their own collapsible menu with a summary
 // that is built from the draft and the data already loaded.
 async function roomSensorMenuRegression(browser) {
@@ -2851,7 +2899,7 @@ async function roomSensorMenuRegression(browser) {
     await browser.evaluate(mountCode({ admin: true, language, states: RETAINED_STATES, retained: "before" }));
     await waitFor(browser, `Boolean(document.querySelector("adaptive-areas-panel")?._data.overview && document.querySelector("adaptive-areas-panel")._data.config)`);
     await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-tab="areas"]').click(); return true; })()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(selectArea(RETAINED_AREA));
     await waitFor(browser, `${F} !== null`);
   };
@@ -2910,7 +2958,7 @@ async function featureFormRegression(browser) {
     await browser.evaluate(mountCode({ admin: true, language: "en" }));
     await waitFor(browser, `${text()}.includes("Connected")`);
     await clickByText(browser, "Configuration");
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `${RETAINED_FORM} !== null`);
   };
@@ -2946,7 +2994,7 @@ async function featureFormRegression(browser) {
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const base = p._data.config.areas[0]; p._data.config.areas.push({ ...JSON.parse(JSON.stringify(base)), area_id: "interior", name: "Interior", type: "meta", options: { type: "meta", features: {} }, available_features: ["media_player_groups", "light_groups", "cover_groups", "climate_control", "aggregates", "health"] }); return true; })()`);
   await clickByText(browser, "Configuration");
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
   await browser.evaluate(selectArea("interior"));
   await waitFor(browser, `${RETAINED_FORM} !== null`);
   const offered = await browser.evaluate(`[...${RETAINED_FORM}.querySelectorAll('[data-feature-choices] input[type=checkbox]')].map((box) => box.name.slice(8))`);
@@ -3071,7 +3119,7 @@ async function aggregateSelectionRegression(browser) {
     await browser.evaluate(`(() => { const p = ${P}, st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); for (const c of [st.config, p._data.config]) { const a = c.areas[0]; a.options = { ...a.options, features: JSON.parse(${JSON.stringify(JSON.stringify(features))}) }; ${type ? `a.options.type = ${JSON.stringify(type)}; c.areas[0].type = ${JSON.stringify(type)};` : ""} if (${JSON.stringify(legacy)}) a.aggregate_selection = { ...a.aggregate_selection, legacy: ${JSON.stringify(legacy)} }; if (${JSON.stringify(sources)} === null) delete c.aggregate_sources; else c.aggregate_sources = { [a.area_id]: ${JSON.stringify(sources)} }; } return true; })()`);
     if (localize) await browser.evaluate(`(() => { const map = ${JSON.stringify(localize)}; window.__h.hass.localize = (key) => map[key] ?? ""; return true; })()`);
     await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-tab="areas"]').click(); return true; })()`);
-    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `${RETAINED_FORM} !== null`);
     await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="sensors"]')?.click(); return true; })()`);
@@ -3215,7 +3263,7 @@ async function aggregateSelectionRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, areaBarRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {
