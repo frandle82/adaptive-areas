@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.0-rc.15 - 2026-12-04
+
+Pre-release for practical validation. This is not a stable release. RC.15 turns the Area configuration into one page with collapsible sections. It changes the panel and UI texts only: runtime control, aggregation, Area climate, entity IDs, internal keys and stored options are unchanged, and there is no migration. RC.14 passed its practical acceptance (19 of 19 points; the Home Assistant version was not stated); older acceptance points that were not explicitly accepted remain open.
+
+### Changed
+
+- **One configuration page:** all available sections are shown below each other and several can be open at once. General and Presence are always available; the others appear while their function is enabled. Save and Cancel apply to the whole Area and stay reachable.
+- **Navigation:** on wide screens the side menu now opens and scrolls to a section and highlights the current one. On narrow screens there is no section menu; the sections follow the Area selection directly. The main navigation is unchanged.
+- **"More features" is gone:** presence hold, BLE tracking, Wasp in a box, fans, area-aware media player, cleaning tracker, health and Area climate each have their own section with the existing fields. The feature switches under General are grouped by topic.
+- **Light control** is hidden while neither of its two functions is enabled. The Area brightness sensor and the accent entity are then edited under General.
+- **Design:** narrow function colour per section, one summary line in each heading, a single chevron, fewer chips, no repeated headings, more compact layout on phones.
+- **Labels:** device classes, domains and states are shown with names instead of raw values; German texts say "Bereich" instead of "Area"; the climate occupancy delay names its unit.
+
+### Tests
+
+- Browser checks CP1 to CP13 (page, navigation, sections, colours and summaries) in `tests/frontend/run.mjs`; checks that expected one visible section at a time follow the new behaviour.
+
 ## 1.7.0-rc.14 - 2026-12-04
 
 Pre-release for practical validation. This is not a stable release. RC.14 gives climate control and room sensors their own menus in the Area editor. It changes the panel and UI texts only: runtime control, aggregation, entity IDs, unique IDs and stored options are unchanged, and there is no migration. RC.13 passed its practical acceptance; the older open acceptance points of the practical test plan keep their status.

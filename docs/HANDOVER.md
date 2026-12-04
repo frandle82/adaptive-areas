@@ -1,5 +1,12 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (1.7.0-rc.15, 2026-12-04)
+
+- 1.7.0-rc.14 praktisch auf HAOS abgenommen: 19 von 19 Prüfpunkten; HA-Version nicht angegeben. Ältere, nicht ausdrücklich abgenommene Punkte bleiben offen.
+- rc.15 umgesetzt (nur Panel und Texte): eine zusammenhängende Konfigurationsseite, Sprungnavigation, eigene Abschnitte für alle Funktionen, Funktionsfarben. Details: `CURRENT_STATE.md`.
+- Nach der Veröffentlichung gilt wieder der Entwicklungsfreeze bis zur praktischen HAOS-Abnahme.
+- Das Konzept zur automatischen Bodenreinigung ist ein gesonderter Auftrag; keine Implementierung. Zurückgestellt: gemeinsamer Schalter für `light`/`light_groups`.
+
 ## Fortsetzungspunkt (1.7.0-rc.14, 2026-12-04)
 
 - Eigene Menüs für Klimasteuerung und Raumsensoren umgesetzt (nur Panel und Texte). Details: `CURRENT_STATE.md`.

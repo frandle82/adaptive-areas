@@ -220,8 +220,8 @@
         "data_description": {
           "aggregates_illuminance_threshold": "Adaptive Areas erstellt einen binären `Licht` Sensor, der erkennt, wenn die Gesamtbeleuchtungsstärke des Bereichs diesen Schwellenwert überschreitet. Das dafür benötigte Helligkeitsaggregat wird automatisch erzeugt. Zum Deaktivieren auf 0 setzen.",
           "aggregates_illuminance_threshold_hysteresis": "Hysterese definiert, wie empfindlich der Sensor auf Änderungen reagiert. Ein Wert von 0 bewirkt, dass der Sensorzustand jedes Mal umschaltet, wenn die Beleuchtungsstärke den festgelegten Schwellenwert überschreitet. Positive Werte bedeuten, dass der Sensor nur dann den Zustand ändert, wenn der Schwellenwert um einen bestimmten Betrag überschritten wird (ausgedrückt als Prozentsatz des zuvor festgelegten Schwellenwertes). Das Erhöhen dieses Werts kann nützlich sein, wenn der Sensor als Lichtsensor für seinen eigenen Bereich verwenden werden soll.",
-          "aggregates_sensor_device_classes": "Sensortypen, die zu einem Wert der Area zusammengefasst werden. Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box, die Lüftersteuerung oder die Helligkeitsschwelle benötigen, werden automatisch erzeugt.",
-          "aggregates_binary_sensor_device_classes": "Binärsensortypen, die zu einem Zustand der Area zusammengefasst werden (an, sobald eine Quelle an ist). Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box benötigt, werden automatisch erzeugt."
+          "aggregates_sensor_device_classes": "Sensortypen, die zu einem Wert des Bereichs zusammengefasst werden. Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box, die Lüftersteuerung oder die Helligkeitsschwelle benötigen, werden automatisch erzeugt.",
+          "aggregates_binary_sensor_device_classes": "Binärsensortypen, die zu einem Zustand des Bereichs zusammengefasst werden (an, sobald eine Quelle an ist). Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box benötigt, werden automatisch erzeugt."
         }
       },
       "feature_conf_fan_groups": {
@@ -316,7 +316,7 @@
       },
       "secondary_states": {
         "title": "Erweiterte Statusverfolgung",
-        "description": "Sekundäre Zustände für einen Adaptive Area aktivieren. Sekundäre Zustände werden von Funktionen verwendet, um Lichter nur dann einzuschalten, wenn es dunkel ist, Klimaentitäten erst nach einer `längeren` Zeitspanne einzuschalten oder keine Benachrichtigungen an einen Bereich zu senden, wenn dieser im `Ruhezustand` ist.",
+        "description": "Sekundäre Zustände für diesen Bereich aktivieren. Sekundäre Zustände werden von Funktionen verwendet, um Lichter nur dann einzuschalten, wenn es dunkel ist, Klimaentitäten erst nach einer `längeren` Zeitspanne einzuschalten oder keine Benachrichtigungen an einen Bereich zu senden, wenn dieser im `Ruhezustand` ist.",
         "data": {
           "sleep_entity": "Entität zur Überwachung des Schlafzustands eines Bereichs",
           "sleep_timeout": "Wie lange soll der Bereich warten, bevor sein Status im Schlafzustand freigegeben wird?",
@@ -350,7 +350,7 @@
           "exclude_entities": "Die hier aufgeführten Entitäten werden von Adaptive Areas vollständig ignoriert. Diese Option verwenden, wenn Entitäten die Daten verfälschen würden, wie z.B. Temperatursensoren von Geräten.",
           "presence_control_entities": "Optional. Wenn Entitäten gesetzt sind, wird Bewegung im Raum nur ausgewertet, wenn mindestens eine dieser Entitäten aktiv ist. Die Entitäten setzen den Raum nicht selbst auf belegt.",
           "type": "Durch die Definition einer Bereichsart können Metabereiche für den Innen- und Außenbereich erstellt werden.",
-          "reload_on_registry_change": "Diesen Adaptive Area automatisch neu laden, wenn ein Gerät oder eine Entität einem Bereich zugeordnet wird.",
+          "reload_on_registry_change": "Diesen Bereich automatisch neu laden, wenn ein Gerät oder eine Entität einem Bereich zugeordnet wird.",
           "ignore_diagnostic_entities": "Adaptive Areas kann diagnostische und Konfigurationsentitäten ignorieren, die normalerweise nicht relevant sind."
         }
       },
@@ -1202,7 +1202,7 @@
     },
     "environment_without_sources": {
       "title": "Keine Umweltdaten für {entry}",
-      "description": "Area Climate ist aktiviert, kann in diesem Bereich aber keine verwertbaren Umweltdaten auswerten."
+      "description": "Das Bereichsklima ist aktiviert, kann in diesem Bereich aber keine verwertbaren Umweltdaten auswerten."
     },
     "invalid_entity_references": {
       "title": "Ungültige Entitätszuordnung in {entry}",
