@@ -725,7 +725,6 @@
   "lcGeneral": "Allgemeine Einstellungen",
   "lcThresholds": "Helligkeitsgrenzen",
   "lcLimitsOff": "Die Helligkeitsgrenzen sind für diesen Bereich ausgeschaltet. Bereits gespeicherte Grenzen gelten weiterhin für die Bereichshelligkeit. Ohne gespeicherte Grenzen bleibt die Helligkeit unbekannt.",
-  "lcEmpty": "Die Lichtsteuerung ist ausgeschaltet. Aktiviere sie unter Allgemein → Funktionen: „Lichtsteuerung: Helligkeitsgrenzen“ und/oder „Lichtsteuerung: Lichtgruppen“.",
   "lcChipLimits": "Helligkeitsgrenzen",
   "lcChipGroups": "Lichtgruppen",
   "lcOn": "an",

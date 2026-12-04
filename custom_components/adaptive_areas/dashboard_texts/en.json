@@ -725,7 +725,6 @@
   "lcGeneral": "General settings",
   "lcThresholds": "Brightness limits",
   "lcLimitsOff": "Brightness limits are switched off for this Area. Previously stored limits still apply to the Area brightness. Without stored limits the brightness stays unknown.",
-  "lcEmpty": "Light control is switched off. Enable it under General → Features: “Light control: brightness limits” and/or “Light control: light groups”.",
   "lcChipLimits": "Brightness limits",
   "lcChipGroups": "Light groups",
   "lcOn": "on",

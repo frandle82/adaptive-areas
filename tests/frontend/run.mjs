@@ -1022,8 +1022,8 @@ async function regression(browser) {
   check("LC3 collapsing the section and a group keeps the unsaved change and the assigned lights", lc3 === true && lc3b.closed.value === "ignore" && lc3b.closed.draft === "ignore" && lc3b.reopened === "ignore" && lc3b.lights === 1 && lc3b.dirty === true, JSON.stringify(lc3b));
   const lc4 = await browser.evaluate(`(() => { const f = ${LCF}; const box = f.elements.namedItem("feature:light_groups"); box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true })); const p = document.querySelector("adaptive-areas-panel"); const off = { section: f.querySelector("[data-feature-section='light_groups']").hidden, chips: [...f.querySelectorAll("[data-lc-chip]")].map((n) => n.textContent), keys: Object.keys(p._drafts.area.draft.features), note: !f.querySelector("[data-lc-limits-off]").hidden }; return off; })()`);
   check("LC4 switching light groups off hides only that part; brightness limits stay active and nothing else is enabled", lc4.section === true && lc4.chips[0].endsWith(": on") && lc4.chips[1].endsWith(": off") && lc4.keys.includes("light") && !lc4.keys.includes("light_groups") && lc4.note === false, JSON.stringify(lc4));
-  const lc5 = await browser.evaluate(`(() => { const f = ${LCF}; const l = f.elements.namedItem("feature:light"); l.checked = false; l.dispatchEvent(new Event("change", { bubbles: true })); const empty = !f.querySelector("[data-lc-empty]").hidden; const g = f.elements.namedItem("feature:light_groups"); g.checked = true; g.dispatchEvent(new Event("change", { bubbles: true })); const p = document.querySelector("adaptive-areas-panel"); const res = { empty, limitsNote: !f.querySelector("[data-lc-limits-off]").hidden, groupsBack: p._drafts.area.draft.features.light_groups?.overhead_lights_brightness, keys: Object.keys(p._drafts.area.draft.features) }; l.checked = true; l.dispatchEvent(new Event("change", { bubbles: true })); return res; })()`);
-  check("LC5 with both functions off the panel says how to enable them; re-enabling a function restores its stored values; no function switches on by itself", lc5.empty === true && lc5.limitsNote === true && lc5.groupsBack === "ignore" && lc5.keys.includes("light_groups") && !lc5.keys.includes("presence_hold"), JSON.stringify(lc5));
+  const lc5 = await browser.evaluate(`(() => { const f = ${LCF}; const l = f.elements.namedItem("feature:light"); l.checked = false; l.dispatchEvent(new Event("change", { bubbles: true })); const empty = f.querySelector('[data-cfg-sec="light"]').hidden && f.querySelector("[data-general-slot] input[name='area_illuminance_sensor']") !== null && f.querySelector("[data-general-slot] input[name='accent_entity'], [data-general-slot] [name='accent_entity']") !== null; const g = f.elements.namedItem("feature:light_groups"); g.checked = true; g.dispatchEvent(new Event("change", { bubbles: true })); const p = document.querySelector("adaptive-areas-panel"); const res = { empty, limitsNote: !f.querySelector("[data-lc-limits-off]").hidden, groupsBack: p._drafts.area.draft.features.light_groups?.overhead_lights_brightness, keys: Object.keys(p._drafts.area.draft.features) }; l.checked = true; l.dispatchEvent(new Event("change", { bubbles: true })); return res; })()`);
+  check("LC5 with both functions off the light section is hidden and its Area-wide fields are edited under General; re-enabling a function restores its stored values; no function switches on by itself", lc5.empty === true && lc5.limitsNote === true && lc5.groupsBack === "ignore" && lc5.keys.includes("light_groups") && !lc5.keys.includes("presence_hold"), JSON.stringify(lc5));
 
   // O-series (step 4.1): overview KPIs, filters, search, meta row, data freshness
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -1715,32 +1715,33 @@ async function regression(browser) {
 
   // V07: section navigation in the central Area editor (one form; switching sections only shows another part of it)
   const v7nav = (key) => `document.querySelector("adaptive-areas-panel [data-cfg-nav='${key}']")`;
-  const v7state = `(() => ({ nav: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav), current: document.querySelector("adaptive-areas-panel [data-cfg-nav][aria-current='true']")?.dataset.cfgNav || null, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), forms: document.querySelectorAll("adaptive-areas-panel form[data-area-form]").length, draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null, focus: document.activeElement?.getAttribute("name") || document.activeElement?.dataset?.cfgNav || null }))()`;
+  const v7state = `(() => ({ open: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden && n.open).map((n) => n.dataset.cfgSec), nav: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav), current: document.querySelector("adaptive-areas-panel [data-cfg-nav][aria-current='true']")?.dataset.cfgNav || null, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), forms: document.querySelectorAll("adaptive-areas-panel form[data-area-form]").length, draft: document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']")?.value ?? null, focus: document.activeElement?.getAttribute("name") || document.activeElement?.dataset?.cfgNav || null }))()`;
   await dgSetup(1280);
   const v7a = await browser.evaluate(v7state);
-  check("V07a the editor offers General, Presence and Light control in one form and shows one section at a time", JSON.stringify(v7a.nav) === JSON.stringify(["general", "presence", "light"]) && v7a.current === "general" && JSON.stringify(v7a.visible) === JSON.stringify(["general"]) && v7a.forms === 1, JSON.stringify(v7a));
+  check("V07a the editor shows the available sections of one form below each other; only General is open and light control follows its activation", JSON.stringify(v7a.nav) === JSON.stringify(["general", "presence"]) && v7a.current === "general" && JSON.stringify(v7a.visible) === JSON.stringify(["general", "presence"]) && JSON.stringify(v7a.open) === JSON.stringify(["general"]) && v7a.forms === 1, JSON.stringify(v7a));
   await browser.evaluate(`${v7nav("presence")}.click()`);
   await browser.evaluate(`(() => { const input = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']"); input.value = "7"; input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await browser.evaluate(`window.__v7Calls = 0; (() => { const el = document.querySelector("adaptive-areas-panel"); const orig = el._hass.callWS.bind(el._hass); el._hass.callWS = (msg) => { window.__v7Calls += 1; return orig(msg); }; return true; })()`);
-  await browser.evaluate(`${v7nav("light")}.click()`);
+  await browser.evaluate(`${v7nav("general")}.click()`);
   await browser.evaluate(`${v7nav("presence")}.click()`);
   await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel form[data-area-form] input[name='clear_timeout']").focus(); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel")._render()`);
   const v7b = await browser.evaluate(`(() => ({ ...(${v7state}), calls: window.__v7Calls, dot: !document.querySelector("adaptive-areas-panel [data-cfg-nav='presence'] .nav-dot").hidden, saveEnabled: document.querySelector("adaptive-areas-panel [data-save-area]").disabled === false }))()`);
   check("V07b switching sections and a re-render keep the section, the draft and the focused field without a server request; the changed section is marked", v7b.current === "presence" && v7b.draft === "7" && v7b.focus === "clear_timeout" && v7b.calls === 0 && v7b.dot && v7b.saveEnabled, JSON.stringify(v7b));
-  // V07c: a validation error in a hidden section shows that section and marks it in the navigation
+  // V07c: a validation error in a collapsed section opens that section and marks it in the navigation
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel [data-cfg-sec='presence']").open = false; return true; })()`);
   await browser.evaluate(`${v7nav("general")}.click()`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v7orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { clear_timeout: "must be positive" } }) : window.__v7orig(msg); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit()`);
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-cfg-nav][data-has-error]") !== null`, 3000).catch(() => {});
   const v7c = await browser.evaluate(`(() => ({ ...(${v7state}), marked: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav][data-has-error]")].map((n) => n.dataset.cfgNav), mark: !document.querySelector("adaptive-areas-panel [data-cfg-nav='presence'] .nav-error")?.hidden, label: document.querySelector("adaptive-areas-panel [data-cfg-nav='presence'] .nav-error")?.getAttribute("aria-label") || "" }))()`);
-  check("V07c a validation error in a hidden section shows that section, marks it in the navigation, and the draft stays", JSON.stringify(v7c.visible) === JSON.stringify(["presence"]) && JSON.stringify(v7c.marked) === JSON.stringify(["presence"]) && v7c.mark && v7c.label === "Error in this section" && v7c.draft === "7", JSON.stringify(v7c));
+  check("V07c a validation error in a collapsed section opens it, marks it in the navigation and the heading, and the draft stays", v7c.current === "presence" && v7c.open.includes("presence") && v7c.open.includes("general") && JSON.stringify(v7c.marked) === JSON.stringify(["presence"]) && v7c.mark && v7c.label === "Error in this section" && v7c.draft === "7" && (await browser.evaluate(`!document.querySelector("adaptive-areas-panel [data-cfg-sec='presence'] .nav-error").hidden`)), JSON.stringify(v7c));
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = window.__v7orig; return true; })()`);
   // V07d: keyboard: a section entry is a native button; Enter shows the section and keeps focus and the draft
-  await browser.evaluate(`${v7nav("light")}.focus()`);
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel [data-cfg-sec='presence']").open = false; ${v7nav("general")}.click(); ${v7nav("presence")}.focus(); return true; })()`);
   await v5Key("keyDown", "Enter", "Enter", 13, "\r"); await v5Key("keyUp", "Enter", "Enter", 13);
   const v7d = await browser.evaluate(v7state);
-  check("V07d keyboard: Enter on a section entry shows the section and keeps focus and the draft", JSON.stringify(v7d.visible) === JSON.stringify(["light"]) && v7d.focus === "light" && v7d.draft === "7", JSON.stringify(v7d));
+  check("V07d keyboard: Enter on a navigation entry opens that section and keeps focus, other open sections and the draft", v7d.current === "presence" && v7d.open.includes("presence") && v7d.open.includes("general") && v7d.focus === "presence" && v7d.draft === "7", JSON.stringify(v7d));
   // V07f: saving after a change in a section sends one update with the options of that Area
   await dgSetup(1280);
   await browser.evaluate(`(() => { const box = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='reload_on_registry_change']"); box.click(); return true; })()`);
@@ -1777,12 +1778,13 @@ async function regression(browser) {
     await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await new Promise((resolve) => setTimeout(resolve, 150));
   };
-  await v7tap(v7nav("presence"));
+  const v7head = (key) => `document.querySelector("adaptive-areas-panel [data-cfg-sec='${key}'] > summary")`;
+  await v7tap(v7head("presence"));
   const v7h1 = await browser.evaluate(v7state);
-  await v7tap(v7nav("general"));
+  await v7tap(v7head("presence"));
   const v7h2 = await browser.evaluate(v7state);
-  const v7size = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).every((n) => n.getBoundingClientRect().height >= 40 && n.getBoundingClientRect().right <= document.documentElement.clientWidth)`);
-  check("V07h touch switches between sections; the section buttons are large enough and inside the width", JSON.stringify(v7h1.visible) === JSON.stringify(["presence"]) && JSON.stringify(v7h2.visible) === JSON.stringify(["general"]) && v7size === true, JSON.stringify({ v7h1, v7h2, v7size }));
+  const v7size = await browser.evaluate(`({ nav: getComputedStyle(document.querySelector("adaptive-areas-panel .cfg-nav")).display, heads: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).every((n) => { const r = n.querySelector(":scope > summary").getBoundingClientRect(); return r.height >= 44 && r.right <= document.documentElement.clientWidth; }) })`);
+  check("V07h on a narrow screen there is no section navigation; touch opens and closes sections whose headings are large enough and inside the width", JSON.stringify(v7h1.open) === JSON.stringify(["general", "presence"]) && JSON.stringify(v7h2.open) === JSON.stringify(["general"]) && v7size.nav === "none" && v7size.heads === true, JSON.stringify({ v7h1, v7h2, v7size }));
   await browser.evaluate(`(() => { const box = document.querySelector("adaptive-areas-panel form[data-area-form] input[name='reload_on_registry_change']"); box.click(); return true; })()`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v7t = h.callWS.bind(h); window.__v7tUpd = 0; h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_area") { window.__v7tUpd += 1; return Promise.resolve({ ok: true, errors: {} }); } return window.__v7t(msg); }; return true; })()`);
   await v7tap(`document.querySelector("adaptive-areas-panel form[data-area-form] button[type='submit']")`);
@@ -2125,7 +2127,7 @@ async function regression(browser) {
   await brOpen("en");
   await browser.evaluate(`(() => { const i = document.querySelector("${BR_FORM} input[name='clear_timeout']"); if (i) { i.value = "17"; i.dispatchEvent(new Event("input", { bubbles: true })); } return true; })()`);
   const sec1 = await browser.evaluate(`(() => { const sections = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden); const before = document.querySelector("adaptive-areas-panel")._areaDirty(); const value = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; const height = Math.min(...sections.map((n) => n.getBoundingClientRect().height)); sections.forEach((n) => n.click()); sections[0].click(); const after = document.querySelector("adaptive-areas-panel")._areaDirty(); const valueAfter = document.querySelector("${BR_FORM} input[name='clear_timeout']")?.value ?? null; return { count: sections.length, height, dirtyChanged: before !== after, valueKept: value === valueAfter, valueAfter }; })()`);
-  check("SEC1 each section entry is at least 44 px high; switching sections keeps inputs and changes no dirty state", sec1.count >= 3 && sec1.height >= 44 && sec1.dirtyChanged === false && sec1.valueKept === true, JSON.stringify(sec1));
+  check("SEC1 each section entry is at least 44 px high; switching sections keeps inputs and changes no dirty state", sec1.count >= 2 && sec1.height >= 44 && sec1.dirtyChanged === false && sec1.valueKept === true, JSON.stringify(sec1));
   const sec2 = await browser.evaluate(`(() => { const box = document.querySelector("${BR_FORM} details.domain-select[data-select=presence_device_platforms]"); if (box) box.open = true; const row = document.querySelector("${BR_FORM} label.check input[type=checkbox]") || document.querySelector("${BR_FORM} .domain-option input"); if (!row) return { found: false }; const label = row.closest("label"); const a = row.getBoundingClientRect(); const b = label.getBoundingClientRect(); const centreDelta = Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)); return { found: true, centreDelta: Math.round(centreDelta), targetHeight: Math.round(b.height) }; })()`);
   check("SEC2 a checkbox shares its vertical centre with its label and has a 40 px click target", sec2.found === true && sec2.centreDelta <= 3 && sec2.targetHeight >= 36, JSON.stringify(sec2));
   // ENT: picker hardening: accessibility, the 200-option cap, domain filter and a failed picker load
@@ -2755,15 +2757,61 @@ async function climateMenuRegression(browser) {
   await openRetained(browser, "before");
   await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
   await browser.evaluate(setFeature("climate_control", false));
-  const off = await browser.evaluate(`({ hidden: ${F}.querySelector('[data-feature-section="climate_control"]').hidden, nav: !document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').hidden, current: [...${F}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), keys: Object.keys(document.querySelector("adaptive-areas-panel")._drafts.area.draft.features) })`);
+  const off = await browser.evaluate(`({ hidden: ${F}.querySelector('[data-feature-section="climate_control"]').hidden, nav: !document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').hidden, current: ${F}.querySelector('[data-cfg-sec="climate"]').hidden, keys: Object.keys(document.querySelector("adaptive-areas-panel")._drafts.area.draft.features) })`);
   await browser.evaluate(setFeature("climate_control", true));
   const on = await browser.evaluate(state);
-  check("CM6 a disabled climate control shows no fields; enabling it again restores the configuration and enables nothing else", off.hidden && !off.nav && JSON.stringify(off.current) === JSON.stringify(["general"]) && !off.keys.includes("climate_control") && on.lines[3] === "Occupied (after 7 min): preset “home”" && !off.keys.includes("aggregates"), JSON.stringify({ off, on }));
+  check("CM6 a disabled climate control shows no fields; enabling it again restores the configuration and enables nothing else", off.hidden && !off.nav && off.current === true && !off.keys.includes("climate_control") && on.lines[3] === "Occupied (after 7 min): preset “home”" && !off.keys.includes("aggregates"), JSON.stringify({ off, on }));
   await browser.evaluate(setField("climate:preset_clear", "eco"));
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._hass = { ...p._hass, states: { ...p._hass.states, "climate.retained_thermostat": { state: "heat", attributes: { friendly_name: "Thermostat", preset_modes: ["home"] } } } }; return true; })()`);
   await browser.evaluate(setField("climate:climate_occupancy_threshold", "0"));
   const cm7 = await browser.evaluate(state);
   check("CM7 presets the thermostat does not offer are reported; a delay of 0 applies immediately", cm7.warn.some((w) => w.includes("does not offer") && w.includes("eco") && w.includes("sleep")) && cm7.chips.includes("Please check") && cm7.lines[3].startsWith("Occupied (immediately)"), JSON.stringify(cm7));
+}
+
+// CP-series (1.7.0-rc.15): one configuration page with collapsible sections; the side
+// navigation opens and scrolls, it never renders or requests anything.
+async function configPageRegression(browser) {
+  const F = RETAINED_FORM;
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const calls = `(window.__h.hass.__state.calls || []).length`;
+  const sec = (key) => `${F}.querySelector('[data-cfg-sec="${key}"]')`;
+  const nav = (key) => `document.querySelector('adaptive-areas-panel [data-cfg-nav="${key}"]')`;
+  const state = `(() => { const all = [...${F}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden); return { available: all.map((n) => n.dataset.cfgSec), open: all.filter((n) => n.open).map((n) => n.dataset.cfgSec), current: document.querySelector("adaptive-areas-panel [data-cfg-nav][aria-current='true']")?.dataset.cfgNav, titles: ${F}.querySelectorAll("[data-cfg-sec] h2.cfg-title").length }; })()`;
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 700, deviceScaleFactor: 1, mobile: false });
+  await openRetained(browser, "before");
+  await browser.evaluate(setFeature("climate_control", true));
+  await sleep(80);
+  const before = await browser.evaluate(calls);
+  await browser.evaluate(`(() => { window.__cpForm = ${F}; ${nav("presence")}.click(); ${nav("light")}.click(); return true; })()`);
+  await sleep(150);
+  const cp1 = await browser.evaluate(state);
+  const cp1pos = await browser.evaluate(`({ same: window.__cpForm === ${F}, top: Math.round(${sec("light")}.getBoundingClientRect().top), calls: ${calls} })`);
+  check("CP1 navigation opens the target, keeps other sections open, scrolls to it and neither renders nor requests", cp1.current === "light" && ["general", "presence", "light"].every((k) => cp1.open.includes(k)) && cp1pos.same && cp1pos.top >= 0 && cp1pos.top <= 120 && cp1pos.calls === before, JSON.stringify({ cp1, cp1pos }));
+  await browser.evaluate(setField("clear_timeout", "13"));
+  await browser.evaluate(`(() => { ${sec("presence")}.open = false; return true; })()`);
+  await sleep(80);
+  await browser.evaluate(`(() => { ${P}._render(); return true; })()`);
+  await sleep(150);
+  const cp2 = await browser.evaluate(state);
+  const cp2v = await browser.evaluate(`({ value: ${F}.elements.namedItem("clear_timeout").value, draft: ${P}._drafts.area.draft.clear_timeout })`);
+  check("CP2 collapsing keeps unsaved input; the open state survives a re-render", !cp2.open.includes("presence") && cp2.open.includes("light") && cp2v.value === "13" && cp2v.draft === 13, JSON.stringify({ cp2, cp2v }));
+  await browser.evaluate(`(() => { window.scrollTo(0, 0); return true; })()`);
+  await sleep(200);
+  const top = await browser.evaluate(state);
+  await browser.evaluate(`(() => { ${sec("light")}.scrollIntoView({ block: "start" }); return true; })()`);
+  await sleep(200);
+  const mid = await browser.evaluate(state);
+  const cp3 = await browser.evaluate(`(() => { const save = ${F}.querySelector("[data-save-area]").getBoundingClientRect(); const side = document.querySelector("adaptive-areas-panel .cfg-side").getBoundingClientRect(); return { save: save.top >= 0 && save.bottom <= window.innerHeight, side: Math.round(side.top), y: Math.round(window.scrollY) }; })()`);
+  check("CP3 the highlighted entry follows the scroll position", top.current === "general" && mid.current === "light", JSON.stringify({ top, mid }));
+  check("CP4 side navigation and Save stay reachable while scrolling", cp3.y > 0 && cp3.save && cp3.side >= 0 && cp3.side <= 120, JSON.stringify(cp3));
+  check("CP5 every section has exactly one heading", cp1.titles >= cp1.available.length && (await browser.evaluate(`[...${F}.querySelectorAll("[data-cfg-sec]")].every((n) => n.querySelectorAll(".cfg-title").length === 1)`)), JSON.stringify(cp1));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+  await sleep(150);
+  const cp6 = await browser.evaluate(`({ nav: getComputedStyle(document.querySelector("adaptive-areas-panel .cfg-nav")).display, tabs: document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]").length, gap: Math.round(${F}.getBoundingClientRect().top - document.querySelector("adaptive-areas-panel [data-area-select]").getBoundingClientRect().bottom), overflow: document.documentElement.scrollWidth - window.innerWidth })`);
+  check("CP6 on a phone the sections follow the Area selection directly; the main navigation stays", cp6.nav === "none" && cp6.tabs >= 3 && cp6.gap >= 0 && cp6.gap <= 24 && cp6.overflow <= 0, JSON.stringify(cp6));
+  const saved = await submitRetained(browser);
+  check("CP7 one save sends the whole Area configuration including input from a collapsed section", saved?.clear_timeout === 13 && ["health", "light", "light_groups", "presence_hold", "climate_control"].every((k) => k in saved.features), JSON.stringify(saved));
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
 // RS-series (1.7.0-rc.14): room sensors as their own collapsible menu with a summary
@@ -2813,7 +2861,7 @@ async function roomSensorMenuRegression(browser) {
   check("RS5 disabling hides the menu; enabling again restores the entries (German labels)", off.hidden && !off.nav && rs5.title === "Raumsensoren" && rs5.chips.includes("Mindestquellen: 4"), JSON.stringify({ off, rs5 }));
 
   // Light control and Area climate keep their place.
-  const other = await browser.evaluate(`({ light: ${F}.querySelectorAll('[data-cfg-sec="light"] [data-light-control]').length, env: ${F}.querySelectorAll('[data-cfg-sec="more"] details[data-env]').length })`);
+  const other = await browser.evaluate(`({ light: ${F}.querySelectorAll('[data-cfg-sec="light"][data-light-control]').length, env: ${F}.querySelectorAll('[data-cfg-sec="more"] details[data-env]').length })`);
   check("RS6 light control and Area climate stay where they were", other.light === 1 && other.env === 1, JSON.stringify(other));
 
   for (const [width, theme] of [[360, "dark"], [768, "light"], [1280, "dark"]]) {
@@ -2922,15 +2970,15 @@ async function redesignRegression(browser) {
   const rd5a = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
   const rd5b = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
-  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "light", "climate"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
-  // A browser validation error in a hidden section shows that section instead of blocking silently
-  await browser.evaluate(`(() => { window.__h.hass.__state.lastAreaUpdate = undefined; const input = document.querySelector("adaptive-areas-panel input[name='climate:climate_occupancy_threshold']"); input.value = "-1"; input.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("adaptive-areas-panel [data-cfg-nav='general']").click(); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
+  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "climate"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
+  // A browser validation error in a collapsed section opens that section instead of blocking silently
+  await browser.evaluate(`(() => { window.__h.hass.__state.lastAreaUpdate = undefined; const input = document.querySelector("adaptive-areas-panel input[name='climate:climate_occupancy_threshold']"); input.value = "-1"; input.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("adaptive-areas-panel [data-cfg-sec='climate']").open = false; document.querySelector("adaptive-areas-panel [data-cfg-nav='general']").click(); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
   await sleep(150);
-  const rd6 = await browser.evaluate(`({ visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), sent: window.__h.hass.__state.lastAreaUpdate !== undefined })`);
-  check("RD6 an invalid field in a hidden section shows that section and nothing is sent", JSON.stringify(rd6.visible) === JSON.stringify(["climate"]) && rd6.sent === false, JSON.stringify(rd6));
+  const rd6 = await browser.evaluate(`({ open: document.querySelector("adaptive-areas-panel [data-cfg-sec='climate']").open, sent: window.__h.hass.__state.lastAreaUpdate !== undefined })`);
+  check("RD6 an invalid field in a collapsed section opens that section and nothing is sent", rd6.open === true && rd6.sent === false, JSON.stringify(rd6));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
   const rd7 = await browser.evaluate(`({ nav: ${nav}, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec) })`);
-  check("RD7 disabling the feature hides its section again and returns to General", JSON.stringify(rd7.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd7.visible) === JSON.stringify(["general"]), JSON.stringify(rd7));
+  check("RD7 disabling the feature hides its section again and returns to General", JSON.stringify(rd7.nav) === JSON.stringify(["general", "presence"]) && JSON.stringify(rd7.visible) === JSON.stringify(["general", "presence"]), JSON.stringify(rd7));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cancel]").click()`);
   const rd8 = await browser.evaluate(`({ ...${buttons}, climate: document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").checked, dirty: document.querySelector("adaptive-areas-panel")._areaDirty() })`);
   check("RD8 Cancel restores the saved values and deactivates Save and Cancel", rd8.save === true && rd8.cancel === true && rd8.climate === false && rd8.dirty === false, JSON.stringify(rd8));
@@ -3141,7 +3189,7 @@ async function aggregateSelectionRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {
