@@ -431,6 +431,23 @@ async def test_failing_command_stops_the_sequence_without_retry(hass) -> None:
     }
 
 
+async def test_temperature_is_checked_again_after_a_mode_change(hass) -> None:
+    """A mode that turns out to offer no single target stops before the temperature."""
+    harness = Harness(
+        hass,
+        {"occupied": custom(hvac_mode="heat", temperature=21, fan_mode="low")},
+        state="off",
+        supported_features=int(
+            ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+            | ClimateEntityFeature.FAN_MODE
+        ),
+    )
+    await harness.event("occupied")
+    assert harness.services() == ["set_hvac_mode"]
+    assert harness.control.last_result["outcome"] == "partial"
+    assert harness.control.last_result["failed"] == "temperature"
+
+
 async def _start_blocked(harness: Harness) -> tuple[asyncio.Task, asyncio.Event]:
     gate = harness.gate = asyncio.Event()
     task = harness.hass.async_create_task(harness.event("occupied"))
