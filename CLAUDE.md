@@ -36,6 +36,8 @@ does not satisfy it: the result must be a traceable dependency analysis.
    start elsewhere. Never reuse another worktree's graph.
 3. Check freshness: `built_at_commit` against `HEAD`, and code changed since the last build.
    If stale, run `GRAPHIFY_NO_BACKUP=1 graphify update .` (incremental, no model call).
+   An update that changes no graph structure leaves `built_at_commit` behind `HEAD`: then compare
+   the hashes in `graphify-out/manifest.json` with the files before calling the graph stale.
 4. Load the general `graphify` skill.
 5. Analyse with the command that fits the question: `explain` (direct neighbours),
    `affected --depth 3` (indirect dependents), `path` (how two symbols connect), `query`

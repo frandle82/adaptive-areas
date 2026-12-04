@@ -4,9 +4,9 @@
 
 | Worktree-Ordner | Branch | Zweck |
 | --- | --- | --- |
-| `adaptive-areas-agents` | `chore/agent-architecture` | Nur Agentenarchitektur (PR #16, offen). Keine Produkt-, Test- oder CI-Änderungen. |
-| `adaptive-areas-test-lifecycle` | `test/stabilize-light-call-recording` | Nur die Korrektur des unzuverlässigen Lifecycle-Tests (PR #17, offen). |
-| `adaptive-areas-ownership` | `test/light-ownership-findings` | Lokale Untersuchung der Lichtbesitzprüfung mit Tests; nicht committet, nicht gepusht. |
+| `adaptive-areas-agents` | `chore/agent-architecture` | Agentenarchitektur (PR #16). Keine Produkt-, Test- oder CI-Änderungen. |
+| `adaptive-areas-test-lifecycle` | `test/stabilize-light-call-recording` | Abgeschlossen: Test-Stabilisierung, PR #17 gemergt. |
+| `adaptive-areas-ownership` | `fix/light-ownership-validation` | Funktionale Korrektur der Lichtbesitzprüfung (eigener PR). |
 | `adaptive-areas-170` | `fix/1.7.0-completion` | Produktentwicklung 1.7.0. PR #15 ist gemergt; vor neuer Arbeit mit `main` abgleichen. |
 | `adaptive-areas` | `fix/light-manual-override-lifecycle` | Überholt (PR #3 gemergt). Enthält lokale Commits und uncommittierte Dateien: nicht für neue Arbeit nutzen, nichts ohne Freigabe verwerfen. |
 | `adaptive-areas-rc6` | `fix/retained-feature-configuration` | Historisch (PR #4 gemergt). |
