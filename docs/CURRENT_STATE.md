@@ -1,12 +1,20 @@
 # Current state
 
-## Light control configuration (planned for 1.7.0-rc.13, 2026-12-02)
+## Climate control and room sensor menus (1.7.0-rc.14, 2026-12-04)
+
+- Panel and UI texts only; no Python runtime file changed. Own Area editor sections `climate` and `sensors` (shown while the feature is enabled), each a collapsible block like light control with header chips, hints and a summary filled from the draft (`_climateRefresh`, `_sensorsRefresh`; no request, listener or timer added). "Aggregated/Aggregating sensors" renamed to "Room sensors" (dashboard texts and options flow, en/de); other languages unchanged.
+- The climate summary describes the rules of `switch/climate_control.py`; the room sensor summary reuses `_aggRequired`, `_aggSelected` and `_aggMinimum` with the backend DTO.
+- Unchanged: light control, the `light`/`light_groups` switches, Area climate, the feature switch list under General (still headed "More features" for these two), the other functions under More.
+- Tests: browser harness 498/498 (CM1–CM7, RS1–RS7 new). Not verified on a real Home Assistant frontend.
+- Open: practical HAOS acceptance of rc.14. Floor cleaning concept only after that acceptance.
+
+## Light control configuration (1.7.0-rc.13, 2026-12-02)
 
 - Panel and dashboard texts only (`203189d` and follow-ups); `light.py`, `light_transition.py`, ownership, entity IDs and stored options are untouched. `light` and `light_groups` stay separate features with their own switches under General → Features; nothing is enabled by the update.
 - Area editor, section "Light control": one collapsible block. General settings (brightness source, brightness limits with a scale, accent state), then four collapsible light groups (name, light count, configuration state, brightness mode) with the order lights, brightness mode, activation, blocking, summary. The summary and the chips are filled from the form values by `_lightGroupsRefresh`; there is no second decision logic and no WebSocket request.
 - Explanations follow `helpers/light_transition.py` and `helpers/brightness.py`: decisions on transitions only, vacancy switches off in every mode, bright switches off in `turn_off` and `dark_on_bright_off`, unknown brightness never switches on in `require_dark` and `dark_on_bright_off`, a blocking or non-matching activation state switches off and never on, a manual override ends on CLEAR or an active blocker, the ALL group switches off only. Brightness limits also apply while the `light` feature is off (parked configuration).
 - Tests: browser checks LC1 to LC5 in `tests/frontend/run.mjs` (479 checks).
-- Open: practical HAOS acceptance (RC.12 points and the light configuration).
+- Practical HAOS acceptance of 1.7.0-rc.13 passed (reported by Andreas on 2026-12-04): all 16 check points passed, no faults or remarks. The report does not state whether the older open items of [RC6_PRACTICAL_TEST_PLAN.md](RC6_PRACTICAL_TEST_PLAN.md) were part of it, so their status there is unchanged.
 
 ## Aggregating sensors rework (unreleased, planned for 1.7.0-rc.12, 2026-12-01)
 

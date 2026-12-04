@@ -2725,6 +2725,112 @@ async function retainedRegression(browser) {
 
 // F01: the feature sections without a dedicated editor show the schema defaults, save the
 // changed values, keep them over disable and re-enable, and a Meta Area offers only its features.
+// CM-series (1.7.0-rc.14): climate control as its own collapsible menu. The summary is
+// filled from the form values; nothing is requested.
+async function climateMenuRegression(browser) {
+  const F = RETAINED_FORM;
+  const BOX = `${F}.querySelector('[data-fn="climate"]')`;
+  const state = `(() => { const box = ${BOX}; const t = (sel) => [...box.querySelectorAll(sel)].map((n) => n.textContent); const nav = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav); return { nav, sec: box.closest("[data-cfg-sec]").dataset.cfgSec, open: box.open, chips: t("[data-fn-chips] small"), lines: t("[data-fn-summary] li"), warn: box.querySelector("[data-fn-warn]").hidden ? [] : t("[data-fn-warn] p"), order: [...box.querySelectorAll("select[data-climate-preset]")].map((n) => n.name.split(":")[1]), options: [...box.querySelector('select[name="climate:preset_clear"]').options].map((o) => o.value) }; })()`;
+  const calls = `(window.__h.hass.__state.calls || []).length`;
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
+  const before = await browser.evaluate(calls);
+  const cm1 = await browser.evaluate(state);
+  check("CM1 climate control has its own section and collapsible block with status, thermostat and preset count", cm1.sec === "climate" && cm1.nav.includes("climate") && cm1.open && cm1.chips[0] === "Active" && cm1.chips[1] === "climate.retained_thermostat" && cm1.chips[2] === "3 of 4 presets", JSON.stringify(cm1));
+  check("CM2 the states are listed in the order of the runtime priority and only offered presets can be chosen", JSON.stringify(cm1.order) === JSON.stringify(["preset_clear", "preset_sleep", "preset_extended", "preset_occupied"]) && JSON.stringify(cm1.options) === JSON.stringify(["", "home", "away", "sleep", "eco"]), JSON.stringify(cm1));
+  check("CM3 the summary shows the stored mappings, the skipped state and the delay", cm1.lines[0] === "Clear: preset “away”" && cm1.lines[1] === "Sleep: preset “sleep”" && cm1.lines[2] === "Extended: no preset of its own, the next state applies" && cm1.lines[3] === "Occupied (after 7 min): preset “home”", JSON.stringify(cm1.lines));
+  await browser.evaluate(setField("climate:preset_clear", ""));
+  await browser.evaluate(setField("climate:preset_extended", "eco"));
+  await browser.evaluate(`(() => { ${BOX}.open = false; return true; })()`);
+  await sleep(80);
+  await browser.evaluate(`(() => { ${BOX}.open = true; return true; })()`);
+  await sleep(80);
+  const cm4 = await browser.evaluate(state);
+  const kept = await browser.evaluate(`[${F}.elements.namedItem("climate:preset_clear").value, ${F}.elements.namedItem("climate:preset_extended").value]`);
+  check("CM4 the summary follows unsaved input; collapsing keeps it; no request is made", cm4.lines[0] === "Clear: no change" && cm4.lines[2] === "Extended: preset “eco”" && JSON.stringify(kept) === JSON.stringify(["", "eco"]) && (await browser.evaluate(calls)) === before, JSON.stringify({ cm4, kept }));
+  const saved = await submitRetained(browser);
+  const climate = saved?.features?.climate_control;
+  check("CM5 saving sends the changed presets and keeps every other climate value and feature", sortedJson(climate) === sortedJson({ climate_occupancy_threshold: 7, entity_id: "climate.retained_thermostat", preset_clear: "", preset_extended: "eco", preset_occupied: "home", preset_sleep: "sleep" }) && JSON.stringify(Object.keys(saved.features).sort()) === JSON.stringify(["climate_control", "health", "light", "light_groups", "presence_hold"]), JSON.stringify(saved?.features));
+
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
+  await browser.evaluate(setFeature("climate_control", false));
+  const off = await browser.evaluate(`({ hidden: ${F}.querySelector('[data-feature-section="climate_control"]').hidden, nav: !document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').hidden, current: [...${F}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), keys: Object.keys(document.querySelector("adaptive-areas-panel")._drafts.area.draft.features) })`);
+  await browser.evaluate(setFeature("climate_control", true));
+  const on = await browser.evaluate(state);
+  check("CM6 a disabled climate control shows no fields; enabling it again restores the configuration and enables nothing else", off.hidden && !off.nav && JSON.stringify(off.current) === JSON.stringify(["general"]) && !off.keys.includes("climate_control") && on.lines[3] === "Occupied (after 7 min): preset “home”" && !off.keys.includes("aggregates"), JSON.stringify({ off, on }));
+  await browser.evaluate(setField("climate:preset_clear", "eco"));
+  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._hass = { ...p._hass, states: { ...p._hass.states, "climate.retained_thermostat": { state: "heat", attributes: { friendly_name: "Thermostat", preset_modes: ["home"] } } } }; return true; })()`);
+  await browser.evaluate(setField("climate:climate_occupancy_threshold", "0"));
+  const cm7 = await browser.evaluate(state);
+  check("CM7 presets the thermostat does not offer are reported; a delay of 0 applies immediately", cm7.warn.some((w) => w.includes("does not offer") && w.includes("eco") && w.includes("sleep")) && cm7.chips.includes("Please check") && cm7.lines[3].startsWith("Occupied (immediately)"), JSON.stringify(cm7));
+}
+
+// RS-series (1.7.0-rc.14): room sensors as their own collapsible menu with a summary
+// that is built from the draft and the data already loaded.
+async function roomSensorMenuRegression(browser) {
+  const F = RETAINED_FORM;
+  const BOX = `${F}.querySelector('[data-fn="sensors"]')`;
+  const state = `(() => { const box = ${BOX}; if (!box) return null; const t = (sel) => [...box.querySelectorAll(sel)].map((n) => n.textContent); return { sec: box.closest("[data-cfg-sec]").dataset.cfgSec, title: box.closest("[data-cfg-sec]").querySelector(".cfg-title").textContent, open: box.open, chips: t("[data-fn-chips] small"), lines: t("[data-fn-summary] li"), warn: box.querySelector("[data-fn-warn]").hidden ? [] : t("[data-fn-warn] p"), nav: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav) }; })()`;
+  const calls = `(window.__h.hass.__state.calls || []).length`;
+  const open = async (language) => {
+    await browser.evaluate(mountCode({ admin: true, language, states: RETAINED_STATES, retained: "before" }));
+    await waitFor(browser, `Boolean(document.querySelector("adaptive-areas-panel")?._data.overview && document.querySelector("adaptive-areas-panel")._data.config)`);
+    await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-tab="areas"]').click(); return true; })()`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
+    await browser.evaluate(selectArea(RETAINED_AREA));
+    await waitFor(browser, `${F} !== null`);
+  };
+  await open("en");
+  const before = await browser.evaluate(calls);
+  await browser.evaluate(setFeature("aggregates", true));
+  await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="sensors"]').click(); return true; })()`);
+  const rs1 = await browser.evaluate(state);
+  check("RS1 room sensors have their own section and block with status, count, group distribution and minimum; More does not contain them", rs1?.sec === "sensors" && rs1.title === "Room sensors" && rs1.open && rs1.chips[0] === "Active after saving" && rs1.chips[1] === "18 types selected" && rs1.chips[2] === "Minimum sources: 2" && JSON.stringify(rs1.chips.slice(3)) === JSON.stringify(["Room climate 3", "Air quality 6", "Presence and room state 5", "Safety 4", "Energy 0"]) && rs1.lines[0] === "Selected types per group: Room climate 3 · Air quality 6 · Presence and room state 5 · Safety 4 · Energy 0" && (await browser.evaluate(`${F}.querySelector('[data-cfg-sec="more"] [data-agg-selection]') === null`)), JSON.stringify(rs1));
+  await browser.evaluate(setField("ff:aggregates:aggregates_min_entities", "3"));
+  await browser.evaluate(`(async () => { const i = ${F}.querySelector('input[name="agg:sensor:temperature"]'); i.checked = false; i.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); ${BOX}.open = false; await new Promise((r) => setTimeout(r, 60)); ${BOX}.open = true; return true; })()`);
+  const rs2 = await browser.evaluate(state);
+  const kept = await browser.evaluate(`[${F}.elements.namedItem("ff:aggregates:aggregates_min_entities").value, ${F}.querySelector('input[name="agg:sensor:temperature"]').checked]`);
+  check("RS2 the summary follows unsaved input; collapsing keeps it; no request is made", rs2.chips[1] === "17 types selected" && rs2.chips[2] === "Minimum sources: 3" && JSON.stringify(kept) === JSON.stringify(["3", false]) && (await browser.evaluate(calls)) === before, JSON.stringify({ rs2, kept }));
+  await browser.evaluate(setFeature("fan_groups", true));
+  await sleep(80);
+  const rs3 = await browser.evaluate(state);
+  check("RS3 a dependency is shown only for a feature that requires types", rs3.chips.some((c) => c.startsWith("Needed by: ")) && rs3.lines.some((l) => / needs: Temperature$/.test(l)) && rs3.chips[1] === "18 types selected" && rs1.lines.includes("No other function needs a certain type."), JSON.stringify(rs3));
+  await browser.evaluate(setFeature("fan_groups", false));
+  await sleep(80);
+  const saved = await submitRetained(browser);
+  const sensors = saved?.features?.aggregates?.aggregates_sensor_device_classes || [];
+  check("RS4 saving sends the changed selection and minimum and keeps the other features", saved?.features?.aggregates?.aggregates_min_entities === 3 && sensors.length > 0 && !sensors.includes("temperature") && sortedJson(saved.features.climate_control) === sortedJson({ climate_occupancy_threshold: 7, entity_id: "climate.retained_thermostat", preset_clear: "away", preset_extended: "", preset_occupied: "home", preset_sleep: "sleep" }) && ["health", "light", "light_groups", "presence_hold"].every((k) => k in saved.features) && !("fan_groups" in saved.features), JSON.stringify(saved?.features));
+
+  await open("de");
+  await browser.evaluate(setFeature("aggregates", true));
+  await browser.evaluate(setField("ff:aggregates:aggregates_min_entities", "4"));
+  await browser.evaluate(setFeature("aggregates", false));
+  const off = await browser.evaluate(`({ hidden: ${F}.querySelector('[data-feature-section="aggregates"]').hidden, nav: !document.querySelector('adaptive-areas-panel [data-cfg-nav="sensors"]').hidden })`);
+  await browser.evaluate(setFeature("aggregates", true));
+  await sleep(80);
+  const rs5 = await browser.evaluate(state);
+  check("RS5 disabling hides the menu; enabling again restores the entries (German labels)", off.hidden && !off.nav && rs5.title === "Raumsensoren" && rs5.chips.includes("Mindestquellen: 4"), JSON.stringify({ off, rs5 }));
+
+  // Light control and Area climate keep their place.
+  const other = await browser.evaluate(`({ light: ${F}.querySelectorAll('[data-cfg-sec="light"] [data-light-control]').length, env: ${F}.querySelectorAll('[data-cfg-sec="more"] details[data-env]').length })`);
+  check("RS6 light control and Area climate stay where they were", other.light === 1 && other.env === 1, JSON.stringify(other));
+
+  for (const [width, theme] of [[360, "dark"], [768, "light"], [1280, "dark"]]) {
+    await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    if (theme === "dark") await browser.evaluate(`(() => { const s = document.documentElement.style; s.setProperty("--primary-text-color", "#e1e1e1"); s.setProperty("--card-background-color", "#1c1c1c"); return true; })()`);
+    for (const [feature, nav] of [["climate_control", "climate"], ["aggregates", "sensors"]]) {
+      await browser.evaluate(setFeature(feature, true));
+      await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="${nav}"]').click(); ${F}.querySelectorAll('[data-fn="${nav}"] details').forEach((d) => { d.open = true; }); return true; })()`);
+      await sleep(80);
+      const fit = await browser.evaluate(`(() => { const box = ${F}.querySelector('[data-fn="${nav}"]'); const r = box.getBoundingClientRect(); const out = [...box.querySelectorAll("select, input:not([type=hidden]), small, li, summary")].filter((n) => n.getClientRects().length && n.getBoundingClientRect().right > r.right + 1).length; return { out, wide: box.scrollWidth - box.clientWidth, right: r.right, width: window.innerWidth }; })()`);
+      check(`RS7 ${nav} menu fits ${width}px (${theme})`, fit.width === width && fit.out === 0 && fit.wide <= 1 && fit.right <= fit.width + 1, JSON.stringify(fit));
+    }
+  }
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
+  await browser.evaluate(`(() => { const s = document.documentElement.style; s.removeProperty("--primary-text-color"); s.removeProperty("--card-background-color"); return true; })()`);
+}
+
 async function featureFormRegression(browser) {
   const open = async () => {
     await browser.evaluate(mountCode({ admin: true, language: "en" }));
@@ -2816,12 +2922,12 @@ async function redesignRegression(browser) {
   const rd5a = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
   const rd5b = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
-  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "light", "more"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
+  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "light", "climate"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
   // A browser validation error in a hidden section shows that section instead of blocking silently
   await browser.evaluate(`(() => { window.__h.hass.__state.lastAreaUpdate = undefined; const input = document.querySelector("adaptive-areas-panel input[name='climate:climate_occupancy_threshold']"); input.value = "-1"; input.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("adaptive-areas-panel [data-cfg-nav='general']").click(); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
   await sleep(150);
   const rd6 = await browser.evaluate(`({ visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), sent: window.__h.hass.__state.lastAreaUpdate !== undefined })`);
-  check("RD6 an invalid field in a hidden section shows that section and nothing is sent", JSON.stringify(rd6.visible) === JSON.stringify(["more"]) && rd6.sent === false, JSON.stringify(rd6));
+  check("RD6 an invalid field in a hidden section shows that section and nothing is sent", JSON.stringify(rd6.visible) === JSON.stringify(["climate"]) && rd6.sent === false, JSON.stringify(rd6));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
   const rd7 = await browser.evaluate(`({ nav: ${nav}, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec) })`);
   check("RD7 disabling the feature hides its section again and returns to General", JSON.stringify(rd7.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd7.visible) === JSON.stringify(["general"]), JSON.stringify(rd7));
@@ -2894,14 +3000,14 @@ async function aggregateSelectionRegression(browser) {
     await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-select]") !== null`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `${RETAINED_FORM} !== null`);
-    await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="more"]')?.click(); return true; })()`);
+    await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="sensors"]')?.click(); return true; })()`);
   };
 
   // Structure and defaults: a newly enabled aggregates feature.
   await open();
   await browser.evaluate(setFeature("aggregates", true));
   const layout = await browser.evaluate(`(() => { const box = ${AGG}; if (!box) return null; return { inMore: box.closest('[data-cfg-sec]')?.dataset.cfgSec, categories: [...box.querySelectorAll("details[data-agg-category]")].map((d) => ({ key: d.dataset.aggCategory, icon: d.querySelector("summary ha-icon")?.getAttribute("icon") || "", title: d.querySelector(".agg-title").textContent, count: d.querySelector("[data-agg-count]").textContent, hint: d.querySelector(":scope > small").textContent, open: d.open })), rows: box.querySelectorAll("[data-agg-type]").length, checked: [...box.querySelectorAll("[data-agg-type] input:checked")].map((i) => i.name.slice(4)).sort(), legacy: box.querySelector("[data-agg-legacy]") !== null, oldDropdowns: ${RETAINED_FORM}.querySelectorAll('[name="ff:aggregates:aggregates_sensor_device_classes"], [name="ff:aggregates:aggregates_binary_sensor_device_classes"]').length, reset: box.querySelector("[data-agg-reset]")?.textContent }; })()`);
-  check("AS1 the aggregating sensors section is part of the aggregates settings under More, with five collapsed groups", layout?.inMore === "more" && JSON.stringify(layout.categories.map((c) => c.key)) === JSON.stringify(["room_climate", "air_quality", "presence", "safety", "energy"]) && layout.categories.every((c) => c.icon.startsWith("mdi:") && c.title && c.hint && !c.open) && layout.rows === 22 && !layout.legacy && layout.oldDropdowns === 0, JSON.stringify(layout));
+  check("AS1 the aggregating sensors section is part of the room sensors menu, with five collapsed groups", layout?.inMore === "sensors" && JSON.stringify(layout.categories.map((c) => c.key)) === JSON.stringify(["room_climate", "air_quality", "presence", "safety", "energy"]) && layout.categories.every((c) => c.icon.startsWith("mdi:") && c.title && c.hint && !c.open) && layout.rows === 22 && !layout.legacy && layout.oldDropdowns === 0, JSON.stringify(layout));
   const defaults = ["binary_sensor:carbon_monoxide", "binary_sensor:door", "binary_sensor:gas", "binary_sensor:moisture", "binary_sensor:motion", "binary_sensor:occupancy", "binary_sensor:presence", "binary_sensor:smoke", "binary_sensor:window", "sensor:carbon_dioxide", "sensor:carbon_monoxide", "sensor:humidity", "sensor:illuminance", "sensor:pm10", "sensor:pm25", "sensor:temperature", "sensor:volatile_organic_compounds", "sensor:volatile_organic_compounds_parts"];
   check("AS2 the default selection is checked; optional types (opening, safety, power, energy) are not", JSON.stringify(layout?.checked) === JSON.stringify(defaults), JSON.stringify(layout?.checked));
   check("AS2 each group shows how many of its types are selected", JSON.stringify(layout?.categories.map((c) => c.count)) === JSON.stringify(["3 of 3 selected", "6 of 6 selected", "5 of 6 selected", "4 of 5 selected", "0 of 2 selected"]), JSON.stringify(layout?.categories.map((c) => c.count)));
@@ -2964,7 +3070,7 @@ async function aggregateSelectionRegression(browser) {
   const keptOpen = await browser.evaluate(`${AGG}.querySelector('details[data-agg-category="room_climate"]').open`);
   check("AS13 a selection change keeps the focus and the open group", focus === "agg:sensor:temperature" && keptOpen === true, JSON.stringify({ focus, keptOpen }));
   await browser.evaluate(toggle("sensor", "power", true));
-  const dirty = await browser.evaluate(`(() => { const f = ${RETAINED_FORM}; return { save: !f.querySelector("[data-save-area]")?.disabled, dot: !document.querySelector('adaptive-areas-panel [data-cfg-nav="more"] .nav-dot')?.hidden, count: ${AGG}.querySelector('details[data-agg-category="room_climate"] [data-agg-count]').textContent }; })()`);
+  const dirty = await browser.evaluate(`(() => { const f = ${RETAINED_FORM}; return { save: !f.querySelector("[data-save-area]")?.disabled, dot: !document.querySelector('adaptive-areas-panel [data-cfg-nav="sensors"] .nav-dot')?.hidden, count: ${AGG}.querySelector('details[data-agg-category="room_climate"] [data-agg-count]').textContent }; })()`);
   check("AS13 a selection change marks the Area as changed and updates the group count", dirty?.save && dirty.dot && dirty.count === "2 of 3 selected", JSON.stringify(dirty));
   const saved = await submitRetained(browser);
   const sentSensor = saved?.features?.aggregates?.aggregates_sensor_device_classes || [];
@@ -3031,11 +3137,11 @@ async function aggregateSelectionRegression(browser) {
   check("AS21 on a phone width the section fits without horizontal overflow", narrow && narrow.outside === 0 && narrow.fits && narrow.boxRight <= narrow.viewport, JSON.stringify(narrow));
   await open({ language: "de", features: { aggregates: { aggregates_min_entities: 2 } } });
   const german = await browser.evaluate(`(() => { const box = ${AGG}; return { title: box.querySelector('[data-agg-category="room_climate"] .agg-title').textContent, method: box.querySelector('[data-agg-type="sensor:pm25"] .agg-method').textContent, status: box.querySelector('[data-agg-type="sensor:temperature"] [data-agg-status]').textContent, heading: box.querySelector(".agg-heading").textContent }; })()`);
-  check("AS22 the section is translated (German)", german?.title === "Raumklima" && german.method === "Höchstwert" && german.status === "Geeignete Quellen: 2 · Mindestanzahl 2." && german.heading === "Aggregierende Sensoren", JSON.stringify(german));
+  check("AS22 the section is translated (German)", german?.title === "Raumklima" && german.method === "Höchstwert" && german.status === "Geeignete Quellen: 2 · Mindestanzahl 2." && german.heading === "Sensortypen", JSON.stringify(german));
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

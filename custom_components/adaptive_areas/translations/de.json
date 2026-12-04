@@ -29,7 +29,7 @@
           "light_groups": "Lichtgruppen",
           "cover_groups": "Abdeckungsgruppen",
           "area_aware_media_player": "Bereichsabhängiger Media Player",
-          "aggregates": "Aggregierte Sensoren",
+          "aggregates": "Raumsensoren",
           "health": "Bereichsgesundheit",
           "presence_hold": "Anwesenheitshalteschalter",
           "ble_trackers": "BLE-Tracker-Überwachung",
@@ -53,7 +53,7 @@
           "feature_conf_climate_control": "Klimasteuerung konfigurieren",
           "feature_conf_light_groups": "Lichtgruppen konfigurieren",
           "feature_conf_area_aware_media_player": "Bereichsabhängigen Media Player konfigurieren",
-          "feature_conf_aggregates": "Aggregierte Sensoren konfigurieren",
+          "feature_conf_aggregates": "Raumsensoren konfigurieren",
           "feature_conf_presence_hold": "Anwesenheitshalteschalter konfigurieren",
           "feature_conf_ble_trackers": "BLE-Tracker-Überwachung konfigurieren",
           "feature_conf_wasp_in_a_box": "Wasp in a Box konfigurieren",
@@ -208,8 +208,8 @@
         }
       },
       "feature_conf_aggregates": {
-        "title": "Funktion: Aggregierte Sensoren",
-        "description": "Wenn mehrere `Sensoren` (oder `binäre Sensoren`) desselben Typs existieren, kann Adaptive Areas diese zu einer Einheit zusammenfassen, so dass Durchschnittswerte (oder Summen) von Sensoren oder der kombinierte Zustand von binären Sensoren berechnet wird. Dies ist auch dann nützlich, wenn derzeit nur ein Sensor jeder Art existiert, da der Aggregatssensor in Automatisierungen verwendet und in Zukunft erweitert werden kann, ohne Automatisierungen neu erstellen/anpassen zu müssen.",
+        "title": "Funktion: Raumsensoren",
+        "description": "Raumsensoren führen die Messwerte vorhandener Sensoren eines Bereichs zusammen und stellen sie als gemeinsame Raumwerte in Home Assistant bereit.",
         "data": {
           "aggregates_min_entities": "Mindestanzahl von Entitäten derselben Geräteklasse, die zum Erstellen von Aggregatsensoren erforderlich ist.",
           "aggregates_binary_sensor_device_classes": "Zu aggregierende Geräteklassen für binäre Sensoren.",

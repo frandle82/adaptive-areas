@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.0-rc.14 - 2026-12-04
+
+Pre-release for practical validation. This is not a stable release. RC.14 gives climate control and room sensors their own menus in the Area editor. It changes the panel and UI texts only: runtime control, aggregation, entity IDs, unique IDs and stored options are unchanged, and there is no migration. RC.13 passed its practical acceptance; the older open acceptance points of the practical test plan keep their status.
+
+### Changed
+
+- **Climate control (panel):** own section and collapsible block, shown while the feature is enabled. General settings (thermostat, occupancy delay), then the presets in the order the runtime applies them (clear; while present: sleep, extended, occupied). A summary follows the unsaved form values. Hints appear for a missing thermostat, no assigned preset, presets the thermostat does not offer and a sleep preset in an Area without a sleep entity.
+- **Room sensors (renaming):** "Aggregated sensors" / "Aggregating sensors" are now called "Room sensors" (German "Raumsensoren") in the panel and the options flow (English and German). Internal keys, entity names and IDs are unchanged.
+- **Room sensors (panel):** own section and collapsible block with a description, the existing settings with explanations, the five type groups and a summary: selected types, distribution over the groups, minimum number of sources and the types other enabled features need.
+- Climate control and room sensors are no longer part of "More features". The other functions there and the feature switches under General are unchanged. Light control and Area climate are unchanged.
+
+### Tests
+
+- Browser checks CM1 to CM7 (climate menu) and RS1 to RS7 (room sensor menu, including 360, 768 and 1280 px) in `tests/frontend/run.mjs`; RD5, RD6, AS1, AS13 and AS22 follow the new places and names.
+
 ## 1.7.0-rc.13 - 2026-12-02
 
 Pre-release for practical validation. This is not a stable release. RC.13 reorganises the light configuration in the Area editor. The runtime light control, entity IDs, ownership rules and stored options are unchanged. The open acceptance points of RC.12 remain open.

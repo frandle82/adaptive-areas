@@ -30,7 +30,7 @@
           "switch_groups": "Create switch groups",
           "cover_groups": "Create cover groups",
           "area_aware_media_player": "Area-aware media player",
-          "aggregates": "Create aggregate sensors",
+          "aggregates": "Room sensors",
           "health": "Create health sensors",
           "presence_hold": "Create presence hold switch",
           "ble_trackers": "Monitor Bluetooth tracker sensors",
@@ -54,7 +54,7 @@
           "feature_conf_light_groups": "Configure light groups",
           "feature_conf_switch_groups": "Configure switch groups",
           "feature_conf_area_aware_media_player": "Configure area-aware media player",
-          "feature_conf_aggregates": "Configure aggregate sensors",
+          "feature_conf_aggregates": "Configure room sensors",
           "feature_conf_presence_hold": "Configure presence hold switch",
           "feature_conf_ble_trackers": "Configure BLE Tracker monitoring",
           "feature_conf_wasp_in_a_box": "Configure Wasp in a Box",
@@ -208,8 +208,8 @@
         }
       },
       "feature_conf_aggregates": {
-        "title": "Feature: Sensor aggregates",
-        "description": "If you have multiple `sensors` (or `binary sensors`) of the same type, Adaptive Areas can group then into a single entity allowing you to have averages (or sums) of sensors or combined state of binary sensors. It's even useful if you only currently have one sensor of each kind as it allows you to use the aggregate in automations and expand in the future without having to re-write your automations.",
+        "title": "Feature: Room sensors",
+        "description": "Room sensors combine the readings of the existing sensors of an Area and provide them as shared room values in Home Assistant.",
         "data": {
           "aggregates_min_entities": "Minimum number of entities of the same device class required to create aggregates.",
           "aggregates_binary_sensor_device_classes": "Binary sensor device classes to be aggregated.",
