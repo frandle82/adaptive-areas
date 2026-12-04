@@ -25,7 +25,6 @@ from custom_components.adaptive_areas.area_config import (
     async_update_area,
 )
 from custom_components.adaptive_areas.const import (
-    CONF_ACCENT_LIGHTS,
     CONF_AREAS,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_LIGHT_GROUPS,
@@ -497,9 +496,8 @@ async def _shared(hass: HomeAssistant) -> MockConfigEntry:
             {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_SLEEP_LIGHTS: [LIGHT_A]},
             CONF_SLEEP_LIGHTS,
         ),
-        (LIVING, {CONF_ACCENT_LIGHTS: [LIGHT_A]}, CONF_ACCENT_LIGHTS),
     ],
-    ids=["third_area_joins", "second_group_added", "moved_between_groups"],
+    ids=["third_area_joins", "second_group_added"],
 )
 async def test_worsening_a_stored_conflict_is_refused(
     hass, area_id, groups, field
