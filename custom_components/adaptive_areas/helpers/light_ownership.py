@@ -14,7 +14,7 @@ as targets). It is pure: it reads a configuration snapshot and changes nothing.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
@@ -128,25 +128,31 @@ def find_ownership_conflicts(
     ]
 
 
+def _places_per_area(units: Iterable[str]) -> Counter[str]:
+    """Count the groups per Area in unit keys "<area key>#<group key>"."""
+    return Counter(unit.rsplit("#", 1)[0] for unit in units)
+
+
 def new_ownership_conflicts(
     before: Mapping[str, Mapping[str, object]],
     after: Mapping[str, Mapping[str, object]],
     group_members: Mapping[str, Iterable[str]] | None = None,
 ) -> list[OwnershipConflict]:
-    """Return the conflicts of `after` that `before` did not already contain.
+    """Return the conflicts of `after` that are new or worse than in `before`.
 
-    A conflict is new or worsened when a place controls a shared lamp that did not control
-    it before. Unchanged, reduced and removed conflicts are not returned. Both snapshots are
-    resolved with the same `group_members`.
+    The end state counts. A shared lamp is worse off when a further Area controls it, or an
+    Area controls it through more groups than before. Moving it to another group of the
+    same Area is neutral. Unchanged, reduced and removed conflicts are not returned. Both
+    snapshots are resolved with the same `group_members`.
     """
     held = {
-        conflict.light: set(conflict.areas)
+        conflict.light: _places_per_area(conflict.areas)
         for conflict in find_ownership_conflicts(before, group_members)
     }
     return [
         conflict
         for conflict in find_ownership_conflicts(after, group_members)
-        if not set(conflict.areas) <= held.get(conflict.light, set())
+        if not _places_per_area(conflict.areas) <= held.get(conflict.light, Counter())
     ]
 
 
