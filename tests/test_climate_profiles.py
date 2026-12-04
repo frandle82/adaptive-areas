@@ -18,6 +18,7 @@ from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
+    CONF_TYPE,
     DOMAIN,
     AreaStates,
 )
@@ -30,7 +31,7 @@ from custom_components.adaptive_areas.helpers.climate_profile import (
 )
 from custom_components.adaptive_areas.switch.climate_control import ClimateControlSwitch
 
-from tests.const import DEFAULT_MOCK_AREA
+from tests.const import DEFAULT_MOCK_AREA, MOCK_AREAS, MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
     init_integration,
@@ -84,6 +85,8 @@ class Harness:
         self.traces: list[dict] = []
         self.fail: set[str] = set()
         self.gate: asyncio.Event | None = None
+        # Attributes the device changes by itself when its operating mode changes.
+        self.on_mode_change: dict | None = None
         self.set_device(state, **attributes)
 
         async def _service(call: ServiceCall) -> None:
@@ -95,6 +98,8 @@ class Harness:
             if call.service in self.fail:
                 raise ValueError("boom")
             self.calls.append((call.service, data))
+            if call.service == "set_hvac_mode" and self.on_mode_change:
+                self.set_device(data["hvac_mode"], **self.on_mode_change)
 
         for service in (
             "set_preset_mode",
@@ -448,6 +453,48 @@ async def test_temperature_is_checked_again_after_a_mode_change(hass) -> None:
     assert harness.control.last_result["failed"] == "temperature"
 
 
+async def test_mode_change_sends_values_the_device_already_reported(hass) -> None:
+    """Cool at 22, profile heat at 22, the device falls to 19 on the mode change.
+
+    The comparison with the values before the change must not skip any setting.
+    """
+    harness = Harness(
+        hass,
+        {
+            "occupied": custom(
+                hvac_mode="heat",
+                temperature=22,
+                fan_mode="low",
+                humidity=50,
+                swing_mode="on",
+                swing_horizontal_mode="on",
+            )
+        },
+        state="cool",
+        temperature=22.0,
+        fan_mode="low",
+        humidity=50,
+        swing_mode="on",
+        swing_horizontal_mode="on",
+    )
+    harness.on_mode_change = {
+        "temperature": 19.0,
+        "fan_mode": "auto",
+        "humidity": 40,
+        "swing_mode": "off",
+        "swing_horizontal_mode": "off",
+    }
+    await harness.event("occupied")
+    assert harness.calls == [
+        ("set_hvac_mode", {"hvac_mode": "heat"}),
+        ("set_temperature", {"temperature": 22.0}),
+        ("set_fan_mode", {"fan_mode": "low"}),
+        ("set_humidity", {"humidity": 50}),
+        ("set_swing_mode", {"swing_mode": "on"}),
+        ("set_swing_horizontal_mode", {"swing_horizontal_mode": "on"}),
+    ]
+
+
 async def _start_blocked(harness: Harness) -> tuple[asyncio.Task, asyncio.Event]:
     gate = harness.gate = asyncio.Event()
     task = harness.hass.async_create_task(harness.event("occupied"))
@@ -587,3 +634,59 @@ async def test_native_services_accept_an_individual_profile(
         state.attributes["fan_mode"],
     ) == ("heat", 21.5, "low")
     await shutdown_integration(hass, [entry])
+
+
+async def test_meta_area_applies_an_individual_profile(
+    hass: HomeAssistant,
+    all_areas_with_meta_config_entry,
+    entities_binary_sensor_motion_all_areas_with_meta,
+) -> None:
+    """The Interior Meta Area applies its profile when a child Area is occupied."""
+    interior = next(
+        entry
+        for entry in all_areas_with_meta_config_entry
+        if entry.data["id"] == MockAreaIds.INTERIOR
+    )
+    data = dict(interior.data)
+    data[CONF_ENABLED_FEATURES] = {
+        **data[CONF_ENABLED_FEATURES],
+        "climate_control": {
+            "entity_id": "climate.mock_climate",
+            "climate_occupancy_threshold": 0,
+            "profile_occupied": {
+                "type": "custom",
+                "hvac_mode": "heat",
+                "temperature": 21.5,
+                "temperature_unit": "°C",
+            },
+        },
+    }
+    entries = [
+        MockConfigEntry(domain=DOMAIN, data=data) if entry is interior else entry
+        for entry in all_areas_with_meta_config_entry
+    ]
+    await setup_mock_entities(
+        hass,
+        CLIMATE_DOMAIN,
+        {MockAreaIds.KITCHEN: [FullClimate(name="mock_climate", unique_id="meta")]},
+    )
+    areas = [area for area in MockAreaIds if MOCK_AREAS[area][CONF_TYPE] != "meta"]
+    await init_integration(hass, entries, areas=areas)
+    await hass.services.async_call(
+        SWITCH_DOMAIN,
+        "turn_on",
+        {
+            ATTR_ENTITY_ID: "switch.adaptive_areas_climate_control_"
+            f"{MockAreaIds.INTERIOR.value}"
+        },
+        blocking=True,
+    )
+    assert hass.states.get("climate.mock_climate").state == "off"
+
+    motion = entities_binary_sensor_motion_all_areas_with_meta[MockAreaIds.KITCHEN][0]
+    hass.states.async_set(motion.entity_id, "on")
+    await hass.async_block_till_done()
+
+    state = hass.states.get("climate.mock_climate")
+    assert (state.state, state.attributes["temperature"]) == ("heat", 21.5)
+    await shutdown_integration(hass, entries)
