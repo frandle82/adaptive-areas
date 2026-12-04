@@ -4,12 +4,15 @@
 
 Pre-release for practical validation. This is not a stable release. Extends climate control from preset switching to climate profiles. No migration; entity IDs and existing preset configurations are unchanged.
 
+**Create a full Home Assistant backup before updating.** Saving an Area under 1.7.0-rc.16 or older after a downgrade permanently removes its individual climate profiles.
+
 ### Added
 
 - A climate profile per area state (clear, occupied, extended, sleep): not configured, no change, device preset or individual settings (operating mode, target temperature or range, switching off, fan, target humidity, vertical and horizontal airflow), offered according to the device's capabilities.
 - Devices without presets can be controlled.
 - Server-side validation of new and changed profiles; invalid saves are refused as a whole.
 - Runtime status shows the effective profile, action, reason and last result.
+- A non-blocking hint in the Area editor and the runtime status when the same climate entity is assigned to several Areas.
 
 ### Changed
 
@@ -23,9 +26,11 @@ Pre-release for practical validation. This is not a stable release. Extends clim
 
 ### Known limits
 
-- The same climate entity can still be selected in several Areas; this is not prevented.
+- The same climate entity can still be selected in several Areas; this is only reported, not prevented.
+- If all presence sources of an Area are unavailable, it counts as clear as before, so the clear profile can apply.
+- Devices that report their state with a delay can cause a skipped or repeated setting; there is no waiting or retry.
 - No automated tests for Home Assistant 2026.12 (no compatible test harness yet).
-- Downgrade: older versions ignore profiles, apply a still stored preset and remove the profiles on the next save.
+- Downgrade: older versions ignore profiles and apply a still stored preset; saving the Area there permanently removes the profiles.
 
 ## 1.7.0-rc.16 - 2026-12-04
 

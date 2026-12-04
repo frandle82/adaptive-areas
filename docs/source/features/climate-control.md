@@ -52,13 +52,22 @@ The panel edits all control types. The options flow edits preset assignments and
 
 - A profile is sent when it **starts to apply**. Further state changes that lead to the same action send nothing, also if two states have identical profiles.
 - **Manual changes stay** until another action applies, "No change" is selected, the Area is vacated without a clear profile, the automation switch is turned off and on, or Home Assistant reloads the integration. This is not a full manual override detection.
-- Settings the device already reports are not sent again. After an operating mode change, all further settings of the profile are sent.
+- Settings the device already reports are not sent again. After an operating mode change, all further settings of the profile are sent, also values the device reported before the change.
 - If the device is unavailable, nothing is sent; a later area state change tries again. There is no retry loop and no timer.
 - If any part of a profile is unsupported, nothing of it is sent.
 - If a command fails, the remaining ones are not sent and earlier ones are not reverted. The result is shown as partly applied; the next different action is a new attempt.
 - A newer profile stops an older, unfinished sequence.
 
 A successfully completed action does not confirm that the physical device has executed it.
+
+**Devices that update their state with a delay:** Adaptive Areas compares with the attributes the entity reports at that moment and does not wait for the device.
+
+- A value that is still reported from before may be skipped, or a value that is already on its way may be sent again.
+- A mode change that is not yet reported when the next profile starts can lead to that mode not being sent again.
+- On devices with temperature features per operating mode, the check after the mode change may still see the old features and stop the profile as partly applied.
+- If a device changes values on its own *after* it has received them (for example a late reset to the defaults of the new mode), they are not sent again.
+
+There is no waiting time, listener or retry for these cases; the next different action sends again.
 
 The number of commands per application is at most one for a preset, six for individual settings and none for "Not configured" and "No change".
 
@@ -68,16 +77,18 @@ The analysis page shows the effective profile, its action, the reason (for examp
 
 ## ⚠️ Limits
 
-- One climate entity per Area. Adaptive Areas does **not** prevent the same climate entity from being selected in several Areas or Meta Areas; they would then send competing commands. Assign each climate entity to one Area only.
+- One climate entity per Area. Adaptive Areas does **not** prevent the same climate entity from being selected in several Areas or Meta Areas; they would then send competing commands. The Area editor and the runtime status name the other Areas as a hint; nothing is changed or blocked. Assign each climate entity to one Area only.
 - Devices that offer different temperature features per operating mode are checked again after the mode change.
 - Selecting a temperature does not leave an active device preset; how the two interact depends on the integration.
-- If all presence sources of an Area are unavailable, the Area counts as clear, as in the rest of Adaptive Areas.
+- If all presence sources of an Area are unavailable, the Area counts as clear, as in the rest of Adaptive Areas. The **clear profile** can then be applied, although it is not known whether somebody is there. Consider this when the clear profile switches off or lowers the temperature strongly.
 
 ## 🔄 Upgrading and downgrading
 
 Existing preset assignments keep working without changes: a non-empty preset is a preset profile, an empty one is not configured. Nothing is enabled or filled in automatically.
 
-After a downgrade to 1.7.0-rc.16 or older, individual settings and "No change" are ignored: a preset still stored for such a state applies again, and the next save removes the profiles.
+Create a full Home Assistant backup before updating.
+
+After a downgrade to 1.7.0-rc.16 or older, individual settings and "No change" are ignored and a preset still stored for such a state applies again. **Saving the Area under such a version permanently removes the climate profiles**; only a backup brings them back.
 
 !!! tip
     🧠 Climate control works well in **meta-areas** such as *Interior* or *Floor*, whose secondary states (such as `sleep` 🛌) are calculated from child areas. Do not also control the same device from a child Area.

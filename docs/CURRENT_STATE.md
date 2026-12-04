@@ -5,8 +5,9 @@
 - Implemented on `fix/1.7.0-completion`: additive `profile_<state>` keys next to the preset assignments (`helpers/climate_profile.py` holds the one decision, action and validation logic), native climate actions in `switch/climate_control.py`, save validation in `area_config.py`, options flow keeps profiles, panel profile sections, runtime status extended. No migration, no new listener, timer or polling. One `asyncio.Lock` per controller serialises command sequences.
 - WebSocket contracts, additive only: `get_area_configuration.climate_feature_flags`; `get_climate_runtime_status` adds `active_state`, `control_type`, `action`, `temperature_unit`, `reason`, `last_result`.
 - Not verified on a real Home Assistant instance or real climate hardware. Automated tests run against Home Assistant 2026.10.4 only; no test harness for 2026.12 (plugin 0.13.375 pins 2026.10.4). The climate service contracts of 2026.12.0 were compared by reading its source, not executed.
-- Verified locally (Home Assistant 2026.10.4): full Python suite 1279 passed; browser harness 541/541 (new CK1 to CK9, CM1 to CM5 adjusted to the new profile order and wording); cold start 41/41.
-- Open: practical acceptance of 1.7.0-rc.16 (not recorded); rc.17 is not released. Ownership of climate entities across Areas is documented but not enforced (see `DECISIONS.md`).
+- Verified locally (Home Assistant 2026.10.4): full Python suite 1279 passed at 38c7afc; browser harness 541/541 (new CK1 to CK9, CM1 to CM5 adjusted to the new profile order and wording); cold start 41/41.
+- Closing check (2026-12-04): the suspected skipped temperature after an operating mode change was not reproducible (all settings are sent; a test covers it, no code change). Added: Meta Area runtime test and a hint for a climate entity assigned to several Areas (`fnClimateShared`, runtime status `shared_with`, additive). Targeted tests 129 passed, browser harness 542/542; the full suite and cold start were not repeated locally.
+- Open: practical acceptance of 1.7.0-rc.16 (not recorded); rc.17 is not released. Ownership of climate entities across Areas is reported but not enforced (see `DECISIONS.md`).
 
 ## 1.7.0-rc.16 publication (2026-12-04)
 
