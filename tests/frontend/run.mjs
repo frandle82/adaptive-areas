@@ -2880,11 +2880,38 @@ async function areaBarRegression(browser) {
   check("AB3 with unsaved changes the existing question is asked; declining keeps Area and input, the current field asks nothing, confirming switches", ab3.ask === 1 && ab3.editing === "kitchen" && ab3.value === "21" && ab4.editing === "bed", JSON.stringify({ ab3, ab4 }));
   const ab5 = await browser.evaluate(`(() => { const b = ${pick("hall")}; b.focus(); return { tag: b.tagName, height: b.getBoundingClientRect().height, tab: b.tabIndex, metaMarked: ${pick("global")}.classList.contains("meta") && ${pick("global")}.textContent.includes("Meta area") }; })()`);
   check("AB4 the fields are keyboard operable buttons at least 44 px high; meta Areas are marked by more than colour", ab5.tag === "BUTTON" && ab5.height >= 44 && ab5.tab === 0 && ab5.metaMarked, JSON.stringify(ab5));
+  await browser.evaluate(`(() => { const p = ${P}; const area = p._data.config.areas.find((item) => item.area_id === "global"); area.available_features = ["media_player_groups", "light_groups", "cover_groups", "climate_control", "aggregates", "health"]; area.options.features = { light_groups: {}, climate_control: {}, aggregates: {}, health: {} }; ${pick("global")}.click(); return true; })()`);
+  await sleep(150);
+  const ab7 = await browser.evaluate(`(() => { const all = [...${RETAINED_FORM}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden); return { sections: all.map((n) => n.dataset.cfgSec), tones: all.every((n) => n.dataset.tone), nav: [...${P}.querySelectorAll("[data-cfg-nav]")].filter((n) => !n.hidden).length, general: ${RETAINED_FORM}.querySelector('[data-cfg-sec="general"] summary [data-fn-chips]').textContent, dirty: ${P}._areaDirty(), features: [...${RETAINED_FORM}.querySelectorAll('input[name^="feature:"]')].map((n) => n.name.split(":")[1]).sort() }; })()`);
+  check("AB6 a meta Area uses the same page and offers only its supported functions; opening it changes nothing", JSON.stringify(ab7.sections) === JSON.stringify(["general", "presence", "light", "climate", "sensors", "health"]) && ab7.tones && ab7.nav === ab7.sections.length && ab7.general.startsWith("Meta area") && !ab7.dirty && JSON.stringify(ab7.features) === JSON.stringify(["aggregates", "climate_control", "cover_groups", "health", "light_groups", "media_player_groups"]), JSON.stringify(ab7));
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
   await browser.evaluate(`(() => { ${P}._ui.editing = null; ${P}._ui.cfgArea = "shed"; ${P}._drafts.area = ${P}._areaDraftState(); ${P}._render(); return true; })()`);
   await sleep(150);
   const ab6 = await browser.evaluate(`(() => { const b = ${bar}, box = b.getBoundingClientRect(), chip = ${pick("shed")}.getBoundingClientRect(); return { scrolls: b.scrollWidth > b.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth, visible: chip.left >= box.left - 1 && chip.right <= box.right + 1, oneRow: new Set([...b.querySelectorAll("[data-area-pick]")].map((n) => Math.round(n.getBoundingClientRect().top))).size, side: getComputedStyle(${P}.querySelector(".cfg-side")).display, y: window.scrollY }; })()`);
   check("AB5 on a phone the selection scrolls horizontally in one row, shows the selected field and never widens the page", ab6.scrolls && ab6.page <= 0 && ab6.visible && ab6.oneRow === 1 && ab6.side === "none", JSON.stringify(ab6));
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
+}
+
+// GS-series (1.7.0-rc.16): global settings in the card design; saving semantics unchanged.
+async function globalSettingsRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { ${P}._setTab("settings"); return true; })()`);
+  await waitFor(browser, `Boolean(${P}.querySelector("[data-global-card]"))`);
+  const state = `(() => { const card = ${P}.querySelector("[data-global-card]"); return { tone: card.dataset.tone, open: card.open, titles: card.querySelectorAll(".cfg-title").length, meta: card.querySelector("[data-global-meta]").textContent, save: ${P}.querySelector("[data-save-global]").disabled, cancel: ${P}.querySelector("[data-cancel-global]").disabled, dirty: ${P}.querySelector("[data-global-dirty]").textContent, nav: ${P}.querySelectorAll("[data-cfg-nav]").length, value: card.querySelector('input[type=hidden][name="global_light_sensor"]').value }; })()`;
+  const writes = `(window.__h.hass.__state.calls || []).filter((c) => /update/.test(c.type || c)).length`;
+  const gs1 = await browser.evaluate(state);
+  check("GS1 global settings are one collapsible card with one heading, a summary line and no section navigation; Save and Cancel are inactive", gs1.tone === "slate" && gs1.open && gs1.titles === 1 && gs1.meta.length > 0 && gs1.save && gs1.cancel && gs1.dirty === "" && gs1.nav === 0, JSON.stringify(gs1));
+  const before = await browser.evaluate(writes);
+  await browser.evaluate(`(() => { const input = ${P}.querySelector('input[type=hidden][name="global_light_sensor"]'), picker = input.closest("aa-entity-picker"); picker._setSelected(["sensor.new_global_lux"], ""); return true; })()`);
+  await sleep(80);
+  const gs2 = await browser.evaluate(state);
+  check("GS2 a change enables Save and Cancel and updates the summary", !gs2.save && !gs2.cancel && gs2.dirty.length > 0 && gs2.meta.includes("sensor.new_global_lux"), JSON.stringify(gs2));
+  await browser.evaluate(`(() => { ${P}.querySelector("[data-cancel-global]").click(); return true; })()`);
+  await sleep(80);
+  const gs3 = await browser.evaluate(state);
+  check("GS3 Cancel restores the stored values without a write request", gs3.value === gs1.value && gs3.save && gs3.dirty === "" && (await browser.evaluate(writes)) === before, JSON.stringify(gs3));
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
@@ -3263,7 +3290,7 @@ async function aggregateSelectionRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, areaBarRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, areaBarRegression, globalSettingsRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {
