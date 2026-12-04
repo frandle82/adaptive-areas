@@ -1,5 +1,12 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (1.7.0-rc.16, 2026-12-04)
+
+- 1.7.0-rc.15 praktisch auf HAOS abgenommen: 27 von 27 Prüfpunkten, Ladezeiten unverändert; HA-Core-Version nicht bestätigt. Das RC.15-Design ist verbindlicher Standard für das Dashboard.
+- rc.16 umgesetzt (nur Panel und Texte): Bereichsauswahl nach Etagen, globale Einstellungen, Übersicht, Detailseite, Analyse, Reinigung und Raumnutzung im gleichen Design. Details: `CURRENT_STATE.md`.
+- Nach der Veröffentlichung gilt wieder der Entwicklungsfreeze bis zur praktischen HAOS-Abnahme.
+- Nicht Teil des Auftrags: automatische Bodenreinigung, gemeinsamer Lichtschalter, Aggregations-Redesign.
+
 ## Fortsetzungspunkt (1.7.0-rc.15, 2026-12-04)
 
 - 1.7.0-rc.14 praktisch auf HAOS abgenommen: 19 von 19 Prüfpunkten; HA-Version nicht angegeben. Ältere, nicht ausdrücklich abgenommene Punkte bleiben offen.
