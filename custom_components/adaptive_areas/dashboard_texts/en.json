@@ -43,6 +43,7 @@
   "detailMeasurements": "Measurements",
   "detailMeasurementSources": "{n} sources",
   "detailLights": "Lights",
+  "detailNoNotices": "No notices",
   "detailNotices": "Notices",
   "detailLoading": "Loading details …",
   "detailError": "Details could not be loaded.",

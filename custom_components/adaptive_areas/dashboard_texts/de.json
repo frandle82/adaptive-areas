@@ -43,6 +43,7 @@
   "detailMeasurements": "Messwerte",
   "detailMeasurementSources": "{n} Quellen",
   "detailLights": "Licht",
+  "detailNoNotices": "Keine Hinweise",
   "detailNotices": "Hinweise",
   "detailLoading": "Details werden geladen …",
   "detailError": "Details konnten nicht geladen werden.",

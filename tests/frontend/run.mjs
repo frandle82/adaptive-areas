@@ -2915,6 +2915,43 @@ async function globalSettingsRegression(browser) {
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
+// LK-series (1.7.0-rc.16): overview, detail, analysis, cleaning and room usage share the
+// card design; contents are unchanged.
+async function sharedLookRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const boxes = (sel) => `[...${P}.querySelectorAll('${sel}')].map((n) => { const s = getComputedStyle(n); return { tone: n.dataset.tone || null, edge: s.borderLeftWidth, radius: s.borderTopLeftRadius, wide: n.scrollWidth - n.clientWidth }; })`;
+  const page = `document.documentElement.scrollWidth - window.innerWidth`;
+  const ok = (list) => list.length > 0 && list.every((b) => b.edge === "4px" && b.wide <= 1);
+  for (const width of [1280, 360]) {
+    await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await openRetained(browser, "before");
+    await browser.evaluate(`(() => { ${P}._setTab("dashboard"); return true; })()`);
+    await sleep(150);
+    const cards = await browser.evaluate(boxes(".area-card"));
+    check(`LK1 area cards have the coloured edge and fit at ${width}px`, ok(cards) && (await browser.evaluate(page)) <= 0, JSON.stringify(cards));
+    await browser.evaluate(`(() => { ${P}._openDetail(RETAINED_ID); return true; })()`.replace("RETAINED_ID", JSON.stringify(RETAINED_AREA)));
+    await sleep(250);
+    const detail = await browser.evaluate(boxes("[data-detail] .detail-section"));
+    const heads = await browser.evaluate(`[...${P}.querySelectorAll("[data-detail] .detail-section > h3")].every((n) => n.querySelector("ha-icon") && n.textContent.trim().length > 0)`);
+    const sub = await browser.evaluate(`[...${P}.querySelectorAll("[data-detail] .detail-section > h4")].map((n) => getComputedStyle(n).backgroundColor)`);
+    check(`LK5 sub-headings inside a detail card are not styled as card headers at ${width}px`, sub.every((color) => color === "rgba(0, 0, 0, 0)"), JSON.stringify(sub));
+    check(`LK2 every detail section has colour, icon and heading and fits at ${width}px`, ok(detail) && detail.every((b) => b.tone) && heads && (await browser.evaluate(page)) <= 0, JSON.stringify(detail));
+    await browser.evaluate(`(() => { ${P}._ui.detailArea = null; ${P}._setTab("analysis"); return true; })()`);
+    await sleep(300);
+    await browser.evaluate(`(() => { ${P}.querySelector("[data-analysis-details]").open = true; return true; })()`);
+    await sleep(300);
+    const analysis = await browser.evaluate(boxes("[data-analysis] > .diag-group"));
+    check(`LK3 analysis groups are separate cards with colour and fit at ${width}px`, analysis.length >= 4 && ok(analysis) && analysis.every((b) => b.tone) && (await browser.evaluate(page)) <= 0, JSON.stringify(analysis));
+    for (const tab of ["cleaning", "room-usage"]) {
+      await browser.evaluate(`(() => { ${P}._data.overview.areas.forEach((a) => { a.enabled_features = [...new Set([...(a.enabled_features || []), "room_usage"])]; }); ${P}._ui.tab = "${tab}"; ${P}._render(); return true; })()`);
+      await sleep(120);
+      const rows = await browser.evaluate(boxes(".monitor-row"));
+      check(`LK4 ${tab} rows use the card design and fit at ${width}px`, ok(rows) && (await browser.evaluate(page)) <= 0, JSON.stringify(rows));
+    }
+  }
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
+}
+
 // RS-series (1.7.0-rc.14): room sensors as their own collapsible menu with a summary
 // that is built from the draft and the data already loaded.
 async function roomSensorMenuRegression(browser) {
@@ -3290,7 +3327,7 @@ async function aggregateSelectionRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, areaBarRegression, globalSettingsRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, areaBarRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {
