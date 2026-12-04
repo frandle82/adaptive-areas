@@ -4,6 +4,7 @@
 
 - Project skills are versioned in `.claude/skills/` (`home-assistant`, `dashboard`, `quality-assurance`) with the command `.claude/commands/prepare-release.md`. The former local agent tooling and knowledge base are retired.
 - Graphify uses the separate general `graphify` skill; this repository adds only project rules in `CLAUDE.md`. No project copy or skill override is used. On another computer the general skill may need separate setup, and a fresh clone remains usable without it.
+- Claude Code starts the project on Sonnet with medium effort; complex implementation may explicitly raise Sonnet to high and returns to medium afterward. The project subagents `focused-researcher` (Haiku low, read-only) and `architecture-reviewer` (Opus high, plan mode) provide explicit supported routing; `opusplan` remains an optional plan-first session model. No model-switching hook or plugin is used.
 - Dashboard skill metadata covers natural English and German dashboard tasks. The binding dashboard specification contains the three main tabs and the RC.15 design standard; obsolete wireframes and the pre-rc.10 implementation plan are no longer normative.
 
 ## 1.7.0-rc.16 acceptance (confirmed 2026-12-04)

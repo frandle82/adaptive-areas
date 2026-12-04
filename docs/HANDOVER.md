@@ -4,6 +4,7 @@
 
 - Projekt-Skills und `/prepare-release` liegen versioniert unter `.claude/`; Regeln in `AGENTS.md`, Dashboard-Standard in `specifications/dashboard.md` §2, Release-Strategie in `CONTRIBUTING.md`.
 - Das frühere lokale Agentenverzeichnis entfällt. Claude Code erkennt die drei Projekt-Skills und den separat eingerichteten allgemeinen `graphify`-Skill. Adaptive Areas ergänzt nur Regeln in `CLAUDE.md`; ein frischer Clone hängt nicht von der Graphify-Installation ab. Graphify ist vor funktionalen Änderungen Pflicht; `graphify-out/` bleibt lokal.
+- Modellsteuerung: Sonnet medium als Projektstandard, bei komplexer Umsetzung explizit Sonnet high und danach zurück zu medium; `focused-researcher` nutzt Haiku low nur für lohnende, begrenzte Recherche, `architecture-reviewer` Opus high im Planmodus für schwierige Analysen. Sonnet übergibt an Opus eine kompakte Prüfvorlage mit aktueller Graphify-Evidenz (siehe `CLAUDE.md`). `opusplan` ist optional für große Planungsaufgaben; die Umsetzung wechselt zurück zu Sonnet. Keine Umschalthooks oder zusätzlichen Plugins.
 
 ## Fortsetzungspunkt (Klimaprofile, 1.7.0-rc.17, 2026-12-04)
 
