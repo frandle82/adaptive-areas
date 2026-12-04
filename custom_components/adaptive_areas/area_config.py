@@ -334,6 +334,27 @@ def available_areas(hass: HomeAssistant) -> list[dict[str, str]]:
     ]
 
 
+def _excluded_group_member_error(
+    hass: HomeAssistant, config: Mapping[str, Any]
+) -> dict[str, str] | None:
+    """Refuse a group member (also a nested native group) that switches an excluded lamp."""
+    groups = config.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS) or {}
+    members = [
+        str(item) for key in GROUP_MEMBER_KEYS for item in (groups.get(key) or [])
+    ]
+    blocked = excluded_members_by_group(
+        hass, members, config.get(CONF_EXCLUDE_ENTITIES) or []
+    )
+    if not blocked:
+        return None
+    member, hits = sorted(blocked.items())[0]
+    return {
+        CONF_ENABLED_FEATURES: (
+            f"Group member {member} would switch excluded lights: {', '.join(hits)}"
+        )
+    }
+
+
 async def async_create_area(
     hass: HomeAssistant,
     area_id: str,
@@ -369,8 +390,11 @@ async def async_create_area(
     stamp_climate_units(hass, defaults.get(CONF_ENABLED_FEATURES))
     if errors := climate_profile_errors(hass, {}, defaults.get(CONF_ENABLED_FEATURES)):
         return None, errors
-    # A new Area must not take a lamp that another Area already controls.
+    # A new Area follows the same light rules as a saved one: no excluded lamp through a
+    # group, and no lamp that another Area already controls.
     if CONF_FEATURE_LIGHT_GROUPS in (updates.get(CONF_ENABLED_FEATURES) or {}):
+        if errors := _excluded_group_member_error(hass, defaults):
+            return None, errors
         problem = light_group_ownership_problem(
             hass,
             f"{entry.entry_id}/{area_id}",
@@ -563,27 +587,8 @@ async def async_update_area(
     # untouched.
     submitted = updates.get(CONF_ENABLED_FEATURES) or {}
     if CONF_FEATURE_LIGHT_GROUPS in submitted:
-        # A configured group member (also a nested native group) must not switch an
-        # excluded lamp through the group: refused at save, nothing is changed.
-        configured_groups = (
-            validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
-            or {}
-        )
-        members = [
-            str(item)
-            for key in GROUP_MEMBER_KEYS
-            for item in (configured_groups.get(key) or [])
-        ]
-        blocked = excluded_members_by_group(
-            hass, members, validated.get(CONF_EXCLUDE_ENTITIES) or []
-        )
-        if blocked:
-            member, hits = sorted(blocked.items())[0]
-            return {
-                CONF_ENABLED_FEATURES: (
-                    f"Group member {member} would switch excluded lights: {', '.join(hits)}"
-                )
-            }
+        if errors := _excluded_group_member_error(hass, validated):
+            return errors
     if CONF_FEATURE_LIGHT_GROUPS in submitted:
         own_groups = (
             validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
