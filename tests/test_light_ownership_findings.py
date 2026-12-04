@@ -630,3 +630,51 @@ async def test_options_flow_names_the_changed_field_and_ignores_foreign_conflict
         assert not result.get("errors")
     finally:
         await shutdown_integration(hass, entries)
+
+
+# D: recurring conflict -------------------------------------------------------------
+
+
+def _stored_conflict(hass: HomeAssistant) -> MockConfigEntry:
+    entry = _container(
+        {
+            KITCHEN: _area(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
+            LIVING: _area(MockAreaIds.LIVING_ROOM, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
+        }
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _conflict_fix_conflict(hass: HomeAssistant) -> list[bool]:
+    """Conflict, repaired, same conflict again; return the blocked state of each step."""
+    entry = _stored_conflict(hass)
+    broken = dict(entry.options)
+    fixed = {
+        CONF_AREAS: {
+            **broken[CONF_AREAS],
+            LIVING: _area(MockAreaIds.LIVING_ROOM, {}),
+        }
+    }
+    blocked = []
+    for options in (broken, fixed, broken):
+        hass.config_entries.async_update_entry(entry, options=options)
+        blocked.append(runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A]))
+    return blocked
+
+
+async def test_control_d_recurring_conflict_is_blocked_again(hass, monkeypatch) -> None:
+    """Enforcement and the live flag used by the dashboard follow every change."""
+    monkeypatch.setattr(runtime, "_REPORTED", set())
+    assert _conflict_fix_conflict(hass) == [True, False, True]
+
+
+async def test_expected_d_recurring_conflict_is_logged_again(
+    hass, monkeypatch, caplog
+) -> None:
+    """A conflict that returns after a repair is a new event for the log."""
+    monkeypatch.setattr(runtime, "_REPORTED", set())
+    caplog.set_level(logging.WARNING)
+    _conflict_fix_conflict(hass)
+    warnings = [r for r in caplog.records if "Light ownership conflict" in r.message]
+    assert len(warnings) == 2, f"logged {len(warnings)} time(s)"

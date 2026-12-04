@@ -329,22 +329,28 @@ def _unreadable_stored_groups(hass: HomeAssistant) -> list[str]:
 
 
 def conflicted_lights(hass: HomeAssistant) -> frozenset[str]:
-    """Physical lights with a runtime ownership conflict. Each finding is logged once."""
+    """Physical lights with a runtime ownership conflict.
+
+    Each finding is logged once while it lasts; after it was resolved, a recurrence is
+    logged again. Logging never changes which lights are returned.
+    """
     conflicts = runtime_ownership_conflicts(hass)
-    for line in describe(conflicts):
+    lines = describe(conflicts)
+    unreadable = _unreadable_stored_groups(hass)
+    for line in lines:
         if line not in _REPORTED:
-            _REPORTED.add(line)
             _LOGGER.warning(
                 "Light ownership conflict, automatic control blocked: %s", line
             )
-    for entity_id in _unreadable_stored_groups(hass):
+    for entity_id in unreadable:
         if entity_id not in _REPORTED:
-            _REPORTED.add(entity_id)
             _LOGGER.warning(
                 "Light ownership of group %s cannot be verified: its members are not "
                 "available",
                 entity_id,
             )
+    _REPORTED.clear()
+    _REPORTED.update(lines, unreadable)
     return frozenset(conflict.light for conflict in conflicts)
 
 
