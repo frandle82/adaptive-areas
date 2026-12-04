@@ -1,5 +1,13 @@
 # Current state
 
+## Climate control and room sensor menus (1.7.0-rc.14, 2026-12-04)
+
+- Panel and UI texts only; no Python runtime file changed. Own Area editor sections `climate` and `sensors` (shown while the feature is enabled), each a collapsible block like light control with header chips, hints and a summary filled from the draft (`_climateRefresh`, `_sensorsRefresh`; no request, listener or timer added). "Aggregated/Aggregating sensors" renamed to "Room sensors" (dashboard texts and options flow, en/de); other languages unchanged.
+- The climate summary describes the rules of `switch/climate_control.py`; the room sensor summary reuses `_aggRequired`, `_aggSelected` and `_aggMinimum` with the backend DTO.
+- Unchanged: light control, the `light`/`light_groups` switches, Area climate, the feature switch list under General (still headed "More features" for these two), the other functions under More.
+- Tests: browser harness 498/498 (CM1–CM7, RS1–RS7 new). Not verified on a real Home Assistant frontend.
+- Open: practical HAOS acceptance of rc.14. Floor cleaning concept only after that acceptance.
+
 ## Light control configuration (1.7.0-rc.13, 2026-12-02)
 
 - Panel and dashboard texts only (`203189d` and follow-ups); `light.py`, `light_transition.py`, ownership, entity IDs and stored options are untouched. `light` and `light_groups` stay separate features with their own switches under General → Features; nothing is enabled by the update.

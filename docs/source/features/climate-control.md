@@ -29,6 +29,8 @@ The panel lists only the presets that the selected thermostat offers (its `prese
     If you leave a preset mapping blank, Adaptive Areas will **not change the climate** when that state is active.
     This is useful if you want the system to wait until an `extended` state ⏳ before adjusting the climate.
 
+In the Adaptive Areas panel, climate control has its own section in the Area editor while the feature is enabled. It lists the presets in the order the runtime applies them: a vacated area uses only the clear preset; while someone is present, the first matching state with a preset applies in the order sleep, extended, occupied (only the occupied preset waits for the delay). A summary below the settings shows the resulting behaviour before saving.
+
 ## 🚀 How It Works
 
 Whenever an area’s state changes (either **primary**: `occupied`/`clear`, or **secondary**: `sleep` / `dark` / `extended`), Adaptive Areas automatically applies the mapped preset to the configured climate device.

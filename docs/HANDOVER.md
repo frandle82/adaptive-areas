@@ -1,5 +1,11 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (1.7.0-rc.14, 2026-12-04)
+
+- Eigene Menüs für Klimasteuerung und Raumsensoren umgesetzt (nur Panel und Texte). Details: `CURRENT_STATE.md`.
+- Nach der Veröffentlichung gilt wieder der Entwicklungsfreeze bis zur praktischen HAOS-Abnahme.
+- Danach: Konzept zur automatischen Bodenreinigung zur Freigabe vorlegen (noch keine Implementierung). Zurückgestellt: gemeinsamer Schalter für `light`/`light_groups`.
+
 ## Fortsetzungspunkt (nach der RC.13-Abnahme, 2026-12-04)
 
 - 1.7.0-rc.13 praktisch auf HAOS abgenommen: 16 von 16 Prüfpunkten bestanden, keine Fehler oder Anmerkungen.
