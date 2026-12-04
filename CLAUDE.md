@@ -23,23 +23,51 @@ questions. Reading its `SKILL.md` as a file does not count.
 
 Release readiness: `/prepare-release`.
 
-## Graphify project rules
+## Graphify coding workflow
 
-Use the general `graphify` skill before every functional code change, bug fix and refactoring.
-Before querying it, compare `graphify-out/graph.json`'s `built_at_commit` with `HEAD` and check the
-working tree. Never present an outdated analysis as the current project state.
+Mandatory before every functional code change, bug fix and refactoring. Activating the skill alone
+does not satisfy it: the result must be a traceable dependency analysis.
 
-- Prefer `graphify update .` for code-only changes; it is incremental and does not call a model.
-- Run a full semantic extraction only when changed documents or missing semantic relationships
-  actually require it, after considering the token cost. Documentation changes alone do not
-  automatically justify a full extraction.
-- Verify cited files and lines. A missing node or edge is not proof that no dependency exists;
-  check the source as well. Treat `INFERRED` edges as hypotheses.
-- The minified panel JavaScript has unreliable method attribution. JSON and YAML primarily expose
-  structure, and panel-to-backend WebSocket calls are not reliable cross-language edges; verify
-  message types in the panel and `websocket.py` directly.
-- `graphify-out/` is local and ignored. Do not install Graphify, add hooks or change global Claude
-  files automatically.
+**Before editing**
+
+1. Confirm the worktree being changed (`git rev-parse --show-toplevel`, branch, `HEAD`, status).
+   Roles are listed in `docs/HANDOVER.md`. Switch worktrees deliberately, never by accident.
+2. Run every Graphify command inside that worktree (`cd <root> && graphify …`); the shell may
+   start elsewhere. Never reuse another worktree's graph.
+3. Check freshness: `built_at_commit` against `HEAD`, and code changed since the last build.
+   If stale, run `GRAPHIFY_NO_BACKUP=1 graphify update .` (incremental, no model call).
+4. Load the general `graphify` skill.
+5. Analyse with the command that fits the question: `explain` (direct neighbours),
+   `affected --depth 3` (indirect dependents), `path` (how two symbols connect), `query`
+   (narrow open questions).
+6. Name direct and indirect dependencies, lifecycle cleanup and the regression tests to run.
+7. Verify the decisive results in source and tests, including a text search for callers.
+
+**During editing:** reuse the verified scope. Analyse again only for a new interface, a new
+dependency or an unexpected effect, not after every file edit.
+
+**After each logical code patch:** run the update, re-check affected dependencies, compare them
+with the Git diff, run the matching tests and state remaining gaps. Graphify never replaces
+tests or source review.
+
+**Known traps**
+
+- Pass `path/to/file.py::symbol` when a name may be ambiguous. `affected` with a bare name can
+  silently answer for a documentation node and list no code callers, with exit code 0.
+- `path` follows edge direction; add `--undirected` when the link runs through imports.
+- Broad `query` calls are truncated; narrow them instead of reading a cut result as complete.
+- `update` refreshes code structure only. Meaning extracted from documents stays at the last
+  semantic build, so read documents directly. Run a full semantic extraction only when missing
+  relationships require it and the token cost is justified.
+- Use `--force` only after proving that a deleted or renamed source remains in the graph.
+- The minified panel JavaScript has unreliable method attribution; JSON and YAML mainly expose
+  structure; panel-to-backend WebSocket calls are not edges. Check message types in the panel and
+  `websocket.py`.
+- An edge cites one line per caller; search the text for further call sites in the same function
+  or file.
+- A missing edge does not prove there is no dependency. Treat `INFERRED` edges as hypotheses.
+- `graphify-out/` is local and ignored. Do not install Graphify, add hooks or change global
+  Claude files automatically.
 
 The general skill is intentionally not copied into this repository. On another computer it may
 need to be set up separately. A fresh clone must remain usable without it; if it is unavailable,

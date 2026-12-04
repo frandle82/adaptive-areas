@@ -1,9 +1,22 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Worktree-Orientierung (Stand 2026-12-04)
+
+| Worktree-Ordner | Branch | Zweck |
+| --- | --- | --- |
+| `adaptive-areas-agents` | `chore/agent-architecture` | Nur Agentenarchitektur (PR #16, offen). Keine Produkt-, Test- oder CI-Änderungen. |
+| `adaptive-areas-test-lifecycle` | `test/stabilize-light-call-recording` | Nur die Korrektur des unzuverlässigen Lifecycle-Tests (PR #17, offen). |
+| `adaptive-areas-ownership` | `test/light-ownership-findings` | Lokale Untersuchung der Lichtbesitzprüfung mit Tests; nicht committet, nicht gepusht. |
+| `adaptive-areas-170` | `fix/1.7.0-completion` | Produktentwicklung 1.7.0. PR #15 ist gemergt; vor neuer Arbeit mit `main` abgleichen. |
+| `adaptive-areas` | `fix/light-manual-override-lifecycle` | Überholt (PR #3 gemergt). Enthält lokale Commits und uncommittierte Dateien: nicht für neue Arbeit nutzen, nichts ohne Freigabe verwerfen. |
+| `adaptive-areas-rc6` | `fix/retained-feature-configuration` | Historisch (PR #4 gemergt). |
+
+Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
+
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
 
 - Projekt-Skills und `/prepare-release` liegen versioniert unter `.claude/`; Regeln in `AGENTS.md`, Dashboard-Standard in `specifications/dashboard.md` §2, Release-Strategie in `CONTRIBUTING.md`.
-- Das frühere lokale Agentenverzeichnis entfällt. Claude Code erkennt die drei Projekt-Skills und den separat eingerichteten allgemeinen `graphify`-Skill. Adaptive Areas ergänzt nur Regeln in `CLAUDE.md`; ein frischer Clone hängt nicht von der Graphify-Installation ab. Graphify ist vor funktionalen Änderungen Pflicht; `graphify-out/` bleibt lokal.
+- Das frühere lokale Agentenverzeichnis entfällt. Claude Code erkennt die drei Projekt-Skills und den separat eingerichteten allgemeinen `graphify`-Skill. Adaptive Areas ergänzt nur Regeln in `CLAUDE.md` und den gemeinsamen Fallback in `AGENTS.md`; ein frischer Clone hängt nicht von der Graphify-Installation ab. Bei funktionalen Änderungen wird der Graph vor dem Editieren geprüft und nach jedem logischen Patch inkrementell aktualisiert; `graphify-out/` bleibt lokal. Kein Enforcement-Hook. Ablauf und bekannte Fallen stehen in `CLAUDE.md`.
 - Modellsteuerung: Sonnet medium als Projektstandard, bei komplexer Umsetzung explizit Sonnet high und danach zurück zu medium; `focused-researcher` nutzt Haiku low nur für lohnende, begrenzte Recherche, `architecture-reviewer` Opus high im Planmodus für schwierige Analysen. Sonnet übergibt an Opus eine kompakte Prüfvorlage mit aktueller Graphify-Evidenz (siehe `CLAUDE.md`). `opusplan` ist optional für große Planungsaufgaben; die Umsetzung wechselt zurück zu Sonnet. Keine Umschalthooks oder zusätzlichen Plugins.
 
 ## Fortsetzungspunkt (Klimaprofile, 1.7.0-rc.17, 2026-12-04)

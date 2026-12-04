@@ -73,6 +73,17 @@ Check which of these functional areas a change touches. Behaviour is documented 
 5. Review the final diff for accidental changes, security/privacy exposure, backward compatibility, and documentation accuracy.
 6. After substantial changes, update `docs/CURRENT_STATE.md` and `docs/HANDOVER.md`. Record accepted architectural decisions in `docs/DECISIONS.md`.
 
+## Graphify workflow
+
+- When the general Graphify tool is available, use it before functional code changes: verify the
+  graph against `HEAD` and the working tree, update stale code incrementally, and inspect affected
+  dependencies and tests before editing.
+- After each logical code patch, update the graph incrementally and compare its affected paths with
+  the diff before selecting tests. Verify every conclusion in source; stale analysis is never
+  reported as current.
+- A fresh clone and contributors without Graphify remain supported. In that case, perform the same
+  dependency and test analysis directly from the source and state that Graphify was unavailable.
+
 ## Shared documentation
 
 - `docs/PROJECT_CONTEXT.md` — scope, stack, and repository map.
