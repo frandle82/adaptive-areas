@@ -254,11 +254,14 @@ def unsupported_settings(
     return problems
 
 
-def pending_settings(wanted: Mapping[str, Any], state: State) -> list[tuple[str, Any]]:
+def pending_settings(
+    wanted: Mapping[str, Any], state: State, *, resend: bool = False
+) -> list[tuple[str, Any]]:
     """Return the settings that still need a command, in execution order.
 
     After an HVAC mode change the device may use other values per mode, so every further
-    setting is then sent.
+    setting is then sent. With ``resend`` the reported state is not trusted at all and
+    every setting is returned.
     """
     attributes = state.attributes
     mode_changes = "hvac_mode" in wanted and state.state != wanted["hvac_mode"]
@@ -267,6 +270,8 @@ def pending_settings(wanted: Mapping[str, Any], state: State) -> list[tuple[str,
         return current is not None and abs(float(current) - target) < _TOLERANCE
 
     def _satisfied(key: str, value: Any) -> bool:
+        if resend:
+            return False
         if key == "hvac_mode":
             return not mode_changes
         if mode_changes:

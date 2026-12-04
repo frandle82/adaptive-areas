@@ -97,6 +97,8 @@ class ClimateControlSwitch(SwitchBase):
     # Last failure written to the logbook (action, cause); logging only.
     _logged_failure: tuple | None = None
     _unloaded = False
+    # Number of the newest command sequence; only that one may still send.
+    _sequence = 0
 
     def __init__(self, area: AdaptiveArea) -> None:
         """Initialize the Climate control switch."""
@@ -236,9 +238,9 @@ class ClimateControlSwitch(SwitchBase):
     def _identity(self, profile: ClimateProfile) -> tuple:
         return action_identity(profile, self.hass.config.units.temperature_unit)
 
-    def _still_wanted(self, identity: tuple) -> bool:
-        """Return whether an action may still send commands."""
-        if self._unloaded or not self.is_on:
+    def _still_wanted(self, identity: tuple, sequence: int) -> bool:
+        """Return whether a command sequence may still send commands."""
+        if sequence != self._sequence or self._unloaded or not self.is_on:
             return False
         profile = self._decide().profile
         return profile is not None and self._identity(profile) == identity
@@ -311,15 +313,20 @@ class ClimateControlSwitch(SwitchBase):
         identity = self._identity(profile)
         # Remembered before waiting: further events with this action add nothing.
         self.handled_identity = identity
+        self._sequence += 1
+        sequence = self._sequence
+        # An older sequence is still sending: the reported state may not show its
+        # commands yet, so nothing is then skipped as already set.
+        overtakes = self._command_lock.locked()
         async with self._command_lock:
-            if not self._still_wanted(identity):
-                self._forget(identity)
+            if not self._still_wanted(identity, sequence):
+                self._forget(identity, sequence)
                 return
             wanted = wanted_settings(profile, self.hass.config.units.temperature_unit)
             state = self.hass.states.get(self.climate_entity_id)
             if not is_available(state):
                 # Nothing was sent, so a later area state may try this profile again.
-                self._forget(identity)
+                self._forget(identity, sequence)
                 self._set_result(state_name, "skipped", "entity_unavailable")
                 self._trace(
                     self._decision_code(profile), "skipped", ["entity_unavailable"]
@@ -338,7 +345,9 @@ class ClimateControlSwitch(SwitchBase):
                     state_name, profile, setting, "unsupported_setting", []
                 )
                 return
-            await self._send_sequence(state_name, profile, wanted, state)
+            await self._send_sequence(
+                state_name, profile, wanted, state, sequence, overtakes
+            )
 
     async def _send_sequence(
         self,
@@ -346,13 +355,15 @@ class ClimateControlSwitch(SwitchBase):
         profile: ClimateProfile,
         wanted: Mapping[str, Any],
         state: State,
+        sequence: int,
+        overtakes: bool,
     ) -> None:
         identity = self._identity(profile)
         changes_mode = "hvac_mode" in wanted and state.state != wanted["hvac_mode"]
         done: list[str] = []
-        for key, value in pending_settings(wanted, state):
-            if done and not self._still_wanted(identity):
-                self._forget(identity)
+        for key, value in pending_settings(wanted, state, resend=overtakes):
+            if done and not self._still_wanted(identity, sequence):
+                self._forget(identity, sequence)
                 self._set_result(state_name, "partial", "superseded", done)
                 return
             if changes_mode and key in _TEMPERATURE_SETTINGS:
@@ -430,9 +441,9 @@ class ClimateControlSwitch(SwitchBase):
             CLIMATE_DOMAIN, service, data, blocking=True
         )
 
-    def _forget(self, identity: tuple) -> None:
+    def _forget(self, identity: tuple, sequence: int) -> None:
         """Forget an action that was not completed, unless a newer one replaced it."""
-        if self.handled_identity == identity:
+        if sequence == self._sequence and self.handled_identity == identity:
             self.handled_identity = None
 
     def _report_failure(

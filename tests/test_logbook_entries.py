@@ -75,7 +75,7 @@ async def test_climate_preset_failure_is_logged_once_per_cause(hass) -> None:
     switch.logger = SimpleNamespace(error=lambda *args: None)
     switch.area = SimpleNamespace(name="Kitchen", trace_decision=lambda **kwargs: None)
     switch._command_lock = asyncio.Lock()
-    switch._still_wanted = lambda identity: True
+    switch._still_wanted = lambda identity, sequence: True
     profile = ClimateProfile("preset", "comfort")
 
     for _ in range(2):

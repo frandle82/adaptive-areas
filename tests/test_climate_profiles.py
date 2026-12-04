@@ -525,6 +525,56 @@ async def test_newer_profile_stops_the_older_sequence(hass) -> None:
     ]
 
 
+async def test_overtaking_profile_does_not_trust_unpublished_device_state(hass) -> None:
+    """Heat is on its way but not yet reported: the newer "off" must still be sent."""
+    harness = Harness(
+        hass,
+        {
+            "occupied": custom(hvac_mode="heat", temperature=21),
+            "clear": custom(hvac_mode="off"),
+        },
+        state="off",
+    )
+    first, gate = await _start_blocked(harness)
+    second = hass.async_create_task(harness.event("clear"))
+    await asyncio.sleep(0)
+    gate.set()
+    await asyncio.gather(first, second)
+    assert harness.calls == [
+        ("set_hvac_mode", {"hvac_mode": "heat"}),
+        ("set_hvac_mode", {"hvac_mode": "off"}),
+    ]
+
+
+async def test_return_to_the_first_profile_restarts_it_once(hass) -> None:
+    """A, B, A during one call: the old sequence stops, only the newest one sends."""
+    harness = Harness(
+        hass,
+        {
+            "occupied": custom(hvac_mode="heat", temperature=21, fan_mode="low"),
+            "clear": custom(hvac_mode="off"),
+        },
+        state="off",
+    )
+    first, gate = await _start_blocked(harness)
+    second = hass.async_create_task(harness.event("clear"))
+    await asyncio.sleep(0)
+    third = hass.async_create_task(harness.event("occupied"))
+    await asyncio.sleep(0)
+    gate.set()
+    await asyncio.gather(first, second, third)
+    assert harness.calls == [
+        ("set_hvac_mode", {"hvac_mode": "heat"}),
+        ("set_hvac_mode", {"hvac_mode": "heat"}),
+        ("set_temperature", {"temperature": 21.0}),
+        ("set_fan_mode", {"fan_mode": "low"}),
+    ]
+    assert harness.control.last_result["outcome"] == "executed"
+
+    await harness.event("occupied", "dark")  # unchanged profile: nothing more
+    assert len(harness.calls) == 4
+
+
 @pytest.mark.parametrize("stop", ["disable", "unload"])
 async def test_disable_or_unload_stops_a_running_sequence(hass, stop) -> None:
     """Disable or unload stops a running sequence."""
