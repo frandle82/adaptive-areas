@@ -2725,6 +2725,47 @@ async function retainedRegression(browser) {
 
 // F01: the feature sections without a dedicated editor show the schema defaults, save the
 // changed values, keep them over disable and re-enable, and a Meta Area offers only its features.
+// CM-series (1.7.0-rc.14): climate control as its own collapsible menu. The summary is
+// filled from the form values; nothing is requested.
+async function climateMenuRegression(browser) {
+  const F = RETAINED_FORM;
+  const BOX = `${F}.querySelector('[data-fn="climate"]')`;
+  const state = `(() => { const box = ${BOX}; const t = (sel) => [...box.querySelectorAll(sel)].map((n) => n.textContent); const nav = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav); return { nav, sec: box.closest("[data-cfg-sec]").dataset.cfgSec, open: box.open, chips: t("[data-fn-chips] small"), lines: t("[data-fn-summary] li"), warn: box.querySelector("[data-fn-warn]").hidden ? [] : t("[data-fn-warn] p"), order: [...box.querySelectorAll("select[data-climate-preset]")].map((n) => n.name.split(":")[1]), options: [...box.querySelector('select[name="climate:preset_clear"]').options].map((o) => o.value) }; })()`;
+  const calls = `(window.__h.hass.__state.calls || []).length`;
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
+  const before = await browser.evaluate(calls);
+  const cm1 = await browser.evaluate(state);
+  check("CM1 climate control has its own section and collapsible block with status, thermostat and preset count", cm1.sec === "climate" && cm1.nav.includes("climate") && cm1.open && cm1.chips[0] === "Active" && cm1.chips[1] === "climate.retained_thermostat" && cm1.chips[2] === "3 of 4 presets", JSON.stringify(cm1));
+  check("CM2 the states are listed in the order of the runtime priority and only offered presets can be chosen", JSON.stringify(cm1.order) === JSON.stringify(["preset_clear", "preset_sleep", "preset_extended", "preset_occupied"]) && JSON.stringify(cm1.options) === JSON.stringify(["", "home", "away", "sleep", "eco"]), JSON.stringify(cm1));
+  check("CM3 the summary shows the stored mappings, the skipped state and the delay", cm1.lines[0] === "Clear: preset “away”" && cm1.lines[1] === "Sleep: preset “sleep”" && cm1.lines[2] === "Extended: no preset of its own, the next state applies" && cm1.lines[3] === "Occupied (after 7 min): preset “home”", JSON.stringify(cm1.lines));
+  await browser.evaluate(setField("climate:preset_clear", ""));
+  await browser.evaluate(setField("climate:preset_extended", "eco"));
+  await browser.evaluate(`(() => { ${BOX}.open = false; return true; })()`);
+  await sleep(80);
+  await browser.evaluate(`(() => { ${BOX}.open = true; return true; })()`);
+  await sleep(80);
+  const cm4 = await browser.evaluate(state);
+  const kept = await browser.evaluate(`[${F}.elements.namedItem("climate:preset_clear").value, ${F}.elements.namedItem("climate:preset_extended").value]`);
+  check("CM4 the summary follows unsaved input; collapsing keeps it; no request is made", cm4.lines[0] === "Clear: no change" && cm4.lines[2] === "Extended: preset “eco”" && JSON.stringify(kept) === JSON.stringify(["", "eco"]) && (await browser.evaluate(calls)) === before, JSON.stringify({ cm4, kept }));
+  const saved = await submitRetained(browser);
+  const climate = saved?.features?.climate_control;
+  check("CM5 saving sends the changed presets and keeps every other climate value and feature", sortedJson(climate) === sortedJson({ climate_occupancy_threshold: 7, entity_id: "climate.retained_thermostat", preset_clear: "", preset_extended: "eco", preset_occupied: "home", preset_sleep: "sleep" }) && JSON.stringify(Object.keys(saved.features).sort()) === JSON.stringify(["climate_control", "health", "light", "light_groups", "presence_hold"]), JSON.stringify(saved?.features));
+
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
+  await browser.evaluate(setFeature("climate_control", false));
+  const off = await browser.evaluate(`({ hidden: ${F}.querySelector('[data-feature-section="climate_control"]').hidden, nav: !document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').hidden, current: [...${F}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), keys: Object.keys(document.querySelector("adaptive-areas-panel")._drafts.area.draft.features) })`);
+  await browser.evaluate(setFeature("climate_control", true));
+  const on = await browser.evaluate(state);
+  check("CM6 a disabled climate control shows no fields; enabling it again restores the configuration and enables nothing else", off.hidden && !off.nav && JSON.stringify(off.current) === JSON.stringify(["general"]) && !off.keys.includes("climate_control") && on.lines[3] === "Occupied (after 7 min): preset “home”" && !off.keys.includes("aggregates"), JSON.stringify({ off, on }));
+  await browser.evaluate(setField("climate:preset_clear", "eco"));
+  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._hass = { ...p._hass, states: { ...p._hass.states, "climate.retained_thermostat": { state: "heat", attributes: { friendly_name: "Thermostat", preset_modes: ["home"] } } } }; return true; })()`);
+  await browser.evaluate(setField("climate:climate_occupancy_threshold", "0"));
+  const cm7 = await browser.evaluate(state);
+  check("CM7 presets the thermostat does not offer are reported; a delay of 0 applies immediately", cm7.warn.some((w) => w.includes("does not offer") && w.includes("eco") && w.includes("sleep")) && cm7.chips.includes("Please check") && cm7.lines[3].startsWith("Occupied (immediately)"), JSON.stringify(cm7));
+}
+
 async function featureFormRegression(browser) {
   const open = async () => {
     await browser.evaluate(mountCode({ admin: true, language: "en" }));
@@ -2816,12 +2857,12 @@ async function redesignRegression(browser) {
   const rd5a = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
   const rd5b = await browser.evaluate(`({ nav: ${nav}, ...${buttons} })`);
-  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "light", "more"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
+  check("RD5 Save and Cancel are inactive without a change; enabling a feature shows its section at once and activates them", rd5a.save === true && rd5a.cancel === true && JSON.stringify(rd5a.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd5b.nav) === JSON.stringify(["general", "presence", "light", "climate"]) && rd5b.save === false && rd5b.cancel === false, JSON.stringify({ rd5a, rd5b }));
   // A browser validation error in a hidden section shows that section instead of blocking silently
   await browser.evaluate(`(() => { window.__h.hass.__state.lastAreaUpdate = undefined; const input = document.querySelector("adaptive-areas-panel input[name='climate:climate_occupancy_threshold']"); input.value = "-1"; input.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("adaptive-areas-panel [data-cfg-nav='general']").click(); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
   await sleep(150);
   const rd6 = await browser.evaluate(`({ visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec), sent: window.__h.hass.__state.lastAreaUpdate !== undefined })`);
-  check("RD6 an invalid field in a hidden section shows that section and nothing is sent", JSON.stringify(rd6.visible) === JSON.stringify(["more"]) && rd6.sent === false, JSON.stringify(rd6));
+  check("RD6 an invalid field in a hidden section shows that section and nothing is sent", JSON.stringify(rd6.visible) === JSON.stringify(["climate"]) && rd6.sent === false, JSON.stringify(rd6));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel input[name='feature:climate_control']").click()`);
   const rd7 = await browser.evaluate(`({ nav: ${nav}, visible: [...document.querySelectorAll("adaptive-areas-panel [data-cfg-sec]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgSec) })`);
   check("RD7 disabling the feature hides its section again and returns to General", JSON.stringify(rd7.nav) === JSON.stringify(["general", "presence", "light"]) && JSON.stringify(rd7.visible) === JSON.stringify(["general"]), JSON.stringify(rd7));
@@ -3035,7 +3076,7 @@ async function aggregateSelectionRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {
