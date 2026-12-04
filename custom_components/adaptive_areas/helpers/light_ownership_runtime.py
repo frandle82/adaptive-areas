@@ -27,10 +27,13 @@ from custom_components.adaptive_areas.const import (
     CONF_ID,
     DOMAIN,
 )
+from homeassistant.components.light.const import DATA_COMPONENT as LIGHT_COMPONENT
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
+from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITIES
 from homeassistant.helpers.area_registry import async_get as areareg_async_get
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.entity_registry import async_get as entityreg_async_get
+from homeassistant.helpers.entity_registry import async_validate_entity_ids
 
 from custom_components.adaptive_areas.helpers.light_ownership import (
     GROUP_MEMBER_KEYS,
@@ -162,15 +165,74 @@ def light_group_ownership_problem(
         unresolved,
         unknown,
         _group_lookup(hass),
+        lambda group_id, lamp_id: _may_contain(hass, group_id, lamp_id),
     )
 
 
+def _declared_members(hass: HomeAssistant, entity_id: str) -> list[str]:
+    """Return the members a group declares although its state does not list them.
+
+    Home Assistant drops `entity_id` from the state of an unavailable group. The loaded
+    group entity still declares it, and a light group helper keeps it in its stored
+    options. An empty result means unknown, never "the group contains nothing".
+    """
+    try:
+        component = hass.data.get(LIGHT_COMPONENT)
+        entity = component.get_entity(entity_id) if component else None
+        if entity is not None:
+            listed = (entity.extra_state_attributes or {}).get(ATTR_ENTITY_ID)
+        else:
+            registry = entityreg_async_get(hass)
+            entry = registry.async_get(entity_id)
+            if entry is None or entry.platform != "group" or not entry.config_entry_id:
+                return []
+            helper = hass.config_entries.async_get_entry(entry.config_entry_id)
+            if helper is None:
+                return []
+            listed = async_validate_entity_ids(
+                registry, helper.options.get(CONF_ENTITIES) or []
+            )
+        return [str(item) for item in listed or []]
+    except Exception:  # noqa: BLE001 - another integration's data: unknown, not empty
+        _LOGGER.debug("Members of %s cannot be read", entity_id, exc_info=True)
+        return []
+
+
 def _attributes_lookup(hass: HomeAssistant):
+    """Return state attributes, completed with the declared members of a group.
+
+    One lookup for saving, runtime blocking and the excluded lamp check, so they never
+    judge the same group differently.
+    """
+    is_group = _group_lookup(hass)
+
     def attributes_of(entity_id: str):
         state = hass.states.get(entity_id)
+        if state is not None and ATTR_ENTITY_ID in state.attributes:
+            return state.attributes
+        if is_group(entity_id) and (members := _declared_members(hass, entity_id)):
+            return {ATTR_ENTITY_ID: members}
         return None if state is None else state.attributes
 
     return attributes_of
+
+
+def _may_contain(hass: HomeAssistant, group_id: str, lamp_id: str) -> bool:
+    """Return whether a group with unknown members could contain this lamp.
+
+    Only a Hue room or zone is limited by its integration: it holds lamps of its own
+    bridge. Every other unreadable group could contain any lamp.
+    """
+    registry = entityreg_async_get(hass)
+    group = registry.async_get(group_id)
+    if group is None or group.platform != "hue":
+        return True
+    lamp = registry.async_get(lamp_id)
+    return (
+        lamp is not None
+        and lamp.platform == "hue"
+        and lamp.config_entry_id == group.config_entry_id
+    )
 
 
 def _group_lookup(hass: HomeAssistant):
@@ -243,12 +305,13 @@ def _unverifiable_save(
     unresolved: list[str],
     unknown: list[str],
     is_group,
+    may_contain,
 ) -> tuple[str, str, dict[str, str]] | None:
     """Refuse newly added lamps whose ownership cannot be verified.
 
     A save that adds nothing is never refused, so stored entries never block independent
-    edits or repairs. An added entry must resolve completely. And while any configured
-    group cannot be read, nothing can be added: it may already control the new lamp.
+    edits or repairs. An added entry must resolve completely. And while the members of a
+    configured group are unknown, no lamp that it could contain can be added.
     """
     before = {
         str(item) for key in GROUP_MEMBER_KEYS for item in _as_list(own_before.get(key))
@@ -269,9 +332,12 @@ def _unverifiable_save(
             if hit := sorted(_reachable(item, members) & bad):
                 return key, error, {"light": hit[0], "area": ""}
     hidden = {entity_id for entity_id in unresolved if is_group(entity_id)}
+    new_lamps = expand_members([item for _key, item in added], members)
     for item in _listed(areas_after):
-        if hit := sorted(_reachable(item, members) & hidden):
-            return added[0][0], "light_group_unresolved", {"light": hit[0], "area": ""}
+        for group_id in sorted(_reachable(item, members) & hidden):
+            if any(may_contain(group_id, lamp) for lamp in new_lamps):
+                details = {"light": group_id, "area": ""}
+                return added[0][0], "light_group_unresolved", details
     return None
 
 
@@ -345,8 +411,8 @@ def conflicted_lights(hass: HomeAssistant) -> frozenset[str]:
     for entity_id in unreadable:
         if entity_id not in _REPORTED:
             _LOGGER.warning(
-                "Light ownership of group %s cannot be verified: its members are not "
-                "available",
+                "Light ownership of group %s cannot be verified: its members are "
+                "unknown",
                 entity_id,
             )
     _REPORTED.clear()

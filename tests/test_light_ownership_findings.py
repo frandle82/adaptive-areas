@@ -144,17 +144,15 @@ async def test_impact_a_recovery_blocks_both_areas(hass) -> None:
     try:
         hass.states.async_set(LIGHT_A, "unavailable")
         await hass.async_block_till_done()
+        # The group still declares its member, so the conflict is provable while it is off.
         errors, details = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [group]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_group_unresolved"}
-        assert details[CONF_OVERHEAD_LIGHTS] == {"light": group, "area": ""}
+        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"}
+        assert details[CONF_OVERHEAD_LIGHTS] == {"light": LIGHT_A, "area": KITCHEN}
         assert _light_groups(container, LIVING) == {}
 
         hass.states.async_set(LIGHT_A, "off")
         await hass.async_block_till_done()
         assert not runtime.group_is_blocked(hass, kitchen_group, [LIGHT_A])
-        # Once readable, the same save is refused for the real reason.
-        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [group]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"}
     finally:
         await shutdown_integration(hass, [container])
 
@@ -338,7 +336,7 @@ async def test_expected_c_unknown_lamp_elsewhere_does_not_block(hass) -> None:
 
 
 async def test_unavailable_yaml_group_without_unique_id_is_not_saved(hass) -> None:
-    """A YAML group has no registry entry; the loaded group platform identifies it."""
+    """A YAML group has no registry entry; its loaded entity still declares members."""
     container = await _kitchen_owns_a_living_empty(hass)
     await hass.data[DATA_COMPONENT].async_setup_platform(
         "group", {"platform": "group", "name": "yaml_group", "entities": [LIGHT_A]}
@@ -351,7 +349,7 @@ async def test_unavailable_yaml_group_without_unique_id_is_not_saved(hass) -> No
         assert er.async_get(hass).async_get(group) is None
         assert "entity_id" not in hass.states.get(group).attributes
         errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [group]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_group_unresolved"}
+        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"}
     finally:
         await shutdown_integration(hass, [container])
 
@@ -391,8 +389,8 @@ async def test_which_stateful_entities_count_as_unreadable_groups(
         await shutdown_integration(hass, [container])
 
 
-async def test_stored_unreadable_group_blocks_only_new_members(hass) -> None:
-    """Edits, re-saves and removals pass; adding a lamp cannot be verified."""
+async def test_stored_unavailable_group_keeps_its_members_provable(hass) -> None:
+    """Edits and re-saves pass, a free lamp can be added, a member of the group not."""
     container = await _setup(
         hass, {MockAreaIds.KITCHEN: {}, MockAreaIds.LIVING_ROOM: {}}
     )
@@ -408,15 +406,13 @@ async def test_stored_unreadable_group_blocks_only_new_members(hass) -> None:
         )
         assert errors == {}
         assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: [group]}))[0] == {}
-
-        errors, details = await _save(
+        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
+        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"}
+        errors, _ = await _save(
             hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_B, LIGHT_C]}
         )
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_group_unresolved"}
-        assert details[CONF_OVERHEAD_LIGHTS]["light"] == group
-        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: []}))[0] == {}
+        assert errors == {}
         assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: []}))[0] == {}
-        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_C]}))[0] == {}
     finally:
         await shutdown_integration(hass, [container])
 
@@ -435,9 +431,9 @@ async def test_missing_group_member_is_refused_until_it_exists(hass) -> None:
         await shutdown_integration(hass, [container])
 
 
-async def test_unavailable_group_nested_in_a_readable_group_is_refused(hass) -> None:
-    """The inner group hides its members although the outer group lists it."""
-    container = await _setup(hass, {MockAreaIds.LIVING_ROOM: {}})
+async def test_unavailable_group_nested_in_a_readable_group_is_resolved(hass) -> None:
+    """The inner group's declared members are found below the readable outer group."""
+    container = await _kitchen_owns_a_living_empty(hass)
     inner = await _native_group(hass, "native_inner", [LIGHT_A])
     outer = await _native_group(hass, "native_outer", [inner, LIGHT_B])
     hass.states.async_set(LIGHT_A, "unavailable")
@@ -445,8 +441,8 @@ async def test_unavailable_group_nested_in_a_readable_group_is_refused(hass) -> 
     try:
         assert hass.states.get(outer).attributes["entity_id"] == [inner, LIGHT_B]
         errors, details = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [outer]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_group_unresolved"}
-        assert details[CONF_OVERHEAD_LIGHTS]["light"] == inner
+        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"}
+        assert details[CONF_OVERHEAD_LIGHTS]["light"] == LIGHT_A
     finally:
         await shutdown_integration(hass, [container])
 
@@ -457,12 +453,16 @@ async def test_stored_unreadable_group_is_diagnosed_once(
     """The runtime check reports a stored group whose members cannot be read."""
     monkeypatch.setattr(runtime, "_REPORTED", set())
     caplog.set_level(logging.WARNING)
-    container = await _setup(hass, {MockAreaIds.KITCHEN: {}})
-    group = await _native_group(hass, "native_a", [LIGHT_A])
+    group = (
+        er.async_get(hass)
+        .async_get_or_create("light", "group", "ghost", suggested_object_id="ghost")
+        .entity_id
+    )
+    container = await _setup(
+        hass, {MockAreaIds.KITCHEN: {CONF_OVERHEAD_LIGHTS: [group]}}
+    )
+    hass.states.async_set(group, "unavailable")
     try:
-        assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: [group]}))[0] == {}
-        hass.states.async_set(LIGHT_A, "unavailable")
-        await hass.async_block_till_done()
         caplog.clear()
         runtime.conflicted_lights(hass)
         runtime.conflicted_lights(hass)
