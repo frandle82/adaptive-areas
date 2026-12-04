@@ -4,7 +4,10 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+)
 
 from homeassistant.components.climate.const import (
     DOMAIN as CLIMATE_DOMAIN,
@@ -12,14 +15,20 @@ from homeassistant.components.climate.const import (
     HVACMode,
 )
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
-from homeassistant.const import ATTR_ENTITY_ID, UnitOfTemperature
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    EVENT_CALL_SERVICE,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_TYPE,
     DOMAIN,
+    AdaptiveAreasEvents,
     AreaStates,
 )
 from custom_components.adaptive_areas.dashboard import build_climate_runtime_status
@@ -497,6 +506,27 @@ async def test_mode_change_sends_values_the_device_already_reported(hass) -> Non
     ]
 
 
+async def test_mode_change_sends_a_range_the_device_already_reported(hass) -> None:
+    """Both limits are sent again; settings the profile does not name stay untouched."""
+    harness = Harness(
+        hass,
+        {
+            "occupied": custom(
+                hvac_mode="heat_cool", target_temp_low=19, target_temp_high=23
+            )
+        },
+        state="cool",
+        target_temp_low=19.0,
+        target_temp_high=23.0,
+    )
+    harness.on_mode_change = {"target_temp_low": 17.0, "target_temp_high": 26.0}
+    await harness.event("occupied")
+    assert harness.calls == [
+        ("set_hvac_mode", {"hvac_mode": "heat_cool"}),
+        ("set_temperature", {"target_temp_low": 19.0, "target_temp_high": 23.0}),
+    ]
+
+
 async def _start_blocked(harness: Harness) -> tuple[asyncio.Task, asyncio.Event]:
     gate = harness.gate = asyncio.Event()
     task = harness.hass.async_create_task(harness.event("occupied"))
@@ -734,6 +764,14 @@ async def test_meta_area_applies_an_individual_profile(
         blocking=True,
     )
     assert hass.states.get("climate.mock_climate").state == "off"
+    service_calls = async_capture_events(hass, EVENT_CALL_SERVICE)
+
+    def _climate_calls() -> list[tuple[str, str]]:
+        return [
+            (event.data["service"], event.data["service_data"][ATTR_ENTITY_ID])
+            for event in service_calls
+            if event.data["domain"] == CLIMATE_DOMAIN
+        ]
 
     motion = entities_binary_sensor_motion_all_areas_with_meta[MockAreaIds.KITCHEN][0]
     hass.states.async_set(motion.entity_id, "on")
@@ -741,6 +779,20 @@ async def test_meta_area_applies_an_individual_profile(
 
     state = hass.states.get("climate.mock_climate")
     assert (state.state, state.attributes["temperature"]) == ("heat", 21.5)
+    expected = [
+        ("set_hvac_mode", "climate.mock_climate"),
+        ("set_temperature", "climate.mock_climate"),
+    ]
+    assert _climate_calls() == expected
+    # Another state report of the Meta Area with the same effective profile.
+    async_dispatcher_send(
+        hass,
+        AdaptiveAreasEvents.AREA_STATE_CHANGED,
+        MockAreaIds.INTERIOR.value,
+        ([], []),
+    )
+    await hass.async_block_till_done()
+    assert _climate_calls() == expected
     # The same thermostat in a second Area is reported, never changed or blocked.
     meta = next(
         area for area in iter_runtime_areas(hass) if area.id == MockAreaIds.INTERIOR
