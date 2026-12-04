@@ -6,7 +6,7 @@ description: Backend work on the Adaptive Areas Home Assistant integration - run
 # Home Assistant backend
 
 Rules live in `AGENTS.md`; design in `docs/ARCHITECTURE.md`; accepted decisions in
-`docs/DECISIONS.md`. Run the Graphify analysis first (skill `graphify-adaptive-areas`).
+`docs/DECISIONS.md`. Run the analysis with the general `graphify` skill first.
 
 ## Layout
 

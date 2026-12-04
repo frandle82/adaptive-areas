@@ -2,8 +2,8 @@
 
 ## Agent architecture (2026-12-04)
 
-- Project skills are versioned in `.claude/skills/` (`graphify-adaptive-areas`, `home-assistant`, `dashboard`, `quality-assurance`) with the command `.claude/commands/prepare-release.md`. The former local agent tooling and knowledge base are retired.
-- Claude Code 2.1.334 resolves all four project skills in a fresh session and a fresh project copy. The project-specific `graphify-adaptive-areas` is the only visible Graphify skill; `.claude/settings.json` disables a same-machine generic `graphify` without changing global files.
+- Project skills are versioned in `.claude/skills/` (`home-assistant`, `dashboard`, `quality-assurance`) with the command `.claude/commands/prepare-release.md`. The former local agent tooling and knowledge base are retired.
+- Graphify uses the separate general `graphify` skill; this repository adds only project rules in `CLAUDE.md`. No project copy or skill override is used. On another computer the general skill may need separate setup, and a fresh clone remains usable without it.
 - Dashboard skill metadata covers natural English and German dashboard tasks. The binding dashboard specification contains the three main tabs and the RC.15 design standard; obsolete wireframes and the pre-rc.10 implementation plan are no longer normative.
 
 ## 1.7.0-rc.16 acceptance (confirmed 2026-12-04)

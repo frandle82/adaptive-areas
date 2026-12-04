@@ -3,7 +3,7 @@
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
 
 - Projekt-Skills und `/prepare-release` liegen versioniert unter `.claude/`; Regeln in `AGENTS.md`, Dashboard-Standard in `specifications/dashboard.md` §2, Release-Strategie in `CONTRIBUTING.md`.
-- Das frühere lokale Agentenverzeichnis entfällt. Claude Code 2.1.334 erkennt in frischen Sitzungen alle vier Projekt-Skills; nur `graphify-adaptive-areas` ist als Graphify-Skill sichtbar. Graphify ist Pflicht vor funktionalen Änderungen; `graphify-out/` bleibt lokal.
+- Das frühere lokale Agentenverzeichnis entfällt. Claude Code erkennt die drei Projekt-Skills und den separat eingerichteten allgemeinen `graphify`-Skill. Adaptive Areas ergänzt nur Regeln in `CLAUDE.md`; ein frischer Clone hängt nicht von der Graphify-Installation ab. Graphify ist vor funktionalen Änderungen Pflicht; `graphify-out/` bleibt lokal.
 
 ## Fortsetzungspunkt (Klimaprofile, 1.7.0-rc.17, 2026-12-04)
 
