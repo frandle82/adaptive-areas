@@ -874,7 +874,7 @@
   "climate_profile_range_order": "Die untere Grenze muss unter der oberen liegen. Nichts wurde gespeichert.",
   "climate_profile_temperature_conflict": "Entweder eine Solltemperatur oder einen Bereich angeben. Nichts wurde gespeichert.",
   "cpSharedWith": "Auch zugeordnet bei",
-  "fnClimateShared": "Dieses Thermostat ist auch zugeordnet bei: {areas}. Diese Bereiche können sich widersprechende Befehle senden; ordne es nur einem Bereich zu. Speichern bleibt möglich.",
+  "fnClimateShared": "Dieses Klimagerät ist auch diesen Bereichen zugeordnet: {areas}. Mehrere aktive Klimasteuerungen können widersprüchliche Einstellungen auslösen. Speichern bleibt möglich; solche Befehle werden nicht verhindert.",
   "fnClimateStates": "Klimaprofil je Bereichszustand",
   "fnClimateOrder": "Ein verlassener Bereich nutzt nur das Profil für „Frei“. Bei Anwesenheit gilt der erste passende Zustand mit Profil in dieser Reihenfolge: Schlaf, Erweitert, Belegt.",
   "fnClimateNoThermostat": "Es ist kein Thermostat gewählt. Die Klimasteuerung braucht eines.",

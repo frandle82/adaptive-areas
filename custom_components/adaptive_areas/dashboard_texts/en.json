@@ -874,7 +874,7 @@
   "climate_profile_range_order": "The lower limit must be below the upper limit. Nothing was saved.",
   "climate_profile_temperature_conflict": "Set either one target temperature or a range. Nothing was saved.",
   "cpSharedWith": "Also assigned to",
-  "fnClimateShared": "This thermostat is also assigned to: {areas}. These Areas can send competing commands; assign it to one Area only. Saving stays possible.",
+  "fnClimateShared": "This climate device is also assigned to: {areas}. Several active climate controls can trigger contradictory settings. You can still save; such commands are not prevented.",
   "fnClimateStates": "Climate profile per area state",
   "fnClimateOrder": "A vacated Area uses only the profile for “clear”. While someone is present, the first matching state with a profile applies, in this order: sleep, extended, occupied.",
   "fnClimateNoThermostat": "No thermostat is selected. Climate control needs one.",
