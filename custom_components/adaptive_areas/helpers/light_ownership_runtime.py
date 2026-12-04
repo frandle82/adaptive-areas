@@ -27,7 +27,9 @@ from custom_components.adaptive_areas.const import (
     CONF_ID,
     DOMAIN,
 )
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.helpers.area_registry import async_get as areareg_async_get
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.entity_registry import async_get as entityreg_async_get
 
 from custom_components.adaptive_areas.helpers.light_ownership import (
@@ -115,25 +117,19 @@ def light_group_ownership_problem(
     conflict-free. Nothing is stored here; the caller refuses the save.
     """
     areas: dict[str, dict] = {}
+    own_before: dict = {}
     for entry in hass.config_entries.async_entries(DOMAIN):
         for area_key, groups in light_group_configs_of_entry(entry).items():
-            if area_key != own_key:
+            if area_key == own_key:
+                own_before = groups
+            else:
                 areas[area_key] = groups
     areas[own_key] = {
         key: own_groups[key] for key in GROUP_MEMBER_KEYS if key in own_groups
     }
 
-    listed = [
-        str(item)
-        for groups in areas.values()
-        for key in GROUP_MEMBER_KEYS
-        for item in _as_list(groups.get(key))
-    ]
-    entity_registry = entityreg_async_get(hass)
-    members, unresolved, unknown = resolve_group_tree(
-        listed,
-        _attributes_lookup(hass),
-        lambda entity_id: entity_registry.async_get(entity_id) is not None,
+    members, unresolved, unknown = _resolve_stored(
+        hass, _listed(areas) + _listed({own_key: own_before})
     )
     fallback = next(
         (key for key in GROUP_MEMBER_KEYS if key in own_groups), GROUP_MEMBER_KEYS[0]
@@ -152,15 +148,15 @@ def light_group_ownership_problem(
         )
         owner, details = _owner_details(hass, light, key, areas, members, own_key)
         return key, ownership_conflict_error(owner), details
-    if unknown:
-        return fallback, "light_entity_unknown", {"light": str(unknown[0]), "area": ""}
-    if unresolved:
-        return (
-            fallback,
-            "light_group_unresolved",
-            {"light": str(unresolved[0]), "area": ""},
-        )
-    return None
+    return _unverifiable_save(
+        own_before,
+        areas[own_key],
+        areas,
+        members,
+        unresolved,
+        unknown,
+        _group_lookup(hass),
+    )
 
 
 def _attributes_lookup(hass: HomeAssistant):
@@ -169,6 +165,108 @@ def _attributes_lookup(hass: HomeAssistant):
         return None if state is None else state.attributes
 
     return attributes_of
+
+
+def _group_lookup(hass: HomeAssistant):
+    """Return a check for light entities that are groups, readable member list or not.
+
+    Covers Home Assistant light groups (UI helper and YAML, also without unique_id), the
+    generated Adaptive Areas groups and Hue rooms and zones. Other integrations do not mark
+    their groups in a way that can be read while the member list is missing.
+    """
+    registry = entityreg_async_get(hass)
+    loaded_groups = {
+        entity_id
+        for platform in async_get_platforms(hass, "group")
+        if platform.domain == LIGHT_DOMAIN
+        for entity_id in platform.entities
+    }
+
+    def is_group(entity_id: str) -> bool:
+        entry = registry.async_get(entity_id)
+        if entry is not None and (
+            entry.platform in ("group", DOMAIN)
+            or (
+                entry.platform == "hue" and entry.translation_key == "hue_grouped_light"
+            )
+        ):
+            return True
+        return entity_id in loaded_groups
+
+    return is_group
+
+
+def _resolve_stored(hass: HomeAssistant, listed: Iterable[str]):
+    """Resolve light entities with the registry: (members, unresolved, unknown)."""
+    registry = entityreg_async_get(hass)
+    return resolve_group_tree(
+        listed,
+        _attributes_lookup(hass),
+        lambda entity_id: registry.async_get(entity_id) is not None,
+        _group_lookup(hass),
+    )
+
+
+def _listed(areas: Mapping[str, Mapping]) -> list[str]:
+    """Every entity configured in any light group of the given Areas."""
+    return [
+        str(item)
+        for groups in areas.values()
+        for key in GROUP_MEMBER_KEYS
+        for item in _as_list(groups.get(key))
+    ]
+
+
+def _reachable(item: str, members: Mapping[str, list[str]]) -> set[str]:
+    """Return the item and everything listed below it in the group tree."""
+    seen: set[str] = set()
+    queue = [item]
+    while queue:
+        current = queue.pop()
+        if current not in seen:
+            seen.add(current)
+            queue.extend(members.get(current, []))
+    return seen
+
+
+def _unverifiable_save(
+    own_before: Mapping,
+    own_after: Mapping,
+    areas_after: Mapping[str, Mapping],
+    members: Mapping[str, list[str]],
+    unresolved: list[str],
+    unknown: list[str],
+    is_group,
+) -> tuple[str, str, dict[str, str]] | None:
+    """Refuse newly added lamps whose ownership cannot be verified.
+
+    A save that adds nothing is never refused, so stored entries never block independent
+    edits or repairs. An added entry must resolve completely. And while any configured
+    group cannot be read, nothing can be added: it may already control the new lamp.
+    """
+    before = {
+        str(item) for key in GROUP_MEMBER_KEYS for item in _as_list(own_before.get(key))
+    }
+    added = [
+        (key, str(item))
+        for key in GROUP_MEMBER_KEYS
+        for item in _as_list(own_after.get(key))
+        if str(item) not in before
+    ]
+    if not added:
+        return None
+    for error, bad in (
+        ("light_entity_unknown", set(unknown)),
+        ("light_group_unresolved", set(unresolved)),
+    ):
+        for key, item in added:
+            if hit := sorted(_reachable(item, members) & bad):
+                return key, error, {"light": hit[0], "area": ""}
+    hidden = {entity_id for entity_id in unresolved if is_group(entity_id)}
+    for item in _listed(areas_after):
+        if hit := sorted(_reachable(item, members) & hidden):
+            return added[0][0], "light_group_unresolved", {"light": hit[0], "area": ""}
+    return None
 
 
 def runtime_ownership_conflicts(hass: HomeAssistant) -> list[OwnershipConflict]:
@@ -214,14 +312,32 @@ def excluded_members_by_group(
     return result
 
 
+def _unreadable_stored_groups(hass: HomeAssistant) -> list[str]:
+    """Return configured light groups whose members cannot be read now."""
+    areas: dict[str, dict] = {}
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        areas.update(light_group_configs_of_entry(entry))
+    _members, unresolved, _unknown = _resolve_stored(hass, _listed(areas))
+    is_group = _group_lookup(hass)
+    return [entity_id for entity_id in unresolved if is_group(entity_id)]
+
+
 def conflicted_lights(hass: HomeAssistant) -> frozenset[str]:
-    """Physical lights with a runtime ownership conflict. Each conflict is logged once."""
+    """Physical lights with a runtime ownership conflict. Each finding is logged once."""
     conflicts = runtime_ownership_conflicts(hass)
     for line in describe(conflicts):
         if line not in _REPORTED:
             _REPORTED.add(line)
             _LOGGER.warning(
                 "Light ownership conflict, automatic control blocked: %s", line
+            )
+    for entity_id in _unreadable_stored_groups(hass):
+        if entity_id not in _REPORTED:
+            _REPORTED.add(entity_id)
+            _LOGGER.warning(
+                "Light ownership of group %s cannot be verified: its members are not "
+                "available",
+                entity_id,
             )
     return frozenset(conflict.light for conflict in conflicts)
 

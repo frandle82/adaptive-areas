@@ -159,12 +159,14 @@ def resolve_group_tree(
     entity_ids: Iterable[str],
     attributes_of: Callable[[str], Mapping[str, object] | None],
     is_registry_known: Callable[[str], bool],
+    is_group: Callable[[str], bool] | None = None,
 ) -> tuple[dict[str, list[str]], list[str], list[str]]:
     """Walk light groups breadth-first from the given ids, nested groups included.
 
     Returns (members per reached group, unresolved group members, unknown entity ids).
     - A light state without `entity_id` is a physical light (any state, also unavailable or
-      unknown: a known physical light is not a reason to refuse saving).
+      unknown: a known physical light is not a reason to refuse saving), unless `is_group`
+      knows it as a group: an unavailable group drops its member list and is unresolved.
     - A light state with `entity_id` is a group; its members are walked.
     - No state but known in the registry: unresolved (cannot tell what it contains).
     - No state and not in the registry: unknown entity.
@@ -197,4 +199,6 @@ def resolve_group_tree(
             ]
             members[entity_id] = direct
             queue.extend(direct)
+        elif is_group is not None and is_group(entity_id):
+            unresolved.add(entity_id)
     return members, sorted(unresolved), sorted(unknown)
