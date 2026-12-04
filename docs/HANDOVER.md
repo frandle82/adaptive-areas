@@ -15,8 +15,8 @@ Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur 
 
 ## Fortsetzungspunkt (Lichtbesitz, 2026-12-04)
 
-- Korrektur auf `fix/light-ownership-validation` als eigener PR; nicht gemergt, nicht veröffentlicht. Details: `CURRENT_STATE.md`, `DECISIONS.md`.
-- Im Review zu bestätigen: Verschieben einer geteilten Lampe in eine andere Gruppe wird abgelehnt; solange eine Gruppe nicht lesbar ist, kann nirgends eine Lampe hinzugefügt werden; Anlegen einer Area prüft jetzt auch unbekannte Lampen.
+- Korrektur auf `fix/light-ownership-validation` als PR #18; nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`, Verhalten: `source/features/light-groups.md`.
+- Offene Produktfragen: Umgang der Ausschlussprüfung mit Gruppen unbekannter Mitgliedschaft; Ausschlussprüfung auch im Options Flow; soll eine gespeicherte Ausschlussverletzung unabhängige Änderungen derselben Area blockieren.
 - Praktische Abnahme auf HAOS steht aus.
 - PR #16 und #17 sind gemergt.
 

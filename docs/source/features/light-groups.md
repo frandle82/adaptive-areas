@@ -109,13 +109,40 @@ Light groups are tied to area states:
 
 ## 🔒 One Lamp, One Group
 
-A physical lamp may belong to one individual light group (overhead, sleep, accent, task) of one Area. Light groups from Home Assistant are resolved to their lamps, nested groups included.
+A physical lamp may belong to one individual light group (overhead, sleep, accent, task) of one Area, so two Areas never control it automatically. Home Assistant light groups are resolved to their lamps, nested groups included.
 
-- **Saving is refused** when the change would let a further group or Area control a shared lamp. The error appears on the field you changed and names the lamp, the group and the Area that already hold it. This applies to the options flow, the panel and the creation of an Area.
-- **Older conflicts do not block other work.** Settings that do not add to a conflict can be saved, also in the affected Areas, and a conflict can be removed step by step. Until then the affected groups are not switched automatically.
-- **To move a shared lamp** to another group, remove it first and save.
-- **Unreadable groups:** while a configured light group is unavailable, its lamps are unknown. Other settings can still be saved and lamps can be removed, but no lamp can be added to any light group until the group is available again or removed. The log names the group.
-- **Detection limit:** an unavailable group is recognised for Home Assistant light groups, Adaptive Areas groups and Hue rooms or zones. ZHA, Zigbee2MQTT, other MQTT and deCONZ groups do not report their lamps, so Adaptive Areas treats each of them as a single lamp. Do not configure such a group in one Area and one of its lamps in another.
+### What can be saved
+
+The check compares the state before and after the save, in the panel, the options flow and when an Area is created.
+
+| Change | Result |
+| --- | --- |
+| Settings that add no lamp (presence, climate, names, other features) | saved, also in an Area with an old conflict |
+| Removing lamps or groups | saved |
+| Moving a lamp to another group of the same Area in one save | saved, also for a lamp with an old conflict |
+| A further group or a further Area for a lamp that is already used | refused |
+| A lamp Home Assistant does not know | refused |
+| A registered lamp without any state (for example disabled) | refused until it has a state |
+| A group that would switch an excluded lamp | refused in the panel and when an Area is created; the options flow does not check this, but the group is not controlled |
+
+A refused save shows the error on the changed field and names the lamp, the group and the Area that already hold it.
+
+**Moving a lamp to another Area** takes two saves: remove it from the first Area, then add it to the second. A save changes one Area only.
+
+### Existing conflicts
+
+A conflict stored earlier, or created outside Adaptive Areas, is never changed automatically. The affected groups are not switched automatically as long as it exists. Repair it by removing the shared lamp from all but one Area, one save at a time.
+
+### Unavailable groups
+
+An unavailable group does not list its lamps in its state. Adaptive Areas then uses what the group still declares:
+
+- **Known members:** Home Assistant light groups (UI and YAML) while loaded, UI light group helpers also when unloaded, Adaptive Areas groups and loaded Hue rooms or zones. Saves are judged as if the group were available.
+- **Unknown members:** for example a YAML group or Hue room that is not loaded. Other settings can still be saved and lamps removed, but no lamp can be added that the group could contain. A Hue room can only contain lamps of its own bridge, so other lamps stay addable; any other such group could contain every lamp. The log names the group.
+
+### Limits
+
+ZHA, Zigbee2MQTT, other MQTT and deCONZ groups never report their lamps. Adaptive Areas treats each of them as a single lamp and cannot detect an overlap. Do not configure such a group in one Area and one of its lamps in another.
 
 ## ✋ Manual Override and Ungrouped Lamps
 

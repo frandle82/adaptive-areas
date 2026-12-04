@@ -2,8 +2,8 @@
 
 ## Light ownership save rules (2026-12-04, branch `fix/light-ownership-validation`, not released)
 
-- Saves refuse only new or worsened conflicts and unverifiable additions; unavailable groups are no longer treated as lamps; Area creation is checked; resolved conflicts are logged again.
-- Open: ZHA, MQTT and deCONZ groups report no members and stay undetectable; the excluded-lamp check uses the old resolution and is not applied on Area creation; no dashboard indicator for unreadable groups; no practical test on Home Assistant OS.
+- Saves refuse only new or worsened conflicts and unverifiable additions; unavailable groups are resolved from their declared members; Area creation checks ownership and excluded lamps; resolved conflicts are logged again.
+- Open: ZHA, MQTT and deCONZ groups report no members and stay undetectable; unknown-membership groups are treated as one lamp by the excluded lamp check and at runtime; the options flow has no excluded lamp check; a stored excluded lamp violation refuses every panel save of that Area; no dashboard indicator for unreadable groups; no practical test on Home Assistant OS.
 
 ## Agent architecture (2026-12-04)
 
