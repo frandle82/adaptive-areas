@@ -35,6 +35,7 @@ IDENTICAL_BY_DESIGN = {
     "diagSevInfo",
     "diagGroupStatus",
     "diagGroupDetails",
+    "valueLabels",  # Gas, Problem, PM1 and PM10 are the same word in German
 }
 
 

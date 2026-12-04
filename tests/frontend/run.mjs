@@ -1517,7 +1517,7 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); window.__m68orig3 = orig; h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { climate_occupancy_threshold: "must be a positive integer" } }) : orig(msg); const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); f.elements.namedItem("climate:climate_occupancy_threshold").value = "5"; f.requestSubmit(); return true; })()`);
   await sleep(250);
   const x4 = await browser.evaluate(`({ kept: document.querySelector("adaptive-areas-panel form[data-area-form]")?.elements.namedItem("climate:climate_occupancy_threshold").value ?? null, error: [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] ha-alert")].map((n) => n.textContent).join(" ") })`);
-  check("M68d a backend validation error on the climate threshold keeps the entered value and names the field by its label", x4.kept === "5" && x4.error === "Occupied after: The value is not valid. Nothing was saved.", JSON.stringify(x4));
+  check("M68d a backend validation error on the climate threshold keeps the entered value and names the field by its label", x4.kept === "5" && x4.error === "Occupancy delay (minutes): The value is not valid. Nothing was saved.", JSON.stringify(x4));
   const se1 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); return { area: p._saveErrorText({ errors: { features: "Unsupported feature selection", presence_device_platforms: "Unsupported presence domain: remote", base: "GlobalEntry reload failed (setup_error)" } }), member: p._saveErrorMessage("Group member light.all would switch excluded lights: light.a, light.b", null), translated: p._saveErrorText({ errors: { "climate:entity_id": "climate_entity_required" } }) }; })()`);
   check("SE1 known backend save errors are shown as translated sentences with the field label; no technical key or English backend text remains", se1.area === "Feature selection: One of the selected features is not available for this Area. Nothing was saved. Domains for presence tracking: These presence domains are not supported: remote. Nothing was saved. The settings were stored, but Adaptive Areas could not be reloaded. Check the system log." && se1.member === "The group member light.all would also switch excluded lights (light.a, light.b). Nothing was saved." && se1.translated.startsWith("Thermostat: A thermostat is required"), JSON.stringify(se1));
   await browser.evaluate(`window.__h.hass.callWS = window.__m68orig3`);
@@ -2017,7 +2017,7 @@ async function regression(browser) {
   // BR5: presence domains: exactly the four supported domains, stored values checked
   await browser.evaluate(`${brSection("Presence tracking")}.open = true`);
   const br5 = await browser.evaluate(`(() => { const boxes = [...document.querySelectorAll("${BR_FORM} input[name='presence_device_platforms']")]; return { values: boxes.map((b) => b.value), checked: boxes.filter((b) => b.checked).map((b) => b.value), summary: ${brDomain}.querySelector("summary").textContent.trim() }; })()`);
-  check("BR5 the presence domain choice offers exactly binary_sensor, device_tracker, media_player and remote", JSON.stringify(br5.values) === JSON.stringify(["binary_sensor", "device_tracker", "media_player", "remote"]) && br5.checked.includes("media_player") && br5.checked.includes("binary_sensor") && br5.checked.length === 2 && br5.summary.includes("media_player"), JSON.stringify(br5));
+  check("BR5 the presence domain choice offers exactly binary_sensor, device_tracker, media_player and remote", JSON.stringify(br5.values) === JSON.stringify(["binary_sensor", "device_tracker", "media_player", "remote"]) && br5.checked.includes("media_player") && br5.checked.includes("binary_sensor") && br5.checked.length === 2 && br5.summary.includes("Media players"), JSON.stringify(br5));
   // BR6: several domains can be selected at once; saving and reloading keeps the choice
   await browser.evaluate(`${brDomain}.querySelector("summary").click()`);
   for (const value of ["device_tracker", "media_player"]) await browser.evaluate(`[...document.querySelectorAll("${BR_FORM} input[name='presence_device_platforms']")].find((b) => b.value === "${value}").click()`);
@@ -2738,7 +2738,7 @@ async function climateMenuRegression(browser) {
   await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
   const before = await browser.evaluate(calls);
   const cm1 = await browser.evaluate(state);
-  check("CM1 climate control has its own section and collapsible block with status, thermostat and preset count", cm1.sec === "climate" && cm1.nav.includes("climate") && cm1.open && cm1.chips[0] === "Active" && cm1.chips[1] === "climate.retained_thermostat" && cm1.chips[2] === "3 of 4 presets", JSON.stringify(cm1));
+  check("CM1 climate control has its own section and collapsible block whose heading line names thermostat and preset count", cm1.sec === "climate" && cm1.nav.includes("climate") && cm1.open && cm1.chips[0] === "climate.retained_thermostat · 3 of 4 presets", JSON.stringify(cm1));
   check("CM2 the states are listed in the order of the runtime priority and only offered presets can be chosen", JSON.stringify(cm1.order) === JSON.stringify(["preset_clear", "preset_sleep", "preset_extended", "preset_occupied"]) && JSON.stringify(cm1.options) === JSON.stringify(["", "home", "away", "sleep", "eco"]), JSON.stringify(cm1));
   check("CM3 the summary shows the stored mappings, the skipped state and the delay", cm1.lines[0] === "Clear: preset “away”" && cm1.lines[1] === "Sleep: preset “sleep”" && cm1.lines[2] === "Extended: no preset of its own, the next state applies" && cm1.lines[3] === "Occupied (after 7 min): preset “home”", JSON.stringify(cm1.lines));
   await browser.evaluate(setField("climate:preset_clear", ""));
@@ -2824,6 +2824,17 @@ async function configPageRegression(browser) {
   await browser.evaluate(setFeature("presence_hold", true));
   const cp9 = await browser.evaluate(`${F}.elements.namedItem("ff:presence_hold:presence_hold_timeout").value`);
   check("CP9 disabling hides the section of a function; enabling it again restores its input", cp9off === true && cp9 === "42", JSON.stringify({ cp9off, cp9 }));
+  await openRetained(browser, "before");
+  for (const feature of [...OWN, "climate_control", "aggregates", "fan_groups"]) await browser.evaluate(setFeature(feature, true));
+  await sleep(150);
+  const cp10 = await browser.evaluate(`[...${F}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden).map((n) => { const style = getComputedStyle(n); return { key: n.dataset.cfgSec, tone: n.dataset.tone, border: style.borderLeftColor, width: style.borderLeftWidth, meta: [...n.querySelectorAll(":scope > summary [data-kind=meta], :scope > summary [data-lc-chip]")].map((m) => m.textContent), chips: [...n.querySelectorAll(":scope > summary [data-fn-chips] small:not([data-kind=meta]):not([data-lc-chip])")].length }; })`);
+  const tone = (key) => cp10.find((row) => row.key === key)?.border;
+  check("CP10 every section has its function colour as a narrow edge, one summary line and at most two chips", cp10.length >= 12 && cp10.every((row) => row.tone && row.width === "4px" && row.chips <= 2) && new Set(["general", "presence", "light", "climate", "sensors", "fan_groups", "room_usage"].map(tone)).size === 7 && tone("presence") === tone("wasp_in_a_box"), JSON.stringify(cp10));
+  const meta = (key) => cp10.find((row) => row.key === key)?.meta.join(" ");
+  check("CP11 collapsed headings summarise the configuration of the form", meta("presence_hold").includes("42") === false && /^(Switches off after|No automatic)/.test(meta("presence_hold")) && meta("room_usage").startsWith("Due after") && meta("general").startsWith("Interior"), JSON.stringify(cp10.map((row) => [row.key, row.meta])));
+  await browser.evaluate(setField("ff:room_usage:presence_minutes_to_due", "55"));
+  const cp12 = await browser.evaluate(`${sec("room_usage")}.querySelector("summary [data-kind=meta]").textContent`);
+  check("CP12 the heading follows unsaved input", cp12 === "Due after 55 min of presence", cp12);
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
@@ -2847,16 +2858,16 @@ async function roomSensorMenuRegression(browser) {
   await browser.evaluate(setFeature("aggregates", true));
   await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="sensors"]').click(); return true; })()`);
   const rs1 = await browser.evaluate(state);
-  check("RS1 room sensors have their own section and block with status, count, group distribution and minimum; no other section contains them", rs1?.sec === "sensors" && rs1.title === "Room sensors" && rs1.open && rs1.chips[0] === "Active after saving" && rs1.chips[1] === "18 types selected" && rs1.chips[2] === "Minimum sources: 2" && JSON.stringify(rs1.chips.slice(3)) === JSON.stringify(["Room climate 3", "Air quality 6", "Presence and room state 5", "Safety 4", "Energy 0"]) && rs1.lines[0] === "Selected types per group: Room climate 3 · Air quality 6 · Presence and room state 5 · Safety 4 · Energy 0" && (await browser.evaluate(`[...${F}.querySelectorAll('[data-agg-selection]')].every((n) => n.closest('[data-cfg-sec]').dataset.cfgSec === "sensors")`)), JSON.stringify(rs1));
+  check("RS1 room sensors have their own section and block with status, count, group distribution and minimum; no other section contains them", rs1?.sec === "sensors" && rs1.title === "Room sensors" && rs1.open && rs1.chips[0] === "18 types selected · Minimum sources: 2 · Room climate 3 · Air quality 6 · Presence and room state 5 · Safety 4 · Energy 0" && rs1.chips[1] === "Active after saving" && rs1.chips.length === 2 && (await browser.evaluate(`[...${F}.querySelectorAll('[data-agg-selection]')].every((n) => n.closest('[data-cfg-sec]').dataset.cfgSec === "sensors")`)), JSON.stringify(rs1));
   await browser.evaluate(setField("ff:aggregates:aggregates_min_entities", "3"));
   await browser.evaluate(`(async () => { const i = ${F}.querySelector('input[name="agg:sensor:temperature"]'); i.checked = false; i.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); ${BOX}.open = false; await new Promise((r) => setTimeout(r, 60)); ${BOX}.open = true; return true; })()`);
   const rs2 = await browser.evaluate(state);
   const kept = await browser.evaluate(`[${F}.elements.namedItem("ff:aggregates:aggregates_min_entities").value, ${F}.querySelector('input[name="agg:sensor:temperature"]').checked]`);
-  check("RS2 the summary follows unsaved input; collapsing keeps it; no request is made", rs2.chips[1] === "17 types selected" && rs2.chips[2] === "Minimum sources: 3" && JSON.stringify(kept) === JSON.stringify(["3", false]) && (await browser.evaluate(calls)) === before, JSON.stringify({ rs2, kept }));
+  check("RS2 the summary follows unsaved input; collapsing keeps it; no request is made", rs2.chips[0].startsWith("17 types selected · Minimum sources: 3 · Room climate 2 ·") && JSON.stringify(kept) === JSON.stringify(["3", false]) && (await browser.evaluate(calls)) === before, JSON.stringify({ rs2, kept }));
   await browser.evaluate(setFeature("fan_groups", true));
   await sleep(80);
   const rs3 = await browser.evaluate(state);
-  check("RS3 a dependency is shown only for a feature that requires types", rs3.chips.some((c) => c.startsWith("Needed by: ")) && rs3.lines.some((l) => / needs: Temperature$/.test(l)) && rs3.chips[1] === "18 types selected" && rs1.lines.includes("No other function needs a certain type."), JSON.stringify(rs3));
+  check("RS3 a dependency is shown only for a feature that requires types", rs3.chips[0].includes(" · Needed by: Fans") && rs3.lines.some((l) => / needs: Temperature$/.test(l)) && rs3.chips[0].startsWith("18 types selected") && rs1.lines.includes("No other function needs a certain type."), JSON.stringify(rs3));
   await browser.evaluate(setFeature("fan_groups", false));
   await sleep(80);
   const saved = await submitRetained(browser);
@@ -2871,7 +2882,7 @@ async function roomSensorMenuRegression(browser) {
   await browser.evaluate(setFeature("aggregates", true));
   await sleep(80);
   const rs5 = await browser.evaluate(state);
-  check("RS5 disabling hides the menu; enabling again restores the entries (German labels)", off.hidden && !off.nav && rs5.title === "Raumsensoren" && rs5.chips.includes("Mindestquellen: 4"), JSON.stringify({ off, rs5 }));
+  check("RS5 disabling hides the menu; enabling again restores the entries (German labels)", off.hidden && !off.nav && rs5.title === "Raumsensoren" && rs5.chips[0].includes("Mindestquellen: 4"), JSON.stringify({ off, rs5 }));
 
   // Light control and Area climate keep their place.
   const other = await browser.evaluate(`({ light: ${F}.querySelectorAll('[data-cfg-sec="light"][data-light-control]').length, env: ${F}.querySelectorAll('[data-cfg-sec="environment"] [data-env]').length })`);
