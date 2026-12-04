@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.0-rc.16 - 2026-12-04
+
+Pre-release for practical validation. This is not a stable release. RC.16 applies the RC.15 design to the whole dashboard and replaces the Area dropdown of the configuration. It changes the panel and UI texts only: runtime control, data sources, entity IDs and stored options are unchanged, and there is no migration. RC.15 passed its practical acceptance (27 of 27 points); the Home Assistant version was not confirmed.
+
+### Changed
+
+- **Area selection:** fields grouped by floor replace the dropdown; higher-level Areas come first, Areas without a floor last. On narrow screens the selection scrolls horizontally. The question about unsaved changes is unchanged.
+- **Global settings:** collapsible card with a summary line, and a Cancel button that restores the stored values without a request.
+- **Overview and detail page:** area cards and detail cards use the coloured edge and tinted header; automation rows, measurements and detail headings have icons.
+- **Analysis, cleaning and room usage:** the same card design.
+- A detail page without notices says so; the entity count of the entity lists no longer wraps on phones; the climate status in the analysis names its function.
+
+### Tests
+
+- Browser checks AB1 to AB6 (Area selection, meta Area), GS1 to GS3 (global settings) and LK1 to LK5 (other views) in `tests/frontend/run.mjs`.
+
 ## 1.7.0-rc.15 - 2026-12-04
 
 Pre-release for practical validation. This is not a stable release. RC.15 turns the Area configuration into one page with collapsible sections. It changes the panel and UI texts only: runtime control, aggregation, Area climate, entity IDs, internal keys and stored options are unchanged, and there is no migration. RC.14 passed its practical acceptance (19 of 19 points; the Home Assistant version was not stated); older acceptance points that were not explicitly accepted remain open.

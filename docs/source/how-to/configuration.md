@@ -52,7 +52,7 @@ This section provides checkboxes in the UI for enabling or disabling specific Ad
 
 Once features are enabled, each comes with its own configuration options.
 
-In the Adaptive Areas panel (**Configuration**, choose the Area), the features are selected under **General**. All sections are on one page, one below the other: **General**, **Presence** and one collapsible section per enabled function (**Light control** covers brightness limits and light groups). Every newly enabled feature appears at once. On wide screens the side menu jumps to a section; **Save** and **Cancel** apply to the whole Area. A newly enabled feature shows its default values. Disabling a feature keeps its settings, and enabling it again restores them. Meta Areas offer only the features that Meta Areas support. Switch groups are configured in the Options Flow only.
+In the Adaptive Areas panel (**Configuration**, choose the Area in the fields grouped by floor), the features are selected under **General**. All sections are on one page, one below the other: **General**, **Presence** and one collapsible section per enabled function (**Light control** covers brightness limits and light groups). Every newly enabled feature appears at once. On wide screens the side menu jumps to a section; **Save** and **Cancel** apply to the whole Area. A newly enabled feature shows its default values. Disabling a feature keeps its settings, and enabling it again restores them. Meta Areas offer only the features that Meta Areas support. Switch groups are configured in the Options Flow only.
 
 !!! info
     📘 Refer to the corresponding feature documentation under [Features](../features/index.md) for detailed setup instructions.

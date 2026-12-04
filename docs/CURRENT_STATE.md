@@ -1,5 +1,16 @@
 # Current state
 
+## Dashboard in the configuration design (1.7.0-rc.16, 2026-12-04)
+
+- Panel and UI texts only. Area selection (`_areaBarHtml`) built from the loaded configuration and overview data; no request added. Shared card styles `tone-box` for detail, analysis, cleaning and room usage; global settings as a card with Cancel (resets the draft only).
+- The analysis keeps its own Area dropdown. Area type selection of meta Areas is unchanged.
+- Tests: browser harness 532/532, cold start 41/41, targeted pytest 254 passed. Render time compared with rc.15 in the harness: unchanged (overview with 30 Areas about 2 ms, Area editor about 3 ms). Not verified on a real Home Assistant frontend.
+- Open: practical HAOS acceptance of rc.16; no automated tests for HA 2026.12.
+
+## 1.7.0-rc.15 publication and acceptance (2026-12-04)
+
+- rc.15 was published as a pre-release and passed the practical HAOS acceptance: 27 of 27 points, load times unchanged compared with rc.14. The Home Assistant core version was not stated correctly, so compatibility with 2026.12 is not confirmed.
+
 ## Single-page Area configuration (1.7.0-rc.15, 2026-12-04)
 
 - Panel and UI texts only; no Python runtime file changed. One form with collapsible cards (`_cfgCard`), visibility from the draft features (`_cfgVisible`), side navigation as scroll navigation (`_goCfgSection`) with one `IntersectionObserver` for the highlight, disconnected on re-render and on detach. No request, polling, timer or persistence added.
