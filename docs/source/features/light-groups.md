@@ -107,6 +107,16 @@ Light groups are tied to area states:
 - `Sleep Lights` set to **occupancy only**: will turn on when you enter a bedroom at night, but not if `sleep` state activates while already inside.
 - `Accent Lights` set to **state only**: will turn on whenever the `extended` state is activated, even if already inside.
 
+## 🔒 One Lamp, One Group
+
+A physical lamp may belong to one individual light group (overhead, sleep, accent, task) of one Area. Light groups from Home Assistant are resolved to their lamps, nested groups included.
+
+- **Saving is refused** when the change would let a further group or Area control a shared lamp. The error appears on the field you changed and names the lamp, the group and the Area that already hold it. This applies to the options flow, the panel and the creation of an Area.
+- **Older conflicts do not block other work.** Settings that do not add to a conflict can be saved, also in the affected Areas, and a conflict can be removed step by step. Until then the affected groups are not switched automatically.
+- **To move a shared lamp** to another group, remove it first and save.
+- **Unreadable groups:** while a configured light group is unavailable, its lamps are unknown. Other settings can still be saved and lamps can be removed, but no lamp can be added to any light group until the group is available again or removed. The log names the group.
+- **Detection limit:** an unavailable group is recognised for Home Assistant light groups, Adaptive Areas groups and Hue rooms or zones. ZHA, Zigbee2MQTT, other MQTT and deCONZ groups do not report their lamps, so Adaptive Areas treats each of them as a single lamp. Do not configure such a group in one Area and one of its lamps in another.
+
 ## ✋ Manual Override and Ungrouped Lamps
 
 - **Only group lamps are controlled automatically.** A lamp that is in no light group is never switched by Adaptive Areas, even when brightness limits are set. To keep automatic control for such a lamp, add it to an individual light group of the Area.

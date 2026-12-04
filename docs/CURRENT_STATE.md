@@ -1,5 +1,10 @@
 # Current state
 
+## Light ownership save rules (2026-12-04, branch `fix/light-ownership-validation`, not released)
+
+- Saves refuse only new or worsened conflicts and unverifiable additions; unavailable groups are no longer treated as lamps; Area creation is checked; resolved conflicts are logged again.
+- Open: ZHA, MQTT and deCONZ groups report no members and stay undetectable; the excluded-lamp check uses the old resolution and is not applied on Area creation; no dashboard indicator for unreadable groups; no practical test on Home Assistant OS.
+
 ## Agent architecture (2026-12-04)
 
 - Project skills are versioned in `.claude/skills/` (`home-assistant`, `dashboard`, `quality-assurance`) with the command `.claude/commands/prepare-release.md`. The former local agent tooling and knowledge base are retired.

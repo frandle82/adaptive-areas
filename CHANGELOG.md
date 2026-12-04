@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An unavailable light group is no longer mistaken for a single lamp, so a hidden double assignment cannot be saved.
+- An older light conflict no longer blocks saves that do not add to it, in the affected or any other Area, and can be removed step by step.
+- A refused save shows the error on the changed field and names the owning Area, also through nested groups.
+- A light conflict that returns after it was fixed is logged again.
+
+### Changed
+
+- Creating an Area now checks light ownership like saving one, including lamps that Home Assistant does not know.
+- While a configured light group cannot be read, no lamp can be added to any light group.
+
 ## 1.7.0-rc.17 - 2026-12-04
 
 Pre-release for practical validation. This is not a stable release. RC.16 passed its practical acceptance. RC.17 extends climate control from preset switching to climate profiles. No migration; entity IDs and existing preset configurations are unchanged.

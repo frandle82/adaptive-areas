@@ -13,6 +13,13 @@
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
+## Fortsetzungspunkt (Lichtbesitz, 2026-12-04)
+
+- Korrektur auf `fix/light-ownership-validation` als eigener PR; nicht gemergt, nicht veröffentlicht. Details: `CURRENT_STATE.md`, `DECISIONS.md`.
+- Im Review zu bestätigen: Verschieben einer geteilten Lampe in eine andere Gruppe wird abgelehnt; solange eine Gruppe nicht lesbar ist, kann nirgends eine Lampe hinzugefügt werden; Anlegen einer Area prüft jetzt auch unbekannte Lampen.
+- Praktische Abnahme auf HAOS steht aus.
+- PR #16 und #17 sind gemergt.
+
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
 
 - Projekt-Skills und `/prepare-release` liegen versioniert unter `.claude/`; Regeln in `AGENTS.md`, Dashboard-Standard in `specifications/dashboard.md` §2, Release-Strategie in `CONTRIBUTING.md`.
