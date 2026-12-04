@@ -5,7 +5,7 @@
 - Panel and UI texts only; no Python runtime file changed. One form with collapsible cards (`_cfgCard`), visibility from the draft features (`_cfgVisible`), side navigation as scroll navigation (`_goCfgSection`) with one `IntersectionObserver` for the highlight, disconnected on re-render and on detach. No request, polling, timer or persistence added.
 - All sections are rendered with the form, as the hidden pages were before, so the form state is always complete.
 - While light control is off, the brightness sensor and accent fields are moved into General (`_placeAreaLightFields`); the nodes are moved, not recreated.
-- Tests: browser harness 510/510, cold start 41/41, targeted pytest 254 passed. Not verified on a real Home Assistant frontend.
+- Tests: browser harness 511/511, cold start 41/41, targeted pytest 254 passed. Not verified on a real Home Assistant frontend.
 - Open: practical HAOS acceptance of rc.15; HA 2026.12 compatibility has no automated tests. Floor cleaning concept is a separate order.
 
 ## 1.7.0-rc.14 acceptance (2026-12-04)

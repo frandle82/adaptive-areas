@@ -15,7 +15,7 @@ Pre-release for practical validation. This is not a stable release. RC.15 turns 
 
 ### Tests
 
-- Browser checks CP1 to CP12 (page, navigation, sections, colours and summaries) in `tests/frontend/run.mjs`; checks that expected one visible section at a time follow the new behaviour.
+- Browser checks CP1 to CP13 (page, navigation, sections, colours and summaries) in `tests/frontend/run.mjs`; checks that expected one visible section at a time follow the new behaviour.
 
 ## 1.7.0-rc.14 - 2026-12-04
 
