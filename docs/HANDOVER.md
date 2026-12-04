@@ -1,5 +1,12 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (nach der RC.13-Abnahme, 2026-12-04)
+
+- 1.7.0-rc.13 praktisch auf HAOS abgenommen: 16 von 16 Prüfpunkten bestanden, keine Fehler oder Anmerkungen.
+- Freeze nur für 1.7.0-rc.14 aufgehoben (Freigabe Andreas): eigene einklappbare Menüs für Klimasteuerung und Raumsensoren (Umbenennung von „Aggregierte Sensoren“). Lichtsteuerung, die Schalter `light`/`light_groups` und die übrigen Funktionen unter „Weitere Funktionen“ bleiben unverändert.
+- Beta-CI: keine Ausnahme für rc.14; bei Fehlschlag vor dem Merge anhalten.
+- Konzept zur automatischen Bodenreinigung erst nach der rc.14-Abnahme; keine Implementierung.
+
 ## Fortsetzungspunkt (Lichtsteuerung Phase 1, 1.7.0-rc.13, 2026-12-02)
 
 - Freeze nur für Phase 1 aufgehoben (Freigabe Andreas): Lichtautomatik und Lichtgruppen sind im Bereichseditor ein gemeinsamer, einklappbarer Abschnitt „Lichtsteuerung“. Nur Panel und Dashboard-Texte; Laufzeitsteuerung unverändert. Details: `CURRENT_STATE.md`.
