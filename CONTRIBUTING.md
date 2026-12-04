@@ -41,6 +41,15 @@ Every push to `main` updates a release draft from merged pull requests. To creat
 
 The workflow validates the version, updates the integration manifest, creates a `chore(release)` commit, and creates or publishes the matching GitHub release.
 
+### Release strategy
+
+- Every state handed over for practical acceptance on Home Assistant OS is a GitHub pre-release (the next release candidate), installable through HACS. Development branches are not installed manually.
+- The path is pull request, squash merge to `main`, then the **Create Release** workflow, with a changelog entry and English release notes. The last stable release stays "Latest".
+- Every fix after an acceptance becomes the next release candidate. After a pre-release, development pauses until its acceptance.
+- A stable release needs a successful acceptance and its own explicit approval.
+- An explicit order to publish a pre-release covers the pull request, the CI check, the squash merge and the release workflow. Nothing else is covered, and without such an order nothing is released.
+- A failing required check blocks the release. An exception (for example the beta job that cannot resolve its dependencies) is approved for one release only, recorded in the pull request, and never carried over. Beta compatibility is not claimed without a test run.
+
 ## Any contributions you make will be under the MIT Software License
 
 In short, when you submit code changes, your submissions are understood to be under the same [MIT License](http://choosealicense.com/licenses/mit/) that covers the project. Feel free to contact the maintainers if that's a concern.

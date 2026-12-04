@@ -1,5 +1,13 @@
 # Current state
 
+## Agent architecture (2026-12-04)
+
+- Project skills are versioned in `.claude/skills/` (`home-assistant`, `dashboard`, `quality-assurance`) with the command `.claude/commands/prepare-release.md`. The former local agent tooling and knowledge base are retired.
+- Graphify uses the separate general `graphify` skill; this repository adds only project rules in `CLAUDE.md` and the shared fallback in `AGENTS.md`. Functional code work verifies freshness and dependencies before editing and incrementally updates and checks the graph after a logical patch. No project copy, skill override or enforcement hook is used. On another computer the general skill may need separate setup, and a fresh clone remains usable without it.
+- The Opus reviewer receives a bounded brief with current Graphify evidence; the workflow and known Graphify traps are in `CLAUDE.md`.
+- Claude Code starts the project on Sonnet with medium effort; complex implementation may explicitly raise Sonnet to high and returns to medium afterward. The project subagents `focused-researcher` (Haiku low, read-only) and `architecture-reviewer` (Opus high, plan mode) provide explicit supported routing; `opusplan` remains an optional plan-first session model. No model-switching hook or plugin is used.
+- Dashboard skill metadata covers natural English and German dashboard tasks. The binding dashboard specification contains the three main tabs and the RC.15 design standard; obsolete wireframes and the pre-rc.10 implementation plan are no longer normative.
+
 ## 1.7.0-rc.16 acceptance (confirmed 2026-12-04)
 
 - Andreas confirmed that 1.7.0-rc.16 passed its practical acceptance. No individual results, Home Assistant version or measurements were reported. Separate open acceptance points of earlier versions are not covered by this.
@@ -23,7 +31,7 @@
 - Panel and UI texts only. Area selection (`_areaBarHtml`) built from the loaded configuration and overview data; no request added. Shared card styles `tone-box` for detail, analysis, cleaning and room usage; global settings as a card with Cancel (resets the draft only).
 - The analysis keeps its own Area dropdown. Area type selection of meta Areas is unchanged.
 - Tests: browser harness 532/532, cold start 41/41, targeted pytest 254 passed. Render time compared with rc.15 in the harness: unchanged (overview with 30 Areas about 2 ms, Area editor about 3 ms). Not verified on a real Home Assistant frontend.
-- Open: practical HAOS acceptance of rc.16; no automated tests for HA 2026.12.
+- Practical HAOS acceptance of rc.16 is confirmed above; no automated tests for HA 2026.12.
 
 ## 1.7.0-rc.15 publication and acceptance (2026-12-04)
 
@@ -35,7 +43,7 @@
 - All sections are rendered with the form, as the hidden pages were before, so the form state is always complete.
 - While light control is off, the brightness sensor and accent fields are moved into General (`_placeAreaLightFields`); the nodes are moved, not recreated.
 - Tests: browser harness 511/511, cold start 41/41, targeted pytest 254 passed. Not verified on a real Home Assistant frontend.
-- Open: practical HAOS acceptance of rc.15; HA 2026.12 compatibility has no automated tests. Floor cleaning concept is a separate order.
+- Practical HAOS acceptance of rc.15 passed as recorded above; HA 2026.12 compatibility has no automated tests. Floor cleaning concept is a separate order.
 
 ## 1.7.0-rc.14 acceptance (2026-12-04)
 
@@ -113,7 +121,7 @@ Migration and upgrade (2.11 → 2.12):
 
 ## RC.10: panel redesign (2026-11-30)
 
-- Panel only (`frontend/adaptive-areas-panel.js`, `dashboard_texts/*.json`); backend, schema, WebSocket commands and entity IDs unchanged. Design reference: approved prototype in the local, unversioned `.agents/knowledge/notes/rc10-dashboard-redesign/`.
+- Panel only (`frontend/adaptive-areas-panel.js`, `dashboard_texts/*.json`); backend, schema, WebSocket commands and entity IDs unchanged. Design reference: `docs/specifications/dashboard.md` §2.
 - Shell: one tab bar (`dashboard`, `areas`, `analysis`, `MAIN_TABS`); `cleaning`, `room-usage`, `settings`, Add Area and the integration link in the "more actions" menu (`_menuItemsHtml`, `_setMenu`). The grouped navigation (`_navGroupsHtml`, `_setNav`) is removed.
 - Overview: summary filters (`occupied`, `unknown` when > 0, `notices`, `technical`) replace KPI tiles and filter chips (filters `clear` and `unavailable` are no longer offered). Meta Areas without a floor in one line each; a floor Meta Area is shown in its floor heading. Area icon from `hass.areas[id].icon` via `ha-icon`. The warning line is rendered only for actual problems.
 - Switches: `ha-switch` when `customElements.get("ha-switch")`, else the CSS fallback `.auto-switch`; the delegated click handler calls `preventDefault()` so a native switch does not toggle optimistically; `_syncSwitches()` sets `checked` from the entity state after a render or patch.
