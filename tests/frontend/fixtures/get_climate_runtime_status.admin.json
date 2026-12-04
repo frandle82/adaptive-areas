@@ -1,15 +1,21 @@
 {
+  "action": {},
+  "active_state": null,
   "area_id": "kitchen",
   "area_states": [
     "occupied"
   ],
   "configured_preset": null,
+  "control_type": null,
   "controller_on": false,
   "current_preset": null,
   "decision": "no_action",
   "enabled": false,
+  "last_result": null,
   "occupancy_pending": false,
   "occupancy_threshold": null,
+  "reason": null,
   "target_available": false,
-  "target_entity": null
+  "target_entity": null,
+  "temperature_unit": "°C"
 }
