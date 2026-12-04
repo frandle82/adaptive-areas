@@ -22,6 +22,8 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
     AreaStates,
 )
+from custom_components.adaptive_areas.dashboard import build_climate_runtime_status
+from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from custom_components.adaptive_areas.helpers.climate_profile import (
     ClimateProfile,
     build_profile,
@@ -689,4 +691,16 @@ async def test_meta_area_applies_an_individual_profile(
 
     state = hass.states.get("climate.mock_climate")
     assert (state.state, state.attributes["temperature"]) == ("heat", 21.5)
+    # The same thermostat in a second Area is reported, never changed or blocked.
+    meta = next(
+        area for area in iter_runtime_areas(hass) if area.id == MockAreaIds.INTERIOR
+    )
+    assert build_climate_runtime_status(hass, meta)["shared_with"] == []
+    kitchen = next(
+        area for area in iter_runtime_areas(hass) if area.id == MockAreaIds.KITCHEN
+    )
+    kitchen.config[CONF_ENABLED_FEATURES]["climate_control"] = {
+        "entity_id": "climate.mock_climate"
+    }
+    assert build_climate_runtime_status(hass, meta)["shared_with"] == [kitchen.name]
     await shutdown_integration(hass, entries)

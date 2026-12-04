@@ -1134,7 +1134,26 @@ def build_climate_runtime_status(
         "temperature_unit": unit,
         "reason": reason,
         "last_result": controller.last_result if controller else None,
+        "shared_with": _areas_sharing_thermostat(hass, area, target_entity),
     }
+
+
+def _areas_sharing_thermostat(
+    hass: HomeAssistant, area: AdaptiveArea, target_entity: str | None
+) -> list[str]:
+    """Return the other loaded Areas whose Climate control uses the same entity."""
+    if not target_entity:
+        return []
+    return sorted(
+        str(other.name)
+        for other in _areas(hass)
+        if str(other.id) != str(area.id)
+        and other.has_feature(CONF_FEATURE_CLIMATE_CONTROL)
+        and other.feature_config(CONF_FEATURE_CLIMATE_CONTROL).get(
+            CONF_CLIMATE_CONTROL_ENTITY_ID
+        )
+        == target_entity
+    )
 
 
 def _areas(hass: HomeAssistant) -> Iterable[AdaptiveArea]:

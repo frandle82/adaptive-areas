@@ -15,6 +15,7 @@
   "occupancy_pending": false,
   "occupancy_threshold": null,
   "reason": null,
+  "shared_with": [],
   "target_available": false,
   "target_entity": null,
   "temperature_unit": "°C"
