@@ -214,6 +214,12 @@ def test_climate_runtime_status_reports_effective_runtime_state(
         "occupancy_pending": True,
         "decision": "no_action",
         "configured_preset": None,
+        "active_state": None,
+        "control_type": None,
+        "action": {},
+        "temperature_unit": "°C",
+        "reason": "occupancy_pending",
+        "last_result": None,
     }
 
     controller._occupied_since = monotonic() - 601
@@ -256,6 +262,12 @@ def test_climate_runtime_status_reports_effective_runtime_state(
         "occupancy_pending": False,
         "decision": "no_action",
         "configured_preset": None,
+        "active_state": None,
+        "control_type": None,
+        "action": {},
+        "temperature_unit": "°C",
+        "reason": None,
+        "last_result": None,
     }
 
     empty = SimpleNamespace(

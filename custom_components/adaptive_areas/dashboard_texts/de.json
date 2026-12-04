@@ -587,6 +587,7 @@
     "light_turn_on_failed": "Automatisches Einschalten der Lichtgruppe fehlgeschlagen",
     "light_turn_off_failed": "Automatisches Ausschalten der Lichtgruppe fehlgeschlagen",
     "climate_preset_failed": "Klimasteuerung konnte das Preset {preset} nicht setzen",
+    "climate_profile_failed": "Klimasteuerung konnte die Einstellung {setting} nicht anwenden",
     "manual_override_started": "Manuelle Übersteuerung begonnen",
     "manual_override_ended": "Manuelle Übersteuerung beendet"
   },

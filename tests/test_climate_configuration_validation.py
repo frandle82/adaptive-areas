@@ -219,3 +219,98 @@ async def test_meta_area_climate_is_validated_the_same_way(hass: HomeAssistant) 
         entry.options[CONF_AREAS]["global"]["features"]["climate_control"]["entity_id"]
         == THERMOSTAT
     )
+
+
+# --- Individual climate profiles ----------------------------------------------------
+
+CAPABILITIES = {
+    "preset_modes": ["away", "home"],
+    "hvac_modes": ["off", "heat"],
+    "supported_features": 1,
+    "min_temp": 7,
+    "max_temp": 30,
+}
+HEAT = {"type": "custom", "hvac_mode": "heat", "temperature": 21}
+
+
+async def _profile_area(hass: HomeAssistant):
+    entry = await _global_entry(hass)
+    hass.states.async_set(THERMOSTAT, "heat", CAPABILITIES)
+    return entry, await _area(hass, "Bad", {"climate_control": VALID})
+
+
+def _climate(entry, area_id: str) -> dict:
+    return _stored(entry, area_id)["features"]["climate_control"]
+
+
+async def test_profile_is_saved_with_its_unit_and_survives_parking(
+    hass: HomeAssistant,
+) -> None:
+    """Profile is saved with its unit and survives parking."""
+    entry, area_id = await _profile_area(hass)
+
+    result = await _update(
+        hass,
+        area_id,
+        {"features": {"climate_control": {**VALID, "profile_sleep": HEAT}}},
+    )
+
+    assert result["ok"], result
+    saved = _climate(entry, area_id)
+    assert saved["profile_sleep"] == {**HEAT, "temperature_unit": "°C"}
+    assert saved["preset_clear"] == "away"
+
+    assert (await _update(hass, area_id, {"features": {}}))["ok"]
+    hass.states.async_set(THERMOSTAT, "heat", {**CAPABILITIES, "max_temp": 10})
+    # Re-enabling the unchanged parked profile is not blocked by changed capabilities.
+    assert (await _update(hass, area_id, {"features": {"climate_control": {}}}))["ok"]
+    assert _climate(entry, area_id) == saved
+
+
+async def test_invalid_profile_is_rejected_atomically(hass: HomeAssistant) -> None:
+    """Invalid profile is rejected atomically."""
+    entry, area_id = await _profile_area(hass)
+    before = _stored(entry, area_id)
+
+    result = await _update(
+        hass,
+        area_id,
+        {
+            "clear_timeout": 9,
+            "features": {
+                "climate_control": {
+                    **VALID,
+                    "profile_sleep": {**HEAT, "temperature": 80},
+                }
+            },
+        },
+    )
+
+    assert result["errors"] == {"climate:profile_sleep": "climate_profile_out_of_range"}
+    assert _stored(entry, area_id) == before
+
+
+async def test_exchanged_thermostat_keeps_profiles_and_blocks_nothing(
+    hass: HomeAssistant,
+) -> None:
+    """Exchanged thermostat keeps profiles and blocks nothing."""
+    entry, area_id = await _profile_area(hass)
+    climate = {**VALID, "profile_sleep": HEAT}
+    assert (await _update(hass, area_id, {"features": {"climate_control": climate}}))[
+        "ok"
+    ]
+    other = "climate.cooling_only"
+    hass.states.async_set(other, "cool", {"hvac_modes": ["off", "cool"]})
+    saved = _climate(entry, area_id)
+
+    result = await _update(
+        hass,
+        area_id,
+        {
+            "clear_timeout": 7,
+            "features": {"climate_control": {**saved, "entity_id": other}},
+        },
+    )
+
+    assert result["ok"], result
+    assert _climate(entry, area_id) == {**saved, "entity_id": other}

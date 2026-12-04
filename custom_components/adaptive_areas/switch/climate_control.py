@@ -1,15 +1,43 @@
-"""Climate control feature switch."""
+"""Climate control feature switch.
 
+Adaptive Areas only decides which climate profile applies and sends it once through
+Home Assistant's native climate services. The temperature regulation stays with the
+climate entity: no control loop, no retry, no further listener or timer.
+"""
+
+import asyncio
+from collections.abc import Mapping
 import logging
 from time import monotonic
+from types import MappingProxyType
+from typing import Any
 
 from homeassistant.components.climate.const import (
+    ATTR_FAN_MODE,
+    ATTR_HUMIDITY,
+    ATTR_HVAC_MODE,
     ATTR_PRESET_MODE,
+    ATTR_SWING_HORIZONTAL_MODE,
+    ATTR_SWING_MODE,
+    ATTR_TARGET_TEMP_HIGH,
+    ATTR_TARGET_TEMP_LOW,
     DOMAIN as CLIMATE_DOMAIN,
+    SERVICE_SET_FAN_MODE,
+    SERVICE_SET_HUMIDITY,
+    SERVICE_SET_HVAC_MODE,
     SERVICE_SET_PRESET_MODE,
+    SERVICE_SET_SWING_HORIZONTAL_MODE,
+    SERVICE_SET_SWING_MODE,
+    SERVICE_SET_TEMPERATURE,
+    HVACMode,
 )
-from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
-from homeassistant.core import CALLBACK_TYPE, callback
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_TEMPERATURE,
+    SERVICE_TURN_OFF,
+    EntityCategory,
+)
+from homeassistant.core import CALLBACK_TYPE, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
@@ -31,10 +59,25 @@ from custom_components.adaptive_areas.const import (
     AdaptiveAreasFeatureInfoClimateControl,
     AdaptiveAreasFeatures,
 )
+from custom_components.adaptive_areas.helpers.climate_profile import (
+    PROFILE_PRESET,
+    ClimateDecision,
+    ClimateProfile,
+    action_identity,
+    build_profile,
+    decide,
+    is_available,
+    pending_settings,
+    profile_key,
+    unsupported_settings,
+    wanted_settings,
+)
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.switch.base import SwitchBase
 
 _LOGGER = logging.getLogger(__name__)
+
+_TEMPERATURE_SETTINGS = ("temperature", "target_temp_range")
 
 
 class ClimateControlSwitch(SwitchBase):
@@ -45,8 +88,15 @@ class ClimateControlSwitch(SwitchBase):
 
     preset_map: dict[str, str]
     climate_entity_id: str | None
-    # Last preset failure written to the logbook (preset, exception class); logging only.
-    _logged_preset_failure: tuple[str, str] | None = None
+    # Stored ``profile_<state>`` entries; empty for a pure preset configuration.
+    profile_config: Mapping[str, Mapping[str, Any]] = MappingProxyType({})
+    # Identity of the last action handled in this runtime. Never persisted.
+    handled_identity: tuple | None = None
+    # Result of the last handled action, for diagnostics.
+    last_result: dict[str, Any] | None = None
+    # Last failure written to the logbook (action, cause); logging only.
+    _logged_failure: tuple | None = None
+    _unloaded = False
 
     def __init__(self, area: AdaptiveArea) -> None:
         """Initialize the Climate control switch."""
@@ -77,12 +127,19 @@ class ClimateControlSwitch(SwitchBase):
                 DEFAULT_CLIMATE_CONTROL_PRESET_EXTENDED,
             ),
         }
+        self.profile_config = {
+            state: feature_config.get(profile_key(state)) or {}
+            for state in self.preset_map
+        }
         self.occupancy_threshold_minutes = feature_config.get(
             CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
             DEFAULT_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
         )
         self._occupied_since: float | None = None
         self._occupancy_threshold_callback: CALLBACK_TYPE | None = None
+        # One command sequence at a time: a newer profile waits until an older sequence
+        # has stopped before it reads the entity state.
+        self._command_lock = asyncio.Lock()
         self.area.climate_control_switch = self
 
     async def async_added_to_hass(self) -> None:
@@ -100,22 +157,23 @@ class ClimateControlSwitch(SwitchBase):
 
     async def async_will_remove_from_hass(self) -> None:
         """Drop the transient Area reference when the controller unloads."""
+        self._unloaded = True
         if getattr(self.area, "climate_control_switch", None) is self:
             del self.area.climate_control_switch
         await super().async_will_remove_from_hass()
+
+    async def async_turn_on(self, **kwargs) -> None:
+        """Enable the automation; the next area state applies its profile again."""
+        if not self.is_on:
+            self.handled_identity = None
+        await super().async_turn_on(**kwargs)
 
     async def area_state_changed(self, area_id, states_tuple):
         """Handle area state change event."""
 
         if not self.is_on:
             self.logger.debug("%s: Control disabled. Skipping.", self.name)
-            self.area.trace_decision(
-                feature="climate_control",
-                trigger="area_state_changed",
-                decision="no_action",
-                outcome="skipped",
-                reason_codes=["control_disabled"],
-            )
+            self._trace("no_action", "skipped", ["control_disabled"], target_count=0)
             return
 
         if area_id != self.area.id:
@@ -134,38 +192,56 @@ class ClimateControlSwitch(SwitchBase):
         else:
             self._reset_occupancy_tracking()
 
-        priority_states: list[str] = [
-            AreaStates.SLEEP,
-            AreaStates.EXTENDED,
-            AreaStates.OCCUPIED,
-        ]
-
         # Handle area clear because the other states doesn't matter
         if self.area.has_state(AreaStates.CLEAR):
             self._reset_occupancy_tracking()
-            if self.preset_map[AreaStates.CLEAR]:
-                await self.apply_preset(AreaStates.CLEAR)
-            return
 
-        # Handle each state top priority to last, returning early
-        for p_state in priority_states:
-            if p_state == AreaStates.OCCUPIED and not self._occupancy_threshold_met():
+        decision = self._decide()
+        if decision.profile is None or decision.state is None:
+            if decision.reason == "occupancy_pending":
                 self.logger.debug(
-                    "%s: Occupancy threshold not met. Skipping occupied preset.",
+                    "%s: Occupancy threshold not met. Skipping occupied profile.",
                     self.name,
                 )
-                self.area.trace_decision(
-                    feature="climate_control",
-                    trigger="area_state_changed",
-                    decision="no_action",
-                    outcome="skipped",
-                    reason_codes=["occupancy_threshold_not_met"],
-                    target_count=1,
-                )
-                continue
+                self._trace("no_action", "skipped", ["occupancy_threshold_not_met"])
+            elif decision.state == AreaStates.CLEAR:
+                # A vacancy ends the cycle: the next occupancy applies its profile again.
+                self.handled_identity = None
+                self.last_result = None
+            return
 
-            if self.area.has_state(p_state) and self.preset_map[p_state]:
-                return await self.apply_preset(p_state)
+        identity = self._identity(decision.profile)
+        if identity == self.handled_identity:
+            return
+        if not identity:
+            # "No change": a deliberate selection without any command.
+            self.handled_identity = identity
+            self.last_result = None
+            self._trace("no_action", "skipped", ["profile_keep"])
+            return
+        await self.apply_profile(decision.state, decision.profile)
+
+    def profiles(self) -> dict[str, ClimateProfile]:
+        """Return the configured profile of every Area state."""
+        return {
+            state: build_profile(preset, self.profile_config.get(state))
+            for state, preset in self.preset_map.items()
+        }
+
+    def _decide(self) -> ClimateDecision:
+        return decide(
+            self.profiles(), self.area.has_state, self._occupancy_threshold_met
+        )
+
+    def _identity(self, profile: ClimateProfile) -> tuple:
+        return action_identity(profile, self.hass.config.units.temperature_unit)
+
+    def _still_wanted(self, identity: tuple) -> bool:
+        """Return whether an action may still send commands."""
+        if self._unloaded or not self.is_on:
+            return False
+        profile = self._decide().profile
+        return profile is not None and self._identity(profile) == identity
 
     def _occupancy_threshold_met(self) -> bool:
         """Return True if the room has been occupied long enough to heat."""
@@ -179,31 +255,18 @@ class ClimateControlSwitch(SwitchBase):
 
     @property
     def occupancy_pending(self) -> bool:
-        """Return whether the occupied preset is still waiting for its threshold."""
+        """Return whether the occupied profile is still waiting for its threshold."""
         return (
             self.is_on
             and self.area.has_state(AreaStates.OCCUPIED)
             and not self._occupancy_threshold_met()
         )
 
-    def runtime_decision(self) -> tuple[str, str | None]:
-        """Return the current actionable Climate decision and configured preset."""
+    def runtime_decision(self) -> ClimateDecision:
+        """Return the effective decision, as execution would take it now."""
         if not self.is_on:
-            return "no_action", None
-        if self.area.has_state(AreaStates.CLEAR):
-            state = AreaStates.CLEAR
-        elif self.area.has_state(AreaStates.SLEEP):
-            state = AreaStates.SLEEP
-        elif self.area.has_state(AreaStates.EXTENDED):
-            state = AreaStates.EXTENDED
-        elif (
-            self.area.has_state(AreaStates.OCCUPIED) and self._occupancy_threshold_met()
-        ):
-            state = AreaStates.OCCUPIED
-        else:
-            return "no_action", None
-        preset = self.preset_map[state]
-        return (str(state), preset) if preset else ("no_action", None)
+            return ClimateDecision("control_disabled")
+        return self._decide()
 
     def _set_occupancy_threshold_timer(self) -> None:
         """Schedule a local re-check when the occupancy threshold expires."""
@@ -233,56 +296,221 @@ class ClimateControlSwitch(SwitchBase):
 
     @callback
     def _occupancy_threshold_elapsed(self, _now) -> None:
-        """Re-evaluate climate presets after a short occupancy delay."""
+        """Re-evaluate climate profiles after a short occupancy delay."""
         self._occupancy_threshold_callback = None
         self.hass.async_create_task(
             self.area_state_changed(self.area.id, (self.area.states, []))
         )
 
-    async def apply_preset(self, state_name: str):
-        """Set climate entity to given preset."""
+    async def apply_profile(self, state_name: str, profile: ClimateProfile) -> None:
+        """Send the commands one profile still needs.
 
-        selected_preset: str = self.preset_map[state_name]
-
-        try:
-            await self.hass.services.async_call(
-                CLIMATE_DOMAIN,
-                SERVICE_SET_PRESET_MODE,
-                {
-                    ATTR_ENTITY_ID: self.climate_entity_id,
-                    ATTR_PRESET_MODE: selected_preset,
-                },
-            )
-        # pylint: disable-next=broad-exception-caught
-        except Exception as e:
-            self.logger.error("%s: Error applying preset: %s", self.name, str(e))
-            failure = (selected_preset, type(e).__name__)
-            if self._logged_preset_failure != failure:
-                # Logging only: one entry per new failure cause, reset by a success.
-                self._logged_preset_failure = failure
-                async_log_functional(
-                    self.hass,
-                    "climate_preset_failed",
-                    name=self.area.name,
-                    entity_id=self.entity_id,
-                    preset=selected_preset,
+        Nothing is sent when any part of the action is unsupported. A failing command
+        stops the sequence; earlier commands are neither repeated nor reverted.
+        """
+        identity = self._identity(profile)
+        # Remembered before waiting: further events with this action add nothing.
+        self.handled_identity = identity
+        async with self._command_lock:
+            if not self._still_wanted(identity):
+                self._forget(identity)
+                return
+            wanted = wanted_settings(profile, self.hass.config.units.temperature_unit)
+            state = self.hass.states.get(self.climate_entity_id)
+            if not is_available(state):
+                # Nothing was sent, so a later area state may try this profile again.
+                self._forget(identity)
+                self._set_result(state_name, "skipped", "entity_unavailable")
+                self._trace(
+                    self._decision_code(profile), "skipped", ["entity_unavailable"]
                 )
-            self.area.trace_decision(
-                feature="climate_control",
-                trigger="area_state_changed",
-                decision="set_preset",
-                outcome="failed",
-                reason_codes=["action_failed"],
-                target_count=1,
-                exception_class=type(e).__name__,
+                return
+            if problems := unsupported_settings(wanted, state):
+                setting, problem = problems[0]
+                self.logger.warning(
+                    "%s: Climate profile not applied, %s is %s for %s",
+                    self.name,
+                    setting,
+                    problem.replace("_", " "),
+                    self.climate_entity_id,
+                )
+                self._report_failure(
+                    state_name, profile, setting, "unsupported_setting", []
+                )
+                return
+            await self._send_sequence(state_name, profile, wanted, state)
+
+    async def _send_sequence(
+        self,
+        state_name: str,
+        profile: ClimateProfile,
+        wanted: Mapping[str, Any],
+        state: State,
+    ) -> None:
+        identity = self._identity(profile)
+        changes_mode = "hvac_mode" in wanted and state.state != wanted["hvac_mode"]
+        done: list[str] = []
+        for key, value in pending_settings(wanted, state):
+            if done and not self._still_wanted(identity):
+                self._forget(identity)
+                self._set_result(state_name, "partial", "superseded", done)
+                return
+            if changes_mode and key in _TEMPERATURE_SETTINGS:
+                # The new mode may offer other temperature features and limits.
+                current = self.hass.states.get(self.climate_entity_id)
+                if not is_available(current) or unsupported_settings(
+                    {key: value}, current
+                ):
+                    self._report_failure(
+                        state_name, profile, key, "unsupported_setting", done
+                    )
+                    return
+            try:
+                await self._async_send(key, value, state)
+            # pylint: disable-next=broad-exception-caught
+            except Exception as err:
+                self.logger.error(
+                    "%s: Error applying climate setting %s: %s",
+                    self.name,
+                    key,
+                    str(err),
+                )
+                self._report_failure(
+                    state_name,
+                    profile,
+                    key,
+                    "service_failed",
+                    done,
+                    type(err).__name__,
+                )
+                return
+            done.append(key)
+
+        self._logged_failure = None
+        if not done:
+            self._set_result(state_name, "unchanged", "already_set")
+            self._trace(
+                self._decision_code(profile), "skipped", ["climate_already_set"]
             )
             return
-        self._logged_preset_failure = None
+        self._set_result(state_name, "executed", None, done)
+        self._trace(
+            self._decision_code(profile),
+            "executed",
+            ["area_state_matched", "action_executed"],
+        )
+
+    async def _async_send(self, key: str, value: Any, state: State) -> None:
+        """Send one native climate command."""
+        data: dict[str, Any] = {ATTR_ENTITY_ID: self.climate_entity_id}
+        if key == "preset":
+            service, data[ATTR_PRESET_MODE] = SERVICE_SET_PRESET_MODE, value
+        elif key == "hvac_mode":
+            if value == HVACMode.OFF and value not in (
+                state.attributes.get("hvac_modes") or []
+            ):
+                service = SERVICE_TURN_OFF
+            else:
+                service, data[ATTR_HVAC_MODE] = SERVICE_SET_HVAC_MODE, value
+        elif key == "temperature":
+            service, data[ATTR_TEMPERATURE] = SERVICE_SET_TEMPERATURE, value
+        elif key == "target_temp_range":
+            service = SERVICE_SET_TEMPERATURE
+            data[ATTR_TARGET_TEMP_LOW], data[ATTR_TARGET_TEMP_HIGH] = value
+        elif key == "fan_mode":
+            service, data[ATTR_FAN_MODE] = SERVICE_SET_FAN_MODE, value
+        elif key == "humidity":
+            service, data[ATTR_HUMIDITY] = SERVICE_SET_HUMIDITY, value
+        elif key == "swing_mode":
+            service, data[ATTR_SWING_MODE] = SERVICE_SET_SWING_MODE, value
+        else:
+            service = SERVICE_SET_SWING_HORIZONTAL_MODE
+            data[ATTR_SWING_HORIZONTAL_MODE] = value
+        await self.hass.services.async_call(
+            CLIMATE_DOMAIN, service, data, blocking=True
+        )
+
+    def _forget(self, identity: tuple) -> None:
+        """Forget an action that was not completed, unless a newer one replaced it."""
+        if self.handled_identity == identity:
+            self.handled_identity = None
+
+    def _report_failure(
+        self,
+        state_name: str,
+        profile: ClimateProfile,
+        setting: str,
+        reason: str,
+        done: list[str],
+        exception_class: str | None = None,
+    ) -> None:
+        """Record a failed or partial action. Only another action tries again."""
+        self._set_result(
+            state_name, "partial" if done else "failed", reason, done, setting
+        )
+        failure = (self._identity(profile), exception_class or reason)
+        if self._logged_failure != failure:
+            # Logging only: one entry per new failure cause, reset by a success.
+            self._logged_failure = failure
+            if profile.control_type == PROFILE_PRESET:
+                key, values = "climate_preset_failed", {"preset": profile.preset}
+            else:
+                key, values = "climate_profile_failed", {"setting": setting}
+            async_log_functional(
+                self.hass,
+                key,
+                name=self.area.name,
+                entity_id=self.entity_id,
+                **values,
+            )
+        reason_codes = ["action_failed" if reason == "service_failed" else reason]
+        if done:
+            reason_codes.append("action_partial")
+        self._trace(
+            self._decision_code(profile),
+            "failed",
+            reason_codes,
+            exception_class=exception_class,
+        )
+
+    def _set_result(
+        self,
+        state_name: str,
+        outcome: str,
+        reason: str | None,
+        executed: list[str] | None = None,
+        failed: str | None = None,
+    ) -> None:
+        self.last_result = {
+            "state": str(state_name),
+            "outcome": outcome,
+            "reason": reason,
+            "executed": list(executed or []),
+            "failed": failed,
+        }
+
+    @staticmethod
+    def _decision_code(profile: ClimateProfile) -> str:
+        return (
+            "set_preset" if profile.control_type == PROFILE_PRESET else "apply_profile"
+        )
+
+    def _trace(
+        self,
+        decision: str,
+        outcome: str,
+        reason_codes: list[str],
+        *,
+        target_count: int = 1,
+        exception_class: str | None = None,
+    ) -> None:
+        extra = {"exception_class": exception_class} if exception_class else {}
         self.area.trace_decision(
             feature="climate_control",
             trigger="area_state_changed",
-            decision="set_preset",
-            outcome="executed",
-            reason_codes=["area_state_matched", "action_executed"],
-            target_count=1,
+            decision=decision,
+            outcome=outcome,
+            reason_codes=reason_codes,
+            target_count=target_count,
+            **extra,
         )

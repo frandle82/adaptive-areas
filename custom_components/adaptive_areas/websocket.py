@@ -4,6 +4,7 @@ import voluptuous as vol
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
+from homeassistant.components.climate.const import ClimateEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -188,6 +189,10 @@ async def websocket_get_area_configuration(hass, connection, msg):
             ),
             "available_areas": available_areas(hass),
             "feature_options": feature_form_options(),
+            # Feature bits of Home Assistant, so the panel never hard-codes them.
+            "climate_feature_flags": {
+                feature.name.lower(): int(feature) for feature in ClimateEntityFeature
+            },
             # Catalog and rules for an Area that does not exist yet.
             "aggregate_selection": aggregate_selection_dto({}),
             # Suitable sources per loaded Area and device class (runtime, read-only).

@@ -1,10 +1,12 @@
 """Functional entries in the native logbook (``logbook.log``), Phase M decisions D2-D4, E6."""
 
+import asyncio
 from types import SimpleNamespace
 
 from homeassistant.core import Context, HomeAssistant
 
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
+from custom_components.adaptive_areas.helpers.climate_profile import ClimateProfile
 from custom_components.adaptive_areas.helpers.diagnostics import (
     LOGBOOK_TEXTS,
     async_log_functional,
@@ -57,32 +59,33 @@ async def test_entry_uses_the_system_language_and_the_given_context(hass) -> Non
 async def test_climate_preset_failure_is_logged_once_per_cause(hass) -> None:
     """Same cause: one entry. A success resets it, so a later failure is logged again.
 
-    The preset call is not blocking, so only a synchronous failure reaches the switch;
-    a missing climate service is that case.
+    The preset call is blocking: a missing climate service and a failing integration
+    both reach the switch.
     """
     calls = _capture(hass)
 
     async def _set_preset(call) -> None:
         return None
 
-    switch = SimpleNamespace(
-        hass=hass,
-        name="Kitchen climate",
-        entity_id="switch.kitchen_climate",
-        climate_entity_id="climate.kitchen",
-        preset_map={"occupied": "comfort"},
-        logger=SimpleNamespace(error=lambda *args: None),
-        area=SimpleNamespace(name="Kitchen", trace_decision=lambda **kwargs: None),
-        _logged_preset_failure=None,
-    )
+    hass.states.async_set("climate.kitchen", "heat", {"preset_modes": ["comfort"]})
+    switch = object.__new__(ClimateControlSwitch)
+    switch.hass = hass
+    switch.entity_id = "switch.kitchen_climate"
+    switch.climate_entity_id = "climate.kitchen"
+    switch.logger = SimpleNamespace(error=lambda *args: None)
+    switch.area = SimpleNamespace(name="Kitchen", trace_decision=lambda **kwargs: None)
+    switch._command_lock = asyncio.Lock()
+    switch._still_wanted = lambda identity: True
+    profile = ClimateProfile("preset", "comfort")
+
     for _ in range(2):
-        await ClimateControlSwitch.apply_preset(switch, "occupied")
+        await switch.apply_profile("occupied", profile)
     await hass.async_block_till_done()
     assert len(calls) == 1
     assert calls[0].data["entity_id"] == "switch.kitchen_climate"
     hass.services.async_register("climate", "set_preset_mode", _set_preset)
-    await ClimateControlSwitch.apply_preset(switch, "occupied")
+    await switch.apply_profile("occupied", profile)
     hass.services.async_remove("climate", "set_preset_mode")
-    await ClimateControlSwitch.apply_preset(switch, "occupied")
+    await switch.apply_profile("occupied", profile)
     await hass.async_block_till_done()
     assert len(calls) == 2
