@@ -16,13 +16,14 @@ old/*
 tmp/*
 temp/*
 
-# Local AI / coding-agent instructions
+# Local AI / coding-agent files (shared skills and commands in .claude/ are versioned)
 .agents/
-.claude/skills
-.claude/commands/
 AGENTS.override.md
 .claude/settings.local.json
 .claude/*.local.json
 
 # Home Assistant configuration
 config/*
+
+# Graphify knowledge graph (local, never committed)
+graphify-out/

@@ -1,15 +1,27 @@
 # Adaptive Areas – Claude Code
 
-Shared project instructions for all agents:
+Shared rules for all agents:
 
 @AGENTS.md
-
-Project context is versioned in `docs/`: `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `CURRENT_STATE.md`, `DECISIONS.md` (with `adrs/`), `TESTING.md` and `HANDOVER.md`.
-
-Local, unversioned tooling may exist under `.agents/`. The repository does not depend on it.
 
 ## Claude Code specifics
 
 - Do not use `--dangerously-skip-permissions`.
 - Keep Claude Code's permission prompts enabled. Do not add broad command allowlists.
-- Communicate with Andreas in German. Code and repository documentation stay in English unless the target file uses another language.
+
+## Skills
+
+When a task matches, load the skill with the Skill tool before working on it, including for pure
+questions. Reading its `SKILL.md` as a file does not count.
+
+| Task | Skill |
+| --- | --- |
+| Code, architecture, dependency and impact analysis | `graphify-adaptive-areas` |
+| Backend, config flow, registries, migrations, translations, presence, lights | `home-assistant` |
+| Panel, dashboard texts and DTOs, visual checks | `dashboard` |
+| Tests, lint, review, CI failures | `quality-assurance` |
+
+Release readiness: `/prepare-release`.
+
+Graphify is mandatory before every functional code change, bug fix and refactoring, through
+`graphify-adaptive-areas`. Do not use a generic `graphify` skill for this repository.
