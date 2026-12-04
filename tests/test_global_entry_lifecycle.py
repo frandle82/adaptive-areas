@@ -31,7 +31,7 @@ from homeassistant.const import (
     EVENT_CALL_SERVICE,
     STATE_ON,
 )
-from homeassistant.core import CoreState, HomeAssistant, State
+from homeassistant.core import CoreState, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -178,6 +178,8 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 def _record_calls(hass: HomeAssistant) -> list[tuple[str, list[str]]]:
     calls: list[tuple[str, list[str]]] = []
 
+    # Without @callback the listener runs in the executor and may record out of order.
+    @callback
     def _record(event) -> None:
         if event.data.get("domain") != "light":
             return
