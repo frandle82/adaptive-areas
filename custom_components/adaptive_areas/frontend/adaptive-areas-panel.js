@@ -457,8 +457,8 @@ _valueLabel(value){return this._t.valueLabels?.[value]||value}
  return Math.round(out*10)/10}
  _climateModeLabel(mode){return this._t[`cpHvac_${mode}`]||mode}
  _climateType(climate,state){const type=climate[`profile_${state}`]?.type;return type==="keep"||type==="custom"?type:climate[`preset_${state}`]?"preset":"none"}
- _climateOptions(values,current,empty,label=(value)=>value){
- const t=this._t,value=current??"",options=[`<option value=""${value===""?" selected":""}>${escape(empty)}</option>`];
+ _climateOptions(values,current,empty,labelOf){
+ const label=labelOf||String,t=this._t,value=current??"",options=[`<option value=""${value===""?" selected":""}>${escape(empty)}</option>`];
  for(const item of values)options.push(`<option value="${escape(item)}"${item===value?" selected":""}>${escape(label(item))}</option>`);
  if(value!==""&&!values.includes(value))options.push(`<option value="${escape(value)}" selected>${escape(this._fmt(t.cpNotOffered,{value:label(value)}))}</option>`);
  return options.join("")}
