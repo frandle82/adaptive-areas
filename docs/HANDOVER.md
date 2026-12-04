@@ -1,5 +1,10 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
+
+- Projekt-Skills und `/prepare-release` liegen versioniert unter `.claude/`; Regeln in `AGENTS.md`, Dashboard-Standard in `specifications/dashboard.md` §2, Release-Strategie in `CONTRIBUTING.md`.
+- Das frühere lokale Agentenverzeichnis entfällt. Claude Code 2.1.334 erkennt in frischen Sitzungen alle vier Projekt-Skills; nur `graphify-adaptive-areas` ist als Graphify-Skill sichtbar. Graphify ist Pflicht vor funktionalen Änderungen; `graphify-out/` bleibt lokal.
+
 ## Fortsetzungspunkt (Klimaprofile, 1.7.0-rc.17, 2026-12-04)
 
 - rc.16 praktisch abgenommen (Bestätigung Andreas, ohne Einzelergebnisse).
@@ -96,7 +101,7 @@ Status: Schritt 3 **technisch abgenommen** (unabhängige Prüfung des Prüfarchi
 - RC.4 hat die HAOS-Abnahme nicht bestanden; die exakte Template-Leuchte funktioniert im Test schon unter RC.4; die HAOS-Ursache ist nicht bewiesen.
 - Umgesetzt: Übersteuerung nur noch Laufzeitzustand (kein Restore bei Neustart oder Reload, Reload beendet sie bewusst); Initialentscheidung erst bei vorhandenen Eingaben, einmal pro Setup, ohne Wiederholung; Meta-Präsenz beendet ausstehende Auswertung und Timer beim Unload.
 - Tests: `tests/test_light_lifecycle.py` (L01–L36), `tests/test_light_template_helper.py`.
-- HAOS-Abnahmeplan: [RC5_PRACTICAL_TEST_PLAN.md](RC5_PRACTICAL_TEST_PLAN.md). PR-Entwurf und RC.5-Release-Notes liegen lokal (nicht versioniert) unter `.agents/knowledge/notes/rc5-release/`; vor RC.5 echte GitHub-CI abwarten.
+- HAOS-Abnahmeplan: [RC5_PRACTICAL_TEST_PLAN.md](RC5_PRACTICAL_TEST_PLAN.md). Vor RC.5 echte GitHub-CI abwarten.
 
 ## Fortsetzungspunkt (Phase J.2, exakte Template-Leuchte, 2026-11-27)
 

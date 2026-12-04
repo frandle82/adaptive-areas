@@ -16,14 +16,16 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 ## Home Assistant compatibility
 
 - The supported stable target is Home Assistant 2026.10.4. It is the default of `HA_STABLE_VERSION` in `tox.ini` (`ha-stable`) and is pinned in the `test-stable` CI job. `pytest-homeassistant-custom-component` 0.13.375 pins that version exactly and resolves through it.
-- The newest Home Assistant stable release (2026.11.x) has no matching test harness release yet. Do not run or pin it until a harness release supports it.
+- Home Assistant 2026.12.0 is released and has no automated test coverage (as of 2026-12-04): the newest harness release 0.13.375 pins 2026.10.4. Do not pin a newer release until a harness supports it.
 - Override the default only for experiments, for example `HA_STABLE_VERSION=2026.8.1 tox -e ha-stable`.
 - Verified 2026-11-20 on the working tree (HEAD 3b1bd6a plus uncommitted Phase 5 changes): full suite with Home Assistant 2026.10.4 and harness 0.13.375 reports 594 passed. The 563 figure is the pre-change baseline; the new tests in `tests/test_dashboard_permissions.py`, `tests/test_frontend_fixtures.py` and `tests/test_dashboard_subscription.py` account for the difference. Earlier figures for 2026.8.1 (532 passed, 1 skipped) were not re-run.
 
 ## Beta test job status
 
 - Job `test-beta` in `.github/workflows/pytest.yml` is blocking. `continue-on-error` was removed so a failure is reported as a failure.
-- **BLOCKED – TEST INFRASTRUCTURE INCOMPATIBILITY.** Not passed. Verified 2026-11-22 from the CI log of commit `15ec8f4`:
+- **BLOCKED – TEST INFRASTRUCTURE INCOMPATIBILITY.** Not passed.
+- Current (2026-12-04, releases 1.7.0-rc.14 to rc.17): the job fails at installation (`ResolutionImpossible`, beta `homeassistant` 2026.12 against harness 0.13.375), 0 tests run. Release exceptions are one-time (see `CONTRIBUTING.md`). Changing the test infrastructure or CI needs its own order.
+- History, verified 2026-11-22 from the CI log of commit `15ec8f4`:
   - Python 3.14.10 on the GitHub runner.
   - `homeassistant==2026.11.0b6` (value of `HA_BETA_VERSION`, selected by the workflow).
   - `pytest-homeassistant-custom-component` is installed without a version. No harness release supports Home Assistant 2026.11.x beta; pip therefore resolves the 2020 release `0.2.1`, which pins `pytest==6.2.2` and `pluggy==1.0.0.dev0`. pytest 6.2.2 fails on Python 3.14 during assertion rewriting (`TypeError: required field "lineno" missing from alias`) while loading `conftest.py`.
