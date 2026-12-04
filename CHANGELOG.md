@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased (planned for 1.7.0-rc.17)
+
+Pre-release for practical validation. This is not a stable release. Extends climate control from preset switching to climate profiles. No migration; entity IDs and existing preset configurations are unchanged.
+
+### Added
+
+- A climate profile per area state (clear, occupied, extended, sleep): not configured, no change, device preset or individual settings (operating mode, target temperature or range, switching off, fan, target humidity, vertical and horizontal airflow), offered according to the device's capabilities.
+- Devices without presets can be controlled.
+- Server-side validation of new and changed profiles; invalid saves are refused as a whole.
+- Runtime status shows the effective profile, action, reason and last result.
+
+### Changed
+
+- A profile is sent only when the effective action changes, so manual changes stay until then. Previously the preset could be set again on every area state change.
+- Climate actions are awaited; failures are reported once, and a failing sequence stops without retry.
+- An unavailable thermostat or an unsupported preset is no longer called.
+- Without `occupied` or `clear` nothing is sent.
+- Diagnostics and execution use the same decision (they differed for empty preset assignments).
+- The options flow no longer aborts for thermostats without presets and leaves individual profiles untouched.
+- Panel: four collapsible profile sections replace the four preset fields.
+
+### Known limits
+
+- The same climate entity can still be selected in several Areas; this is not prevented.
+- No automated tests for Home Assistant 2026.12 (no compatible test harness yet).
+- Downgrade: older versions ignore profiles, apply a still stored preset and remove the profiles on the next save.
+
 ## 1.7.0-rc.16 - 2026-12-04
 
 Pre-release for practical validation. This is not a stable release. RC.16 applies the RC.15 design to the whole dashboard and replaces the Area dropdown of the configuration. It changes the panel and UI texts only: runtime control, data sources, entity IDs and stored options are unchanged, and there is no migration. RC.15 passed its practical acceptance (27 of 27 points); the Home Assistant version was not confirmed.

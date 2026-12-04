@@ -1,66 +1,90 @@
 # 🌡️ Climate Control
 
-The **Climate Control** feature allows you to **map area states to climate device presets** automatically.
-Instead of manually adjusting HVAC modes, Adaptive Areas ensures your climate follows the rhythm of your home’s activity.
-
-When configuring Climate Control, you will first be asked to **select a climate entity**. Adaptive Areas will then pull the available presets from that device for mapping.
+**Climate Control** applies a **climate profile** to one climate entity when the presence state of an Area changes. Adaptive Areas only decides which profile applies and sends it through Home Assistant's own climate actions. The temperature regulation stays entirely with the device and its integration.
 
 The climate entity is required while Climate Control is enabled: a save without it is refused (options flow and Area editor). Disabling Climate Control keeps its settings; enabling it again shows and restores them.
 
+## ⚙️ General settings
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| **Climate entity** | `entity_id` | none | The thermostat, air conditioner or heat pump to control. |
+| **Occupied delay** | minutes | `10` | Minimum continuous occupancy before the occupied profile applies. |
+
+## 🧩 Climate profiles
+
+Each of the four states **clear**, **occupied**, **extended** and **sleep** has its own profile with one control type:
+
+| Control type | Behaviour |
+|---|---|
+| **Not configured** | The state has no profile. While someone is present, the next state applies. |
+| **No change** | Deliberately sends nothing and ends the selection: no lower state applies. |
+| **Device preset** | Sets one preset the device offers (`climate.set_preset_mode`). |
+| **Individual settings** | Sends the values you set; every value left unchanged is not touched. |
+
+Individual settings, each shown only when the device offers it:
+
+| Setting | Home Assistant action |
+|---|---|
+| Operating mode (`off`, `heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`) | `climate.set_hvac_mode` (`climate.turn_off` for `off` on devices without an `off` mode) |
+| Target temperature, or lower and upper limit | `climate.set_temperature` |
+| Fan | `climate.set_fan_mode` |
+| Target humidity | `climate.set_humidity` |
+| Vertical and horizontal airflow | `climate.set_swing_mode`, `climate.set_swing_horizontal_mode` |
+
+Notes:
+
+- With `off`, no temperature, fan or airflow command is sent; the stored values are kept.
+- `heat`, `cool`, `dry` and `fan_only` use the single target temperature, `heat_cool` the range if one is set. With `auto` or without a mode, set either one temperature or a range.
+- Temperatures use Home Assistant's unit and are stored with it. After a change of the unit system they are converted once when applied.
+- A save is refused if a new or changed profile does not fit the device (unsupported setting, outside the limits, wrong step, incomplete or reversed range). While the device is unavailable, only the values themselves can be checked.
+- Stored values that the selected device does not offer stay visible and marked; nothing is replaced or removed automatically.
+
+The panel edits all control types. The options flow edits preset assignments and the delay only; it does not list states that use "No change" or individual settings and leaves them unchanged. Devices without presets only show the delay there.
+
+## 🚀 Which profile applies
+
+1. A **clear** Area uses only the clear profile.
+2. While someone is present, the first active state with a profile applies in the order **sleep**, **extended**, **occupied**. The delay applies to the occupied profile only.
+3. While the Area has neither `occupied` nor `clear`, nothing is sent.
+
+## 🔁 When commands are sent
+
+- A profile is sent when it **starts to apply**. Further state changes that lead to the same action send nothing, also if two states have identical profiles.
+- **Manual changes stay** until another action applies, "No change" is selected, the Area is vacated without a clear profile, the automation switch is turned off and on, or Home Assistant reloads the integration. This is not a full manual override detection.
+- Settings the device already reports are not sent again. After an operating mode change, all further settings of the profile are sent.
+- If the device is unavailable, nothing is sent; a later area state change tries again. There is no retry loop and no timer.
+- If any part of a profile is unsupported, nothing of it is sent.
+- If a command fails, the remaining ones are not sent and earlier ones are not reverted. The result is shown as partly applied; the next different action is a new attempt.
+- A newer profile stops an older, unfinished sequence.
+
+A successfully completed action does not confirm that the physical device has executed it.
+
+The number of commands per application is at most one for a preset, six for individual settings and none for "Not configured" and "No change".
+
+## 🔎 Diagnostics
+
+The analysis page shows the effective profile, its action, the reason (for example "unchanged", "waiting for the occupancy delay", "setting not supported") and the result of the last execution. Failures are written once per cause to the logbook; technical details are in the system log.
+
+## ⚠️ Limits
+
+- One climate entity per Area. Adaptive Areas does **not** prevent the same climate entity from being selected in several Areas or Meta Areas; they would then send competing commands. Assign each climate entity to one Area only.
+- Devices that offer different temperature features per operating mode are checked again after the mode change.
+- Selecting a temperature does not leave an active device preset; how the two interact depends on the integration.
+- If all presence sources of an Area are unavailable, the Area counts as clear, as in the rest of Adaptive Areas.
+
+## 🔄 Upgrading and downgrading
+
+Existing preset assignments keep working without changes: a non-empty preset is a preset profile, an empty one is not configured. Nothing is enabled or filled in automatically.
+
+After a downgrade to 1.7.0-rc.16 or older, individual settings and "No change" are ignored: a preset still stored for such a state applies again, and the next save removes the profiles.
+
 !!! tip
-    🧠 Climate control is best used in **meta-areas** such as *Interior* or *Floor* meta-areas.
-    Meta-areas’ secondary states (such as `sleep` 🛌) are calculated from child areas.
-    You can configure the secondary state calculation method directly in the UI.
+    🧠 Climate control works well in **meta-areas** such as *Interior* or *Floor*, whose secondary states (such as `sleep` 🛌) are calculated from child areas. Do not also control the same device from a child Area.
 
-## ⚙️ Configuration Options
+## 🧠 Usage examples
 
-| Option                     | Type          | Default | Description |
-|----------------------------|---------------|---------|-------------|
-| **Climate Entity**         | `entity_id`   | `None`  | The climate device to control. |
-| **Preset (Clear)**         | `string`      | Blank   | Preset to apply when the area becomes `clear` (e.g., `away`, `eco`). |
-| **Preset (Occupied)**      | `string`      | Blank   | Preset to apply when the area becomes `occupied` (e.g., `home`, `comfort`). |
-| **Preset (Extended)**      | `string`      | Blank   | Preset to apply when the area reaches `extended` occupancy. |
-| **Preset (Sleep)**         | `string`      | Blank   | Preset to apply when the area enters the `sleep` state. |
-| **Occupied preset delay**  | `int (minutes)` | `10`  | Minimum continuous occupancy before applying the occupied preset. |
-
-The panel lists only the presets that the selected thermostat offers (its `preset_modes` attribute). After a change of thermostat the lists are updated. A stored preset that the selected thermostat does not offer stays selected and is marked, so it is never removed silently.
-
-!!! warning
-    If you leave a preset mapping blank, Adaptive Areas will **not change the climate** when that state is active.
-    This is useful if you want the system to wait until an `extended` state ⏳ before adjusting the climate.
-
-In the Adaptive Areas panel, climate control has its own section in the Area editor while the feature is enabled. It lists the presets in the order the runtime applies them: a vacated area uses only the clear preset; while someone is present, the first matching state with a preset applies in the order sleep, extended, occupied (only the occupied preset waits for the delay). A summary below the settings shows the resulting behaviour before saving.
-
-## 🚀 How It Works
-
-Whenever an area’s state changes (either **primary**: `occupied`/`clear`, or **secondary**: `sleep` / `dark` / `extended`), Adaptive Areas automatically applies the mapped preset to the configured climate device.
-
-## 🧠 Usage Examples
-
-### 🛌 Lower temperature at night
-Map the `sleep` state to a cooler preset like `sleep` or `eco`.
-
-- **Why**: Many people sleep better at lower temperatures.
-- **How**: When the meta-area enters the `sleep` state, Adaptive Areas sets the climate to your `sleep` preset automatically.
-
-### 🌅 Resume comfort in the morning
-Map the `occupied` state to a `home` or `comfort` preset.
-
-- **Why**: As the home becomes active in the morning, you want a warmer or cooler preset for comfort.
-- **How**: As soon as presence is detected, Adaptive Areas switches the climate back to the desired preset.
-
-### ⏳ Delay climate change until extended occupancy
-Leave the `occupied` state preset blank, but set a preset for `extended`.
-
-- **Why**: Avoid premature heating/cooling for brief visits in areas like a study or guest room.
-- **How**: The preset only changes after the area has been occupied for an extended period.
-
-### 🌇 Reduce energy use when no one’s home
-Map the `clear` state to an energy-saving preset like `away` or `eco`.
-
-- **Why**: No one's home, no need to run HVAC at full blast.
-- **How**: When the entire meta-area becomes `clear`, Adaptive Areas switches the climate system to a lower-energy mode.
-
-!!! warning
-    ✅ Make sure your climate devices support the required presets (`home`, `away`, `eco`, `sleep`, etc.),
-    or customize them according to your climate integration.
+- **Setback while away:** clear → individual settings with a lower target temperature, or an energy-saving preset.
+- **Comfort only for longer visits:** leave occupied not configured and set extended.
+- **Quiet nights:** sleep → individual settings with a quiet fan mode.
+- **Leave the device alone at night:** sleep → "No change".

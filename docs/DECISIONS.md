@@ -106,3 +106,12 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - Kept: the cycle protection of rc.11 (an Area never aggregates its own aggregates or its own presence chain; Meta Areas read only member aggregates).
 - Decided (labels outside the catalog): legacy types and required types outside the catalog (for example `garage_door`) use Home Assistant's own device class names (`component.<domain>.entity_component.<device_class>.name` through `hass.localize`) and fall back to the technical name.
 - Decided (counts and scope): the counts stay those of the saved Area scope; the panel says so and points out a changed include or exclude list. No live source discovery for unsaved scope changes.
+
+## Climate profiles (2026-12-04, for 1.7.0-rc.17)
+
+- Decided (model): additive optional `profile_<state>` with `type` `keep` or `custom`; `preset_<state>` stays the only preset assignment. No ConfigEntry version change, no migration. Consequence: after a downgrade a still stored preset applies again and profiles are dropped on the next save.
+- Decided (temperatures): value plus `temperature_unit`; converted once into Home Assistant's unit, which climate state attributes and actions use.
+- Decided (actions): operating mode and temperature are sent as two actions, because Home Assistant passes `hvac_mode` of `set_temperature` to the integration without any way to know whether it is applied.
+- Decided (repetition): an action is identified by what it does and sent only when it changes; the memory is runtime only. A vacancy without clear profile, switching the automation off and on, and a reload reset it. An unavailable entity is not remembered, a failed or unsupported action is.
+- Decided (concurrency): one `asyncio.Lock` per controller; before every further command the effective action is checked again.
+- Proposed, not decided (climate ownership): several regular or Meta Areas can select the same climate entity (no validation exists). Smallest solution: a non-blocking notice (panel warning or existing Repair category) naming the Areas, without changing stored configurations. A mandatory ownership rule needs a separate approval because existing installations may be affected.

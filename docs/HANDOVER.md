@@ -1,5 +1,11 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (Klimaprofile für 1.7.0-rc.17, 2026-12-04)
+
+- Klimaprofile auf `fix/1.7.0-completion` umgesetzt; Details: `CURRENT_STATE.md`, `DECISIONS.md`, `source/features/climate-control.md`. main (rc.16) ist eingemergt.
+- rc.16 ist veröffentlicht; die praktische Abnahme ist nicht erfasst. rc.17 erst nach Abnahme oder ausdrücklicher Übernahme der offenen Punkte. Keine Beta-CI-Ausnahme übernehmen. Keine stabile Veröffentlichung.
+- Offene Entscheidung: gemeinsame Climate-Entität in mehreren Bereichen (Vorschlag in `DECISIONS.md`).
+
 ## Fortsetzungspunkt (1.7.0-rc.16, 2026-12-04)
 
 - 1.7.0-rc.15 praktisch auf HAOS abgenommen: 27 von 27 Prüfpunkten, Ladezeiten unverändert; HA-Core-Version nicht bestätigt. Das RC.15-Design ist verbindlicher Standard für das Dashboard.
