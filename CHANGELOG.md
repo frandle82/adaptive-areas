@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased (planned for 1.7.0-rc.17)
+## 1.7.0-rc.17 - 2026-12-04
 
-Pre-release for practical validation. This is not a stable release. Extends climate control from preset switching to climate profiles. No migration; entity IDs and existing preset configurations are unchanged.
+Pre-release for practical validation. This is not a stable release. RC.16 passed its practical acceptance. RC.17 extends climate control from preset switching to climate profiles. No migration; entity IDs and existing preset configurations are unchanged.
 
 **Create a full Home Assistant backup before updating.** Saving an Area under 1.7.0-rc.16 or older after a downgrade permanently removes its individual climate profiles.
 
@@ -18,6 +18,7 @@ Pre-release for practical validation. This is not a stable release. Extends clim
 
 - A profile is sent only when the effective action changes, so manual changes stay until then. Previously the preset could be set again on every area state change.
 - Climate actions are awaited; failures are reported once, and a failing sequence stops without retry.
+- A newer profile stops an older sequence and then sends all of its settings, so a state the device has not reported yet cannot suppress a command such as switching off.
 - An unavailable thermostat or an unsupported preset is no longer called.
 - Without `occupied` or `clear` nothing is sent.
 - Diagnostics and execution use the same decision (they differed for empty preset assignments).

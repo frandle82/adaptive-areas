@@ -56,14 +56,14 @@ The panel edits all control types. The options flow edits preset assignments and
 - If the device is unavailable, nothing is sent; a later area state change tries again. There is no retry loop and no timer.
 - If any part of a profile is unsupported, nothing of it is sent.
 - If a command fails, the remaining ones are not sent and earlier ones are not reverted. The result is shown as partly applied; the next different action is a new attempt.
-- A newer profile stops an older, unfinished sequence.
+- A newer profile stops an older, unfinished sequence; only the newest one keeps sending. Because the device may not report the older commands yet, the overtaking profile then sends all of its settings without skipping any.
 
 A successfully completed action does not confirm that the physical device has executed it.
 
 **Devices that update their state with a delay:** Adaptive Areas compares with the attributes the entity reports at that moment and does not wait for the device.
 
 - A value that is still reported from before may be skipped, or a value that is already on its way may be sent again.
-- A mode change that is not yet reported when the next profile starts can lead to that mode not being sent again.
+- If an earlier sequence has already *finished* but the device does not report its mode yet, the next profile can skip that mode.
 - On devices with temperature features per operating mode, the check after the mode change may still see the old features and stop the profile as partly applied.
 - If a device changes values on its own *after* it has received them (for example a late reset to the defaults of the new mode), they are not sent again.
 

@@ -1,10 +1,12 @@
 # Handover – Dashboard redesign (Phase 5)
 
-## Fortsetzungspunkt (Klimaprofile für 1.7.0-rc.17, 2026-12-04)
+## Fortsetzungspunkt (Klimaprofile, 1.7.0-rc.17, 2026-12-04)
 
-- Klimaprofile auf `fix/1.7.0-completion` umgesetzt; Details: `CURRENT_STATE.md`, `DECISIONS.md`, `source/features/climate-control.md`. main (rc.16) ist eingemergt.
-- rc.16 ist veröffentlicht; die praktische Abnahme ist nicht erfasst. rc.17 erst nach Abnahme oder ausdrücklicher Übernahme der offenen Punkte. Keine Beta-CI-Ausnahme übernehmen. Keine stabile Veröffentlichung.
-- PR #15 bleibt offen bis zur Entscheidung über rc.16 und die Beta-CI. Gemeinsame Climate-Entität: nur Hinweis; eindeutige Steuerungsverantwortung ist ein gesonderter Auftrag.
+- rc.16 praktisch abgenommen (Bestätigung Andreas, ohne Einzelergebnisse).
+- Klimaprofile umgesetzt und für rc.17 freigegeben; Details: `CURRENT_STATE.md`, `DECISIONS.md`, `source/features/climate-control.md`.
+- Einmalige Beta-CI-Ausnahme nur für rc.17 (Installationskonflikt, 0 Beta-Tests). Keine stabile Veröffentlichung.
+- Nach der Veröffentlichung Entwicklungsfreeze bis zur praktischen HAOS-Abnahme unter Home Assistant 2026.12.0.
+- Gemeinsame Climate-Entität: nur Hinweis; eindeutige Steuerungsverantwortung ist ein gesonderter Auftrag.
 
 ## Fortsetzungspunkt (1.7.0-rc.16, 2026-12-04)
 
