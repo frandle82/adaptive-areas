@@ -274,7 +274,7 @@
       },
       "feature_conf_climate_control_select_presets": {
         "title": "Feature: Climate Control > Preset Mapping",
-        "description": "Control a climate entity by mapping presets to the area state. `extended` state takes priority over `occupied` and `sleep` state takes priority over `extended` and `occupied`. Map a state to an empty preset to disable changing presets for that state.",
+        "description": "Control a climate entity by mapping presets to the area state. `extended` state takes priority over `occupied` and `sleep` state takes priority over `extended` and `occupied`. Map a state to an empty preset to disable changing presets for that state. Devices without presets only offer the delay. States set to individual settings or “No change” are edited in the Adaptive Areas panel; they are not listed here and stay unchanged.",
         "data": {
           "preset_clear": "Clear",
           "preset_occupied": "Occupied",

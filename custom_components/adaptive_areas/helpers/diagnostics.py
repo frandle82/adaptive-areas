@@ -16,6 +16,7 @@ _LOGBOOK_FALLBACK = {
     "light_turn_on_failed": "Automatic switch-on of the light group failed",
     "light_turn_off_failed": "Automatic switch-off of the light group failed",
     "climate_preset_failed": "Climate control could not set the preset {preset}",
+    "climate_profile_failed": "Climate control could not apply the setting {setting}",
     "manual_override_started": "Manual override started",
     "manual_override_ended": "Manual override ended",
 }

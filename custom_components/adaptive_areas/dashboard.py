@@ -47,6 +47,10 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
 from custom_components.adaptive_areas.light import ATTR_MANUAL_OVERRIDE
+from custom_components.adaptive_areas.helpers.climate_profile import (
+    action_identity,
+    wanted_settings,
+)
 from custom_components.adaptive_areas.helpers.area import (
     generated_entities_for_area,
     iter_runtime_areas,
@@ -681,6 +685,7 @@ TRACE_DECISIONS = frozenset(
         "turn_on",
         "turn_off",
         "set_preset",
+        "apply_profile",
         "play_media",
         "presence_started",
         "presence_stopped",
@@ -696,6 +701,11 @@ TRACE_REASON_CODES = frozenset(
     {
         "action_executed",
         "action_failed",
+        "action_partial",
+        "climate_already_set",
+        "entity_unavailable",
+        "profile_keep",
+        "unsupported_setting",
         "activation_disabled",
         "activation_state_matched",
         "activation_state_not_matched",
@@ -1085,9 +1095,18 @@ def build_climate_runtime_status(
     ]
     controller = getattr(area, "climate_control_switch", None) if enabled else None
     controller_on = bool(controller and controller.is_on)
-    decision, configured_preset = (
-        controller.runtime_decision() if controller else ("no_action", None)
-    )
+    decision = controller.runtime_decision() if controller else None
+    profile = decision.profile if decision else None
+    unit = hass.config.units.temperature_unit
+    action = wanted_settings(profile, unit) if profile else {}
+    reason = decision.reason if decision else None
+    if (
+        profile
+        and action
+        and controller.handled_identity == action_identity(profile, unit)
+        and (controller.last_result or {}).get("outcome") in ("executed", "unchanged")
+    ):
+        reason = "unchanged"
     return {
         "area_id": str(area.id),
         "enabled": enabled,
@@ -1107,9 +1126,34 @@ def build_climate_runtime_status(
             else None
         ),
         "occupancy_pending": bool(controller and controller.occupancy_pending),
-        "decision": decision,
-        "configured_preset": configured_preset,
+        "decision": str(decision.state) if action else "no_action",
+        "configured_preset": action.get("preset"),
+        "active_state": str(decision.state) if profile else None,
+        "control_type": profile.control_type if profile else None,
+        "action": action,
+        "temperature_unit": unit,
+        "reason": reason,
+        "last_result": controller.last_result if controller else None,
+        "shared_with": _areas_sharing_thermostat(hass, area, target_entity),
     }
+
+
+def _areas_sharing_thermostat(
+    hass: HomeAssistant, area: AdaptiveArea, target_entity: str | None
+) -> list[str]:
+    """Return the other loaded Areas whose Climate control uses the same entity."""
+    if not target_entity:
+        return []
+    return sorted(
+        str(other.name)
+        for other in _areas(hass)
+        if str(other.id) != str(area.id)
+        and other.has_feature(CONF_FEATURE_CLIMATE_CONTROL)
+        and other.feature_config(CONF_FEATURE_CLIMATE_CONTROL).get(
+            CONF_CLIMATE_CONTROL_ENTITY_ID
+        )
+        == target_entity
+    )
 
 
 def _areas(hass: HomeAssistant) -> Iterable[AdaptiveArea]:

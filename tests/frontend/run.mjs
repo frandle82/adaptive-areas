@@ -991,7 +991,7 @@ async function regression(browser) {
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light-group='overhead']") !== null`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-cfg-nav='light']").click()`);
-  const lg1 = await browser.evaluate(`(() => { const groups = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] details.light-group")]; return groups.map((g) => ({ prefix: g.dataset.lightGroup, open: g.open, selects: [...g.querySelectorAll("select, aa-entity-picker")].map((n) => n.getAttribute("name")), count: g.querySelector("[data-light-group-count]")?.textContent.trim() ?? null })); })()`);
+  const lg1 = await browser.evaluate(`(() => { const groups = [...document.querySelectorAll("adaptive-areas-panel form[data-area-form] details.light-group[data-light-group]")]; return groups.map((g) => ({ prefix: g.dataset.lightGroup, open: g.open, selects: [...g.querySelectorAll("select, aa-entity-picker")].map((n) => n.getAttribute("name")), count: g.querySelector("[data-light-group-count]")?.textContent.trim() ?? null })); })()`);
   const prefixesOk = ["overhead", "sleep", "accent", "task"].every((prefix) => lg1.find((g) => g.prefix === prefix)?.selects.every((name) => name.startsWith("light_group:" + prefix + "_")) && (lg1.find((g) => g.prefix === prefix)?.selects.length ?? 0) >= 4);
   check("LG1 the four light groups are nested details and each contains only its own settings", lg1.length === 4 && prefixesOk, JSON.stringify(lg1));
   check("LG2 all groups start closed and show the number of assigned lights (overhead 1, sleep 1, accent 0, task 0)", lg1.every((g) => g.open === false) && lg1.find((g) => g.prefix === "overhead")?.count === "1" && lg1.find((g) => g.prefix === "sleep")?.count === "1" && lg1.find((g) => g.prefix === "accent")?.count === "0", JSON.stringify(lg1.map((g) => [g.prefix, g.open, g.count])));
@@ -2734,16 +2734,17 @@ async function retainedRegression(browser) {
 async function climateMenuRegression(browser) {
   const F = RETAINED_FORM;
   const BOX = `${F}.querySelector('[data-fn="climate"]')`;
-  const state = `(() => { const box = ${BOX}; const t = (sel) => [...box.querySelectorAll(sel)].map((n) => n.textContent); const nav = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav); return { nav, sec: box.closest("[data-cfg-sec]").dataset.cfgSec, open: box.open, chips: t("[data-fn-chips] small"), lines: t("[data-fn-summary] li"), warn: box.querySelector("[data-fn-warn]").hidden ? [] : t("[data-fn-warn] p"), order: [...box.querySelectorAll("select[data-climate-preset]")].map((n) => n.name.split(":")[1]), options: [...box.querySelector('select[name="climate:preset_clear"]').options].map((o) => o.value) }; })()`;
+  const state = `(() => { const box = ${BOX}; const t = (sel) => [...box.querySelectorAll(sel)].map((n) => n.textContent); const nav = [...document.querySelectorAll("adaptive-areas-panel [data-cfg-nav]")].filter((n) => !n.hidden).map((n) => n.dataset.cfgNav); return { nav, sec: box.closest("[data-cfg-sec]").dataset.cfgSec, open: box.open, chips: t("[data-fn-chips] small"), lines: t("[data-fn-summary] li"), warn: box.querySelector("[data-fn-warn]").hidden ? [] : t("[data-fn-warn] p"), order: [...box.querySelectorAll("[data-climate-profile]")].map((n) => n.dataset.climateProfile), options: [...box.querySelector('select[name="climate:preset_clear"]').options].map((o) => o.value) }; })()`;
   const calls = `(window.__h.hass.__state.calls || []).length`;
   await openRetained(browser, "before");
   await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
   const before = await browser.evaluate(calls);
   const cm1 = await browser.evaluate(state);
-  check("CM1 climate control has its own section and collapsible block whose heading line names thermostat and preset count", cm1.sec === "climate" && cm1.nav.includes("climate") && cm1.open && cm1.chips[0] === "climate.retained_thermostat · 3 of 4 presets", JSON.stringify(cm1));
-  check("CM2 the states are listed in the order of the runtime priority and only offered presets can be chosen", JSON.stringify(cm1.order) === JSON.stringify(["preset_clear", "preset_sleep", "preset_extended", "preset_occupied"]) && JSON.stringify(cm1.options) === JSON.stringify(["", "home", "away", "sleep", "eco"]), JSON.stringify(cm1));
-  check("CM3 the summary shows the stored mappings, the skipped state and the delay", cm1.lines[0] === "Clear: preset “away”" && cm1.lines[1] === "Sleep: preset “sleep”" && cm1.lines[2] === "Extended: no preset of its own, the next state applies" && cm1.lines[3] === "Occupied (after 7 min): preset “home”", JSON.stringify(cm1.lines));
+  check("CM1 climate control has its own section and collapsible block whose heading line names thermostat and profile count", cm1.sec === "climate" && cm1.nav.includes("climate") && cm1.open && cm1.chips[0] === "climate.retained_thermostat · 3 of 4 profiles", JSON.stringify(cm1));
+  check("CM2 the profiles are listed as clear, occupied, extended, sleep and only offered presets can be chosen", JSON.stringify(cm1.order) === JSON.stringify(["clear", "occupied", "extended", "sleep"]) && JSON.stringify(cm1.options) === JSON.stringify(["", "home", "away", "sleep", "eco"]), JSON.stringify(cm1));
+  check("CM3 the summary shows the stored mappings, the skipped state and the delay", cm1.lines[0] === "Clear: preset “away”" && cm1.lines[1] === "Sleep: preset “sleep”" && cm1.lines[2] === "Extended: no profile of its own, the next state applies" && cm1.lines[3] === "Occupied (after 7 min): preset “home”", JSON.stringify(cm1.lines));
   await browser.evaluate(setField("climate:preset_clear", ""));
+  await browser.evaluate(setField("climate:profile_extended", "preset"));
   await browser.evaluate(setField("climate:preset_extended", "eco"));
   await browser.evaluate(`(() => { ${BOX}.open = false; return true; })()`);
   await sleep(80);
@@ -2768,6 +2769,71 @@ async function climateMenuRegression(browser) {
   await browser.evaluate(setField("climate:climate_occupancy_threshold", "0"));
   const cm7 = await browser.evaluate(state);
   check("CM7 presets the thermostat does not offer are reported; a delay of 0 applies immediately", cm7.warn.some((w) => w.includes("does not offer") && w.includes("eco") && w.includes("sleep")) && cm7.chips.includes("Please check") && cm7.lines[3].startsWith("Occupied (immediately)"), JSON.stringify(cm7));
+}
+
+// CK-series (1.7.0-rc.17): climate profiles per area state. Options follow the thermostat
+// state in hass; nothing is requested and unsupported stored values stay correctable.
+async function climateProfileRegression(browser) {
+  const F = RETAINED_FORM;
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const calls = `(window.__h.hass.__state.calls || []).length`;
+  const profile = (state) => `${F}.querySelector('[data-climate-profile="${state}"]')`;
+  const read = (state) => `(() => { const n = ${profile(state)}; return { open: n.open, type: n.querySelector("[data-cp-type]").textContent, short: n.querySelector("[data-cp-short]").textContent, visible: [...n.querySelectorAll("[data-cp]")].filter((e) => !e.hidden && getComputedStyle(e).display !== "none").map((e) => e.dataset.cp), lines: [...n.querySelectorAll("[data-cp-summary] li")].map((e) => e.textContent) }; })()`;
+  const thermostat = (attributes) => `(() => { const p = ${P}; p._hass = { ...p._hass, states: { ...p._hass.states, "climate.retained_thermostat": { state: "heat", attributes: ${JSON.stringify(attributes)} } } }; return true; })()`;
+  // target temperature (1) and fan (8): no presets, no range.
+  const HEATER = { supported_features: 9, hvac_modes: ["off", "heat"], fan_modes: ["low", "high"], min_temp: 7, max_temp: 30, target_temp_step: 0.5 };
+
+  await openRetained(browser, "before");
+  await browser.evaluate(thermostat(HEATER));
+  await browser.evaluate(`(() => { document.querySelector('adaptive-areas-panel [data-cfg-nav="climate"]').click(); return true; })()`);
+  await browser.evaluate(setField("climate:profile_extended", "keep"));
+  const before = await browser.evaluate(calls);
+  const keep = await browser.evaluate(read("extended"));
+  const clear = await browser.evaluate(read("clear"));
+  check("CK1 each profile is collapsed and names its control type and action", !clear.open && clear.type === "Device preset" && clear.short.startsWith("Preset away") && keep.type === "No change" && keep.visible.length === 0, JSON.stringify({ clear, keep }));
+  check("CK2 a preset the thermostat does not offer stays selected and is marked", clear.short.includes("Please check") && clear.visible.join() === "preset" && (await browser.evaluate(`${F}.elements.namedItem("climate:preset_clear").value`)) === "away", JSON.stringify(clear));
+
+  await browser.evaluate(setField("climate:profile_sleep", "custom"));
+  const empty = await browser.evaluate(read("sleep"));
+  check("CK3 individual settings offer only what the thermostat supports", JSON.stringify(empty.visible) === JSON.stringify(["hvac_mode", "temperature", "fan_mode"]) && empty.short === "All values unchanged", JSON.stringify(empty));
+  await browser.evaluate(setField("climate:cp:sleep:hvac_mode", "heat"));
+  await browser.evaluate(setField("climate:cp:sleep:temperature", "18"));
+  await browser.evaluate(setField("climate:cp:sleep:fan_mode", "low"));
+  const heat = await browser.evaluate(read("sleep"));
+  check("CK4 the collapsed profile summarises the action from the form values", heat.short === "Heat · 18 °C · Fan low" && (await browser.evaluate(calls)) === before, JSON.stringify(heat));
+  await browser.evaluate(setField("climate:cp:sleep:hvac_mode", "off"));
+  const off = await browser.evaluate(read("sleep"));
+  check("CK5 switching off hides temperature and fan without discarding them", off.visible.join() === "hvac_mode" && off.short === "Off" && (await browser.evaluate(`${F}.elements.namedItem("climate:cp:sleep:temperature").value`)) === "18", JSON.stringify(off));
+  await browser.evaluate(setField("climate:cp:sleep:hvac_mode", "heat"));
+
+  await browser.evaluate(thermostat({ supported_features: 2, hvac_modes: ["off", "heat_cool"], min_temp: 7, max_temp: 30 }));
+  await browser.evaluate(`(() => { const e = ${F}.elements.namedItem("climate:climate_occupancy_threshold"); e.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const changed = await browser.evaluate(read("sleep"));
+  await browser.evaluate(setField("climate:cp:sleep:hvac_mode", "heat_cool"));
+  const ranged = await browser.evaluate(read("sleep"));
+  check("CK6 stored values the thermostat no longer offers stay visible and reported; a range mode offers the range", ["hvac_mode", "temperature", "fan_mode"].every((k) => changed.visible.includes(k)) && changed.lines.some((l) => l.startsWith("Not offered by the thermostat:")) && ["target_temp_low", "target_temp_high"].every((k) => ranged.visible.includes(k)) && !ranged.visible.includes("temperature") && (await browser.evaluate(`${F}.elements.namedItem("climate:cp:sleep:temperature").value`)) === "18", JSON.stringify({ changed, ranged }));
+  await browser.evaluate(thermostat(HEATER));
+  await browser.evaluate(setField("climate:cp:sleep:hvac_mode", "heat"));
+
+  const saved = await submitRetained(browser);
+  const climate = saved?.features?.climate_control;
+  check("CK7 saving stores the profile with its unit and keeps the preset assignments", sortedJson(climate?.profile_sleep) === sortedJson({ fan_mode: "low", hvac_mode: "heat", temperature: 18, temperature_unit: "°C", type: "custom" }) && climate.profile_extended?.type === "keep" && climate.preset_sleep === "sleep" && climate.preset_clear === "away" && !("profile_clear" in climate) && !("profile_occupied" in climate), JSON.stringify(climate));
+
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { const p = ${P}; for (const side of [p._drafts.area.draft, p._drafts.area.original]) { const c = side.features.climate_control; c.profile_sleep = { type: "custom", temperature: 68, temperature_unit: "°F" }; } p._render(); return true; })()`);
+  await sleep(150);
+  const reopened = await browser.evaluate(`(() => { const p = ${P}; p._captureAreaDraft(${F}); return { value: ${F}.elements.namedItem("climate:cp:sleep:temperature").value, dirty: p._areaDirty(), profile: p._drafts.area.draft.features.climate_control.profile_sleep }; })()`);
+  check("CK8 a stored temperature is shown in the current unit; untouched it stays exact and unchanged", reopened.value === "20" && reopened.dirty === false && reopened.profile.temperature === 68 && reopened.profile.temperature_unit === "°F", JSON.stringify(reopened));
+
+  const requested = await browser.evaluate(calls);
+  const shared = await browser.evaluate(`(() => { const p = ${P}, f = ${F}; const note = () => { const n = f.querySelector("[data-climate-shared]"); return n.hidden ? "" : n.textContent; }; const area = (area_id, name, where) => ({ area_id, name, options: { [where]: { climate_control: { entity_id: "climate.retained_thermostat" } } } }); p._climateRefresh(f); const alone = note(); const own = p._data.config.areas; p._data.config = { ...p._data.config, areas: [...own, area("parked", "Parked room", "retained_features")] }; p._climateRefresh(f); const parked = note(); p._data.config = { ...p._data.config, areas: [...p._data.config.areas, area("second", "Dining room", "features"), area("floor", "Ground floor", "features")] }; p._climateRefresh(f); const both = note(); const near = Boolean(f.querySelector("[data-climate-shared]").previousElementSibling?.querySelector('[name="climate:entity_id"]')); const delay = f.elements.namedItem("climate:climate_occupancy_threshold"); delay.value = "9"; delay.dispatchEvent(new Event("input", { bubbles: true })); const save = f.querySelector("[data-save-area]")?.disabled === false; const field = f.querySelector('input[type=hidden][name="climate:entity_id"]'); field.value = "climate.other"; p._climateRefresh(f); const changed = note(); return { alone, parked, both, near, save, changed }; })()`);
+  check("CK10 a shared thermostat is named at its selection, from active assignments only, without a request or a block", shared.alone === "" && shared.parked === "" && shared.both.includes("Dining room, Ground floor") && !shared.both.includes("Parked") && shared.near && shared.save && shared.changed === "" && (await browser.evaluate(calls)) === requested, JSON.stringify(shared));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+  await browser.evaluate(`(() => { for (const n of ${F}.querySelectorAll("[data-climate-profile]")) n.open = true; return true; })()`);
+  await sleep(150);
+  const overflow = await browser.evaluate(`document.documentElement.scrollWidth - window.innerWidth`);
+  check("CK9 open profiles fit a phone without horizontal scrolling", overflow <= 0, String(overflow));
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
 // CP-series (1.7.0-rc.15): one configuration page with collapsible sections; the side
@@ -3327,7 +3393,7 @@ async function aggregateSelectionRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, configPageRegression, areaBarRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

@@ -31,7 +31,7 @@ Adaptive Areas includes an administrator-only, read-only sidebar dashboard at **
 * Creates smart groups (lights, fans, climate, media players) that respond to an area’s state automatically.
 * Supports secondary states like dark, sleep, and extended for context-aware automation.
 * Provides meta-areas (e.g., Interior, Exterior, Global, Floors) to coordinate multiple areas at once.
-* Includes built-in, automation-like features: light control, fan groups, climate preset switching, and more
+* Includes built-in, automation-like features: light control, fan groups, climate profile switching, and more
 * Supports native Home Assistant diagnostics, Repairs, System Health, and a privacy-safe recent Decision Trace for troubleshooting.
 
 > [!NOTE]
@@ -53,7 +53,7 @@ Adaptive Areas includes an administrator-only, read-only sidebar dashboard at **
 
 ### Smart Control
 * **💡 Smart Light Groups**: Automatically groups your lights by purpose — overhead, task, accent, and sleep — and controls them based on presence state. Lights can be set to trigger only in the dark or after extended occupancy.
-* **🌡️ Climate Control:** Map area states to climate device presets. For example: set your HVAC to `eco` when empty, and back to `comfort` when occupied or in sleep mode.
+* **🌡️ Climate Control:** A climate profile per area state: a device preset or individual settings (operating mode, temperature or range, fan, humidity, airflow), sent through Home Assistant's climate actions. The device keeps regulating.
 * **🧠 Wasp in a Box:** Reliable presence sensing that accounts for people entering/leaving rooms with doors. Combines motion and door/garage sensors to prevent lights from turning off while you’re still inside.
 * **🔥 Fan Groups:** Auto-creates a `fan` group entity for each area and lets you control it using an aggregated value like temperature, humidity, or CO₂. Great for exhaust fans, ceiling fans, or air quality fans.
 * **📶 Area-Aware Media Player:** Play media (like TTS alerts) only in rooms that are currently occupied. Forward notifications to the right areas — not empty ones.

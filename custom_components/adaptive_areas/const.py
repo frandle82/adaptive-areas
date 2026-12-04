@@ -966,6 +966,18 @@ CONF_CLIMATE_CONTROL_PRESET_SLEEP, DEFAULT_CLIMATE_CONTROL_PRESET_SLEEP = (
     CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
     DEFAULT_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
 ) = ("climate_occupancy_threshold", 10)
+# Optional climate profiles, additive to the preset assignments above. Absent means: the
+# preset assignment of the state decides (see helpers/climate_profile.py).
+CONF_CLIMATE_CONTROL_PROFILE_CLEAR = "profile_clear"
+CONF_CLIMATE_CONTROL_PROFILE_OCCUPIED = "profile_occupied"
+CONF_CLIMATE_CONTROL_PROFILE_EXTENDED = "profile_extended"
+CONF_CLIMATE_CONTROL_PROFILE_SLEEP = "profile_sleep"
+CLIMATE_CONTROL_PROFILE_KEYS = (
+    CONF_CLIMATE_CONTROL_PROFILE_CLEAR,
+    CONF_CLIMATE_CONTROL_PROFILE_OCCUPIED,
+    CONF_CLIMATE_CONTROL_PROFILE_EXTENDED,
+    CONF_CLIMATE_CONTROL_PROFILE_SLEEP,
+)
 
 # Fan Group options
 CONF_FAN_GROUPS_REQUIRED_STATE, DEFAULT_FAN_GROUPS_REQUIRED_STATE = (
@@ -1319,6 +1331,43 @@ WASP_IN_A_BOX_FEATURE_SCHEMA = vol.Schema(
     extra=vol.REMOVE_EXTRA,
 )
 
+
+def _finite_float(value) -> float:
+    """Coerce a number, rejecting booleans, NaN and infinity."""
+    if isinstance(value, bool):
+        raise vol.Invalid("expected a number")
+    number = vol.Coerce(float)(value)
+    if number != number or abs(number) == float("inf"):
+        raise vol.Invalid("expected a finite number")
+    return number
+
+
+def _whole_number(value) -> int:
+    """Accept whole numbers only; Home Assistant's humidity service takes integers."""
+    number = _finite_float(value)
+    if not number.is_integer():
+        raise vol.Invalid("expected a whole number")
+    return int(number)
+
+
+# Structure only. Values are checked against the thermostat when a profile is saved or
+# applied, so that a later capability change never invalidates the stored Area.
+CLIMATE_PROFILE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("type"): vol.In(["keep", "custom"]),
+        vol.Optional("hvac_mode"): str,
+        vol.Optional("temperature"): _finite_float,
+        vol.Optional("target_temp_low"): _finite_float,
+        vol.Optional("target_temp_high"): _finite_float,
+        vol.Optional("temperature_unit"): vol.In(["°C", "°F", "K"]),
+        vol.Optional("fan_mode"): str,
+        vol.Optional("humidity"): _whole_number,
+        vol.Optional("swing_mode"): str,
+        vol.Optional("swing_horizontal_mode"): str,
+    },
+    extra=vol.REMOVE_EXTRA,
+)
+
 CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT = vol.Schema(
     {
         vol.Required(CONF_CLIMATE_CONTROL_ENTITY_ID): cv.entity_id,
@@ -1352,6 +1401,10 @@ CLIMATE_CONTROL_FEATURE_SCHEMA_PRESET_SELECT = vol.Schema(
 CLIMATE_CONTROL_FEATURE_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_CLIMATE_CONTROL_ENTITY_ID): cv.entity_id,
+        **{
+            vol.Optional(key): CLIMATE_PROFILE_SCHEMA
+            for key in CLIMATE_CONTROL_PROFILE_KEYS
+        },
         vol.Optional(
             CONF_CLIMATE_CONTROL_PRESET_CLEAR,
             default=DEFAULT_CLIMATE_CONTROL_PRESET_CLEAR,

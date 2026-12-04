@@ -41,6 +41,7 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_CLIMATE_CONTROL_ENTITY_ID,
     CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT,
+    CLIMATE_CONTROL_PROFILE_KEYS,
     CONF_FEATURE_CLIMATE_CONTROL,
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
@@ -64,6 +65,9 @@ from custom_components.adaptive_areas.const import (
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     aggregate_selection_dto,
     new_unsupported_aggregate_classes,
+)
+from custom_components.adaptive_areas.helpers.climate_profile import (
+    profile_save_error,
 )
 from custom_components.adaptive_areas.helpers.light_ownership import GROUP_MEMBER_KEYS
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
@@ -201,6 +205,49 @@ def validate_area_options(
 CLIMATE_ENTITY_REQUIRED = "climate_entity_required"
 
 
+def stamp_climate_units(
+    hass: HomeAssistant, validated_features: Mapping[str, Any] | None
+) -> None:
+    """Store the unit of profile temperatures that were saved without one."""
+    climate = (validated_features or {}).get(CONF_FEATURE_CLIMATE_CONTROL) or {}
+    for key in CLIMATE_CONTROL_PROFILE_KEYS:
+        profile = climate.get(key)
+        if (
+            profile
+            and "temperature_unit" not in profile
+            and any(
+                name in profile
+                for name in ("temperature", "target_temp_low", "target_temp_high")
+            )
+        ):
+            profile["temperature_unit"] = hass.config.units.temperature_unit
+
+
+def climate_profile_errors(
+    hass: HomeAssistant,
+    previous_climate: Mapping[str, Any] | None,
+    validated_features: Mapping[str, Any] | None,
+) -> dict[str, str]:
+    """Reject new or changed individual climate profiles the thermostat cannot take.
+
+    Unchanged profiles are not checked again, also after the thermostat was exchanged:
+    they stay stored and are shown as unsupported.
+    """
+    climate = (validated_features or {}).get(CONF_FEATURE_CLIMATE_CONTROL) or {}
+    entity_id = climate.get(CONF_CLIMATE_CONTROL_ENTITY_ID)
+    state = hass.states.get(entity_id) if entity_id else None
+    errors: dict[str, str] = {}
+    for key in CLIMATE_CONTROL_PROFILE_KEYS:
+        profile = climate.get(key)
+        if not profile or (previous_climate or {}).get(key) == profile:
+            continue
+        if code := profile_save_error(
+            profile, state, hass.config.units.temperature_unit
+        ):
+            errors[f"climate:{key}"] = code
+    return errors
+
+
 def climate_configuration_error(
     previous_features: Mapping[str, Any] | None,
     validated_features: Mapping[str, Any] | None,
@@ -315,6 +362,9 @@ async def async_create_area(
     if defaults is None:
         return None, errors
     if errors := climate_configuration_error({}, defaults.get(CONF_ENABLED_FEATURES)):
+        return None, errors
+    stamp_climate_units(hass, defaults.get(CONF_ENABLED_FEATURES))
+    if errors := climate_profile_errors(hass, {}, defaults.get(CONF_ENABLED_FEATURES)):
         return None, errors
     data = {**defaults, CONF_ID: area_id, CONF_NAME: area.name}
     areas[area_id] = data
@@ -474,9 +524,18 @@ async def async_update_area(
     # Compare with the stored configuration in its validated form: an unchanged feature then
     # compares equal although the schema fills defaults.
     stored, _stored_errors = validate_area_options(current, {})
+    stored = stored if stored is not None else current
     if errors := climate_configuration_error(
-        (stored if stored is not None else current).get(CONF_ENABLED_FEATURES),
+        stored.get(CONF_ENABLED_FEATURES),
         validated.get(CONF_ENABLED_FEATURES),
+    ):
+        return errors
+    stamp_climate_units(hass, validated.get(CONF_ENABLED_FEATURES))
+    previous_climate = (stored.get(CONF_ENABLED_FEATURES) or {}).get(
+        CONF_FEATURE_CLIMATE_CONTROL
+    ) or (current.get(CONF_RETAINED_FEATURES) or {}).get(CONF_FEATURE_CLIMATE_CONTROL)
+    if errors := climate_profile_errors(
+        hass, previous_climate, validated.get(CONF_ENABLED_FEATURES)
     ):
         return errors
     # Identity belongs to the container key and is deliberately not panel-editable.

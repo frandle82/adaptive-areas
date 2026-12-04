@@ -1,5 +1,13 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Fortsetzungspunkt (Klimaprofile, 1.7.0-rc.17, 2026-12-04)
+
+- rc.16 praktisch abgenommen (Bestätigung Andreas, ohne Einzelergebnisse).
+- Klimaprofile umgesetzt und für rc.17 freigegeben; Details: `CURRENT_STATE.md`, `DECISIONS.md`, `source/features/climate-control.md`.
+- Einmalige Beta-CI-Ausnahme nur für rc.17 (Installationskonflikt, 0 Beta-Tests). Keine stabile Veröffentlichung.
+- Nach der Veröffentlichung Entwicklungsfreeze bis zur praktischen HAOS-Abnahme unter Home Assistant 2026.12.0.
+- Gemeinsame Climate-Entität: nur Hinweis; eindeutige Steuerungsverantwortung ist ein gesonderter Auftrag.
+
 ## Fortsetzungspunkt (1.7.0-rc.16, 2026-12-04)
 
 - 1.7.0-rc.15 praktisch auf HAOS abgenommen: 27 von 27 Prüfpunkten, Ladezeiten unverändert; HA-Core-Version nicht bestätigt. Das RC.15-Design ist verbindlicher Standard für das Dashboard.

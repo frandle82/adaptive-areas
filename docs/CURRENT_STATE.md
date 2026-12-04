@@ -1,5 +1,23 @@
 # Current state
 
+## 1.7.0-rc.16 acceptance (confirmed 2026-12-04)
+
+- Andreas confirmed that 1.7.0-rc.16 passed its practical acceptance. No individual results, Home Assistant version or measurements were reported. Separate open acceptance points of earlier versions are not covered by this.
+
+## Climate profiles (1.7.0-rc.17, 2026-12-04)
+
+- Implemented on `fix/1.7.0-completion`: additive `profile_<state>` keys next to the preset assignments (`helpers/climate_profile.py` holds the one decision, action and validation logic), native climate actions in `switch/climate_control.py`, save validation in `area_config.py`, options flow keeps profiles, panel profile sections, runtime status extended. No migration, no new listener, timer or polling. One `asyncio.Lock` per controller serialises command sequences.
+- WebSocket contracts, additive only: `get_area_configuration.climate_feature_flags`; `get_climate_runtime_status` adds `active_state`, `control_type`, `action`, `temperature_unit`, `reason`, `last_result`.
+- Not verified on a real Home Assistant instance or real climate hardware. Automated tests run against Home Assistant 2026.10.4 only; no test harness for 2026.12 (plugin 0.13.375 pins 2026.10.4). The climate service contracts of 2026.12.0 were compared by reading its source, not executed.
+- Verified locally (Home Assistant 2026.10.4): full Python suite 1279 passed at 38c7afc; browser harness 541/541 (new CK1 to CK9, CM1 to CM5 adjusted to the new profile order and wording); cold start 41/41.
+- Closing check (2026-12-04): the suspected skipped temperature after an operating mode change was not reproducible (all settings are sent; a test covers it, no code change). Added: Meta Area runtime test and a hint for a climate entity assigned to several Areas (`fnClimateShared`, runtime status `shared_with`, additive). Targeted tests 129 passed, browser harness 542/542; the full suite and cold start were not repeated locally.
+- Final check before release: overlapping profile changes had two reproduced faults (a newer profile could skip a command the device had not reported yet, for example "off"; after A, B, A the old sequence continued). Fixed with a sequence number per controller and without skipping when a running sequence is overtaken. Targeted tests 109 passed, browser harness 542/542.
+- Approved by Andreas for rc.17: one-time beta CI exception for the known resolver conflict only; practical acceptance on Home Assistant 2026.12.0 follows the publication. Ownership of climate entities across Areas is reported but not enforced (see `DECISIONS.md`).
+
+## 1.7.0-rc.16 publication (2026-12-04)
+
+- Published as a pre-release (PR #14, release commit `27d6168`); 1.6.18 stays Latest.
+
 ## Dashboard in the configuration design (1.7.0-rc.16, 2026-12-04)
 
 - Panel and UI texts only. Area selection (`_areaBarHtml`) built from the loaded configuration and overview data; no request added. Shared card styles `tone-box` for detail, analysis, cleaning and room usage; global settings as a card with Cancel (resets the draft only).

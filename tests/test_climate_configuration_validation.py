@@ -8,12 +8,16 @@ an error. All saves go through the production WebSocket handlers.
 from __future__ import annotations
 
 from copy import deepcopy
+from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 
+from custom_components.adaptive_areas.config_flow import OptionsFlowHandler
 from custom_components.adaptive_areas.const import CONF_AREAS, DOMAIN
 from tests.test_retained_feature_reactivation import ws_call
 
@@ -219,3 +223,146 @@ async def test_meta_area_climate_is_validated_the_same_way(hass: HomeAssistant) 
         entry.options[CONF_AREAS]["global"]["features"]["climate_control"]["entity_id"]
         == THERMOSTAT
     )
+
+
+# --- Individual climate profiles ----------------------------------------------------
+
+CAPABILITIES = {
+    "preset_modes": ["away", "home"],
+    "hvac_modes": ["off", "heat"],
+    "supported_features": 1,
+    "min_temp": 7,
+    "max_temp": 30,
+}
+HEAT = {"type": "custom", "hvac_mode": "heat", "temperature": 21}
+
+
+async def _profile_area(hass: HomeAssistant):
+    entry = await _global_entry(hass)
+    hass.states.async_set(THERMOSTAT, "heat", CAPABILITIES)
+    return entry, await _area(hass, "Bad", {"climate_control": VALID})
+
+
+def _climate(entry, area_id: str) -> dict:
+    return _stored(entry, area_id)["features"]["climate_control"]
+
+
+async def test_profile_is_saved_with_its_unit_and_survives_parking(
+    hass: HomeAssistant,
+) -> None:
+    """Profile is saved with its unit and survives parking."""
+    entry, area_id = await _profile_area(hass)
+
+    result = await _update(
+        hass,
+        area_id,
+        {"features": {"climate_control": {**VALID, "profile_sleep": HEAT}}},
+    )
+
+    assert result["ok"], result
+    saved = _climate(entry, area_id)
+    assert saved["profile_sleep"] == {**HEAT, "temperature_unit": "°C"}
+    assert saved["preset_clear"] == "away"
+
+    assert (await _update(hass, area_id, {"features": {}}))["ok"]
+    hass.states.async_set(THERMOSTAT, "heat", {**CAPABILITIES, "max_temp": 10})
+    # Re-enabling the unchanged parked profile is not blocked by changed capabilities.
+    assert (await _update(hass, area_id, {"features": {"climate_control": {}}}))["ok"]
+    assert _climate(entry, area_id) == saved
+
+
+async def test_invalid_profile_is_rejected_atomically(hass: HomeAssistant) -> None:
+    """Invalid profile is rejected atomically."""
+    entry, area_id = await _profile_area(hass)
+    before = _stored(entry, area_id)
+
+    result = await _update(
+        hass,
+        area_id,
+        {
+            "clear_timeout": 9,
+            "features": {
+                "climate_control": {
+                    **VALID,
+                    "profile_sleep": {**HEAT, "temperature": 80},
+                }
+            },
+        },
+    )
+
+    assert result["errors"] == {"climate:profile_sleep": "climate_profile_out_of_range"}
+    assert _stored(entry, area_id) == before
+
+
+async def test_exchanged_thermostat_keeps_profiles_and_blocks_nothing(
+    hass: HomeAssistant,
+) -> None:
+    """Exchanged thermostat keeps profiles and blocks nothing."""
+    entry, area_id = await _profile_area(hass)
+    climate = {**VALID, "profile_sleep": HEAT}
+    assert (await _update(hass, area_id, {"features": {"climate_control": climate}}))[
+        "ok"
+    ]
+    other = "climate.cooling_only"
+    hass.states.async_set(other, "cool", {"hvac_modes": ["off", "cool"]})
+    saved = _climate(entry, area_id)
+
+    result = await _update(
+        hass,
+        area_id,
+        {
+            "clear_timeout": 7,
+            "features": {"climate_control": {**saved, "entity_id": other}},
+        },
+    )
+
+    assert result["ok"], result
+    assert _climate(entry, area_id) == {**saved, "entity_id": other}
+
+
+@pytest.mark.parametrize("presets", [["away", "home"], None])
+async def test_options_flow_keeps_individual_profiles(
+    hass: HomeAssistant, presets
+) -> None:
+    """The options flow edits effective presets only and never resets profiles."""
+    climate = {
+        "entity_id": "climate.flow",
+        "preset_clear": "away",
+        "preset_sleep": "home",
+        "profile_sleep": {**HEAT, "temperature_unit": "°C"},
+    }
+    flow = object.__new__(OptionsFlowHandler)
+    flow.hass = hass
+    flow.area = SimpleNamespace(name="Bad")
+    flow.area_options = {"features": {"climate_control": deepcopy(climate)}}
+    flow.config_entry_options = {}
+    entity = SimpleNamespace(capabilities={"preset_modes": presets} if presets else {})
+    saved = []
+
+    async def _menu():
+        return {"type": "menu"}
+
+    flow.async_step_show_menu = _menu
+    flow.async_show_form = lambda **kwargs: saved.append(kwargs) or kwargs
+
+    with (
+        patch.object(OptionsFlowHandler, "config_entry", SimpleNamespace(options={})),
+        patch(
+            "custom_components.adaptive_areas.config_flow.entityreg_async_get",
+            return_value=SimpleNamespace(async_get=lambda _entity_id: entity),
+        ),
+    ):
+        form = await flow.async_step_feature_conf_climate_control_select_presets()
+        fields = {str(marker) for marker in form["data_schema"].schema}
+        assert ("preset_sleep" in fields) is False
+        assert ("preset_clear" in fields) is bool(presets)
+        user_input = {"climate_occupancy_threshold": 3}
+        if presets:
+            user_input["preset_clear"] = "home"
+        await flow.async_step_feature_conf_climate_control_select_presets(user_input)
+
+    result = flow.area_options["features"]["climate_control"]
+    assert result["profile_sleep"] == climate["profile_sleep"]
+    assert result["preset_sleep"] == "home"
+    assert result["preset_clear"] == ("home" if presets else "away")
+    assert result["climate_occupancy_threshold"] == 3

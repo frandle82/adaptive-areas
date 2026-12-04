@@ -12,7 +12,7 @@ Entities grouped with presence-aware automation logic.
   Groups an area's fans and switches the group on or off from an aggregate sensor and area state.
 
 * 🌡️ [Climate Control](climate-control.md)
-  Maps area states to presets on one selected climate entity.
+  Applies a climate profile (preset or individual settings) per area state to one climate entity.
 
 ## 🧱 Simple Groups
 Passive entity grouping for easier control.

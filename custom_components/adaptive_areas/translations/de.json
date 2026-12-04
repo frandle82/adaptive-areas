@@ -274,7 +274,7 @@
       },
       "feature_conf_climate_control_select_presets": {
         "title": "Funktion: Klimasteuerung > Zuweisung von Presets",
-        "description": "Klimaentität steuern, indem Bereichszustände definierten Presets zugewiesen werden. `Schlaf` hat Vorrang vor `Erweitert`, `Erweitert` vor `Belegt`. Weise einem Bereichszustand ein leeres Preset zu, um Preset-Änderungen für diesen Zustand zu deaktivieren.",
+        "description": "Klimaentität steuern, indem Bereichszustände definierten Presets zugewiesen werden. `Schlaf` hat Vorrang vor `Erweitert`, `Erweitert` vor `Belegt`. Weise einem Bereichszustand ein leeres Preset zu, um Preset-Änderungen für diesen Zustand zu deaktivieren. Geräte ohne Presets bieten hier nur die Verzögerung. Zustände mit individuellen Einstellungen oder „Keine Änderung“ werden im Adaptive-Areas-Panel bearbeitet; sie erscheinen hier nicht und bleiben unverändert.",
         "data": {
           "preset_clear": "Frei",
           "preset_occupied": "Belegt",
