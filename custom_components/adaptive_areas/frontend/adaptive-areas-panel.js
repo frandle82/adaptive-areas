@@ -309,7 +309,7 @@ details[data-env]>summary{min-height:48px;display:flex;align-items:center;font-w
 .body{padding:12px 12px 24px}
 .search{margin-left:0;flex:1 1 100%}
 .view,.diag,.monitor{padding:12px 16px}
-.cfg-sec{padding:0 12px}
+.cfg-sec{padding:0 12px;scroll-margin-top:120px}
 .lc-fn>summary{margin:0 -12px;padding:6px 12px;min-height:48px}
 .cfg-main>form{gap:8px}
 .cfg-sec .group,.cfg-sec .lc-block{padding:12px 0}

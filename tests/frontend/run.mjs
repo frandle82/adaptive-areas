@@ -2809,6 +2809,8 @@ async function configPageRegression(browser) {
   await sleep(150);
   const cp6 = await browser.evaluate(`({ nav: getComputedStyle(document.querySelector("adaptive-areas-panel .cfg-nav")).display, tabs: document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]").length, gap: Math.round(${F}.getBoundingClientRect().top - document.querySelector("adaptive-areas-panel [data-area-select]").getBoundingClientRect().bottom), overflow: document.documentElement.scrollWidth - window.innerWidth })`);
   check("CP6 on a phone the sections follow the Area selection directly; the main navigation stays", cp6.nav === "none" && cp6.tabs >= 3 && cp6.gap >= 0 && cp6.gap <= 24 && cp6.overflow <= 0, JSON.stringify(cp6));
+  const cp13 = await browser.evaluate(`(() => { window.scrollTo(0, 0); document.querySelector("adaptive-areas-panel")._goCfgSection("light"); return { head: Math.round(${sec("light")}.getBoundingClientRect().top), bar: Math.round(document.querySelector("adaptive-areas-panel .toolbar").getBoundingClientRect().bottom) }; })()`);
+  check("CP13 on a phone a section that is jumped to (validation error) starts below the sticky toolbar", cp13.head >= cp13.bar, JSON.stringify(cp13));
   const saved = await submitRetained(browser);
   check("CP7 one save sends the whole Area configuration including input from a collapsed section", saved?.clear_timeout === 13 && ["health", "light", "light_groups", "presence_hold", "climate_control"].every((k) => k in saved.features), JSON.stringify(saved));
   const OWN = ["presence_hold", "ble_trackers", "wasp_in_a_box", "fan_groups", "area_aware_media_player", "room_usage", "health", "environment"];
