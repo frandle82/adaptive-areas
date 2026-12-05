@@ -4,16 +4,17 @@
 
 ### Changed
 
-- A lamp may be used in several light groups and Areas. Saving no longer refuses it, and the dashboard no longer locks lamps that are assigned elsewhere.
+- A lamp may be used in several light groups and Areas. Saving no longer refuses it, the dashboard no longer locks lamps assigned elsewhere, and shared lamps are controlled automatically instead of being paused.
+- A shared lamp stays on while another group still needs it, when an Area becomes clear or a blocking state applies. A bright off always switches it off.
+- An automatic command of any Area is no longer treated as manual intervention by another Area.
 - Unavailable light groups and groups with unknown members are saved.
-- Groups that contain a shared lamp are still not switched automatically, until the handling of competing commands is defined.
 - The dashboard refuses a group with an excluded lamp only when the save newly adds that case; an existing case no longer blocks other changes. Creating an Area applies the same check.
 - The only other light group refusal is a newly added light entity that does not exist.
+- The light runtime status no longer has the `ownership_blocked` field.
 
 ### Fixed
 
-- An unavailable light group is no longer mistaken for a single lamp: its declared members are used for the shared lamp pause and for excluded lamps.
-- A pause that returns after it ended is logged again.
+- An unavailable light group is no longer mistaken for a single lamp: its declared members are used for shared and excluded lamps.
 - The options flow names the entity in the message about a light that does not exist.
 
 ## 1.7.0-rc.17 - 2026-12-04

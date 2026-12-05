@@ -111,13 +111,27 @@ Light groups are tied to area states:
 
 You decide which lamps a light group contains. The same physical lamp may be used in several light groups and in several Areas; saving never refuses that, and nothing is reassigned or removed automatically. The same applies when a new Area is created.
 
-> **Current limitation:** how competing automatic commands to a shared lamp are resolved is not defined yet. Until then, a light group that contains a shared lamp (the same lamp in a second individual group, also of the same Area) is **not switched automatically**, as a whole. Its other lamps pause with it. Manual control works as usual. The pause is logged and shown with the group in the dashboard, and ends as soon as the lamp is no longer shared.
+### When a shared lamp is switched
+
+No Area has priority. The same rules apply between Areas and between groups of one Area.
+
+| Automatic command | Shared lamp |
+| --- | --- |
+| On | Switched on. Automatic on sends no brightness or colour. |
+| Off because the Area is clear, or because of a blocking or no longer matching activation state | **Left on** while another group still needs it. The group's other lamps are switched off. |
+| Off because it is bright (also with a blocking state at the same time) | Switched off. Another group can switch it on again at its next presence activity or state change. |
+
+A group **still needs** a lamp while its Area is occupied, its light automation is on, its activation matches and no blocking state is active, and it would not switch the lamp off itself: it wants it on, or it makes no statement because of the brightness (for example "only when dark" in a room that is now bright), or you operated it manually. This also holds if that group never switched the lamp on itself. When the last such group no longer needs it, its own off command switches the lamp off.
+
+A command of Adaptive Areas from any Area is not a manual intervention. If **you** switch a shared lamp, every Area that contains it treats this as manual.
+
+Right after a start or reload, an Area whose presence is not yet known needs nothing, so a clear Area can switch a shared lamp off before the occupied one has evaluated.
 
 ### Groups with unknown members
 
 Unavailable lamps and groups are saved like any other. Where the members of a group are known (a loaded Home Assistant light group or the stored members of a UI light group helper) they are used also while the group is unavailable. Where they are unknown, the group is saved and controlled as configured, and nothing is assumed about its content.
 
-ZHA, Zigbee2MQTT, other MQTT and deCONZ groups report no members. Sharing a lamp through such a group is not detected, so the pause above does not apply to it and several automations can switch the lamp.
+ZHA, Zigbee2MQTT, other MQTT and deCONZ groups report no members. Sharing a lamp through such a group is not detected, so the lamp is not left on for the other side.
 
 ### What a save still refuses
 

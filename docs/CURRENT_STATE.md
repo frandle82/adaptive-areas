@@ -1,11 +1,9 @@
 # Current state
 
-## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, local, not pushed, not released)
+## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, PR #18, not released)
 
-- Saving follows the decision of 2026-12-05: shared lamps and unknown members are accepted in the options flow, the dashboard and on Area creation; the picker lock is removed.
-- **Not yet implemented:** automatic control of shared lamps. The runtime still pauses their groups. This state must not be released: saving accepts a configuration that is then not automated.
-- Blocker: the handling of competing commands is undecided ([specifications/shared-lamp-commands.md](specifications/shared-lamp-commands.md)).
-- Also open: the options flow has no excluded lamp check; groups of ZHA, MQTT and deCONZ report no members.
+- Implemented: shared lamps are saved and controlled (decision A); the former pause and the picker lock are removed. Rules: [source/features/light-groups.md](source/features/light-groups.md).
+- Open: no practical test on Home Assistant OS; groups of ZHA, MQTT and deCONZ report no members, so their sharing is not seen; during start or reload an Area with unknown presence needs nothing; the options flow has no excluded lamp check.
 
 ## Agent architecture (2026-12-04)
 

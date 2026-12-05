@@ -49,9 +49,9 @@ Check which of these functional areas a change touches. Behaviour is documented 
   3. Automatic light group membership: `overhead_lights`, `sleep_lights`, `accent_lights`,
      `task_lights`. A `light.group` entity is resolved to its physical members.
 - Sharing is detected on physical light entity ids (`helpers/light_ownership.py`).
-- Competing automatic commands are an open product decision (`docs/DECISIONS.md`). Do not
-  invent an Area priority or a last-writer-wins rule; until decided, the groups of a shared
-  lamp stay paused at runtime.
+- No Area priority. A shared lamp stays on while another group still needs it (vacancy and
+  blocker OFF); a bright OFF switches it off (`docs/DECISIONS.md`).
+- Tests with a shared light cover both sides: what is switched and what is left on.
 
 ## Commits, tests and documentation
 

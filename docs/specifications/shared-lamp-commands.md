@@ -1,9 +1,11 @@
 # Shared lamps: competing automatic commands (decision open)
 
-Status 2026-12-05. Saving accepts shared lamps (see `../DECISIONS.md`). The runtime still pauses
-every group with a shared lamp. This note records what happens without that pause and the options.
+**Decided 2026-12-05: option A**, with two refinements: a vacancy or blocker OFF leaves a needed
+lamp on; a bright OFF always switches it off. Automatic ON sends no brightness or colour, so there
+is nothing to reconcile there. Current behaviour: `../source/features/light-groups.md`. The rest of
+this note is the analysis the decision was based on (state before the implementation).
 
-## How commands are issued today
+## How commands were issued before
 
 Each light group of each Area decides on its own (`light.py`, `_run_group_command`,
 `helpers/light_transition.py`) and calls `light.turn_on`/`turn_off` for its own group. There is
@@ -47,6 +49,5 @@ Questions to decide with option A: does a bright-triggered OFF count like a vaca
 blocking state (for example sleep) of one Area switch off a lamp another Area needs; which
 brightness or colour applies when two Areas switch on with different settings.
 
-Recommendation: A, because it is the only option in which an occupied room does not go dark.
-Not implemented without a decision. The expected behaviour of option B is a design assumption
-and has not been measured.
+Recommendation given: A. The expected behaviour of option B was a design assumption and was not
+measured.

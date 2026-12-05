@@ -15,9 +15,9 @@ Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur 
 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
-- Verbindliche neue Regel in `DECISIONS.md` und `AGENTS.md`. Speichern ist auf `fix/light-ownership-validation` lokal umgesetzt, **nicht gepusht**; PR #18 auf GitHub beschreibt noch die alte Regel und darf nicht gemergt werden.
-- Blocker: Entscheidung zu konkurrierenden Befehlen (`specifications/shared-lamp-commands.md`). Danach Laufzeitpause ersetzen, Tests und Doku anpassen, pushen, PR-Text erneuern.
-- Praktische Abnahme auf HAOS steht aus.
+- Entscheidung A umgesetzt auf `fix/light-ownership-validation` (PR #18); nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- Vor dem Merge: Review und praktische Abnahme auf HAOS (zwei Areas mit gemeinsamer Lampe: Verlassen, Sperrzustand, Helligkeit, manuelles Schalten, Neustart).
+- PR #16 und #17 sind gemergt.
 
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
 
