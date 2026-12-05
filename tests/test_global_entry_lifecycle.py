@@ -45,6 +45,12 @@ from pytest_homeassistant_custom_component.common import (
     mock_restore_cache,
 )
 
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_START,
+    EVENT_HOMEASSISTANT_STARTED,
+    STATE_UNAVAILABLE,
+)
+from homeassistant.const import STATE_OFF
 from custom_components.adaptive_areas.light import lamp_priority
 from custom_components.adaptive_areas.area_config import (
     async_create_area,
@@ -2026,3 +2032,75 @@ async def test_global_entry_reload_and_reassignment_keep_a_shared_lamp(hass) -> 
     claim = lamp_priority(hass).claim(lamp)
     assert (claim.area_id, claim.waiting) == (hall.id, ()), claim
     assert hass.states.get(lamp).state == STATE_ON
+
+
+@pytest.mark.parametrize(
+    ("occupied", "unknown", "disabled", "expected"),
+    [
+        (1, None, False, STATE_ON),
+        (0, None, False, STATE_ON),
+        (None, 1, False, STATE_OFF),
+        (None, 0, False, STATE_OFF),
+        (None, None, True, STATE_OFF),
+    ],
+    ids=[
+        "office_occupied",
+        "hall_occupied",
+        "office_unknown",
+        "hall_unknown",
+        "office_group_disabled",
+    ],
+)
+@pytest.mark.parametrize("starting", [False, True], ids=["reload", "ha_start"])
+async def test_global_entry_start_with_a_lit_shared_lamp(
+    hass, occupied, unknown, disabled, expected, starting
+) -> None:
+    """One container: a needed lamp is never switched off, an unneeded one ends up off."""
+    areas = ar.async_get(hass)
+    hall = areas.async_create("Hall")
+    office = areas.async_create("Office")
+    (lamp, _spare), motions = await _devices(
+        hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
+    )
+    entry = _global_entry(
+        {
+            hall.id: _area_config(hall.id, "Hall", lamp, motions[0]),
+            office.id: _area_config(office.id, "Office", lamp, motions[1]),
+        }
+    )
+    await _setup(hass, entry)
+    await _enable(hass, _switch("hall"))
+    await _enable(hass, _switch("office"))
+    await _lux(hass, DARK_LUX)
+    if disabled:
+        registry = er.async_get(hass)
+        for group in (_group("office"), _group("office", "all_lights")):
+            registry.async_update_entity(
+                group, disabled_by=er.RegistryEntryDisabler.USER
+            )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": lamp}, blocking=True
+    )
+    for index, motion in enumerate(motions):
+        state = STATE_ON if index == occupied else "off"
+        await _motion(hass, motion, STATE_UNAVAILABLE if index == unknown else state)
+
+    calls = _record_calls(hass)
+    if starting:
+        hass.set_state(CoreState.starting)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    if starting:
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_START)
+        await hass.async_block_till_done()
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await hass.async_block_till_done()
+
+    switched_off = [c for c in calls if c[0] == "turn_off" and lamp in c[1]]
+    assert hass.states.get(lamp).state == expected, calls
+    if expected == STATE_ON:
+        assert not switched_off, calls
+    else:
+        assert lamp_priority(hass).claim(lamp) is None

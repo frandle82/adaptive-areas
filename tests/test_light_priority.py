@@ -7,6 +7,7 @@ Assistant, config entries and service events; calls and their order are checked.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 
 import pytest
@@ -476,8 +477,10 @@ async def test_a_restart_orders_restored_needs_by_area_id(hass, order) -> None:
     )
 
 
-async def test_an_initial_off_leaves_a_lamp_of_an_undecided_area(hass) -> None:
-    """B's presence is unknown at the restart: A's initial OFF does not switch."""
+async def test_an_unknown_area_without_claim_does_not_hold_the_initial_off(
+    hass,
+) -> None:
+    """B's presence is unknown and it holds no claim: A's confirmed vacancy decides."""
     entries = rt._shared()
 
     async def _restart_with_unknown_b(hass_: HomeAssistant) -> None:
@@ -496,9 +499,9 @@ async def test_an_initial_off_leaves_a_lamp_of_an_undecided_area(hass) -> None:
     per = await rt._run(
         hass,
         entries,
-        [rt._dark, _restart_with_unknown_b, rt._expect(STATE_ON), _claim(None)],
+        [rt._dark, _restart_with_unknown_b, rt._expect(STATE_OFF), _claim(None)],
     )
-    assert "turn_off" not in _lamp_calls(per[1])
+    assert "turn_off" in _lamp_calls(per[1])
 
 
 async def test_a_failed_on_acquires_no_priority(hass, monkeypatch) -> None:
@@ -582,8 +585,19 @@ async def test_nested_native_groups_cannot_bypass_the_priority(hass, nested) -> 
         assert LIGHT_B in targets
 
 
-async def test_two_groups_of_one_area_send_one_call(hass) -> None:
-    """Overhead and sleep of one Area share the lamp: one ON, one claim."""
+async def test_two_groups_of_one_area_send_one_call(hass, monkeypatch) -> None:
+    """Overhead and sleep of one Area share the lamp: one ON, one claim.
+
+    The lamp answers slowly, so the second group decides while the first call runs.
+    """
+    original = MockLight.async_turn_on
+
+    async def _slow_on(self, **kwargs):
+        for _ in range(20):
+            await asyncio.sleep(0)
+        await original(self, **kwargs)
+
+    monkeypatch.setattr(MockLight, "async_turn_on", _slow_on)
     entries = {
         "a": rt._area_entry("a", [LIGHT], [LIGHT]),
         "b": rt._area_entry("b", [LIGHT_B], [LIGHT_B]),

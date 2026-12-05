@@ -13,7 +13,8 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
 )
-from homeassistant.core import callback
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import CoreState, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -51,7 +52,6 @@ from custom_components.adaptive_areas.helpers.brightness import BrightnessState
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     excluded_members_by_group,
-    light_group_configs_of_entry,
     physical_lamps,
 )
 from custom_components.adaptive_areas.helpers.light_priority import LampPriority
@@ -90,6 +90,13 @@ _LAMP_PRIORITY = f"{DOMAIN}_lamp_priority"
 
 def _active_groups(hass) -> set:
     return hass.data.setdefault(_ACTIVE_GROUPS, set())
+
+
+@callback
+def _async_check_withheld(hass) -> None:
+    """Let every group whose OFF waited for a decided ON look again."""
+    for group in list(_active_groups(hass)):
+        group.async_check_withheld_off()
 
 
 def lamp_priority(hass) -> LampPriority:
@@ -361,6 +368,9 @@ class AreaLightGroup(AdaptiveLightGroup):
     _decision_previous: AreaState | None = None
     _decision_seq: int = 0
     _initial_done: bool = False
+    _restored_decision: bool = False
+    _withheld_off: bool = False
+    _switching_on: frozenset = frozenset()
     _pending_action: str | None = None
     _failed_action: str | None = None
 
@@ -683,34 +693,41 @@ class AreaLightGroup(AdaptiveLightGroup):
             and self.area.is_occupied()
         )
 
-    def _command_targets(self, turn_on: bool, trigger: str) -> tuple[list[str], bool]:
+    def _command_targets(self, turn_on: bool) -> tuple[list[str], bool]:
         """Return (targets of an automatic command, whether lamps are left out).
 
-        ON leaves out lamps another Area has priority for. OFF releases this group's need
+        ON leaves out lamps another Area has priority for, and lamps another group is
+        switching on right now, so one lamp gets one call. OFF releases this group's need
         and leaves out lamps any group still needs. Both leave out lamps another group
         holds after a manual action. With lamps left out, the remaining physical lamps are
         switched instead of the group.
+
+        An OFF also waits for an ON that another group has already decided but not yet
+        executed. That is no claim, so such an OFF is marked and looked at again when the
+        ON is over. A group that is only configured holds nothing.
         """
         priority = lamp_priority(self.hass)
         own = physical_lamps(self.hass, self._entity_ids)
         others = [group for group in _active_groups(self.hass) if group is not self]
+        for group in others:
+            group._refresh_need()
         held: set[str] = set()
         if turn_on:
             owners = priority.owners()
             held |= {
                 lamp for lamp in own if owners.get(lamp) not in (None, self.area.id)
             }
+            for group in others:
+                held |= group._switching_on
         else:
-            for group in (self, *others):
-                group._refresh_need()
             priority.release(self.need_key)
             held |= own & priority.owners().keys()
+            pending: set[str] = set()
             for group in others:
-                # An ON that is already decided counts like a registered need.
                 if group._pending_action == TransitionAction.TURN_ON.value:
-                    held |= physical_lamps(self.hass, group._entity_ids)
-            if trigger == "initial":
-                held |= self._undetermined_lamps()
+                    pending |= physical_lamps(self.hass, group._entity_ids)
+            self._withheld_off = bool(own & pending)
+            held |= pending
         for group in others:
             if group._manually_held():
                 held |= physical_lamps(self.hass, group._entity_ids)
@@ -718,27 +735,25 @@ class AreaLightGroup(AdaptiveLightGroup):
             return [self.entity_id], False
         return sorted(own - held), True
 
-    def _undetermined_lamps(self) -> set[str]:
-        """Return lamps of other Areas' groups that have not decided since start or reload.
+    def _startup_over(self) -> bool:
+        """Whether Home Assistant is running and this group's entry is set up."""
+        hass = self.area.hass
+        return (
+            hass.state is CoreState.running
+            and self.area.hass_config.state is ConfigEntryState.LOADED
+        )
 
-        An initial OFF leaves them alone: an unknown presence is no vacancy, and the order
-        in which Areas are set up must not decide.
-        """
-        decided = {
-            group.need_key for group in _active_groups(self.hass) if group._initial_done
-        }
-        configured: list[str] = []
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if entry.disabled_by:
-                continue
-            for area_key, groups in light_group_configs_of_entry(entry).items():
-                area_id = area_key.split("/", 1)[-1]
-                if area_id == self.area.id:
-                    continue
-                for category in LIGHT_GROUP_CATEGORIES:
-                    if (area_id, category) not in decided:
-                        configured.extend(groups.get(category) or [])
-        return set(physical_lamps(self.hass, configured))
+    @callback
+    def async_check_withheld_off(self) -> None:
+        """Send a waiting OFF if the current state still asks for it."""
+        if not self._withheld_off or not self._active:
+            return
+        self._withheld_off = False
+        if not self.is_control_enabled() or self.manual_override:
+            return
+        decision = initial_decision(self._group_config(), self._current_area_state())
+        if decision.action is TransitionAction.TURN_OFF:
+            self._async_schedule_command(decision.action, "release_check")
 
     def _all_target_lights_on(self) -> bool:
         """Only skip activation when every member is actually on."""
@@ -828,6 +843,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         current = self._current_area_state()
         decision = initial_decision(self._group_config(), current)
         missing = self._missing_initial_input(decision)
+        self._restored_decision = not self._startup_over()
         if missing is not None:
             reason_codes = ["initial_pending", missing]
             if not self._is_last_group_trace(reason_codes):
@@ -931,6 +947,9 @@ class AreaLightGroup(AdaptiveLightGroup):
         finally:
             if self._pending_action == action.value:
                 self._pending_action = None
+            if action is TransitionAction.TURN_ON:
+                # Executed, failed or dropped: OFFs that waited for it look again.
+                self.hass.loop.call_soon(_async_check_withheld, self.hass)
 
     async def _run_group_command(self, action, seq: int, trigger: str) -> None:
         """Send at most one automatic call for one decision; a failure is never retried.
@@ -976,8 +995,13 @@ class AreaLightGroup(AdaptiveLightGroup):
             return
         newly_needed = False
         if turn_on and self.category != LightGroupCategory.ALL:
+            if releases_need(self._group_config(), self._current_area_state()):
+                # The state that asked for light is gone: no call and no claim.
+                trace("skipped", "stale_decision")
+                return
             newly_needed = lamp_priority(self.hass).request(
-                self.need_key, restored=trigger == "initial"
+                self.need_key,
+                restored=trigger == "initial" and self._restored_decision,
             )
         if turn_on and self._all_target_lights_on():
             trace("skipped", "already_on")
@@ -986,7 +1010,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             # Already off (for example switched off by the user): an OFF is not needed.
             trace("skipped", "already_off")
             return
-        targets, held_back = self._command_targets(turn_on, trigger)
+        targets, held_back = self._command_targets(turn_on)
         if held_back:
             wanted = STATE_OFF if turn_on else STATE_ON
             if not any(self.hass.states.is_state(item, wanted) for item in targets):
@@ -999,6 +1023,10 @@ class AreaLightGroup(AdaptiveLightGroup):
             target=self.entity_id,
             group=str(self.category),
         )
+        if turn_on:
+            # Set before anything is awaited: other groups see which lamps are served.
+            lamps = targets if held_back else self._entity_ids
+            self._switching_on = physical_lamps(self.hass, lamps)
         try:
             await self.hass.services.async_call(
                 LIGHT_DOMAIN,
@@ -1024,6 +1052,9 @@ class AreaLightGroup(AdaptiveLightGroup):
             trace("failed", "action_failed", type(err).__name__)
             self.logger.warning("%s: automatic %s failed: %s", self.name, service, err)
             return
+        finally:
+            if turn_on:
+                self._switching_on = frozenset()
         self._failed_action = None
         trace("executed", "held_by_other_group" if held_back else "action_executed")
 
