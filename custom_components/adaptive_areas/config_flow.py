@@ -224,13 +224,10 @@ from custom_components.adaptive_areas.helpers.sources import (
 )
 from custom_components.adaptive_areas.area_config import illuminance_sensor_error
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    light_group_ownership_problem,
+    LIGHT_SAVE_ERRORS,
+    light_group_save_problem,
 )
 from custom_components.adaptive_areas.migration import is_global_entry
-from custom_components.adaptive_areas.helpers.light_ownership import (
-    LIGHT_OWNERSHIP_ERRORS,
-    OWNERSHIP_CONFLICT_ERRORS,
-)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -648,8 +645,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
     """Handle a option flow for Adaptive Lighting."""
 
     area: AdaptiveArea
-    # Placeholders of the last light ownership conflict (lamp, owning group, owning area).
-    _ownership_placeholders: dict[str, str] | None = None
+    # Placeholders of the last refused light group save (the light).
+    _light_save_placeholders: dict[str, str] | None = None
 
     def __init__(self):
         """Initialize options flow."""
@@ -1397,9 +1394,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                         [vol.Invalid("activation is blocked", path=[blockers_key])]
                     )
 
-            ownership = self._light_ownership_error(raw_input)
-            if ownership is not None:
-                key, message = ownership
+            problem = self._light_save_error(raw_input)
+            if problem is not None:
+                key, message = problem
                 raise vol.MultipleInvalid([vol.Invalid(message, path=[key])])
 
             return LIGHT_GROUP_FEATURE_SCHEMA(raw_input)
@@ -2008,19 +2005,19 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    def _light_ownership_error(self, raw_input):
-        """Return (group key, error key) if the saved light groups would break ownership.
+    def _light_save_error(self, raw_input):
+        """Return (group key, error key) if these light groups cannot be saved.
 
-        Shared check with the panel save path (light_group_ownership_problem). Nothing is
+        Shared check with the panel save path (light_group_save_problem). Nothing is
         changed here; the caller refuses the save.
         """
         own_key = f"{self.config_entry.entry_id}/{self.area.id}"
-        self._ownership_placeholders = None
-        problem = light_group_ownership_problem(self.hass, own_key, raw_input)
+        self._light_save_placeholders = None
+        problem = light_group_save_problem(self.hass, own_key, raw_input)
         if problem is None:
             return None
         key, error, details = problem
-        self._ownership_placeholders = details
+        self._light_save_placeholders = details
         return key, error
 
     async def do_feature_config(
@@ -2063,7 +2060,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 errors = {
                     str(error.path[0]): (
                         str(error.msg)
-                        if str(error.msg) in LIGHT_OWNERSHIP_ERRORS
+                        if str(error.msg) in LIGHT_SAVE_ERRORS
                         else "malformed_input"
                     )
                     for error in validation.errors
@@ -2125,8 +2122,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             ),
             errors=errors,
             description_placeholders=(
-                self._ownership_placeholders
-                if any(error in OWNERSHIP_CONFLICT_ERRORS for error in errors.values())
+                self._light_save_placeholders
+                if any(error in LIGHT_SAVE_ERRORS for error in errors.values())
                 else None
             ),
         )

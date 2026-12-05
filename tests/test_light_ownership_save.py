@@ -1,4 +1,4 @@
-"""Panel save path and runtime check for light ownership inside the GlobalEntry (real HA)."""
+"""Panel save path and runtime check for shared lamps in the GlobalEntry (real HA)."""
 
 from __future__ import annotations
 
@@ -57,10 +57,10 @@ def _light_groups(entry: MockConfigEntry, area_id: str) -> dict:
     return cfg.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS, {})
 
 
-async def test_panel_save_refuses_a_light_of_another_area_and_keeps_the_config(
+async def test_panel_save_accepts_a_light_of_another_area(
     hass: HomeAssistant,
 ) -> None:
-    """Living room cannot take the kitchen's overhead lamp: refused, nothing stored."""
+    """Living room may use the kitchen's overhead lamp; the kitchen stays unchanged."""
     container = _container(
         {
             KITCHEN: _area(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
@@ -71,8 +71,7 @@ async def test_panel_save_refuses_a_light_of_another_area_and_keeps_the_config(
         hass, [container], areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
     )
     try:
-        before = dict(container.options[CONF_AREAS][LIVING])
-        details: dict = {}
+        before = dict(container.options[CONF_AREAS][KITCHEN])
         errors = await async_update_area(
             hass,
             LIVING,
@@ -81,11 +80,10 @@ async def test_panel_save_refuses_a_light_of_another_area_and_keeps_the_config(
                     CONF_FEATURE_LIGHT_GROUPS: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
                 }
             },
-            details,
         )
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"}
-        assert details == {CONF_OVERHEAD_LIGHTS: {"light": LIGHT_A, "area": KITCHEN}}
-        assert dict(container.options[CONF_AREAS][LIVING]) == before
+        assert errors == {}
+        assert _light_groups(container, LIVING)[CONF_OVERHEAD_LIGHTS] == [LIGHT_A]
+        assert dict(container.options[CONF_AREAS][KITCHEN]) == before
     finally:
         await shutdown_integration(hass, [container])
 
@@ -119,14 +117,13 @@ async def test_panel_save_accepts_distinct_lights_across_areas(
         await shutdown_integration(hass, [container])
 
 
-async def test_panel_save_refuses_a_second_group_of_the_same_area(
+async def test_panel_save_accepts_a_second_group_of_the_same_area(
     hass: HomeAssistant,
 ) -> None:
-    """Overhead and sleep of one Area on the same lamp: refused, names the other group."""
+    """Overhead and sleep of one Area may hold the same lamp."""
     container = _container({KITCHEN: _area(MockAreaIds.KITCHEN, {})})
     await init_integration(hass, [container], areas=[MockAreaIds.KITCHEN])
     try:
-        details: dict = {}
         errors = await async_update_area(
             hass,
             KITCHEN,
@@ -138,11 +135,9 @@ async def test_panel_save_refuses_a_second_group_of_the_same_area(
                     }
                 }
             },
-            details,
         )
-        assert errors == {CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_sleep"}
-        assert details[CONF_OVERHEAD_LIGHTS]["light"] == LIGHT_A
-        assert _light_groups(container, KITCHEN) == {}
+        assert errors == {}
+        assert _light_groups(container, KITCHEN)[CONF_SLEEP_LIGHTS] == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -150,7 +145,7 @@ async def test_panel_save_refuses_a_second_group_of_the_same_area(
 async def test_runtime_check_sees_stored_areas_of_the_global_entry(
     hass: HomeAssistant,
 ) -> None:
-    """A stored conflict between two Areas of the GlobalEntry is a runtime conflict."""
+    """A lamp shared by two Areas of the GlobalEntry is found at runtime."""
     container = _container(
         {
             KITCHEN: _area(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
@@ -170,7 +165,7 @@ async def test_runtime_check_sees_stored_areas_of_the_global_entry(
 async def test_panel_save_refuses_a_light_home_assistant_does_not_know(
     hass: HomeAssistant,
 ) -> None:
-    """Ownership cannot be verified for an unknown lamp: the light group save is refused."""
+    """An entity that does not exist cannot be newly added."""
     container = _container({KITCHEN: _area(MockAreaIds.KITCHEN, {})})
     await init_integration(hass, [container], areas=[MockAreaIds.KITCHEN])
     try:

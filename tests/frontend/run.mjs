@@ -2331,7 +2331,7 @@ async function regression(browser) {
   const overflow = await browser.evaluate(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
   check("R12 no horizontal overflow at 320 px", overflow <= 0, `overflow=${overflow}`);
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  // S-series: one lamp, one individual light group (dashboard picker lock, step 4)
+  // S-series: a lamp may be used in several light groups and Areas (no picker lock)
   const lockStates = { ...states,
     "light.ceiling": { state: "on", attributes: { friendly_name: "Ceiling" } },
     "light.bed": { state: "off", attributes: { friendly_name: "Bed" } },
@@ -2348,7 +2348,7 @@ async function regression(browser) {
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form] [data-light]") !== null`);
   const pickerOption = (picker, id) => `(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const pk = f.querySelector('aa-entity-picker[name="light_group:${picker}_lights"]'); pk._open = true; pk._query = ""; pk._render(); const o = [...pk.shadowRoot.querySelectorAll('[role="option"]')].find((x) => x.querySelector(".option-id")?.textContent === "${id}"); return o ? { blocked: o.dataset.blocked === "true", owner: o.querySelector(".option-blocked")?.textContent || "", ariaDisabled: o.getAttribute("aria-disabled") } : null; })()`;
   const s1 = await browser.evaluate(pickerOption("accent", "light.ceiling"));
-  check("S1 a lamp of the overhead group is locked in accent and names its group", s1?.blocked === true && s1?.ariaDisabled === "true" && s1?.owner === "Already assigned: Ceiling lights", JSON.stringify(s1));
+  check("S1 a lamp of the overhead group is selectable in accent", s1 && s1.blocked === false && s1.ariaDisabled !== "true" && s1.owner === "", JSON.stringify(s1));
   const s2 = await browser.evaluate(pickerOption("overhead", "light.ceiling"));
   check("S2 the group's own lamp stays selectable in its own group", s2 && s2.blocked === false, JSON.stringify(s2));
   const s3 = await browser.evaluate(pickerOption("accent", "light.desk"));
@@ -2357,36 +2357,31 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const pk = f.querySelector('aa-entity-picker[name="light_group:overhead_lights"]'); const input = document.createElement("input"); input.type = "hidden"; input.name = "light_group:overhead_lights"; input.value = "light.desk"; pk.appendChild(input); return true; })()`);
   const s4 = await browser.evaluate(pickerOption("accent", "light.desk"));
   const s5 = await browser.evaluate(pickerOption("accent", "light.group_wall"));
-  check("S4 an unsaved selection locks the lamp at once in other groups", s4?.blocked === true, JSON.stringify(s4));
-  check("S5 a group that contains the selected lamp is locked too (nested)", s5?.blocked === true && s5?.owner === "Already assigned: Ceiling lights", JSON.stringify(s5));
+  check("S4 an unsaved selection does not lock the lamp in other groups", s4 && s4.blocked === false, JSON.stringify(s4));
+  check("S5 a group that contains the selected lamp is selectable too (nested)", s5 && s5.blocked === false, JSON.stringify(s5));
   // cancelling changes nothing that is stored
   const s6 = await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate || null`);
   check("S6 unsaved selections do not change the stored configuration", s6 === null, JSON.stringify(s6));
   // releasing the unsaved selection frees the lamp again
   await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const pk = f.querySelector('aa-entity-picker[name="light_group:overhead_lights"]'); pk.querySelectorAll('input[type="hidden"][value="light.desk"]').forEach((i) => i.remove()); return true; })()`);
   const s7 = await browser.evaluate(pickerOption("accent", "light.desk"));
-  check("S7 removing the selection frees the lamp again", s7 && s7.blocked === false, JSON.stringify(s7));
-  // a blocked option is not selectable by click
+  check("S7 removing the selection keeps the lamp selectable", s7 && s7.blocked === false, JSON.stringify(s7));
+  // a lamp of another group can be added
   const s8 = await browser.evaluate(`(() => { const f = document.querySelector("adaptive-areas-panel form[data-area-form]"); const pk = f.querySelector('aa-entity-picker[name="light_group:accent_lights"]'); pk._toggle("light.ceiling"); return pk.selected.length; })()`);
-  check("S8 a locked lamp cannot be added by activation", s8 === 0, String(s8));
+  check("S8 a lamp of another group can be added by activation", s8 === 1, String(s8));
   // another Area's assignment is taken into account
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas.push({ id: "living_room", name: "Living room", options: { features: { light_groups: { overhead_lights: ["light.sofa"] } } } }); document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   const s9 = await browser.evaluate(pickerOption("accent", "light.sofa"));
-  check("S9 an assignment in another Area locks the lamp and names that Area", s9?.blocked === true && s9?.owner.includes("Living room"), JSON.stringify(s9));
-  // EM-series: localized ownership messages in the panel (German and English), rejected save
-  const E_GROUPS = { overhead: ["Deckenleuchten", "Ceiling lights"], sleep: ["Schlaflichter", "Sleep lights"], accent: ["Akzentlichter", "Accent lights"], task: ["Arbeitslichter", "Task lights"] };
+  check("S9 an assignment in another Area does not lock the lamp", s9 && s9.blocked === false && s9.owner === "", JSON.stringify(s9));
+  // EM-series: localized light messages in the panel (German and English), rejected save
   await browser.evaluate(mountCode({ admin: true, language: "de", states: lockStates }));
   await waitFor(browser, `${text()}.includes("Verbunden")`);
-  for (const [group, [de]] of Object.entries(E_GROUPS)) {
-    const msg = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errorText("light_ownership_conflict_${group}", { light: "light.ceiling", area: "Küche" })`);
-    check(`EM1 German ${group} message names the lamp, the Area and the localized group`, msg.includes("light.ceiling") && msg.includes("Küche") && msg.includes(de) && !msg.includes("{") && !msg.includes("_lights"), msg);
-  }
+  const deMsg = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errorText("light_entity_unknown", { light: "light.ceiling" })`);
+  check("EM1 German message names the entity", deMsg.includes("light.ceiling") && deMsg.includes("gibt es") && !deMsg.includes("{"), deMsg);
   await browser.evaluate(mountCode({ admin: true, language: "en", states: lockStates }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  for (const [group, [, en]] of Object.entries(E_GROUPS)) {
-    const msg = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errorText("light_ownership_conflict_${group}", { light: "light.sofa", area: "Living room" })`);
-    check(`EM2 English ${group} message names the lamp, the Area and the localized group`, msg.includes("light.sofa") && msg.includes("Living room") && msg.includes(en) && !msg.includes("{") && !msg.includes("German"), msg);
-  }
+  const enMsg = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errorText("light_entity_unknown", { light: "light.sofa" })`);
+  check("EM2 English message names the entity", enMsg.includes("light.sofa") && enMsg.includes("does not exist") && !enMsg.includes("{"), enMsg);
   const unknownCode = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errorText("no_such_code", {})`);
   check("EM3 an unknown error code is shown as the code, not as an empty text", unknownCode === "no_such_code", String(unknownCode));
   // rejected save: the server refuses, the form shows the localized text, the stored configuration stays unchanged
@@ -2395,10 +2390,10 @@ async function regression(browser) {
   await browser.evaluate(selectArea("kitchen"));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel form[data-area-form]") !== null`);
   const eBefore = await browser.evaluate(`JSON.stringify(document.querySelector("adaptive-areas-panel")._data.config.areas)`);
-  await browser.evaluate(`(() => { const h = window.__h.hass; window.__eorig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { overhead_lights: "light_ownership_conflict_sleep" }, details: { overhead_lights: { light: "light.ceiling", area: "Living room" } } }) : window.__eorig(msg); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
+  await browser.evaluate(`(() => { const h = window.__h.hass; window.__eorig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/update_area" ? Promise.resolve({ ok: false, errors: { overhead_lights: "light_entity_unknown" }, details: { overhead_lights: { light: "light.ceiling", area: "" } } }) : window.__eorig(msg); document.querySelector("adaptive-areas-panel form[data-area-form]").requestSubmit(); return true; })()`);
   await sleep(250);
   const eForm = await browser.evaluate(`document.querySelector("adaptive-areas-panel")._errors.form || ""`);
-  check("EM4 a rejected save shows the localized ownership text with lamp and Area", eForm.includes("light.ceiling") && eForm.includes("Living room") && eForm.includes("Sleep lights") && !eForm.includes("{"), eForm);
+  check("EM4 a rejected save shows the localized text with the entity", eForm.includes("light.ceiling") && eForm.includes("does not exist") && !eForm.includes("{"), eForm);
   const eAfter = await browser.evaluate(`JSON.stringify(document.querySelector("adaptive-areas-panel")._data.config.areas)`);
   check("EM5 a rejected save leaves the stored configuration unchanged", eAfter === eBefore);
   await browser.evaluate(`(() => { window.__h.hass.callWS = window.__eorig; document.querySelector("adaptive-areas-panel [data-cancel]")?.click(); return true; })()`);

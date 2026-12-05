@@ -1,4 +1,8 @@
-"""Unique light ownership: a physical light is a controllable group member of one Area only.
+"""Light group membership: resolve configured entries to physical lamps and find shared ones.
+
+A physical light may belong to several Areas and groups. Which lamps are shared is needed to
+pause their automatic control while competing commands are undefined (see
+light_ownership_runtime.py).
 
 Three layers are kept apart and must never be treated as identical:
 
@@ -14,7 +18,7 @@ as targets). It is pure: it reads a configuration snapshot and changes nothing.
 
 from __future__ import annotations
 
-from collections import Counter, deque
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
@@ -36,7 +40,7 @@ LIGHT_PREFIX = "light."
 
 @dataclass(frozen=True, slots=True)
 class OwnershipConflict:
-    """One physical light that is a controllable group member of several Areas."""
+    """One physical light that is a controllable group member in several places."""
 
     light: str
     areas: tuple[str, ...]
@@ -95,9 +99,8 @@ def group_units(
 ) -> dict[str, dict[str, object]]:
     """Split every Area configuration into its individual light groups.
 
-    The unit of ownership is one individually configured light group (overhead, sleep, accent,
-    task). A physical light may belong to one such group only, within an Area and across
-    Areas. Keys are "<area key>#<group key>"; the ALL group is never a unit (it is derived).
+    A place is one individually configured light group (overhead, sleep, accent, task).
+    Keys are "<area key>#<group key>"; the ALL group is never a unit (it is derived).
     """
     units: dict[str, dict[str, object]] = {}
     for area_key, config in areas.items():
@@ -111,7 +114,7 @@ def find_ownership_conflicts(
     areas: Mapping[str, Mapping[str, object]],
     group_members: Mapping[str, Iterable[str]] | None = None,
 ) -> list[OwnershipConflict]:
-    """Return every physical light that is a controllable member of more than one Area.
+    """Return every physical light that is a controllable member of more than one key.
 
     `areas` maps an Area key (for example "<entry_id>/<area_id>") to its configuration
     snapshot. Keys are compared as given; the result is sorted and deterministic.
@@ -128,59 +131,13 @@ def find_ownership_conflicts(
     ]
 
 
-def _places_per_area(units: Iterable[str]) -> Counter[str]:
-    """Count the groups per Area in unit keys "<area key>#<group key>"."""
-    return Counter(unit.rsplit("#", 1)[0] for unit in units)
-
-
-def new_ownership_conflicts(
-    before: Mapping[str, Mapping[str, object]],
-    after: Mapping[str, Mapping[str, object]],
-    group_members: Mapping[str, Iterable[str]] | None = None,
-) -> list[OwnershipConflict]:
-    """Return the conflicts of `after` that are new or worse than in `before`.
-
-    The end state counts. A shared lamp is worse off when a further Area controls it, or an
-    Area controls it through more groups than before. Moving it to another group of the
-    same Area is neutral. Unchanged, reduced and removed conflicts are not returned. Both
-    snapshots are resolved with the same `group_members`.
-    """
-    held = {
-        conflict.light: _places_per_area(conflict.areas)
-        for conflict in find_ownership_conflicts(before, group_members)
-    }
-    return [
-        conflict
-        for conflict in find_ownership_conflicts(after, group_members)
-        if not _places_per_area(conflict.areas) <= held.get(conflict.light, Counter())
-    ]
-
-
 def describe(conflicts: Iterable[OwnershipConflict]) -> list[str]:
     """Human-readable diagnosis lines (no personal data, entity and area ids only)."""
     return [
-        f"{c.light} is a controllable group member of {', '.join(c.areas)}; "
-        "a light may belong to one Area only."
+        f"{c.light} is shared by {', '.join(c.areas)}; its groups are not controlled "
+        "automatically until the behaviour for competing commands is defined."
         for c in conflicts
     ]
-
-
-def ownership_conflict_error(owner_group: str) -> str:
-    """Error key for a conflict, named after the individual group that already holds the lamp.
-
-    The translated message names the group (e.g. "Schlaflichter") directly, so no English
-    internal key ever reaches a user-facing text.
-    """
-    return f"light_ownership_conflict_{owner_group.removesuffix('_lights')}"
-
-
-OWNERSHIP_CONFLICT_ERRORS = frozenset(
-    ownership_conflict_error(key) for key in GROUP_MEMBER_KEYS
-)
-
-LIGHT_OWNERSHIP_ERRORS = OWNERSHIP_CONFLICT_ERRORS | frozenset(
-    {"light_group_unresolved", "light_entity_unknown"}
-)
 
 
 def resolve_group_tree(

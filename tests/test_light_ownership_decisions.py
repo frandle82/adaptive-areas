@@ -1,8 +1,8 @@
-"""Light ownership product decisions for PR #18: allowed and forbidden saves.
+"""Product decisions of 2026-12-05: the user's light configuration is authoritative.
 
-NEGATIVE / SAFETY TESTS: every shared lamp here is an invalid configuration on purpose.
-
-Top safety rule: two Areas must never control one physical lamp automatically.
+Shared lamps and unknown group members never refuse a save. Known excluded lamps are only
+refused when a save newly reaches them. Competing automatic commands are undecided; the
+groups of a shared lamp stay paused until then.
 """
 
 from __future__ import annotations
@@ -30,9 +30,6 @@ from custom_components.adaptive_areas.const import (
     CONF_TASK_LIGHTS,
 )
 from custom_components.adaptive_areas.helpers import light_ownership_runtime as runtime
-from custom_components.adaptive_areas.helpers.light_ownership import (
-    new_ownership_conflicts,
-)
 from tests.const import MockAreaIds
 from tests.helpers import init_integration, shutdown_integration
 from tests.test_area_crud import _call
@@ -52,9 +49,6 @@ from tests.test_light_ownership_options import _entry, _flow
 from tests.test_light_ownership_save import _light_groups
 
 pytestmark = pytest.mark.usefixtures("entities_light_two")
-
-CONFLICT = "light_ownership_conflict_overhead"
-UNRESOLVED = "light_group_unresolved"
 
 
 def _registered(
@@ -101,67 +95,110 @@ async def _unavailable(hass: HomeAssistant, *entity_ids: str) -> None:
     await hass.async_block_till_done()
 
 
-# Unreadable state, membership provable ---------------------------------------------
+# Shared lamps -------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("unload_helper", [False, True], ids=["loaded", "unloaded"])
-async def test_declared_members_decide_while_a_group_is_unavailable(
-    hass, unload_helper
-) -> None:
-    """A foreign lamp is provably free, a member of the group is a provable conflict."""
+@pytest.mark.parametrize(
+    "groups",
+    [
+        {CONF_OVERHEAD_LIGHTS: [LIGHT_A]},
+        {CONF_OVERHEAD_LIGHTS: [], CONF_TASK_LIGHTS: [LIGHT_A]},
+        {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_TASK_LIGHTS: [LIGHT_A]},
+        {CONF_SLEEP_LIGHTS: [LIGHT_A, LIGHT_B], CONF_TASK_LIGHTS: [LIGHT_A]},
+    ],
+    ids=["kept", "moved", "extra_group", "two_groups_and_more"],
+)
+@pytest.mark.parametrize("shared", [False, True], ids=["free", "shared"])
+async def test_an_area_can_be_regrouped_in_one_save(hass, groups, shared) -> None:
+    """Moving and adding group memberships needs no intermediate save."""
+    container = await _setup(
+        hass,
+        {
+            MockAreaIds.KITCHEN: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]},
+            MockAreaIds.LIVING_ROOM: (
+                {CONF_OVERHEAD_LIGHTS: [LIGHT_A]} if shared else {}
+            ),
+        },
+    )
+    try:
+        assert (await _save(hass, KITCHEN, groups))[0] == {}
+        stored = _light_groups(container, KITCHEN)
+        assert {key: stored[key] for key in groups} == groups
+    finally:
+        await shutdown_integration(hass, [container])
+
+
+async def test_declared_members_are_still_recognised_while_unavailable(hass) -> None:
+    """Resolution stays useful: sharing through an unavailable helper is known."""
     container = await _kitchen_and_living(hass, [])
     group = await _native_group(hass, "native_a", [LIGHT_A])
     try:
         assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: [group]}))[0] == {}
         await _unavailable(hass, LIGHT_A)
-        if unload_helper:
-            # Only the stored helper options still know the members.
-            helper = hass.config_entries.async_entries("group")[0]
-            assert await hass.config_entries.async_unload(helper.entry_id)
-            await hass.async_block_till_done()
-            assert hass.data[DATA_COMPONENT].get_entity(group) is None
-        assert "entity_id" not in hass.states.get(group).attributes
+        helper = hass.config_entries.async_entries("group")[0]
+        assert await hass.config_entries.async_unload(helper.entry_id)
+        await hass.async_block_till_done()
+        assert hass.data[DATA_COMPONENT].get_entity(group) is None
 
-        errors, details = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: CONFLICT}
-        assert details[CONF_OVERHEAD_LIGHTS] == {"light": LIGHT_A, "area": KITCHEN}
-        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_B]}))[0] == {}
-    finally:
-        await shutdown_integration(hass, [container])
-
-
-async def test_runtime_blocks_a_lamp_shared_through_an_unavailable_group(hass) -> None:
-    """A stored hidden conflict is blocked although the group state has no members."""
-    container = await _setup(
-        hass, {MockAreaIds.KITCHEN: {}, MockAreaIds.LIVING_ROOM: {}}
-    )
-    group = await _native_group(hass, "native_a", [LIGHT_A])
-    areas = dict(container.options[CONF_AREAS])
-    for area_id, lamp in ((KITCHEN, group), (LIVING, LIGHT_A)):
-        areas[area_id] = {
-            **areas[area_id],
-            CONF_ENABLED_FEATURES: {
-                CONF_FEATURE_LIGHT_GROUPS: {CONF_OVERHEAD_LIGHTS: [lamp]}
-            },
-        }
-    await _unavailable(hass, LIGHT_A)
-    try:
-        with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
-            hass.config_entries.async_update_entry(
-                container, options={**container.options, CONF_AREAS: areas}
-            )
-            await hass.async_block_till_done()
+        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
         assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
         assert runtime.group_is_blocked(hass, group, [group])
     finally:
         await shutdown_integration(hass, [container])
 
 
-# Membership not determinable --------------------------------------------------------
+async def test_removing_the_sharing_lifts_the_pause_after_reload(hass) -> None:
+    """Share, reload, then take the lamp out of one Area again."""
+    container = await _kitchen_and_living(hass, [LIGHT_A])
+    try:
+        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
+        assert await hass.config_entries.async_reload(container.entry_id)
+        await hass.async_block_till_done()
+        assert runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A])
+
+        areas = dict(container.options[CONF_AREAS])
+        areas.pop(LIVING)
+        hass.config_entries.async_update_entry(
+            container, options={**container.options, CONF_AREAS: areas}
+        )
+        await hass.async_block_till_done()
+        assert not runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A])
+        assert _light_groups(container, KITCHEN)[CONF_OVERHEAD_LIGHTS] == [LIGHT_A]
+    finally:
+        await shutdown_integration(hass, [container])
 
 
-async def test_unknown_membership_elsewhere_keeps_other_changes_possible(hass) -> None:
-    """Edits, unchanged re-saves, moves and removals work; additions do not."""
+# Unknown membership -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("create", [True, False], ids=["create", "update"])
+async def test_a_group_with_unknown_members_is_saved(hass, create) -> None:
+    """Creating and editing accept a group whose members nobody can tell."""
+    ghost = _ghost_group(hass)
+    container = await _kitchen_and_living(hass, [LIGHT_A])
+    hass.states.async_set(ghost, "unavailable")
+    ar.async_get(hass).async_create("Office")
+    updates = {
+        CONF_ENABLED_FEATURES: {
+            CONF_FEATURE_LIGHT_GROUPS: {CONF_OVERHEAD_LIGHTS: [ghost, LIGHT_A]}
+        }
+    }
+    try:
+        with patch(
+            "custom_components.adaptive_areas.area_config.async_wait_for_entry_reload",
+            new_callable=AsyncMock,
+        ):
+            if create:
+                _created, errors = await async_create_area(hass, "office", updates)
+            else:
+                errors = await async_update_area(hass, LIVING, updates)
+        assert errors == {}
+    finally:
+        await shutdown_integration(hass, [container])
+
+
+async def test_unknown_membership_never_blocks_other_changes(hass) -> None:
+    """With a stored unreadable group every other change stays possible."""
     ghost = _ghost_group(hass)
     container = await _setup(
         hass,
@@ -176,63 +213,23 @@ async def test_unknown_membership_elsewhere_keeps_other_changes_possible(hass) -
             hass, LIVING, {"include_entities": ["sensor.after"]}
         )
         assert errors == {}
-        assert (await _save(hass, LIVING, {CONF_SLEEP_LIGHTS: [LIGHT_B]}))[0] == {}
-        errors, details = await _save(
-            hass, LIVING, {CONF_SLEEP_LIGHTS: [LIGHT_B, LIGHT_A]}
-        )
-        assert errors == {CONF_SLEEP_LIGHTS: UNRESOLVED}
-        assert details[CONF_SLEEP_LIGHTS]["light"] == ghost
-        assert (await _save(hass, LIVING, {CONF_SLEEP_LIGHTS: []}))[0] == {}
+        groups = {CONF_SLEEP_LIGHTS: [LIGHT_B, LIGHT_A]}
+        assert (await _save(hass, LIVING, groups))[0] == {}
+        assert not runtime.group_is_blocked(hass, "light.any_group", [LIGHT_B])
     finally:
         await shutdown_integration(hass, [container])
 
 
-async def test_recovery_makes_the_membership_decidable_again(hass) -> None:
-    """Once the group reports members, free lamps pass and members are conflicts."""
+async def test_recovery_reveals_the_members_again(hass) -> None:
+    """Once the group reports members, a shared lamp is recognised."""
     ghost = _ghost_group(hass)
     container = await _kitchen_and_living(hass, [ghost])
     hass.states.async_set(ghost, "unavailable")
     try:
-        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_B]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: UNRESOLVED}
+        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
+        assert runtime.runtime_ownership_conflicts(hass) == []
         hass.states.async_set(ghost, "off", {"entity_id": [LIGHT_A]})
-        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: CONFLICT}
-        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_B]}))[0] == {}
-    finally:
-        await shutdown_integration(hass, [container])
-
-
-@pytest.mark.parametrize(
-    ("lamp", "allowed"),
-    [("plain", True), ("other_bridge", True), ("same_bridge", False)],
-)
-async def test_hue_room_can_only_hide_lamps_of_its_own_bridge(
-    hass, lamp, allowed
-) -> None:
-    """An unreadable Hue room cannot contain lamps of another integration or bridge."""
-    bridge = MockConfigEntry(domain="hue")
-    other = MockConfigEntry(domain="hue")
-    bridge.add_to_hass(hass)
-    other.add_to_hass(hass)
-    room = _registered(
-        hass,
-        "hue",
-        "room",
-        state="unavailable",
-        config_entry=bridge,
-        translation_key="hue_grouped_light",
-    )
-    lamps = {
-        "plain": LIGHT_B,
-        "other_bridge": _registered(hass, "hue", "far", config_entry=other),
-        "same_bridge": _registered(hass, "hue", "near", config_entry=bridge),
-    }
-    container = await _kitchen_and_living(hass, [room])
-    hass.states.async_set(room, "unavailable")
-    try:
-        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [lamps[lamp]]})
-        assert errors == ({} if allowed else {CONF_OVERHEAD_LIGHTS: UNRESOLVED})
+        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -246,158 +243,54 @@ async def test_an_empty_member_list_of_an_unloaded_object_is_no_proof(hass) -> N
     entity.extra_state_attributes = {"entity_id": []}
     try:
         with patch.object(hass.data[DATA_COMPONENT], "get_entity", return_value=entity):
-            errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_B]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: UNRESOLVED}
+            assert ghost in runtime._unreadable_stored_groups(hass)
     finally:
         await shutdown_integration(hass, [container])
 
 
-# Moving lamps between groups ---------------------------------------------------------
-
-
-@pytest.mark.parametrize("conflicted", [False, True], ids=["free", "shared"])
-async def test_move_to_another_group_of_the_same_area_in_one_save(
-    hass, conflicted
-) -> None:
-    """The end state counts: one group before, one group after, no new Area."""
-    areas = {
-        MockAreaIds.KITCHEN: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]},
-        MockAreaIds.LIVING_ROOM: (
-            {CONF_OVERHEAD_LIGHTS: [LIGHT_A]} if conflicted else {}
-        ),
-    }
-    container = await _setup(hass, areas)
-    try:
-        errors, _ = await _save(
-            hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: [], CONF_TASK_LIGHTS: [LIGHT_A]}
-        )
-        assert errors == {}
-        assert _light_groups(container, KITCHEN)[CONF_TASK_LIGHTS] == [LIGHT_A]
-        blocked = runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A])
-        assert blocked is conflicted
-    finally:
-        await shutdown_integration(hass, [container])
-
-
-@pytest.mark.parametrize("conflicted", [False, True], ids=["free", "shared"])
-async def test_an_additional_group_membership_is_refused(hass, conflicted) -> None:
-    """Keeping the old group and adding a second one adds competing control."""
-    areas = {
-        MockAreaIds.KITCHEN: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]},
-        MockAreaIds.LIVING_ROOM: (
-            {CONF_OVERHEAD_LIGHTS: [LIGHT_A]} if conflicted else {}
-        ),
-    }
-    container = await _setup(hass, areas)
-    try:
-        errors, _ = await _save(
-            hass,
-            KITCHEN,
-            {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_TASK_LIGHTS: [LIGHT_A]},
-        )
-        assert list(errors) == [CONF_TASK_LIGHTS]
-    finally:
-        await shutdown_integration(hass, [container])
-
-
-async def test_transfer_between_areas_needs_removal_first(hass) -> None:
-    """Saves change one Area: adding before removing would create a conflict."""
-    container = await _kitchen_and_living(hass, [LIGHT_A])
-    try:
-        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: CONFLICT}
-        assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: []}))[0] == {}
-        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
-    finally:
-        await shutdown_integration(hass, [container])
-
-
-@pytest.mark.parametrize(
-    ("after", "refused"),
-    [
-        (["a#task", "b#overhead"], False),
-        (["a#overhead"], False),
-        (["a#overhead", "a#task", "b#overhead"], True),
-        (["a#overhead", "c#overhead"], True),
-        (["a#overhead", "a#task"], True),
-    ],
-    ids=["moved", "repaired", "extra_group", "area_swapped", "area_traded_for_group"],
-)
-def test_new_conflicts_are_judged_per_area_and_group_count(after, refused) -> None:
-    """No new Area and no Area with more places than before."""
-
-    def snapshot(units: list[str]) -> dict:
-        return {unit: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]} for unit in units}
-
-    before = snapshot(["a#overhead", "b#overhead"])
-    assert bool(new_ownership_conflicts(before, snapshot(after))) is refused
-
-
-# Unknown, unavailable and stateless lamps --------------------------------------------
-
-
-async def test_a_stored_unknown_id_cannot_be_assigned_a_second_time(hass) -> None:
-    """The identical entity id is a conflict even without any state."""
-    container = await _kitchen_and_living(hass, ["light.gone"])
-    try:
-        errors, details = await _save(
-            hass, LIVING, {CONF_OVERHEAD_LIGHTS: ["light.gone"]}
-        )
-        assert errors == {CONF_OVERHEAD_LIGHTS: CONFLICT}
-        assert details[CONF_OVERHEAD_LIGHTS]["area"] == KITCHEN
-    finally:
-        await shutdown_integration(hass, [container])
+# Unknown, unavailable and stateless lamps ---------------------------------------------
 
 
 async def test_new_lamps_by_what_home_assistant_knows_about_them(hass) -> None:
-    """Unavailable is fine, unknown is refused, registered without state is unverified."""
+    """Only an entity that does not exist is refused."""
     container = await _kitchen_and_living(hass, [])
     unavailable = _registered(hass, "zha", "sleeping", state="unavailable")
     stateless = _registered(hass, "zha", "silent", state=None)
     try:
-        assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [unavailable]}))[
-            0
-        ] == {}
+        groups = {CONF_OVERHEAD_LIGHTS: [unavailable, stateless]}
+        assert (await _save(hass, LIVING, groups))[0] == {}
         errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: ["light.nope"]})
         assert errors == {CONF_OVERHEAD_LIGHTS: "light_entity_unknown"}
-        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [stateless]})
-        assert errors == {CONF_OVERHEAD_LIGHTS: UNRESOLVED}
     finally:
         await shutdown_integration(hass, [container])
 
 
-# Every save path ---------------------------------------------------------------------
-
-
-async def test_area_without_light_groups_is_created_despite_stored_conflicts(
+async def test_a_stored_vanished_lamp_can_be_used_by_a_second_area_only_if_it_exists(
     hass,
 ) -> None:
-    """Creation without light groups is never an ownership question."""
-    container = await _setup(
-        hass,
-        {
-            MockAreaIds.KITCHEN: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]},
-            MockAreaIds.LIVING_ROOM: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]},
-        },
-    )
-    ar.async_get(hass).async_create("Office")
+    """A vanished id stays where it is stored but cannot be newly added elsewhere."""
+    container = await _kitchen_and_living(hass, ["light.gone"])
     try:
-        with patch(
-            "custom_components.adaptive_areas.area_config.async_wait_for_entry_reload",
-            new_callable=AsyncMock,
-        ):
-            _entry_, errors = await async_create_area(hass, "office", {})
-        assert errors == {}
-        assert "office" in container.options[CONF_AREAS]
+        assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: ["light.gone"]}))[
+            0
+        ] == {}
+        errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: ["light.gone"]})
+        assert errors == {CONF_OVERHEAD_LIGHTS: "light_entity_unknown"}
     finally:
         await shutdown_integration(hass, [container])
 
 
-@pytest.mark.parametrize(("lamp", "refused"), [(LIGHT_A, True), (LIGHT_B, False)])
+# Every save path ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("lamp", "error"),
+    [(LIGHT_A, None), (LIGHT_B, None), ("light.nope", "light_entity_unknown")],
+)
 async def test_websocket_create_and_update_apply_the_same_rule(
-    hass, lamp, refused
+    hass, lamp, error
 ) -> None:
-    """Both WebSocket commands return the same errors and placeholders."""
+    """Both WebSocket commands answer alike for shared, free and unknown lamps."""
     container = await _kitchen_and_living(hass, [LIGHT_A])
     ar.async_get(hass).async_create("Office")
     options = {
@@ -413,27 +306,21 @@ async def test_websocket_create_and_update_apply_the_same_rule(
             updated = await _call(
                 hass, "adaptive_areas/update_area", area_id=LIVING, options=options
             )
-            if not refused:
-                # The lamp now belongs to the living room: free it for the new Area.
-                await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: []})
             created = await _call(
                 hass, "adaptive_areas/create_area", area_id="office", options=options
             )
         for result in (updated, created):
-            assert result["ok"] is not refused
-            if refused:
-                assert result["errors"] == {CONF_OVERHEAD_LIGHTS: CONFLICT}
-                assert result["details"][CONF_OVERHEAD_LIGHTS] == {
-                    "light": LIGHT_A,
-                    "area": KITCHEN,
-                }
+            assert result["ok"] is (error is None)
+            if error:
+                assert result["errors"] == {CONF_OVERHEAD_LIGHTS: error}
+                assert result["details"][CONF_OVERHEAD_LIGHTS]["light"] == lamp
     finally:
         await shutdown_integration(hass, [container])
 
 
 @pytest.mark.parametrize(
     ("lamp", "expected"),
-    [(LIGHT_A, CONFLICT), (LIGHT_B, None), ("light.nope", "light_entity_unknown")],
+    [(LIGHT_A, None), (LIGHT_B, None), ("light.nope", "light_entity_unknown")],
 )
 async def test_options_flow_applies_the_same_rule(hass, lamp, expected) -> None:
     """The options flow refuses and accepts exactly like the panel."""
@@ -501,5 +388,54 @@ async def test_saving_a_group_with_an_excluded_lamp_is_refused(hass, create) -> 
             else:
                 errors = await async_update_area(hass, DINING, updates)
         assert LIGHT_A in errors[CONF_ENABLED_FEATURES]
+    finally:
+        await shutdown_integration(hass, [container])
+
+
+async def test_a_stored_excluded_case_never_blocks_other_changes(hass) -> None:
+    """Only what a save newly reaches is refused; further hits are still reported."""
+    container = await _setup(hass, {MockAreaIds.DINING_ROOM: {}})
+    group = await _native_group(hass, "native_a", [LIGHT_A, LIGHT_B])
+    areas = dict(container.options[CONF_AREAS])
+    areas[DINING] = {
+        **areas[DINING],
+        CONF_EXCLUDE_ENTITIES: [LIGHT_A],
+        CONF_ENABLED_FEATURES: {
+            CONF_FEATURE_LIGHT_GROUPS: {CONF_OVERHEAD_LIGHTS: [group]}
+        },
+    }
+    try:
+        hass.config_entries.async_update_entry(
+            container, options={**container.options, CONF_AREAS: areas}
+        )
+        await hass.async_block_till_done()
+        groups = {CONF_OVERHEAD_LIGHTS: [group], CONF_SLEEP_LIGHTS: [LIGHT_C]}
+        assert (await _save(hass, DINING, groups))[0] == {}
+        errors, _ = await _save(
+            hass, DINING, {**groups, CONF_SLEEP_LIGHTS: [LIGHT_C, LIGHT_A]}
+        )
+        assert LIGHT_A in errors[CONF_ENABLED_FEATURES]
+    finally:
+        await shutdown_integration(hass, [container])
+
+
+async def test_unknown_members_are_no_exclusion_hit(hass) -> None:
+    """A group with unknown members is saved and controlled despite exclusions."""
+    ghost = _ghost_group(hass)
+    container = await _setup(hass, {MockAreaIds.DINING_ROOM: {}})
+    hass.states.async_set(ghost, "unavailable")
+    try:
+        errors = await async_update_area(
+            hass,
+            DINING,
+            {
+                CONF_EXCLUDE_ENTITIES: [LIGHT_A],
+                CONF_ENABLED_FEATURES: {
+                    CONF_FEATURE_LIGHT_GROUPS: {CONF_OVERHEAD_LIGHTS: [ghost]}
+                },
+            },
+        )
+        assert errors == {}
+        assert runtime.excluded_members_by_group(hass, [ghost], [LIGHT_A]) == {}
     finally:
         await shutdown_integration(hass, [container])

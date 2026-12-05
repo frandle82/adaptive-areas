@@ -1,11 +1,11 @@
-"""Runtime light ownership: a physical light is automatically controlled by one Area at most.
+"""Runtime: the groups of a shared lamp are currently not controlled automatically.
 
 Real Home Assistant, real config entries and real service events. Automatic calls are the
 light calls without a user context; a group call also shows its forwarded member calls, so
 "no call reaches the lamp" covers group commands too. No sleeps.
 
-Valid configuration (distinct lamps) is tested first. The stored invalid configuration (one
-lamp in two Areas) follows; it is blocked at runtime, never repaired or reassigned.
+Distinct lamps are tested first. A shared lamp (allowed configuration) follows: it is paused
+until the behaviour for competing commands is decided, never repaired or reassigned.
 """
 
 from __future__ import annotations
@@ -379,10 +379,10 @@ async def test_correcting_the_configuration_restores_regular_control(
 
 
 def test_stored_shared_lamp_is_diagnosed_by_the_ownership_check() -> None:
-    """A stored configuration with one lamp in two Areas is named by the ownership check.
+    """A lamp shared by two Areas is named by the check.
 
-    Diagnosis only: the options flow refuses new conflicts, the runtime block stops the
-    automatic commands, and nothing in the stored configuration is changed.
+    Diagnosis only: the runtime pause stops the automatic commands and nothing in the stored
+    configuration is changed.
     """
     from custom_components.adaptive_areas.const import (
         CONF_ENABLED_FEATURES,
@@ -402,7 +402,7 @@ def test_stored_shared_lamp_is_diagnosed_by_the_ownership_check() -> None:
     assert [c.light for c in conflicts] == [LIGHT]
     assert sorted(conflicts[0].areas) == sorted(areas)
     (line,) = describe(conflicts)
-    assert line.startswith(f"{LIGHT} is a controllable group member of ")
+    assert line.startswith(f"{LIGHT} is shared by ")
 
 
 async def test_same_lamp_in_two_groups_of_one_area_blocks_both_groups(hass) -> None:

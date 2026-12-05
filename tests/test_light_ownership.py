@@ -39,9 +39,7 @@ def test_same_light_in_two_areas_is_a_conflict() -> None:
     assert [(c.light, c.areas) for c in conflicts] == [
         (L1, ("e1/kitchen", "e2/living"))
     ]
-    assert describe(conflicts)[0].startswith(
-        "light.one is a controllable group member of"
-    )
+    assert describe(conflicts)[0].startswith("light.one is shared by")
 
 
 def test_light_group_members_are_resolved_before_comparison() -> None:
