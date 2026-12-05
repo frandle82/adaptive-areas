@@ -1088,6 +1088,11 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
                         setattr(self, target, datetime.fromisoformat(value))
             self._last_reason = last_state.attributes.get(ATTR_LAST_REASON)
 
+        # The extended state counts from the start of the occupation. A new setup is no
+        # new occupation: without this a reload ends a still valid extended state.
+        if self.area.is_occupied() and self._occupied_since is not None:
+            self.area.last_changed = self._occupied_since
+
     async def _setup_listeners(self) -> None:
         # Setup state change listener
         self.async_on_remove(
