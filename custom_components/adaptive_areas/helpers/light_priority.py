@@ -50,18 +50,20 @@ class LampPriority:
         self._sync()
         return new
 
-    def release(self, key: GroupKey) -> None:
-        """Drop the need of one group.
+    def release(self, key: GroupKey) -> bool:
+        """Drop the need of one group; return whether there was one.
 
         A release is real history: the order of the lamps involved is no longer rearranged
         by later initial decisions.
         """
-        if self._needs.pop(key, None) is not None:
-            lamps = set(self._lamps_of(key))
-            self._restored = {
-                (lamp, area) for lamp, area in self._restored if lamp not in lamps
-            }
-            self._sync()
+        if self._needs.pop(key, None) is None:
+            return False
+        lamps = set(self._lamps_of(key))
+        self._restored = {
+            (lamp, area) for lamp, area in self._restored if lamp not in lamps
+        }
+        self._sync()
+        return True
 
     def owners(self) -> dict[str, str]:
         """Return the Area with priority of every lamp that any group needs now."""

@@ -51,7 +51,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.const import STATE_OFF
-from custom_components.adaptive_areas.light import lamp_priority
+from custom_components.adaptive_areas.light import _active_groups, lamp_priority
 from custom_components.adaptive_areas.area_config import (
     async_create_area,
     async_delete_area,
@@ -2088,13 +2088,15 @@ async def test_global_entry_start_with_a_lit_shared_lamp(
 
     calls = _record_calls(hass)
     if starting:
-        hass.set_state(CoreState.starting)
+        # Entries are set up before the start; "starting" would already count as running.
+        hass.set_state(CoreState.not_running)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     if starting:
-        hass.set_state(CoreState.running)
+        hass.set_state(CoreState.starting)
         hass.bus.async_fire(EVENT_HOMEASSISTANT_START)
         await hass.async_block_till_done()
+        hass.set_state(CoreState.running)
         hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
         await hass.async_block_till_done()
 
@@ -2104,3 +2106,45 @@ async def test_global_entry_start_with_a_lit_shared_lamp(
         assert not switched_off, calls
     else:
         assert lamp_priority(hass).claim(lamp) is None
+
+
+@pytest.mark.parametrize("change", ["reload", "remove_holder"])
+async def test_global_entry_withheld_off_after_a_container_reload(hass, change) -> None:
+    """The container reloads: the new Hall decides again and switches off once."""
+    areas = ar.async_get(hass)
+    hall = areas.async_create("Hall")
+    office = areas.async_create("Office")
+    (lamp, spare), (m_hall, m_office) = await _devices(
+        hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
+    )
+    configs = {
+        hall.id: _area_config(hall.id, "Hall", lamp, m_hall, clear_timeout=0),
+        office.id: _area_config(office.id, "Office", lamp, m_office, clear_timeout=0),
+    }
+    entry = _global_entry(configs)
+    await _setup(hass, entry)
+    await _enable(hass, _switch("hall"))
+    await _enable(hass, _switch("office"))
+    await _lux(hass, DARK_LUX)
+    await _motion(hass, m_hall, STATE_ON)
+    await _motion(hass, m_office, STATE_ON)
+    await _motion(hass, m_hall, "off")
+    await _advance(hass, 5)
+    assert hass.states.get(lamp).state == STATE_ON
+    assert any(g.wishes_off for g in _active_groups(hass))
+
+    calls = _record_calls(hass)
+    if change == "reload":
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    else:
+        remaining = {hall.id: configs[hall.id]}
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_AREAS: remaining}
+        )
+    await hass.async_block_till_done()
+    switched_off = [c for c in calls if c[0] == "turn_off" and lamp in c[1]]
+    if change == "reload":
+        assert hass.states.get(lamp).state == STATE_ON and not switched_off, calls
+    else:
+        assert hass.states.get(lamp).state == STATE_OFF, calls
+        assert len([c for c in switched_off if c[1] == [lamp]]) == 1, calls
