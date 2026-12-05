@@ -162,10 +162,16 @@ def _assign_generated_entities_to_areas(
         if adaptive_area.is_meta():
             continue
         for entity in generated_entities_for_area(hass, adaptive_area):
-            if entity.area_id is None:
+            if entity.area_id is not None:
+                continue
+            try:
                 entity_registry.async_update_entity(
                     entity.entity_id, area_id=adaptive_area.id
                 )
+            except ValueError:
+                # Home Assistant refuses an own Area for an entity without an own
+                # name (it follows its device). This must never fail the setup.
+                _LOGGER.debug("No own Home Assistant Area for %s", entity.entity_id)
 
 
 def _remove_orphaned_area_devices(
