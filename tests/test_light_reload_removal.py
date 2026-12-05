@@ -272,9 +272,7 @@ async def test_the_light_control_switch_leaves_lamps_alone(hass) -> None:
 # Person's choices ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "choice", ["override", "on_again", "brightness", "off", "lit_before"]
-)
+@pytest.mark.parametrize("choice", ["override", "off", "lit_before"])
 async def test_a_persons_choice_prevents_the_removal_off(hass, choice) -> None:
     """The user's last word stands when the claiming Area is deleted."""
     house = await House().build(hass)
@@ -289,15 +287,8 @@ async def test_a_persons_choice_prevents_the_removal_off(hass, choice) -> None:
             await house.user("turn_off")
             await house.user("turn_on")
             assert house.override()
-        elif choice == "on_again":
-            await house.user("turn_on")
-        elif choice == "off":
-            await house.user("turn_off")
         else:
-            hass.states.async_set(
-                house.lamp, STATE_ON, {"brightness": 30}, context=Context()
-            )
-            await hass.async_block_till_done()
+            await house.user("turn_off")
     expected = house.state()
 
     calls = await house.store(_without(house, house.hall))
@@ -305,6 +296,25 @@ async def test_a_persons_choice_prevents_the_removal_off(hass, choice) -> None:
     assert house.state() == expected
     assert house.lamp_calls(calls) == [], calls
     assert house.lamp not in automatic_lamps(hass).lamps
+
+
+@pytest.mark.parametrize("change", ["on_again", "brightness"])
+async def test_dimming_or_on_again_keeps_the_removal_off(hass, change) -> None:
+    """Neither is a manual intervention: the lamp stays the automation's."""
+    house = await House().build(hass)
+    await _hall_lit(hass, house)
+    if change == "on_again":
+        await house.user("turn_on")
+    else:
+        hass.states.async_set(
+            house.lamp, STATE_ON, {"brightness": 30}, context=Context()
+        )
+        await hass.async_block_till_done()
+
+    calls = await house.store(_without(house, house.hall))
+
+    assert house.state() == STATE_OFF
+    assert len(house.lamp_calls(calls, "turn_off")) == 1, calls
 
 
 async def test_an_override_of_a_remaining_area_prevents_the_removal_off(hass) -> None:

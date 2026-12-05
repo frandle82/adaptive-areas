@@ -421,15 +421,13 @@ def _user(service: str, **data) -> Callable:
 @pytest.mark.parametrize(
     ("steps", "expected"),
     [
-        ([_user("turn_on")], STATE_ON),  # "on" again: no state change at all
         ([_user("turn_off"), _user("turn_on")], STATE_ON),
         ([_user("turn_off")], STATE_OFF),
-        ([_user("turn_on", brightness=40)], STATE_ON),
     ],
-    ids=["on_again", "off_then_on", "off", "brightness"],
+    ids=["off_then_on", "off"],
 )
 async def test_a_persons_choice_ends_the_wish(hass, steps, expected) -> None:
-    """After a manual action nothing is made up."""
+    """After a manual switch nothing is made up."""
     calls = await _run(
         hass,
         rt._shared(),
@@ -444,36 +442,42 @@ async def test_a_persons_choice_ends_the_wish(hass, steps, expected) -> None:
     assert calls[-2] == []
 
 
+async def _device_change(hass: HomeAssistant, attributes: dict) -> None:
+    hass.states.async_set(LIGHT, STATE_ON, attributes, context=Context())
+    await hass.async_block_till_done()
+
+
+async def _area_on(hass: HomeAssistant) -> None:
+    """Address the lit lamp through its Home Assistant area, as a user."""
+    area_id = er.async_get(hass).async_get(LIGHT).area_id
+    device_area = area_id or ar.async_get(hass).async_get_area_by_name("kitchen").id
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"area_id": device_area},
+        blocking=True,
+        context=Context(user_id=regression.PROBE_USER[0]),
+    )
+
+
 @pytest.mark.parametrize(
-    "attributes", [{"brightness": 40}, {"color_temp_kelvin": 3000}], ids=str
+    "change",
+    [
+        _user("turn_on"),
+        _user("turn_on", brightness=40),
+        _area_on,
+        lambda hass: _device_change(hass, {"brightness": 40}),
+        lambda hass: _device_change(hass, {"color_temp_kelvin": 3000}),
+    ],
+    ids=["on_again", "brightness", "area_on", "device_brightness", "device_colour"],
 )
-async def test_a_foreign_attribute_change_ends_the_wish(hass, attributes) -> None:
-    """A device or another system changes brightness or colour: the wish is gone."""
-
-    async def _change(hass_: HomeAssistant) -> None:
-        hass_.states.async_set(LIGHT, STATE_ON, attributes, context=Context())
-        await hass_.async_block_till_done()
-
-    await _run(hass, rt._shared(), [*WITHHELD, _change, _nothing_waits])
-
-
-async def test_a_call_to_the_area_counts_as_a_choice(hass) -> None:
-    """A user addresses the lamp through its Home Assistant area."""
-
-    async def _area_on(hass_: HomeAssistant) -> None:
-        area_id = er.async_get(hass_).async_get(LIGHT).area_id
-        device_area = (
-            area_id or ar.async_get(hass_).async_get_area_by_name("kitchen").id
-        )
-        await hass_.services.async_call(
-            "light",
-            "turn_on",
-            {"area_id": device_area},
-            blocking=True,
-            context=Context(user_id=regression.PROBE_USER[0]),
-        )
-
-    await _run(hass, rt._shared(), [*WITHHELD, _area_on, _nothing_waits])
+async def test_no_manual_intervention_keeps_the_wish(hass, change) -> None:
+    """The lamp stays on or off as before: the waiting OFF still follows."""
+    await _run(
+        hass,
+        rt._shared(),
+        [*WITHHELD, change, _automation(B, "turn_off"), rt._expect(STATE_OFF)],
+    )
 
 
 # Failures ---------------------------------------------------------------------------

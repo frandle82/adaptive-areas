@@ -50,6 +50,10 @@ class LampPriority:
         self._sync()
         return new
 
+    def needs(self, key: GroupKey) -> bool:
+        """Whether this group has a need registered."""
+        return key in self._needs
+
     def release(self, key: GroupKey) -> bool:
         """Drop the need of one group; return whether there was one.
 

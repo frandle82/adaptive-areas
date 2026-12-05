@@ -341,8 +341,8 @@ async def test_a_manual_override_creates_no_claim(hass) -> None:
     assert lamp_priority(hass).claim(house.lamp) is None
 
 
-async def test_a_waiting_off_is_not_revived(hass) -> None:
-    """The old wish ends; the lamp goes off with the last claim, once."""
+async def test_a_waiting_off_is_kept_without_a_call(hass) -> None:
+    """The wish returns without a call; the lamp goes off with the last claim, once."""
     house = await House().build(hass)
     await _both_lit(hass, house)
     await _motion(hass, house.motions[0], STATE_OFF)
@@ -351,7 +351,7 @@ async def test_a_waiting_off_is_not_revived(hass) -> None:
 
     calls = await house.reload()
 
-    assert not any(g.wishes_off for g in _active_groups(hass))
+    assert any(g.wishes_off for g in _active_groups(hass))
     assert house.state() == STATE_ON and house.lamp_calls(calls) == [], calls
     calls = _record_calls(hass)
     await _motion(hass, house.motions[1], STATE_OFF)
@@ -403,6 +403,24 @@ async def test_a_lamp_added_to_the_group_is_not_covered_by_the_override(hass) ->
     await _lux(hass, DARK_LUX)
     await _motion(hass, house.motions[0], STATE_ON)
     assert house.state() == STATE_ON
+
+
+async def test_the_former_lamp_stays_held_over_a_second_reload(hass) -> None:
+    """The hold of a former override survives further reloads."""
+    house = await House().build(hass)
+    await _lit_by_hand(hass, house)
+    areas = house.areas()
+    areas[house.hall] = house.config(
+        house.hall, "Hall", house.motions[0], [house.lamp, house.spare]
+    )
+    await house.store(areas)
+    await house.reload()
+
+    calls = _record_calls(hass)
+    await _lux(hass, DARK_LUX)
+    await _lux(hass, BRIGHT_LUX)
+
+    assert house.state() == STATE_ON and house.lamp_calls(calls) == [], calls
 
 
 async def test_a_lamp_removed_from_the_group_leaves_the_override(hass) -> None:

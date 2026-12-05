@@ -2148,4 +2148,5 @@ async def test_global_entry_withheld_off_after_a_container_reload(hass, change) 
     else:
         assert hass.states.get(lamp).state == STATE_OFF, calls
         assert len(switched_off) == 1, calls
-    assert not any(g.wishes_off for g in _active_groups(hass))
+    # A reload keeps the wish; removing the holder fulfils it.
+    assert any(g.wishes_off for g in _active_groups(hass)) is (change == "reload")
