@@ -1,6 +1,6 @@
 # Current state
 
-## Switch group configuration (2026-12-05, branch `fix/switch-group-configuration`, not merged, not released)
+## Switch group configuration (2026-12-05, PR #22, not released)
 
 - Implemented: setup and options flow keep stored switch groups; editor in the panel and the options flow on the existing keys; partial saves keep what they do not send; disabling parks the settings in both; excluded switches are marked in the panel; former group objects no longer react after a reload; the panel picker inherits the Area of a parent device. Tests: `tests/test_switch_group_configuration.py`, SW1 to SW17 in `tests/frontend/run.mjs`.
 - Already deleted switch groups cannot be restored.

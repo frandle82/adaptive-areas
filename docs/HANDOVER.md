@@ -5,7 +5,6 @@
 | Worktree-Ordner | Branch | Zweck |
 | --- | --- | --- |
 | `adaptive-areas` | `main` | Dauerhafter Worktree. Neue Arbeit zweigt von `main` ab. |
-| `adaptive-areas-switch-groups` | `fix/switch-group-configuration` | Konfiguration der Schaltergruppen; nach dem Merge entfernen. |
 
 Lokale Branches ohne Worktree, nicht löschen oder umschreiben:
 
@@ -26,8 +25,8 @@ Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur 
 
 ## Fortsetzungspunkt (Schaltergruppen, 2026-12-05)
 
-- Branch `fix/switch-group-configuration`: gespeicherte Schaltergruppen bleiben erhalten und sind in Panel und Options Flow bearbeitbar; Pull Request zur Prüfung, nicht selbst mergen. Kein Tag, kein Release ohne ausdrücklichen Auftrag.
-- Offen: Prüfung des Pull Requests; praktische Abnahme auf HAOS (anlegen, leeren, Reload, Schalter aus anderer Area). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- PR #22 (per Squash auf `main`): gespeicherte Schaltergruppen bleiben erhalten, sind in Panel und Options Flow bearbeitbar, werden beim Deaktivieren geparkt; ausgeschlossene Schalter sind markiert; alte Gruppenobjekte reagieren nach einem Reload nicht mehr. Nicht veröffentlicht; kein Tag, kein Release ohne ausdrücklichen Auftrag.
+- Offen: praktische Abnahme auf HAOS (anlegen, leeren, deaktivieren und reaktivieren, Reload, Schalter aus anderer Area). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
