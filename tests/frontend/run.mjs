@@ -3405,13 +3405,13 @@ async function switchGroupRegression(browser) {
   };
   const stored = { sleep_switches: ["switch.foreign"], sleep_switches_states: ["sleep"], sleep_switches_act_on: ["occupancy", "state"], sleep_switches_action: "turn_off", task_switches: [], task_switches_states: [], task_switches_act_on: ["occupancy", "state"], task_switches_action: "turn_on" };
   const PICKER = `${RETAINED_FORM}.querySelector('aa-entity-picker[name="ff:switch_groups:sleep_switches"]')`;
-  const open = async ({ language = "en", features = { switch_groups: stored } } = {}) => {
+  const open = async ({ language = "en", features = { switch_groups: stored }, retained = {} } = {}) => {
     await browser.evaluate(mountCode({ admin: true, language, states }));
     await waitFor(browser, `${text()}.includes("${language === "de" ? "Verbunden" : "Connected"}")`);
     await browser.evaluate(`(() => { Object.assign(window.__h.hass, ${JSON.stringify(registry)}); return true; })()`);
     await clickByText(browser, language === "de" ? "Konfiguration" : "Configuration");
     await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
-    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = ${JSON.stringify(features)}; window.__h.hass.__state.config = config; p._data.config = JSON.parse(JSON.stringify(config)); return true; })()`);
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = ${JSON.stringify(features)}; config.areas[0].options.retained_features = ${JSON.stringify(retained)}; window.__h.hass.__state.config = config; p._data.config = JSON.parse(JSON.stringify(config)); return true; })()`);
     await browser.evaluate(selectArea("kitchen"));
     await waitFor(browser, `${RETAINED_FORM} !== null`);
   };
@@ -3444,6 +3444,48 @@ async function switchGroupRegression(browser) {
   await browser.evaluate(setFeature("switch_groups", true));
   const fresh = await submitRetained(browser);
   check("SW8 a newly enabled switch group feature saves empty groups and the turn-on defaults", fresh && sortedJson(fresh.features?.switch_groups?.sleep_switches) === "[]" && fresh.features.switch_groups.task_switches_action === "turn_on", JSON.stringify(fresh?.features));
+
+  const listed = `(() => { const pk = ${PICKER}; pk._open = true; pk._query = ""; pk._render(); return { ids: [...pk.shadowRoot.querySelectorAll('[role="option"] .option-id')].map((o) => o.textContent).sort(), names: [...pk.shadowRoot.querySelectorAll('[role="option"] .option-name')].map((o) => o.textContent).join("|"), chips: pk.shadowRoot.querySelector(".chips").textContent, selected: pk.selected }; })()`;
+  const exclude = async (ids) => {
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.exclude_entities = ${JSON.stringify(ids)}; window.__h.hass.__state.config = config; p._data.config = JSON.parse(JSON.stringify(config)); p._ui.editing = null; p._openArea(p._data.config.areas[0]); return true; })()`);
+    await waitFor(browser, `${RETAINED_FORM} !== null && ${PICKER} !== null`);
+  };
+  await open();
+  await exclude(["switch.own"]);
+  const newExcluded = await browser.evaluate(listed);
+  check("SW10 an excluded switch is not offered as a new member", newExcluded && sortedJson(newExcluded.ids) === sortedJson(["switch.foreign"]), JSON.stringify(newExcluded));
+
+  await open();
+  await exclude(["switch.foreign"]);
+  const storedExcluded = await browser.evaluate(listed);
+  check("SW11 a stored excluded switch stays selected and is marked as excluded", storedExcluded && storedExcluded.selected.includes("switch.foreign") && storedExcluded.chips.includes("excluded; not switched") && storedExcluded.names.includes("excluded; not switched"), JSON.stringify(storedExcluded));
+  const keptExcluded = await submitRetained(browser);
+  check("SW12 saving keeps the stored excluded switch", keptExcluded && sortedJson(keptExcluded.features?.switch_groups?.sleep_switches) === sortedJson(["switch.foreign"]), JSON.stringify(keptExcluded?.features?.switch_groups));
+  await open();
+  await exclude(["switch.foreign"]);
+  await browser.evaluate(`(() => { ${PICKER}._toggle("switch.foreign"); return true; })()`);
+  const removedExcluded = await browser.evaluate(listed);
+  check("SW13 a removed excluded switch is no longer offered", removedExcluded && !removedExcluded.ids.includes("switch.foreign") && removedExcluded.selected.length === 0, JSON.stringify(removedExcluded));
+
+  await open();
+  await browser.evaluate(`(() => { ${RETAINED_FORM}.querySelector('aa-entity-picker[name="exclude_entities"]')._toggle("switch.foreign"); return true; })()`);
+  await sleep(100);
+  const unsaved = await browser.evaluate(`${PICKER}.shadowRoot.querySelector(".chips").textContent`);
+  check("SW17 an exclusion entered in the form marks the stored switch before saving", unsaved.includes("excluded; not switched"), unsaved);
+
+  await open();
+  await browser.evaluate(setFeature("switch_groups", false));
+  const disabled = await submitRetained(browser);
+  check("SW14 disabling switch groups sends no switch group settings", disabled && disabled.features && !("switch_groups" in disabled.features), JSON.stringify(disabled?.features));
+  await open({ features: {}, retained: { switch_groups: stored } });
+  await browser.evaluate(setFeature("switch_groups", true));
+  const restored = await submitRetained(browser);
+  check("SW15 enabling a parked feature shows and sends the stored groups", restored && sortedJson(restored.features?.switch_groups) === sortedJson(stored), JSON.stringify(restored?.features));
+
+  await open({ language: "de" });
+  await exclude(["switch.foreign"]);
+  const germanExcluded = await browser.evaluate(listed);
+  check("SW16 the exclusion mark is translated (German)", germanExcluded.chips.includes("ausgeschlossen; wird nicht geschaltet"), JSON.stringify(germanExcluded));
 
   await open({ language: "de" });
   const german = await browser.evaluate(`${RETAINED_FORM}.querySelector('[data-feature-section="switch_groups"]').textContent`);

@@ -144,6 +144,7 @@
   "fxHumidityDuration": "Minimum duration of elevated humidity (min)",
   "fxScopeNote": "Only sensors and windows of this Area are offered; sources outside the Area can be chosen in the outdoor or global fields.",
   "fxOutOfScope": "{entity} (outside this Area; cross-area use allowed)",
+  "fxMarkExcluded": "{entity} (excluded; not switched)",
   "fxMarkNotFound": "{entity} (not found)",
   "fxMarkUnavailable": "{entity} (unavailable)",
   "fxRegistryMissing": "The Home Assistant registry is not available; all entities are offered.",

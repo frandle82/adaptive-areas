@@ -144,6 +144,7 @@
   "fxHumidityDuration": "Mindestdauer erhöhter Luftfeuchtigkeit (min)",
   "fxScopeNote": "Angeboten werden nur Sensoren und Fenster dieses Bereichs; Quellen außerhalb sind nur in den Außen- und Globalfeldern wählbar.",
   "fxOutOfScope": "{entity} (außerhalb dieses Bereichs; bereichsübergreifend zulässig)",
+  "fxMarkExcluded": "{entity} (ausgeschlossen; wird nicht geschaltet)",
   "fxMarkNotFound": "{entity} (nicht gefunden)",
   "fxMarkUnavailable": "{entity} (nicht verfügbar)",
   "fxRegistryMissing": "Die Home-Assistant-Registrierung ist nicht verfügbar; alle Entitäten werden angeboten.",
