@@ -1,8 +1,7 @@
-"""Runtime behaviour of shared lamps (product decision A, 2026-12-05).
+"""Runtime behaviour of shared lamps (first come, first served, 2026-12-05).
 
-A lamp shared between light groups stays on while another group still needs it, on vacancy
-and on a blocking state. A bright OFF always switches it off. No Area has priority, and a
-call of another Area is no manual intervention. Real Home Assistant, config entries and
+A lamp shared between light groups stays on while another group still needs it, and a call
+of another Area is no manual intervention. Priority itself: test_light_priority.py. Real Home Assistant, config entries and
 service events; no sleeps.
 """
 
@@ -31,7 +30,6 @@ from custom_components.adaptive_areas.const import (
     CONF_SLEEP_ENTITY,
     CONF_SLEEP_LIGHTS,
     LIGHT_GROUP_ACTIVATION,
-    LIGHT_GROUP_BRIGHTNESS,
     DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     AreaStates,
@@ -359,26 +357,6 @@ async def test_disabled_automation_of_the_other_area_keeps_nothing(hass) -> None
         hass,
         _shared(),
         [_dark, _occupy("a"), _occupy("b"), _disable_b, _free("a"), _expect(STATE_OFF)],
-    )
-
-
-async def test_a_bright_off_switches_the_shared_lamp(hass: HomeAssistant) -> None:
-    """Bright wins although the other Area ignores brightness; that is no override."""
-    entries = _shared()
-    _groups(entries["a"])[
-        LIGHT_GROUP_BRIGHTNESS[CONF_OVERHEAD_LIGHTS]
-    ] = "dark_on_bright_off"
-    _groups(entries["b"])[LIGHT_GROUP_BRIGHTNESS[CONF_OVERHEAD_LIGHTS]] = "ignore"
-    await _run(
-        hass,
-        entries,
-        [
-            _dark,
-            _occupy("a"),
-            _occupy("b"),
-            _bright,
-            _expect(STATE_OFF, a=False, b=False),
-        ],
     )
 
 

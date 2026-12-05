@@ -45,6 +45,7 @@ from pytest_homeassistant_custom_component.common import (
     mock_restore_cache,
 )
 
+from custom_components.adaptive_areas.light import lamp_priority
 from custom_components.adaptive_areas.area_config import (
     async_create_area,
     async_delete_area,
@@ -1982,3 +1983,46 @@ async def test_unloaded_configured_area_keeps_its_identity_reserved(hass) -> Non
         for e in er.async_entries_for_config_entry(registry, entry.entry_id)
     }
     assert {k: after.get(k) for k in owned_before} == owned_before
+
+
+async def test_global_entry_reload_and_reassignment_keep_a_shared_lamp(hass) -> None:
+    """One container: reload restores the priority by Area id; removing the lamp ends it."""
+    areas = ar.async_get(hass)
+    hall = areas.async_create("Hall")
+    office = areas.async_create("Office")
+    (lamp, spare), (m_hall, m_office) = await _devices(
+        hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
+    )
+    entry = _global_entry(
+        {
+            hall.id: _area_config(hall.id, "Hall", lamp, m_hall),
+            office.id: _area_config(office.id, "Office", lamp, m_office),
+        }
+    )
+    await _setup(hass, entry)
+    await _enable(hass, _switch("hall"))
+    await _enable(hass, _switch("office"))
+    await _lux(hass, BRIGHT_LUX)
+    await _motion(hass, m_office, STATE_ON)
+    await _motion(hass, m_hall, STATE_ON)
+    await _lux(hass, DARK_LUX)
+    assert hass.states.get(lamp).state == STATE_ON
+
+    calls = _record_calls(hass)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not [c for c in calls if c[0] == "turn_off" and lamp in c[1]], calls
+    claim = lamp_priority(hass).claim(lamp)
+    assert claim.area_id == min(hall.id, office.id), claim
+    assert claim.waiting == (max(hall.id, office.id),)
+
+    # The Office no longer lists the lamp: only the Hall's need remains.
+    stored = dict(entry.options[CONF_AREAS])
+    stored[office.id] = _area_config(office.id, "Office", spare, m_office)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: stored}
+    )
+    await hass.async_block_till_done()
+    claim = lamp_priority(hass).claim(lamp)
+    assert (claim.area_id, claim.waiting) == (hall.id, ()), claim
+    assert hass.states.get(lamp).state == STATE_ON

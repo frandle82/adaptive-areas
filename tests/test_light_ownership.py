@@ -17,7 +17,7 @@ from custom_components.adaptive_areas.helpers.light_transition import (
     AreaState,
     GroupConfig,
     Override,
-    keeps_light_on,
+    releases_need,
 )
 
 L1, L2 = "light.one", "light.two"
@@ -117,31 +117,29 @@ def _state(**changes) -> AreaState:
 
 
 @pytest.mark.parametrize(
-    ("mode", "changes", "keeps"),
+    ("mode", "changes", "released"),
     [
-        (MODE_REQUIRE_DARK, {}, True),
-        (MODE_IGNORE, {"brightness": BrightnessState.BRIGHT}, True),
-        (MODE_REQUIRE_DARK, {"brightness": BrightnessState.BRIGHT}, True),
-        (MODE_REQUIRE_DARK, {"brightness": BrightnessState.UNKNOWN}, True),
-        (MODE_DARK_ON_BRIGHT_OFF, {"brightness": BrightnessState.BRIGHT}, False),
-        (MODE_IGNORE, {"blocked": True}, False),
-        (MODE_IGNORE, {"activation_matches": False}, False),
-        (MODE_IGNORE, {"occupied": False}, False),
+        (MODE_REQUIRE_DARK, {}, False),
+        (MODE_IGNORE, {"brightness": BrightnessState.BRIGHT}, False),
+        (MODE_REQUIRE_DARK, {"brightness": BrightnessState.BRIGHT}, False),
+        (MODE_REQUIRE_DARK, {"brightness": BrightnessState.UNKNOWN}, False),
+        (MODE_DARK_ON_BRIGHT_OFF, {"brightness": BrightnessState.BRIGHT}, True),
+        (MODE_IGNORE, {"blocked": True}, True),
+        (MODE_IGNORE, {"activation_matches": False}, True),
+        (MODE_IGNORE, {"occupied": False}, True),
         (MODE_IGNORE, {"occupied": None}, False),
-        (MODE_IGNORE, {"controlling": False}, False),
-        (MODE_IGNORE, {"override": Override.FORCE_OFF}, True),
+        (MODE_IGNORE, {"controlling": False}, True),
+        (MODE_IGNORE, {"override": Override.FORCE_OFF}, False),
+        (MODE_IGNORE, {"override": Override.FORCE_OFF, "blocked": True}, True),
     ],
 )
-def test_when_a_group_still_needs_its_lamps(mode, changes, keeps) -> None:
-    """Only an occupied, automated group that would not switch off itself keeps lamps."""
+def test_when_a_group_releases_its_need(mode, changes, released) -> None:
+    """Vacancy, blocker, bright OFF and disabled automation release; unknown does not."""
     config = GroupConfig(mode=mode, activation_enabled=True)
-    assert keeps_light_on(config, _state(**changes)) is keeps
+    assert releases_need(config, _state(**changes)) is released
 
 
-def test_a_disabled_or_off_only_group_keeps_nothing() -> None:
-    """Disabled activation and the ALL group (no automatic ON) keep no lamp on."""
-    for config in (
-        GroupConfig(mode=MODE_IGNORE, activation_enabled=False),
-        GroupConfig(mode=MODE_IGNORE, activation_enabled=True, allow_on=False),
-    ):
-        assert not keeps_light_on(config, _state())
+def test_a_disabled_activation_releases() -> None:
+    """A group that is not automated needs nothing."""
+    config = GroupConfig(mode=MODE_IGNORE, activation_enabled=False)
+    assert releases_need(config, _state())

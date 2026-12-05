@@ -258,7 +258,9 @@ async def test_membership_change_is_respected_without_reload(
         _free("a"),
     ]
     per, _ = await _run(hass, steps)
-    assert NESTED in _auto_targets(per[3], "turn_on")
+    # B has priority for LIGHT_B: A switches only its own lamp, not the group.
+    on = _auto_targets(per[3], "turn_on")
+    assert LAMP_A in on and NESTED not in on and LIGHT_B not in on
     off = _auto_targets(per[5], "turn_off")
     assert LAMP_A in off
     assert LIGHT_B not in off and NESTED not in off

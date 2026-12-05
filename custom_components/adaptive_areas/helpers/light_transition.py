@@ -148,24 +148,23 @@ def _desired(
     return None, TransitionReason.BRIGHTNESS_NOT_DARK
 
 
-def keeps_light_on(config: GroupConfig, state: AreaState) -> bool:
-    """Whether a group still needs its lamps, so another group's OFF has to leave them.
+def releases_need(config: GroupConfig, state: AreaState) -> bool:
+    """Whether the automation of a group gives up its need for its lamps.
 
-    True for an occupied, automated group that would not switch them off itself: it wants
-    them on, or makes no statement because of the brightness, or the user overrode it.
-    Unknown presence, disabled automation or activation and a blocker keep nothing on.
+    Released: vacancy, disabled automation or activation, a blocker or non-matching
+    activation, and a bright OFF. Kept: unknown presence or brightness, a brightness that
+    is merely not dark (also the group's own light), and a manual override while occupied.
+    A kept need is not a new one: it exists only after an executed automatic ON.
     """
-    if state.occupied is not True or not state.controlling:
-        return False
-    if not config.activation_enabled:
-        return False
-    if state.override is not Override.NONE:
+    if not state.controlling or not config.activation_enabled:
         return True
-    now, reason = _desired(config, state)
-    return now is True or reason in (
-        TransitionReason.BRIGHTNESS_NOT_DARK,
-        TransitionReason.UNKNOWN_INPUT,
-    )
+    if state.occupied is None:
+        return False
+    if state.occupied is False or state.blocked:
+        return True
+    if state.override is not Override.NONE:
+        return False
+    return _desired(config, state)[0] is False
 
 
 def _previous_allows_transition(before_reason: TransitionReason | None) -> bool:
@@ -298,7 +297,7 @@ def light_owner(
       configuration is decisive). Several groups of the same Area are allowed; they are
       reported as ``multiple_groups_same_area``.
     - Otherwise: no automatic owner. A lamp outside every group is never switched automatically.
-    A lamp shared between groups is coordinated at command time (see keeps_light_on).
+    A lamp shared between groups is coordinated at command time (see helpers/light_priority.py).
     """
     groups = tuple(
         sorted(name for name, members in group_members.items() if light in set(members))
