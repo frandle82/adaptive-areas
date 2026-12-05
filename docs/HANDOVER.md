@@ -13,6 +13,11 @@
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
+## Fortsetzungspunkt (Lichtgruppen und HA-Areas, 2026-12-05)
+
+- Branch `fix/light-group-area-semantics` (Worktree `adaptive-areas-area-semantics`); nicht gemergt, nicht veröffentlicht. Praxistest auf HAOS offen.
+- Offene Entscheidung: Gilt der Vorrang der Entity-Area auch für Fan-, Cover-, Media-Player-, Switch- und Sensor-Erkennung?
+
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
 - First come, first served umgesetzt auf `fix/light-ownership-validation` (PR #18); nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.

@@ -132,3 +132,10 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - Decided (late reports): an expectation per lamp (commanded state) accepts the first later change without user and parent context; any other change or foreign call ends it. No time window. The device-button limit above is accepted and documented. Supersedes the context-only limit of Phase J and J.3.
 - Decided (reload): waiting offs are handed over in memory like the manual override and are judged again; no call is replayed. The start of an occupation is handed over the same way, only across a reload. After unload or restart nothing is carried.
 - Decided (rename): an entity ID change of a group keeps the running instance's state; a disabled entity loses its claim.
+
+## Light groups and Home Assistant areas (2026-12-05)
+
+- Decided (user decision): automatic lamp assignment follows the effective Home Assistant area (entity area before device area). In manually configured light groups the user may use lamps of other areas; they are switched by the rules of the steering Adaptive Area and keep their Home Assistant area. No warning, refusal or reassignment for that alone. A floor is a grouping of areas, not an additional lamp area.
+- Consequences: the light group pickers (options flow, dashboard) are not limited to the Area; excluded and generated lamps are not newly offered. Regular Areas still create groups only from configured members. No stored data changes, no migration. Shared lamps keep first come, first served.
+- Not changed: other entity domains of a device that have their own area are still counted for the device's area as well; changing that needs its own decision.
+- Tests: `tests/test_light_area_membership.py`, `tests/test_light_group_scope_repro.py`, browser checks S10/S11.

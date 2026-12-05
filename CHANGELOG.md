@@ -22,6 +22,8 @@
 
 ### Fixed
 
+- Light groups offer lights of every Home Assistant area in the options flow and the dashboard; the options flow no longer refuses such a lamp, including one that was already saved.
+- A light with its own Home Assistant area is no longer also counted for the area of its device.
 - A late failure of an older command no longer removes the priority of a newer one.
 - Leaving while an on is still on its way no longer leaves the lamp lit.
 - When an Area's on fails, a waiting Area takes over without new motion, without repeated calls.

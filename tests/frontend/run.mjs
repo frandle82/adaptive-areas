@@ -2373,6 +2373,12 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const st = window.__h.hass.__state; st.config = JSON.parse(JSON.stringify(st.config)); st.config.areas.push({ id: "living_room", name: "Living room", options: { features: { light_groups: { overhead_lights: ["light.sofa"] } } } }); document.querySelector("adaptive-areas-panel")._data.config = JSON.parse(JSON.stringify(st.config)); return true; })()`);
   const s9 = await browser.evaluate(pickerOption("accent", "light.sofa"));
   check("S9 an assignment in another Area does not lock the lamp", s9 && s9.blocked === false && s9.owner === "", JSON.stringify(s9));
+  // a manual group may use a lamp of another Home Assistant Area
+  await browser.evaluate(`(() => { const h = window.__h.hass; h.entities = { "light.ceiling": { area_id: "kitchen" }, "light.sofa": { area_id: "living_room" } }; h.devices = {}; return true; })()`);
+  const s10 = await browser.evaluate(pickerOption("accent", "light.sofa"));
+  check("S10 a lamp of another Home Assistant Area is offered for a manual group", s10 !== null, JSON.stringify(s10));
+  const s11 = await browser.evaluate(`(() => { const pk = document.querySelector('adaptive-areas-panel form[data-area-form] aa-entity-picker[name="light_group:accent_lights"]'); pk._toggle("light.sofa"); return { selected: pk.selected.includes("light.sofa"), text: pk.shadowRoot.querySelector(".chips").textContent }; })()`);
+  check("S11 the selected lamp of another Area carries no out-of-Area mark", s11.selected && s11.text.includes("Sofa") && !s11.text.includes("outside this Area"), JSON.stringify(s11));
   // EM-series: localized light messages in the panel (German and English), rejected save
   await browser.evaluate(mountCode({ admin: true, language: "de", states: lockStates }));
   await waitFor(browser, `${text()}.includes("Verbunden")`);
