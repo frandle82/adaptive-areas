@@ -122,6 +122,7 @@ from .const import (
     CONF_PRESENCE_MINUTES_TO_DUE,
     CONF_PRESENCE_SENSOR_DEVICE_CLASS,
     CONF_RELOAD_ON_REGISTRY_CHANGE,
+    CONF_RETAINED_FEATURES,
     CONF_ROOM_CATEGORY,
     CONF_AREA_ILLUMINANCE_SENSOR,
     CONF_SECONDARY_STATES,
@@ -1243,16 +1244,23 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             if CONF_ENABLED_FEATURES not in self.area_options:
                 self.area_options[CONF_ENABLED_FEATURES] = {}
 
+            enabled = self.area_options[CONF_ENABLED_FEATURES]
+            # A new mapping: the stored one must not change before the flow is saved.
+            retained = dict(self.area_options.get(CONF_RETAINED_FEATURES) or {})
             for c_feature in feature_list:
+                # Disabling switch groups parks their settings, as the panel does.
+                parks = c_feature == CONF_FEATURE_SWITCH_GROUPS
                 if c_feature in selected_features:
-                    if c_feature not in self.area_options.get(
-                        CONF_ENABLED_FEATURES, {}
-                    ):
-                        self.area_options[CONF_ENABLED_FEATURES][c_feature] = {}
-                else:
+                    if c_feature not in enabled:
+                        enabled[c_feature] = (
+                            retained.pop(c_feature, {}) if parks else {}
+                        )
+                elif c_feature in enabled:
                     # Remove feature if we had previously enabled
-                    if c_feature in self.area_options.get(CONF_ENABLED_FEATURES, {}):
-                        self.area_options[CONF_ENABLED_FEATURES].pop(c_feature)
+                    config = enabled.pop(c_feature)
+                    if parks and config:
+                        retained[c_feature] = config
+            self.area_options[CONF_RETAINED_FEATURES] = retained
 
             return await self.async_step_show_menu()
 
