@@ -107,42 +107,26 @@ Light groups are tied to area states:
 - `Sleep Lights` set to **occupancy only**: will turn on when you enter a bedroom at night, but not if `sleep` state activates while already inside.
 - `Accent Lights` set to **state only**: will turn on whenever the `extended` state is activated, even if already inside.
 
-## 🔒 One Lamp, One Group
+## 🔗 Shared Lamps
 
-A physical lamp may belong to one individual light group (overhead, sleep, accent, task) of one Area, so two Areas never control it automatically. Home Assistant light groups are resolved to their lamps, nested groups included.
+You decide which lamps a light group contains. The same physical lamp may be used in several light groups and in several Areas; saving never refuses that, and nothing is reassigned or removed automatically. The same applies when a new Area is created.
 
-### What can be saved
+> **Current limitation:** how competing automatic commands to a shared lamp are resolved is not defined yet. Until then, a light group that contains a shared lamp (the same lamp in a second individual group, also of the same Area) is **not switched automatically**, as a whole. Its other lamps pause with it. Manual control works as usual. The pause is logged and shown with the group in the dashboard, and ends as soon as the lamp is no longer shared.
 
-The check compares the state before and after the save, in the panel, the options flow and when an Area is created.
+### Groups with unknown members
 
-| Change | Result |
-| --- | --- |
-| Settings that add no lamp (presence, climate, names, other features) | saved, also in an Area with an old conflict |
-| Removing lamps or groups | saved |
-| Moving a lamp to another group of the same Area in one save | saved, also for a lamp with an old conflict |
-| A further group or a further Area for a lamp that is already used | refused |
-| A lamp Home Assistant does not know | refused |
-| A registered lamp without any state (for example disabled) | refused until it has a state |
-| A group that would switch an excluded lamp | refused in the panel and when an Area is created; the options flow does not check this, but the group is not controlled |
+Unavailable lamps and groups are saved like any other. Where the members of a group are known (a loaded Home Assistant light group or the stored members of a UI light group helper) they are used also while the group is unavailable. Where they are unknown, the group is saved and controlled as configured, and nothing is assumed about its content.
 
-A refused save shows the error on the changed field and names the lamp, the group and the Area that already hold it.
+ZHA, Zigbee2MQTT, other MQTT and deCONZ groups report no members. Sharing a lamp through such a group is not detected, so the pause above does not apply to it and several automations can switch the lamp.
 
-**Moving a lamp to another Area** takes two saves: remove it from the first Area, then add it to the second. A save changes one Area only.
+### What a save still refuses
 
-### Existing conflicts
+- A newly added light entity that does not exist in Home Assistant (neither a state nor an entity registry entry). Stored entries are not checked again.
+- In the dashboard: a change that newly lets a group member switch a lamp listed in the Area's excluded entities. Stored cases do not block other changes. The options flow does not make this check.
 
-A conflict stored earlier, or created outside Adaptive Areas, is never changed automatically. The affected groups are not switched automatically as long as it exists. Repair it by removing the shared lamp from all but one Area, one save at a time.
+### Excluded lamps
 
-### Unavailable groups
-
-An unavailable group does not list its lamps in its state. Adaptive Areas then uses what the group still declares:
-
-- **Known members:** Home Assistant light groups (UI and YAML) while loaded, UI light group helpers also when unloaded, Adaptive Areas groups and loaded Hue rooms or zones. Saves are judged as if the group were available.
-- **Unknown members:** for example a YAML group or Hue room that is not loaded. Other settings can still be saved and lamps removed, but no lamp can be added that the group could contain. A Hue room can only contain lamps of its own bridge, so other lamps stay addable; any other such group could contain every lamp. The log names the group.
-
-### Limits
-
-ZHA, Zigbee2MQTT, other MQTT and deCONZ groups never report their lamps. Adaptive Areas treats each of them as a single lamp and cannot detect an overlap. Do not configure such a group in one Area and one of its lamps in another.
+A group with a known excluded member is not controlled automatically as a whole. A group whose members are unknown is not treated as containing an excluded lamp.
 
 ## ✋ Manual Override and Ungrouped Lamps
 

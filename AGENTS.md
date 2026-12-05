@@ -38,22 +38,20 @@ Check which of these functional areas a change touches. Behaviour is documented 
 - **Diagnostics:** Native diagnostics, Repairs, System Health and the Decision Trace.
 - **Unknown stays unknown:** Missing sensor data is never guessed or replaced with defaults. Unknown brightness is never read as dark or bright; per-mode behaviour is decided in `docs/DECISIONS.md`.
 
-## Light ownership (product rule)
+## Shared lamps (product rule, 2026-12-05)
 
-- Every device and entity belongs to exactly one Area. A physical light may be a controllable
-  group member of one Area only. Cross-Area control of a shared light is not a supported case.
+- The user's configuration is authoritative: a physical light may belong to several Areas and
+  light groups. Never refuse, remove or reassign such an assignment.
+- Unavailable groups and unknown members never refuse a save and are not an exclusion hit.
 - Three layers stay apart and must never be treated as identical:
   1. Home Assistant area: the registry area of an entity or device (informational).
   2. `include_entities`: scope of an Area. Being in scope is not group membership.
   3. Automatic light group membership: `overhead_lights`, `sleep_lights`, `accent_lights`,
      `task_lights`. A `light.group` entity is resolved to its physical members.
-- Ownership is checked on physical light entity ids, never on group entity ids. Implemented
-  as a pure check in `helpers/light_ownership.py` (`find_ownership_conflicts`).
-- An invalid multi-ownership must not produce competing automatic control and must give a
-  diagnosis. Configuration is never changed silently and never reassigned automatically.
-- Configuration errors are rejected when saved; later registry or membership changes are
-  runtime deviations and are reported, not repaired automatically.
-- Tests with a shared light are negative or safety tests and must be marked as such.
+- Sharing is detected on physical light entity ids (`helpers/light_ownership.py`).
+- Competing automatic commands are an open product decision (`docs/DECISIONS.md`). Do not
+  invent an Area priority or a last-writer-wins rule; until decided, the groups of a shared
+  lamp stay paused at runtime.
 
 ## Commits, tests and documentation
 

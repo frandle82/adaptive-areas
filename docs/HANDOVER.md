@@ -13,12 +13,11 @@
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
-## Fortsetzungspunkt (Lichtbesitz, 2026-12-04)
+## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
-- Korrektur auf `fix/light-ownership-validation` als PR #18; nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`, Verhalten: `source/features/light-groups.md`.
-- Offene Produktfragen: Umgang der Ausschlussprüfung mit Gruppen unbekannter Mitgliedschaft; Ausschlussprüfung auch im Options Flow; soll eine gespeicherte Ausschlussverletzung unabhängige Änderungen derselben Area blockieren.
+- Verbindliche neue Regel in `DECISIONS.md` und `AGENTS.md`. Speichern ist auf `fix/light-ownership-validation` lokal umgesetzt, **nicht gepusht**; PR #18 auf GitHub beschreibt noch die alte Regel und darf nicht gemergt werden.
+- Blocker: Entscheidung zu konkurrierenden Befehlen (`specifications/shared-lamp-commands.md`). Danach Laufzeitpause ersetzen, Tests und Doku anpassen, pushen, PR-Text erneuern.
 - Praktische Abnahme auf HAOS steht aus.
-- PR #16 und #17 sind gemergt.
 
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
 

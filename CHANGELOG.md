@@ -2,18 +2,19 @@
 
 ## Unreleased
 
-### Fixed
-
-- An unavailable light group is no longer mistaken for a single lamp: its declared members are used, also for blocking and for excluded lamps.
-- An older light conflict no longer blocks saves that do not add to it, in the affected or any other Area, and can be removed step by step.
-- A lamp with an old conflict can be moved to another group of the same Area in one save.
-- A refused save shows the error on the changed field and names the owning Area, also through nested groups.
-- A light conflict that returns after it was fixed is logged again.
-
 ### Changed
 
-- Creating an Area checks lamps like saving one: shared lamps, unknown lamps and groups that would switch an excluded lamp are refused.
-- While the members of a configured group are unknown, no lamp can be added that the group could contain.
+- A lamp may be used in several light groups and Areas. Saving no longer refuses it, and the dashboard no longer locks lamps that are assigned elsewhere.
+- Unavailable light groups and groups with unknown members are saved.
+- Groups that contain a shared lamp are still not switched automatically, until the handling of competing commands is defined.
+- The dashboard refuses a group with an excluded lamp only when the save newly adds that case; an existing case no longer blocks other changes. Creating an Area applies the same check.
+- The only other light group refusal is a newly added light entity that does not exist.
+
+### Fixed
+
+- An unavailable light group is no longer mistaken for a single lamp: its declared members are used for the shared lamp pause and for excluded lamps.
+- A pause that returns after it ended is logged again.
+- The options flow names the entity in the message about a light that does not exist.
 
 ## 1.7.0-rc.17 - 2026-12-04
 
