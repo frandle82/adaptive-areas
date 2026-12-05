@@ -1,5 +1,11 @@
 # Current state
 
+## Entity Area resolution (2026-12-05, branch `fix/entity-area-resolution`, not released)
+
+- Implemented: one effective Area rule for all discovered domains, authoritative explicit selections, corrected registry event handling, setup no longer fails on a refused Area assignment, versioned code-only Graphify snapshot. Rules: `DECISIONS.md`.
+- Open: no practical test on Home Assistant OS. PR #19 (light group pickers) also changes `base/adaptive.py` and conflicts with this branch; its light-only precedence is covered by the general rule. Until it is merged, the legacy options flow offers only lamps of the Area.
+- Known limits: when the last fan or cover leaves an Area, the empty group entity stays registered (unavailable); with `reload_on_registry_change` off, groups keep their members until a reload.
+
 ## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, PR #18, not released)
 
 - Implemented: shared lamps are saved and controlled first come, first served; excluded lamp checks in options flow, dashboard and creation. Rules: [source/features/light-groups.md](source/features/light-groups.md).

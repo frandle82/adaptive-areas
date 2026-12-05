@@ -36,8 +36,10 @@ does not satisfy it: the result must be a traceable dependency analysis.
    start elsewhere. Never reuse another worktree's graph.
 3. Check freshness: `built_at_commit` against `HEAD`, and code changed since the last build.
    If stale, run `GRAPHIFY_NO_BACKUP=1 graphify update .` (incremental, no model call).
-   An update that changes no graph structure leaves `built_at_commit` behind `HEAD`: then compare
-   the hashes in `graphify-out/manifest.json` with the files before calling the graph stale.
+   The versioned snapshot has no `built_at_commit`: run
+   `python3 scripts/graphify_snapshot.py --check`. For a local working graph, an update that
+   changes no structure leaves `built_at_commit` behind `HEAD`: compare the hashes in
+   `graphify-out/manifest.json` before calling it stale.
 4. Load the general `graphify` skill.
 5. Analyse with the command that fits the question: `explain` (direct neighbours),
    `affected --depth 3` (indirect dependents), `path` (how two symbols connect), `query`
@@ -68,8 +70,10 @@ tests or source review.
 - An edge cites one line per caller; search the text for further call sites in the same function
   or file.
 - A missing edge does not prove there is no dependency. Treat `INFERRED` edges as hypotheses.
-- `graphify-out/` is local and ignored. Do not install Graphify, add hooks or change global
-  Claude files automatically.
+- `graphify-out/` holds a versioned snapshot (see `graphify-out/README.md`). Working files stay ignored. `graphify update` rewrites
+  `graph.json`: restore it before committing unrelated work, and refresh it only with
+  `scripts/graphify_snapshot.py`. Do not install Graphify, add hooks or change global Claude
+  files automatically.
 
 The general skill is intentionally not copied into this repository. On another computer it may
 need to be set up separately. A fresh clone must remain usable without it; if it is unavailable,

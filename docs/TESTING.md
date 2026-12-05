@@ -51,6 +51,14 @@ Known limit (not investigated): under parallel execution (`pytest -n auto`) a li
 - Documentation-only changes need link/path and diff review; they do not require Home Assistant integration tests.
 - Report commands actually run and any checks skipped, including the reason.
 
+## Entity Area resolution
+
+`tests/test_entity_area_resolution.py` covers the effective Area rule, every discovered domain, Meta Areas, explicit selections, registry changes at runtime and reload, with a real GlobalEntry and real service calls.
+
+## Graphify snapshot
+
+`python3 scripts/graphify_snapshot.py --check` compares the versioned snapshot with the source files (no Graphify needed). See `graphify-out/README.md`.
+
 ## Frontend browser harness
 
 Test-only harness for the shipped panel (`tests/frontend/`). See `tests/frontend/README.md`.

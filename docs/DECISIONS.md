@@ -36,6 +36,20 @@ This is an index of verified architectural decisions. It does not replace detail
 
 Record a new decision here only after it is accepted. Include context, decision, consequences, migration implications, and test impact; link a detailed ADR when one exists.
 
+## Effective entity Area and manual selections (2026-12-05)
+
+- An entity's effective Home Assistant Area is its own Area, otherwise its device's (a child device inherits its parent's), otherwise none. One rule for every automatically evaluated domain: `helpers/sources.py` (`entity_area_id`, `area_registry_entries`). Home Assistant's `async_get_effective_area_id` is not imported because the oldest supported release (2026.8.0) does not have it; a test checks parity.
+- Explicit selections stay authoritative for entities of any Area and are never rewritten: `include_entities`, notification devices, switch group members, light group members, selected sensors. Excluded, disabled, generated and unknown entities are still not used.
+- Floors and Meta Areas are never looked up as Home Assistant Areas; they aggregate their member Areas.
+- Registry changes keep using the debounced entry reload, because group members are fixed when a group entity is created. With `reload_on_registry_change` off, groups keep their members until the next reload; aggregates and presence discovery follow the registry.
+- A generated entity without a name of its own gets no Home Assistant Area of its own (Home Assistant refuses it); setup continues.
+- Tests: `tests/test_entity_area_resolution.py`.
+
+## Versioned Graphify snapshot (2026-12-05)
+
+- Replaces the earlier rule that `graphify-out/` is never committed. Versioned are only `graph.json`, `snapshot.json` and `README.md`: a code-only AST graph without model calls, without absolute paths and with the source file hashes as consistency proof. Caches, manifests, reports, HTML and everything machine-specific stay ignored.
+- The snapshot describes the source files listed in `snapshot.json`, not a commit; `built_at_commit` is deliberately absent. Build and check it with `scripts/graphify_snapshot.py`. A fresh clone does not depend on Graphify.
+
 ## Light and area decisions (correction block, 1.7.0-rc.1)
 
 - Area brightness sensor: one optional Area property `area_illuminance_sensor`; priority Area sensor, global sensor, UNKNOWN; no fallback on failure; binary entities never used. Migration: none (additive key). Legacy `dark_entity` is ignored.
