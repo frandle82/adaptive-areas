@@ -7,6 +7,9 @@
 - A lamp may be used in several light groups and Areas. Saving no longer refuses it, the dashboard no longer locks lamps assigned elsewhere, and shared lamps are controlled automatically instead of being paused.
 - First come, first served: the Area that switched a shared lamp on first has priority until its own automation no longer needs it; then the next Area with a need takes over.
 - An automatic command of any Area is no longer treated as manual intervention by another Area, and a manual choice is not undone by another Area.
+- A light group that only lists a shared lamp, without ever having asked for it, never keeps the lamp on, also after a start.
+- An automatic on whose reason is gone before it runs (for example the Area is already clear) is no longer sent.
+- Two light groups that switch the same lamp on at the same moment send one call for it.
 - Unavailable light groups and groups with unknown members are saved.
 - A change that newly lets a group member switch an excluded lamp is refused in the options flow, the dashboard and on Area creation; an existing case no longer blocks other changes.
 - The only other light group refusal is a newly added light entity that does not exist.

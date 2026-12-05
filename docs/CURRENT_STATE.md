@@ -3,7 +3,8 @@
 ## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, PR #18, not released)
 
 - Implemented: shared lamps are saved and controlled first come, first served; excluded lamp checks in options flow, dashboard and creation. Rules: [source/features/light-groups.md](source/features/light-groups.md).
-- Open: no practical test on Home Assistant OS; groups with unknown members (ZHA, MQTT, deCONZ always) get no priority; priority is not stored; a configured group that is never set up keeps first OFF decisions from switching the lamps it shares.
+- Start and release (2026-12-05): only acquired needs hold a lamp; a configured or never active group holds nothing.
+- Open: no practical test on Home Assistant OS; groups with unknown members (ZHA, MQTT, deCONZ always) get no priority; priority is not stored; a lamp can go off and on again at a start when an occupied Area decides late; a need that ends without an OFF command leaves the lamp as it is.
 
 ## Agent architecture (2026-12-04)
 

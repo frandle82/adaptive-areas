@@ -125,7 +125,13 @@ Automatic commands only switch on or off. Light groups send no brightness, colou
 
 ### When an Area needs a lamp
 
-A need starts only with an executed automatic on (also when the lamp is already on). Presence alone is no need: an "only when dark" group in a room that is already bright never asked for light.
+There are three situations for an Area and a shared lamp:
+
+- **Only configured:** a light group lists the lamp but never asked for it. This gives no claim and never keeps the lamp on, also when the Area's presence is unknown.
+- **Priority:** the Area's automatic on was executed first.
+- **Waiting:** another Area's automatic on was also decided while the first one has priority. It takes over when the priority ends.
+
+A need starts only with an automatic on (also when the lamp is already on); a failed call gives none, and an on whose reason is gone by the time it would run is dropped. Presence alone is no need: an "only when dark" group in a room that is already bright never asked for light.
 
 | The need ends | The need stays |
 | --- | --- |
@@ -135,7 +141,7 @@ A need starts only with an executed automatic on (also when the lamp is already 
 | The light automation or the group's activation is switched off | You operated the group manually and the Area is still occupied |
 | The Area or group is removed or reloaded | |
 
-When the priority Area's need ends, the next waiting Area takes over. Nothing is sent at that moment and no earlier command is replayed; the lamp simply stays on. When no need is left, the off command of the last group switches it off. If a need ends without an off command (automation switched off, Area removed), the lamp stays as it is.
+When the priority Area's need ends, the next waiting Area takes over. Nothing is sent at that moment and no earlier command is replayed; the lamp simply stays on. When no need is left, the off command of the last group switches it off. An off that runs while another group has just decided to switch on waits for that call; if it fails or is dropped, the off is made up if it is still wanted. If a need ends without an off command (automation switched off, Area removed or reloaded), the lamp stays as it is.
 
 ### Several groups of one Area
 
@@ -145,9 +151,15 @@ They share one place in the order: the Area keeps its priority while any of its 
 
 Your own switching is never blocked. As before, a manual override starts when your action changes the on/off state of a light group of an occupied Area, and lasts until that Area is clear or a blocking state applies. While it lasts, no other group switches the lamps of that group on or off. Switching one lamp of a group whose other lamps stay on starts no override: other Areas still respect the priority, but the priority Area's own next activity can switch the lamp again. A change of brightness or colour only starts no override; automatic commands do not change them. Commands of Adaptive Areas from any Area are never treated as manual. Other automations and scripts are.
 
+### Unknown presence
+
+Unknown presence is not absence: it keeps a claim the Area already has, and it never creates one. An Area whose presence stays unknown keeps its claim until its presence returns, its light automation is switched off, or it is reloaded. Without a claim it does not stop another Area from switching the lamp off.
+
 ### Start and reload
 
-The priority is not stored. After a start or reload it begins again: needs from the first decisions are ordered by Area ID (not by the former history), later requests follow in their real order. A reload ends the needs of the reloaded groups, so a group that keeps running takes over. A first off decision leaves a shared lamp alone while another group that uses it has not decided yet, for example because its presence is still unknown; that off is not repeated later.
+The priority is not stored. After a start or reload it begins again, and the former order cannot be known. Needs from decisions taken while starting are ordered by Area ID; a decision taken later (for example when a sensor returns) joins at the end. A reload ends the needs of the reloaded groups, so a group that keeps running takes over.
+
+A clear Area switches a lit shared lamp off at the start unless another Area claims it in the same start. If an occupied Area can only decide later (its sensors are not available yet), the lamp goes off first and is switched on again by that Area's own decision, provided its conditions then call for light.
 
 ### Groups with unknown members
 
