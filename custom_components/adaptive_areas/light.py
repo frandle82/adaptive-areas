@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from dataclasses import dataclass, replace
 
 from homeassistant.components.group.light import FORWARDED_ATTRIBUTES, LightGroup
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
@@ -76,7 +77,9 @@ from custom_components.adaptive_areas.helpers.light_transition import (
     transition_decision,
 )
 from custom_components.adaptive_areas.helpers.light_origin import (
+    adopt_requests,
     new_light_group_context,
+    own_requests,
     request_for_context,
 )
 from custom_components.adaptive_areas.helpers.sources import area_presence_available
@@ -152,6 +155,57 @@ async def _async_check_after(hass, entries) -> None:
     hass.loop.call_soon(_async_check_withheld, hass)
 
 
+# What a group hands to its successor while its config entry is being reloaded.
+_RELOAD_CARRY = f"{DOMAIN}_light_reload_carry"
+# Config entries that are being reloaded right now (entry id -> marker).
+_RELOADING = f"{DOMAIN}_light_reloading"
+
+
+@dataclass(frozen=True, slots=True)
+class _ReloadCarry:
+    """Volatile state of one group across a reload; never stored."""
+
+    previous: AreaState | None  # last decision input
+    manual_override: bool
+    had_need: bool
+    lamps: frozenset  # lamps of the group when it was unloaded
+    carried_lamps: frozenset  # lamps still held from an earlier override
+    requests: tuple  # own calls of the Area, for late answers of a device
+
+
+async def _async_drop_carry(hass, entry, key, carry) -> None:
+    """Drop a carry nobody took when the reload or unload of the entry is over."""
+    async with entry.setup_lock:
+        pass
+    if hass.data[_RELOAD_CARRY].get(key) is carry:
+        del hass.data[_RELOAD_CARRY][key]
+
+
+async def _async_drop_reload_mark(hass, entry, mark) -> None:
+    """End the mark when the reload, or the plain unload, of the entry is over."""
+    async with entry.setup_lock:
+        pass
+    if hass.data[_RELOADING].get(entry.entry_id) is mark:
+        del hass.data[_RELOADING][entry.entry_id]
+
+
+@callback
+def _async_watch_reload(hass, entry) -> None:
+    """Mark the entry on unload, so that its setup knows whether it is a reload.
+
+    A reload holds the setup lock from unload to setup. A plain unload releases it, and
+    the mark is gone before anything could set the entry up again.
+    """
+
+    @callback
+    def _mark() -> None:
+        mark = object()
+        hass.data.setdefault(_RELOADING, {})[entry.entry_id] = mark
+        hass.async_create_task(_async_drop_reload_mark(hass, entry, mark))
+
+    entry.async_on_unload(_mark)
+
+
 def lamp_priority(hass) -> LampPriority:
     """Return the volatile priority state of all lamps."""
     if (priority := hass.data.get(_LAMP_PRIORITY)) is None:
@@ -176,6 +230,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     group exists on the very first setup, before the children's groups are in the
     entity registry.
     """
+    _async_watch_reload(hass, config_entry)
     created: dict[str, list[str]] = {}
     for area in get_runtime_areas_for_entry(hass, config_entry):
         groups = await _async_setup_area(hass, area, async_add_entities, created)
@@ -429,6 +484,10 @@ class AreaLightGroup(AdaptiveLightGroup):
     _switching_off: frozenset = frozenset()
     _pending_action: str | None = None
     _failed_action: str | None = None
+    _carry: _ReloadCarry | None = None
+    _after_reload: bool = False
+    # Lamps of a restored override in a group that got further lamps with the reload.
+    _carried_lamps: frozenset = frozenset()
 
     def __init__(self, area, entities, category=None, child_groups=None):
         """Initialize light group."""
@@ -505,12 +564,13 @@ class AreaLightGroup(AdaptiveLightGroup):
         return self._icon
 
     async def async_added_to_hass(self) -> None:
-        """Set up listeners; every setup generation starts without a manual override.
+        """Take over from a reloaded predecessor, then set up the listeners.
 
-        A stored `manual_override` or `controlling` attribute is never read back: the
-        override is a runtime state of the current setup generation (restart and reload
-        start without it). The group state itself comes from its members.
+        A stored `manual_override` or `controlling` attribute is never read back: after a
+        Home Assistant start there is no override. Only a reload hands a valid one over
+        in memory. The group state itself comes from its members.
         """
+        self._take_over()
         await self._setup_listeners()
         await super().async_added_to_hass()
 
@@ -650,11 +710,13 @@ class AreaLightGroup(AdaptiveLightGroup):
 
         A call already handed to Home Assistant cannot be recalled here; it finishes.
         """
-        self._active = False
+        was_active, self._active = self._active, False
         if self.hass is not None:
             released = self.category != LightGroupCategory.ALL and lamp_priority(
                 self.hass
             ).release(self.need_key)
+            if was_active:
+                self._hand_over(released)
             # Waiting wishes end with this instance; it never sends again.
             self._set_wished_off(frozenset())
             _active_groups(self.hass).discard(self)
@@ -732,6 +794,79 @@ class AreaLightGroup(AdaptiveLightGroup):
             for candidate in candidates
         )
 
+    # Reload
+
+    @property
+    def _carry_key(self) -> tuple[str, str, str]:
+        return (self.area.hass_config.entry_id, *self.need_key)
+
+    def _hand_over(self, had_need: bool) -> None:
+        """Leave the volatile state for a successor of a reload."""
+        waiting = self._carry  # unloaded again before it decided
+        carry = _ReloadCarry(
+            previous=(
+                self._decision_previous
+                if self._initial_done
+                else waiting and waiting.previous
+            ),
+            manual_override=self.manual_override,
+            had_need=had_need or bool(waiting and waiting.had_need),
+            lamps=physical_lamps(self.hass, self._entity_ids),
+            carried_lamps=self._carried_lamps,
+            requests=own_requests(self.area),
+        )
+        self.hass.data.setdefault(_RELOAD_CARRY, {})[self._carry_key] = carry
+        self.hass.async_create_task(
+            _async_drop_carry(self.hass, self.area.hass_config, self._carry_key, carry)
+        )
+
+    def _take_over(self) -> None:
+        """Take the state of the predecessor of a reload, if there is one.
+
+        A manual override stays only while its end has not happened: an Area known to be
+        clear or an active blocking state ends it. It belongs to the lamps it was made for:
+        if the group got further lamps, only the former ones stay held.
+        """
+        entry_id = self.area.hass_config.entry_id
+        self._after_reload = entry_id in self.hass.data.get(_RELOADING, {})
+        carry = self.hass.data.get(_RELOAD_CARRY, {}).pop(self._carry_key, None)
+        self._carry = carry
+        if carry is None:
+            return
+        adopt_requests(self.area, carry.requests)
+        if self._manual_choice_ended():
+            return
+        lamps = physical_lamps(self.hass, self._entity_ids)
+        if carry.manual_override and lamps <= carry.lamps:
+            # No trace or logbook entry: the reload starts no override.
+            self.manual_override = True
+            self._attr_extra_state_attributes[ATTR_MANUAL_OVERRIDE] = True
+            return
+        held = carry.lamps if carry.manual_override else carry.carried_lamps
+        self._carried_lamps = lamps & held
+
+    def _manual_choice_ended(self) -> bool:
+        departed = area_presence_available(self.area) and not self.area.is_occupied()
+        return departed or bool(self._active_blocking_states())
+
+    def _continued_decision(self, carry: _ReloadCarry, current: AreaState):
+        """Continue from the predecessor: a reload alone switches nothing.
+
+        Only a change of the Area since the last decision acts. A need that existed and is
+        still justified is registered again, without any call.
+        """
+        if (
+            carry.had_need
+            and self.category != LightGroupCategory.ALL
+            and not releases_need(self._group_config(), current)
+        ):
+            lamp_priority(self.hass).request(self.need_key, restored=True)
+        return transition_decision(
+            self._group_config(),
+            replace(carry.previous, override=Override.NONE),
+            current,
+        )
+
     # Shared Lamps
 
     @property
@@ -801,10 +936,14 @@ class AreaLightGroup(AdaptiveLightGroup):
         return claimed
 
     def _manually_held_by(self, others) -> set[str]:
+        """Return lamps a person's choice protects from this command."""
         held: set[str] = set()
         for group in others:
             if group._manually_held():
                 held |= physical_lamps(self.hass, group._entity_ids)
+        for group in (self, *others):
+            if group._carried_lamps and group.area.is_occupied():
+                held |= group._carried_lamps
         return held
 
     def _lit(self, lamps) -> frozenset:
@@ -967,6 +1106,8 @@ class AreaLightGroup(AdaptiveLightGroup):
         An effective blocker ends a manual override first. The decision compares the current
         decision input with the previous one, so identical inputs never send a second command.
         """
+        if self._active_blocking_states():
+            self._carried_lamps = frozenset()
         if self._active_blocking_states() and self.manual_override:
             self._set_manual_override(
                 False, trigger=trigger, reason_codes=["blocking_state_active"]
@@ -1030,6 +1171,19 @@ class AreaLightGroup(AdaptiveLightGroup):
             return False
         self._initial_done = True
         self._decision_previous = current
+        carry, self._carry = self._carry, None
+        if carry is not None and carry.previous is not None:
+            continued = self._continued_decision(carry, current)
+            # A group that would do nothing anyway keeps its own reason in the trace.
+            if decision.action is not TransitionAction.NO_ACTION:
+                decision = continued
+        elif self._after_reload and decision.action is TransitionAction.TURN_OFF:
+            # A reload is no wish to switch off, also for a group without predecessor.
+            decision = replace(
+                decision,
+                action=TransitionAction.NO_ACTION,
+                reason=TransitionReason.NO_TRANSITION,
+            )
         return self._dispatch_decision(decision, "initial")
 
     def _is_last_group_trace(self, reason_codes: list[str]) -> bool:
@@ -1261,6 +1415,7 @@ class AreaLightGroup(AdaptiveLightGroup):
     def reset_control(self, trigger: str = "area_state_changed"):
         """Reset control status."""
         self.controlling = True
+        self._carried_lamps = frozenset()
         self._set_manual_override(
             False, trigger=trigger, reason_codes=["presence_cleared"]
         )
