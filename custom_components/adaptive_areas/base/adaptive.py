@@ -8,7 +8,6 @@ from time import monotonic
 from typing import Any
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
-from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -84,6 +83,10 @@ from custom_components.adaptive_areas.helpers.environment import (
 )
 from custom_components.adaptive_areas.helpers.room_usage import RoomUsageEngine
 from custom_components.adaptive_areas.helpers.sources import (
+    area_registry_entries,
+    device_area_id,
+    device_belongs_to_area,
+    entity_area_id,
     physical_presence_source_ids,
 )
 from custom_components.adaptive_areas.repairs import configured_entity_references
@@ -357,37 +360,17 @@ class AdaptiveArea:
         entity_registry = entityreg_async_get(self.hass)
         device_registry = devicereg_async_get(self.hass)
 
-        # Add entities from devices in this area
-        devices_in_area = async_entries_for_area(device_registry, self.id)
-        for device in devices_in_area:
-            entity_list.extend(
-                [
-                    entity
-                    for entity in entity_registry.entities.get_entries_for_device_id(
-                        device.id
-                    )
-                    if not self._should_exclude_entity(entity)
-                ]
-            )
-            self._area_devices.append(device.id)
-
-        # Add entities that are specifically set as this area but device is not or has no device.
-        entities_in_area = entity_registry.entities.get_entries_for_area_id(self.id)
-        entity_list.extend(
-            [
-                entity
-                for entity in entities_in_area
-                if entity.entity_id not in entity_list
-                and not self._should_exclude_entity(entity)
-            ]
+        # Devices of this Area, so their registry events are recognised.
+        self._area_devices.extend(
+            device.id for device in async_entries_for_area(device_registry, self.id)
         )
 
-        # A lamp's own Home Assistant Area wins over its device's Area.
-        entity_list = [
+        # Entities whose effective Area is this one (own Area before device Area).
+        entity_list.extend(
             entity
-            for entity in entity_list
-            if entity.domain != LIGHT_DOMAIN or entity.area_id in (None, self.id)
-        ]
+            for entity in area_registry_entries(self.hass, self.id)
+            if not self._should_exclude_entity(entity)
+        )
 
         if include_entities and isinstance(include_entities, list):
             for include_entity in include_entities:
@@ -640,46 +623,42 @@ class AdaptiveArea:
             def _belongs_to_area() -> bool:
                 if entity_entry is None:
                     return False
-                if entity_entry.area_id is not None:
-                    return entity_entry.area_id == self.id
-                if entity_entry.device_id is None:
-                    return False
-                return self._device_belongs_to_area(entity_entry.device_id)
+                return entity_area_id(self.hass, entity_entry) == self.id
 
-            if (
-                action == "update"
-                and "changes" in event_data
-                and "area_id" in event_data["changes"]
-            ):
-                # Removed from our area
-                if event_data["changes"]["area_id"] == self.id:
-                    return True
-
-                # Is from our area, or held through its device and moved elsewhere
-                if _belongs_to_area() or entity_id in self._area_entities:
-                    return True
-
-                return False
-
-            if action == "update":
-                relevant_changes = {
-                    "area_id",
-                    "device_id",
-                    "disabled_by",
-                    "disabled",
-                }
-                if not relevant_changes.intersection(event_data.get("changes", {})):
-                    return False
-
-            if action == "remove" and entity_id in self._area_entities:
-                return True
+            if action == "remove":
+                return entity_id in self._area_entities
 
             if action == "create":
-                # Is from our area
-                if _belongs_to_area():
+                return _belongs_to_area()
+
+            changes = event_data.get("changes", {})
+            if not {
+                "area_id",
+                "device_id",
+                "disabled_by",
+                "entity_id",
+            }.intersection(changes):
+                return False
+
+            # Held by this Area before the change (moved away, disabled, renamed).
+            if changes.get("entity_id", entity_id) in self._area_entities:
+                return True
+
+            # Left this Area without having been loaded: `changes` holds old values.
+            if changes.get("area_id") == self.id:
+                return True
+            if entity_entry is not None and (
+                "area_id" in changes or "device_id" in changes
+            ):
+                previous = changes.get("area_id", entity_entry.area_id)
+                if previous is None:
+                    previous = device_area_id(
+                        self.hass, changes.get("device_id", entity_entry.device_id)
+                    )
+                if previous == self.id:
                     return True
 
-            return False
+            return _belongs_to_area()
 
         return _entity_registry_filter
 
@@ -690,20 +669,6 @@ class AdaptiveArea:
                 CONF_RELOAD_ON_REGISTRY_CHANGE, DEFAULT_RELOAD_ON_REGISTRY_CHANGE
             )
         )
-
-    def _device_belongs_to_area(self, device_id: str) -> bool:
-        """Return whether a device's own or inherited Area matches this Area."""
-        device_registry = devicereg_async_get(self.hass)
-        device_entry = device_registry.async_get(device_id)
-        if device_entry is None:
-            return False
-        if device_entry.area_id is not None:
-            return device_entry.area_id == self.id
-        parent_device_id = getattr(device_entry, "parent_device_id", None)
-        if parent_device_id is None:
-            return False
-        parent_device = device_registry.async_get(parent_device_id)
-        return bool(parent_device and parent_device.area_id == self.id)
 
     def make_device_registry_filter(self):
         """Create device register filter for this area."""
@@ -746,7 +711,7 @@ class AdaptiveArea:
                 return True
 
             # Is from our area
-            if self._device_belongs_to_area(event_data["device_id"]):
+            if device_belongs_to_area(self.hass, event_data["device_id"], self.id):
                 return True
 
             return False

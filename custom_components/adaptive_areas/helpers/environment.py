@@ -78,6 +78,7 @@ from custom_components.adaptive_areas.const import (
 )
 from custom_components.adaptive_areas.helpers.sources import (
     area_entity_ids,
+    current_area_entity_ids,
     entity_device_class,
 )
 
@@ -909,9 +910,15 @@ class AreaEnvironmentEngine:
             domain="sensor",
         )
         entity_ids.update(
-            entity[ATTR_ENTITY_ID]
-            for entity in self.area.entities.get("sensor", [])
-            if entity and ATTR_ENTITY_ID in entity
+            current_area_entity_ids(
+                self.area.hass,
+                self.config,
+                (
+                    entity[ATTR_ENTITY_ID]
+                    for entity in self.area.entities.get("sensor", [])
+                    if entity and ATTR_ENTITY_ID in entity
+                ),
+            )
         )
         return entity_ids
 

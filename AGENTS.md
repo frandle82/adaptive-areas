@@ -38,13 +38,28 @@ Check which of these functional areas a change touches. Behaviour is documented 
 - **Diagnostics:** Native diagnostics, Repairs, System Health and the Decision Trace.
 - **Unknown stays unknown:** Missing sensor data is never guessed or replaced with defaults. Unknown brightness is never read as dark or bright; per-mode behaviour is decided in `docs/DECISIONS.md`.
 
+## Area membership (product rule, 2026-12-05)
+
+- **Home Assistant area:** an entity has at most one effective area. Its own area wins over its
+  device's area; without one it inherits the device's area; without both it has none. Automatic
+  discovery counts an entity for its effective area only (`helpers/sources.py`: `entity_area_id`,
+  `area_registry_entries`). Do not add a second lookup.
+- **Adaptive Areas configuration:** a user may deliberately use an entity in light groups or
+  other supported features of another area (`include_entities`, notification devices, switch
+  groups, selected sensors). That never changes the Home Assistant area, and automatic discovery
+  never removes or overwrites a stored selection.
+- Regular light groups are built from the user's configuration only. The automatically determined
+  area serves pre-filtering of other selections and functions that find their entities themselves.
+- Floors and meta areas are not Home Assistant areas. They aggregate their member areas.
+
 ## Shared lamps (product rule, 2026-12-05)
 
 - The user's configuration is authoritative: a physical light may belong to several Areas and
   light groups. Never refuse, remove or reassign such an assignment.
 - Unavailable groups and unknown members never refuse a save and are not an exclusion hit.
 - Three layers stay apart and must never be treated as identical:
-  1. Home Assistant area: the registry area of an entity or device (informational).
+  1. Home Assistant area: the effective registry area of an entity (see above). It drives
+     automatic discovery, not manual group membership.
   2. `include_entities`: scope of an Area. Being in scope is not group membership.
   3. Automatic light group membership: `overhead_lights`, `sleep_lights`, `accent_lights`,
      `task_lights`. A `light.group` entity is resolved to its physical members.
@@ -81,6 +96,10 @@ Check which of these functional areas a change touches. Behaviour is documented 
 - After each logical code patch, update the graph incrementally and compare its affected paths with
   the diff before selecting tests. Verify every conclusion in source; stale analysis is never
   reported as current.
+- `graphify-out/` holds a versioned, code-only snapshot (`graphify-out/README.md`). Commit it
+  only as a deliberate refresh built with `scripts/graphify_snapshot.py`; never commit the local
+  working graph, its caches or machine paths. After local updates restore it before committing
+  other work.
 - A fresh clone and contributors without Graphify remain supported. In that case, perform the same
   dependency and test analysis directly from the source and state that Graphify was unavailable.
 

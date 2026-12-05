@@ -13,6 +13,7 @@ This feature creates Home Assistant light groups for an Area from the lights you
 
 - **Automatic assignment follows the Home Assistant area.** Where Adaptive Areas determines the lights of an Area itself, it uses the effective area: the entity's own area, otherwise the area of its device (a child device inherits its parent's area). Sharing a floor does not add lights.
 - **In your light groups you decide.** You may assign lights of any Home Assistant area, in the options flow and in the dashboard. They are switched by the presence and light rules of the Adaptive Area that owns the group; their Home Assistant area stays unchanged.
+- **Two different things.** Regular light groups are built from your configuration only. The automatically determined Home Assistant area is used to pre-filter other selections and for functions that find their entities themselves (for example presence, aggregates, fan and cover groups).
 - Excluded entities stay excluded.
 
 ## 🌈 Available Light Groups

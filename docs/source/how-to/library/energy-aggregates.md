@@ -13,7 +13,7 @@ Every time you add a smart plug, a lamp, or any energy-reporting device, you’d
 - add it to the Energy Dashboard manually
 
 With **Aggregation**, you don’t need to do that.
-When a device is assigned to an area, it is automatically included in that area's aggregate sensor.
+When a sensor belongs to an area (its own area, otherwise its device's), it is automatically included in that area's aggregate sensor.
 
 Your dashboard stays up to date on its own.
 

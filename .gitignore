@@ -25,5 +25,8 @@ AGENTS.override.md
 # Home Assistant configuration
 config/*
 
-# Graphify knowledge graph (local, never committed)
-graphify-out/
+# Graphify: only the reproducible code snapshot is versioned (graphify-out/README.md)
+graphify-out/*
+!graphify-out/README.md
+!graphify-out/graph.json
+!graphify-out/snapshot.json

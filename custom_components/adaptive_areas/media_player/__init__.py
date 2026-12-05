@@ -90,13 +90,6 @@ def setup_area_aware_media_player(area):
             )
             continue
 
-        # Skip areas without media player entities
-        if not current_area.has_entities(MEDIA_PLAYER_DOMAIN):
-            _LOGGER.debug(
-                "%s: Has no media player entities, skipping.", current_area.name
-            )
-            continue
-
         # Skip areas without notification devices set
         notification_devices = current_area.feature_config(
             CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER
@@ -113,7 +106,8 @@ def setup_area_aware_media_player(area):
 
     if not areas_with_media_players:
         _LOGGER.debug(
-            "No areas with %s entities. Skipping creation of area-aware-media-player",
+            "No areas with %s notification devices. "
+            "Skipping creation of area-aware-media-player",
             MEDIA_PLAYER_DOMAIN,
         )
         return []

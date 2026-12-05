@@ -66,7 +66,7 @@ The panel shows the result per type, for example "Suitable sources: 1 · minimum
 - **Binary sensors** are `on` when any source is `on` (logical OR).
 - **Units:** convertible units (for example °C and °F) are converted to the aggregate's unit. A source with an incompatible unit is left out of the calculation and Home Assistant logs a warning. Sources without a unit are not aggregated.
 - **Unknown and unavailable** sources are skipped. If no source has a valid value, the aggregate has no value; nothing is estimated.
-- **Sources** are found through the entity and device registry of the Home Assistant Area plus explicitly included entities, minus excluded ones. New, removed or renamed sensors are picked up at runtime.
+- **Sources** are the entities whose effective Home Assistant Area (own area before device area) is this area, plus explicitly included entities, minus excluded ones. New, removed or renamed sensors are picked up at runtime.
 - An Area never aggregates its own aggregates or its own presence results (Area state, BLE tracker monitor, Wasp in a Box sensor). The generated illuminance threshold can be a source of a `light` aggregate.
 
 Every aggregate exposes `source_count`, `available_count` and `unavailable_count`. Numeric aggregates also expose `minimum`, `maximum`, `spread` (`maximum - minimum`), `source_units` and `source_device_class`; minimum, maximum and spread use the same converted, valid values as the aggregate. NaN and infinite readings are left out. Sources are not discarded as outliers. An aggregate without any source is unavailable.

@@ -22,6 +22,9 @@ from custom_components.adaptive_areas.const import (
     AdaptiveAreasFeatureInfoAreaAwareMediaPlayer,
     AdaptiveAreasFeatures,
 )
+from custom_components.adaptive_areas.helpers.sources import (
+    configured_entity_usable,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,13 +72,10 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
 
         _LOGGER.debug("%s: Notification devices: %s", area.name, notification_devices)
 
-        area_media_players = [
-            entity["entity_id"] for entity in area.entities[MEDIA_PLAYER_DOMAIN]
-        ]
-
-        # Check if media_player entities are notification devices
-        for mp in area_media_players:
-            if mp in notification_devices:
+        # Notification devices are an explicit selection: they are used wherever
+        # Home Assistant places them.
+        for mp in notification_devices:
+            if configured_entity_usable(area.hass, area.config, mp):
                 entity_ids.append(mp)
 
         return set(entity_ids)

@@ -45,6 +45,12 @@ The JavaScript panel is presentation and configuration UI. Python runtime object
 - Light group lifecycle (Phase J.3): a light group never restores `manual_override` or `controlling`; both start as "no override, controlling" in every setup generation. Its listeners (`group_state_changed`, `area_state_changed`, `area_presence_activity`, the control switch signal) are callbacks on the event loop. The initial decision (`_apply_initial_decision`) is completed once per instance, only when the native group is available, `area.light_control_switch` is registered and the decision is not `unknown_input`; until then each of these existing events tries again with the current state. No timer, queue or extra listener is involved.
 - Presence entities own their pending same-loop evaluation (`_remove_update_callback`) and their clear timer; `_cleanup_timers` cancels both on removal, also in the setup rollback, so no evaluation of an unloaded Area runs later.
 
+## Entity Area resolution
+
+- `helpers/sources.py` is the only Area lookup: `entity_area_id` (own Area, otherwise device Area), `area_registry_entries` (all entities of one Area), `area_entity_ids` (usable entities plus explicit includes). `AdaptiveArea.load_entities`, presence, aggregates, thresholds, Area Climate and the climate source migration build on it. The panel's entity pickers apply the same precedence in JavaScript (without parent-device inheritance).
+- Meta Areas aggregate the generated entities of their child Areas and have no registry Area.
+- Registry events: the per-Area filters in `base/adaptive.py` decide from the membership before and after a change (area, device, disabled, rename, create, remove) and trigger one debounced entry reload; unload removes every listener. The aggregate managers also refresh on registry events.
+
 ## Compatibility boundaries
 
 Entity IDs, unique IDs, Config Entry options, translations, and user automations are compatibility-sensitive. Changes to persisted configuration require an explicit migration path and tests. Inputs from Home Assistant may be `None`, `unknown`, or `unavailable` and must remain safely handled.

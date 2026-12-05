@@ -30,13 +30,17 @@ from homeassistant.helpers.device_registry import (
     async_get as async_get_device_registry,
 )
 from homeassistant.helpers.device_registry import DeviceEntry
-from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
+from homeassistant.helpers.entity_registry import (
+    RegistryEntry,
+    async_get as async_get_entity_registry,
+)
 
 from custom_components.adaptive_areas.helpers.light_ownership import (
     expand_members,
     resolve_group_tree,
 )
 from custom_components.adaptive_areas.const import (
+    AREA_TYPE_META,
     CONF_AREA_ILLUMINANCE_SENSOR,
     CONF_ACCENT_LIGHTS,
     CONF_ACCENT_LIGHTS_ACTIVATION,
@@ -49,6 +53,7 @@ from custom_components.adaptive_areas.const import (
     CONF_SLEEP_LIGHTS_ACTIVATION,
     CONF_TASK_LIGHTS,
     CONF_TASK_LIGHTS_ACTIVATION,
+    CONF_TYPE,
     LIGHT_GROUP_ACTIVATION_DEFAULTS,
     LIGHT_GROUP_ACTIVATION_DISABLED,
     CONF_GLOBAL_LIGHT_SENSOR,
@@ -101,26 +106,102 @@ class LightSourceSnapshot:
     presence_state: bool | None
 
 
-def device_belongs_to_area(
-    hass: HomeAssistant,
-    device_id: str | None,
-    area_id: str | None,
-) -> bool:
-    """Return whether a device's own or inherited Area matches an Area."""
-    if device_id is None or area_id is None:
-        return False
+def device_area_id(hass: HomeAssistant, device_id: str | None) -> str | None:
+    """Return a device's own Area, or the one a child device inherits."""
+    if device_id is None:
+        return None
     device_registry = async_get_device_registry(hass)
     visited: set[str] = set()
     device: DeviceEntry | None = device_registry.async_get(device_id)
     while device is not None and device.id not in visited:
         visited.add(device.id)
         if device.area_id is not None:
-            return device.area_id == area_id
+            return device.area_id
         parent_device_id = getattr(device, "parent_device_id", None)
         if parent_device_id is None:
-            return False
+            return None
         device = device_registry.async_get(parent_device_id)
-    return False
+    return None
+
+
+def entity_area_id(hass: HomeAssistant, entry: RegistryEntry) -> str | None:
+    """Return the effective Home Assistant Area of a registered entity.
+
+    The entity's own Area wins; without one it inherits its device's Area. Home
+    Assistant's `async_get_effective_area_id` has the same rule but is missing in
+    the oldest supported release.
+    """
+    if entry.area_id is not None:
+        return entry.area_id
+    return device_area_id(hass, entry.device_id)
+
+
+def area_registry_entries(
+    hass: HomeAssistant, area_id: str | None
+) -> list[RegistryEntry]:
+    """Return the registered entities whose effective Area is `area_id`.
+
+    Every entity belongs to at most one Area. Entities inherited through a device
+    are returned without disabled ones; callers filter disabled entities anyway.
+    Explicit user selections are not part of this; callers add them.
+    """
+    if area_id is None:
+        return []
+    entity_registry = async_get_entity_registry(hass)
+    inherited = [
+        entry
+        for device in async_entries_for_area(async_get_device_registry(hass), area_id)
+        for entry in entity_registry.entities.get_entries_for_device_id(device.id)
+        if entry.area_id is None
+    ]
+    return inherited + list(entity_registry.entities.get_entries_for_area_id(area_id))
+
+
+def device_belongs_to_area(
+    hass: HomeAssistant,
+    device_id: str | None,
+    area_id: str | None,
+) -> bool:
+    """Return whether a device's own or inherited Area matches an Area."""
+    return area_id is not None and device_area_id(hass, device_id) == area_id
+
+
+def current_area_entity_ids(
+    hass: HomeAssistant, config: dict[str, Any], loaded_entity_ids: Iterable[str]
+) -> list[str]:
+    """Drop loaded entities that the registry has meanwhile placed elsewhere.
+
+    An Area loads its entity list once; without a reload it may still hold a moved
+    entity. Explicit includes, entities without a registry entry and everything a
+    Meta Area loaded are kept.
+    """
+    if config.get(CONF_TYPE) == AREA_TYPE_META:
+        return list(loaded_entity_ids)
+    registry = async_get_entity_registry(hass)
+    explicit = set(config.get(CONF_INCLUDE_ENTITIES, []))
+    return [
+        entity_id
+        for entity_id in loaded_entity_ids
+        if entity_id in explicit
+        or (entry := registry.async_get(entity_id)) is None
+        or entity_area_id(hass, entry) == config.get(CONF_ID)
+    ]
+
+
+def configured_entity_usable(
+    hass: HomeAssistant, config: dict[str, Any], entity_id: str
+) -> bool:
+    """Return whether an explicitly selected entity can be used, whatever its Area.
+
+    A deliberate user selection is not limited to the Home Assistant Area. Excluded,
+    disabled, generated and unknown entities are not used.
+    """
+    if entity_id in config.get(CONF_EXCLUDE_ENTITIES, []):
+        return False
+    entry = async_get_entity_registry(hass).async_get(entity_id)
+    if entry is None:
+        return hass.states.get(entity_id) is not None
+    return not entry.disabled and entry.platform != DOMAIN
 
 
 def is_presence_source_active(
@@ -171,24 +252,19 @@ def area_entity_ids(
     *,
     domain: str | None = None,
 ) -> set[str]:
-    """Return usable registered Area entities plus explicit includes."""
-    area_id = config.get(CONF_ID)
+    """Return usable registered Area entities plus explicit includes.
+
+    A Meta Area (floor, interior, exterior, global) is not a Home Assistant Area:
+    an HA Area that happens to share its ID is none of its sources.
+    """
     entity_registry = async_get_entity_registry(hass)
-    device_registry = async_get_device_registry(hass)
     explicit = {
         entity_id
         for entity_id in config.get(CONF_INCLUDE_ENTITIES, [])
         if isinstance(entity_id, str)
     }
-    candidates = {
-        entry.entity_id
-        for entry in entity_registry.entities.get_entries_for_area_id(area_id)
-    }
-    for device in async_entries_for_area(device_registry, area_id):
-        candidates.update(
-            entry.entity_id
-            for entry in entity_registry.entities.get_entries_for_device_id(device.id)
-        )
+    area_id = None if config.get(CONF_TYPE) == AREA_TYPE_META else config.get(CONF_ID)
+    candidates = {entry.entity_id for entry in area_registry_entries(hass, area_id)}
     candidates.update(explicit)
     excluded = set(config.get(CONF_EXCLUDE_ENTITIES, []))
     result: set[str] = set()
@@ -214,15 +290,6 @@ def area_entity_ids(
         if entry.platform == DOMAIN and entry.config_entry_id == config_entry.entry_id:
             continue
         result.add(entity_id)
-    for entry in entity_registry.entities.values():
-        if entry.entity_id in result or entry.entity_id in excluded:
-            continue
-        if domain is not None and entry.domain != domain:
-            continue
-        if entry.disabled or entry.config_entry_id == config_entry.entry_id:
-            continue
-        if device_belongs_to_area(hass, entry.device_id, area_id):
-            result.add(entry.entity_id)
     return result
 
 
@@ -395,7 +462,9 @@ def physical_presence_source_ids(
     excluded = set(config.get(CONF_EXCLUDE_ENTITIES, []))
     candidates = area_entity_ids(hass, config_entry, config)
     candidates.update(
-        entity_id for entity_id in loaded_entity_ids if entity_id not in excluded
+        entity_id
+        for entity_id in current_area_entity_ids(hass, config, loaded_entity_ids)
+        if entity_id not in excluded
     )
     for entity_id in sorted(candidates):
         domain = entity_id.partition(".")[0]

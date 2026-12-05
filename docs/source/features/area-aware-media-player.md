@@ -20,7 +20,7 @@ This ensures messages and notifications are **only played where someone is prese
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| **Notification Devices** | `media_player` entities in this area that can be used for playback. Leave blank to include all devices in the area. | All media players in the area |
+| **Notification Devices** | `media_player` entities used for playback in this area, normally those Home Assistant places there; a stored selection stays valid if the player is placed elsewhere. Leave blank to include all devices in the area. | All media players in the area |
 | **Notify States** | Area states where playback is allowed. | `extended` (avoids triggering on transient occupancy like someone walking by) |
 
 💡 *Use `occupied` for immediate feedback, or stick to `extended` for less noisy results in places like bedrooms.*
