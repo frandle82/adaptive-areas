@@ -45,6 +45,13 @@ from pytest_homeassistant_custom_component.common import (
     mock_restore_cache,
 )
 
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_START,
+    EVENT_HOMEASSISTANT_STARTED,
+    STATE_UNAVAILABLE,
+)
+from homeassistant.const import STATE_OFF
+from custom_components.adaptive_areas.light import _active_groups, lamp_priority
 from custom_components.adaptive_areas.area_config import (
     async_create_area,
     async_delete_area,
@@ -1365,15 +1372,14 @@ async def test_outage_recovery_override_and_clear_in_a_global_entry(hass) -> Non
     assert hass.states.get(_group("hall")).attributes["manual_override"] is True
 
 
-async def test_shared_lamp_in_a_global_entry_is_never_switched(hass) -> None:
-    """Negative safety test: a stored shared lamp blocks both Areas' groups."""
+async def test_shared_lamp_in_a_global_entry_follows_both_areas(hass) -> None:
+    """A lamp stored in two Areas is switched on and left on while one needs it."""
     areas = ar.async_get(hass)
     hall = areas.async_create("Hall")
     office = areas.async_create("Office")
     (lamp, _spare), (m_hall, m_office) = await _devices(
         hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
     )
-    # Stored directly: a save through the panel or options flow would refuse it.
     entry = _global_entry(
         {
             hall.id: _area_config(hall.id, "Hall", lamp, m_hall),
@@ -1388,8 +1394,11 @@ async def test_shared_lamp_in_a_global_entry_is_never_switched(hass) -> None:
     await _motion(hass, m_hall, STATE_ON)
     await _motion(hass, m_office, STATE_ON)
     await _lux(hass, DARK_LUX)
-    assert ("turn_on", [lamp]) not in calls
-    assert hass.states.get(lamp).state == "off"
+    assert ("turn_on", [lamp]) in calls
+    assert hass.states.get(lamp).state == STATE_ON
+    await _motion(hass, m_office, "off")
+    await _advance(hass, 120)
+    assert hass.states.get(lamp).state == STATE_ON
 
 
 # Phase G: Meta Area ALL group on the first setup ---------------------------------
@@ -1486,10 +1495,6 @@ async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> Non
     """
     from homeassistant.core import Context
 
-    from custom_components.adaptive_areas.dashboard import (
-        build_light_runtime_status,
-    )
-
     areas = ar.async_get(hass)
     hall, office, dining = (areas.async_create(n) for n in ("Hall", "Office", "Dining"))
     (lamp_h, lamp_o, lamp_d), (m_h, m_o, m_d) = await _devices(
@@ -1544,38 +1549,24 @@ async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> Non
         await hass.async_block_till_done()
         await _advance(hass, 5)
 
-    def blocked() -> dict[str, bool]:
-        return {
-            f"{area.slug}:{group['category']}": group["ownership_blocked"]
-            for area in get_runtime_areas_for_entry(hass, entry)
-            for group in build_light_runtime_status(hass, area)["light"][
-                "control_path"
-            ]["groups"]
-            if group["entity_id"] is not None
-        }
-
-    assert not any(blocked().values())
-
-    # Conflict: the native group now also switches the Office lamp.
+    # Sharing: the native group now also switches the Office lamp.
     await membership([lamp_h, lamp_o])
     assert set(hass.states.get(nested).attributes["entity_id"]) == {lamp_h, lamp_o}
     assert dict(entry.options) == stored
-    state = blocked()
-    assert state["hall:overhead_lights"] and state["hall:all_lights"]
-    assert state["office:overhead_lights"] and state["office:all_lights"]
-    assert not state["dining:overhead_lights"] and not state["dining:all_lights"]
 
     calls.clear()
     await _lux(hass, BRIGHT_LUX)
     await _lux(hass, DARK_LUX)
-    # CLEAR in Office: its ALL-OFF would switch the shared lamp and is suppressed.
-    await _motion(hass, m_o, "off")
-    await _advance(hass, 5)
-    shared = {_group("hall"), _group("hall", "all_lights"), nested, lamp_o}
-    shared |= {_group("office"), _group("office", "all_lights")}
-    assert not [c for c in calls if set(c[1]) & shared], calls
     assert _group_calls(calls, "turn_off", _group("dining")) == 1
     assert _group_calls(calls, "turn_on", _group("dining")) == 1
+    assert hass.states.get(lamp_o).state == STATE_ON
+    # CLEAR in Office while Hall is occupied: the shared lamp is left on.
+    calls.clear()
+    await _motion(hass, m_o, "off")
+    await _advance(hass, 5)
+    assert hass.states.get(lamp_o).state == STATE_ON
+    assert not [c for c in calls if c[0] == "turn_off" and lamp_o in c[1]], calls
+    assert _group_calls(calls, "turn_off", _group("office", "all_lights")) == 0
 
     # Manual operation stays possible.
     user = await hass.auth.async_create_user("phase-g")
@@ -1588,9 +1579,8 @@ async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> Non
     )
     assert hass.states.get(lamp_o).state == STATE_ON
 
-    # Conflict removed: control returns on the next relevant event.
+    # Sharing removed: control continues unchanged.
     await membership([lamp_h])
-    assert not any(blocked().values())
     await _motion(hass, m_o, STATE_ON)
     calls.clear()
     await _lux(hass, BRIGHT_LUX)
@@ -1999,3 +1989,164 @@ async def test_unloaded_configured_area_keeps_its_identity_reserved(hass) -> Non
         for e in er.async_entries_for_config_entry(registry, entry.entry_id)
     }
     assert {k: after.get(k) for k in owned_before} == owned_before
+
+
+async def test_global_entry_reload_and_reassignment_keep_a_shared_lamp(hass) -> None:
+    """One container: reload restores the priority by Area id; removing the lamp ends it."""
+    areas = ar.async_get(hass)
+    hall = areas.async_create("Hall")
+    office = areas.async_create("Office")
+    (lamp, spare), (m_hall, m_office) = await _devices(
+        hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
+    )
+    entry = _global_entry(
+        {
+            hall.id: _area_config(hall.id, "Hall", lamp, m_hall),
+            office.id: _area_config(office.id, "Office", lamp, m_office),
+        }
+    )
+    await _setup(hass, entry)
+    await _enable(hass, _switch("hall"))
+    await _enable(hass, _switch("office"))
+    await _lux(hass, BRIGHT_LUX)
+    await _motion(hass, m_office, STATE_ON)
+    await _motion(hass, m_hall, STATE_ON)
+    await _lux(hass, DARK_LUX)
+    assert hass.states.get(lamp).state == STATE_ON
+
+    calls = _record_calls(hass)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not [c for c in calls if c[0] == "turn_off" and lamp in c[1]], calls
+    claim = lamp_priority(hass).claim(lamp)
+    assert claim.area_id == min(hall.id, office.id), claim
+    assert claim.waiting == (max(hall.id, office.id),)
+
+    # The Office no longer lists the lamp: only the Hall's need remains.
+    stored = dict(entry.options[CONF_AREAS])
+    stored[office.id] = _area_config(office.id, "Office", spare, m_office)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: stored}
+    )
+    await hass.async_block_till_done()
+    claim = lamp_priority(hass).claim(lamp)
+    assert (claim.area_id, claim.waiting) == (hall.id, ()), claim
+    assert hass.states.get(lamp).state == STATE_ON
+
+
+@pytest.mark.parametrize(
+    ("occupied", "unknown", "disabled", "expected"),
+    [
+        (1, None, False, STATE_ON),
+        (0, None, False, STATE_ON),
+        (None, 1, False, STATE_OFF),
+        (None, 0, False, STATE_OFF),
+        (None, None, True, STATE_OFF),
+    ],
+    ids=[
+        "office_occupied",
+        "hall_occupied",
+        "office_unknown",
+        "hall_unknown",
+        "office_group_disabled",
+    ],
+)
+@pytest.mark.parametrize("starting", [False, True], ids=["reload", "ha_start"])
+async def test_global_entry_start_with_a_lit_shared_lamp(
+    hass, occupied, unknown, disabled, expected, starting
+) -> None:
+    """One container: a needed lamp is never switched off, an unneeded one ends up off."""
+    areas = ar.async_get(hass)
+    hall = areas.async_create("Hall")
+    office = areas.async_create("Office")
+    (lamp, _spare), motions = await _devices(
+        hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
+    )
+    entry = _global_entry(
+        {
+            hall.id: _area_config(hall.id, "Hall", lamp, motions[0]),
+            office.id: _area_config(office.id, "Office", lamp, motions[1]),
+        }
+    )
+    await _setup(hass, entry)
+    await _enable(hass, _switch("hall"))
+    await _enable(hass, _switch("office"))
+    await _lux(hass, DARK_LUX)
+    if disabled:
+        registry = er.async_get(hass)
+        for group in (_group("office"), _group("office", "all_lights")):
+            registry.async_update_entity(
+                group, disabled_by=er.RegistryEntryDisabler.USER
+            )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": lamp}, blocking=True
+    )
+    for index, motion in enumerate(motions):
+        state = STATE_ON if index == occupied else "off"
+        await _motion(hass, motion, STATE_UNAVAILABLE if index == unknown else state)
+
+    calls = _record_calls(hass)
+    if starting:
+        # Entries are set up before the start; "starting" would already count as running.
+        hass.set_state(CoreState.not_running)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    if starting:
+        hass.set_state(CoreState.starting)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_START)
+        await hass.async_block_till_done()
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await hass.async_block_till_done()
+
+    switched_off = [c for c in calls if c[0] == "turn_off" and lamp in c[1]]
+    assert hass.states.get(lamp).state == expected, calls
+    if expected == STATE_ON:
+        assert not switched_off, calls
+    else:
+        assert lamp_priority(hass).claim(lamp) is None
+
+
+@pytest.mark.parametrize("change", ["reload", "remove_holder"])
+async def test_global_entry_withheld_off_after_a_container_reload(hass, change) -> None:
+    """A reload switches nothing; removing the last claimant switches off once."""
+    areas = ar.async_get(hass)
+    hall = areas.async_create("Hall")
+    office = areas.async_create("Office")
+    (lamp, spare), (m_hall, m_office) = await _devices(
+        hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
+    )
+    configs = {
+        hall.id: _area_config(hall.id, "Hall", lamp, m_hall, clear_timeout=0),
+        office.id: _area_config(office.id, "Office", lamp, m_office, clear_timeout=0),
+    }
+    entry = _global_entry(configs)
+    await _setup(hass, entry)
+    await _enable(hass, _switch("hall"))
+    await _enable(hass, _switch("office"))
+    await _lux(hass, DARK_LUX)
+    await _motion(hass, m_hall, STATE_ON)
+    await _motion(hass, m_office, STATE_ON)
+    await _motion(hass, m_hall, "off")
+    await _advance(hass, 5)
+    assert hass.states.get(lamp).state == STATE_ON
+    assert any(g.wishes_off for g in _active_groups(hass))
+
+    calls = _record_calls(hass)
+    if change == "reload":
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    else:
+        remaining = {hall.id: configs[hall.id]}
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_AREAS: remaining}
+        )
+    await hass.async_block_till_done()
+    switched_off = [c for c in calls if c[0] == "turn_off" and lamp in c[1]]
+    if change == "reload":
+        assert hass.states.get(lamp).state == STATE_ON and not switched_off, calls
+    else:
+        assert hass.states.get(lamp).state == STATE_OFF, calls
+        assert len(switched_off) == 1, calls
+    # A reload keeps the wish; removing the holder fulfils it.
+    assert any(g.wishes_off for g in _active_groups(hass)) is (change == "reload")

@@ -84,3 +84,31 @@ Open definition before any implementation:
 - whether excluded fans are only left out of automation or are switched off when the request is not met.
 
 Until these are decided, the Dashboard neither shows nor changes these keys; the values are preserved on every save.
+
+## Manual override per physical lamp
+
+Status: planned follow-up (requested 2026-12-05). Not part of PR #18; not implemented.
+
+Owner: maintainer (Andreas Grundke).
+
+### Scope
+
+- Switching a single physical lamp on or off by hand overrides only that lamp.
+- The other lamps of the same group stay under automatic control.
+- Dimming and colour changes set no override (as today).
+- For a shared lamp, every Area that uses it respects the manual choice.
+
+### Acceptance criteria
+
+- A single lamp switched by hand in a group of several is not switched by any Area until the override ends; its neighbours are controlled as before.
+- Existing end conditions (Area clear, blocking state) are defined per lamp, including a shared lamp whose Areas end at different times.
+- First come, first served, waiting offs and the reload hand-over keep working with per-lamp overrides.
+
+### Compatibility and open points
+
+- Changes the group-level `manual_override` attribute shown in the panel; its meaning for a partly overridden group must be decided.
+- End rule for a shared lamp with several occupied Areas must be decided before implementation.
+
+### Verification
+
+Failing tests first (partial switching, shared lamps, reload, end conditions), full suite, practical acceptance.

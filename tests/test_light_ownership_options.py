@@ -1,4 +1,4 @@
-"""Options-flow validation of light ownership (real Config Entries, real Options Flow)."""
+"""Options-flow saving of shared and unknown lamps (real Config Entries and flow)."""
 
 from __future__ import annotations
 
@@ -50,8 +50,8 @@ async def _flow(hass: HomeAssistant, entry: MockConfigEntry) -> OptionsFlowHandl
     return flow
 
 
-async def test_conflict_across_two_entries_is_refused_and_nothing_changes(hass) -> None:
-    """Living room wants the light kitchen already controls: refused, options unchanged."""
+async def test_shared_lamp_across_two_entries_is_saved(hass) -> None:
+    """Living room takes the lamp the kitchen already uses: saved."""
     kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
     living = _entry(MockAreaIds.LIVING_ROOM, {})
     await init_integration(
@@ -59,20 +59,13 @@ async def test_conflict_across_two_entries_is_refused_and_nothing_changes(hass) 
     )
     try:
         flow = await _flow(hass, living)
-        before = dict(flow.area_options[CONF_ENABLED_FEATURES])
         result = await flow.async_step_feature_conf_light_groups(
             {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
         )
-        assert result["type"] == "form"
-        assert result["errors"] == {
-            CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"
-        }
-        # The message names the lamp, the owning group and the owning Area (real names).
-        assert result["description_placeholders"] == {
-            "light": LIGHT_A,
-            "area": "kitchen",
-        }
-        assert dict(flow.area_options[CONF_ENABLED_FEATURES]) == before
+        assert not result.get("errors")
+        assert flow.area_options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS][
+            CONF_OVERHEAD_LIGHTS
+        ] == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [kitchen, living])
 
@@ -97,12 +90,8 @@ async def test_distinct_lights_across_two_entries_are_saved(hass) -> None:
         await shutdown_integration(hass, [kitchen, living])
 
 
-async def test_same_light_in_two_groups_of_one_area_is_rejected(hass) -> None:
-    """Overhead and sleep of one Area on the same light: one individual group only, rejected.
-
-    Product rule: a physical light belongs to at most one individual light group, within an
-    Area as well. The save is refused with the ownership error and nothing is stored.
-    """
+async def test_same_light_in_two_groups_of_one_area_is_saved(hass) -> None:
+    """Overhead and sleep of one Area may hold the same lamp."""
     kitchen = _entry(MockAreaIds.KITCHEN, {})
     await init_integration(hass, [kitchen], areas=[MockAreaIds.KITCHEN])
     try:
@@ -110,16 +99,13 @@ async def test_same_light_in_two_groups_of_one_area_is_rejected(hass) -> None:
         result = await flow.async_step_feature_conf_light_groups(
             {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_SLEEP_LIGHTS: [LIGHT_A]}
         )
-        # The lamp is already in the sleep group: the message names the other group.
-        assert result.get("errors") == {
-            CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_sleep"
-        }
+        assert not result.get("errors")
     finally:
         await shutdown_integration(hass, [kitchen])
 
 
-async def test_light_group_members_are_resolved_before_comparison(hass) -> None:
-    """A resolved light group whose member is controlled by another Area: refused."""
+async def test_group_with_a_member_of_another_area_is_saved(hass) -> None:
+    """A light group whose member another Area uses is saved."""
     kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
     living = _entry(MockAreaIds.LIVING_ROOM, {})
     await init_integration(
@@ -131,15 +117,13 @@ async def test_light_group_members_are_resolved_before_comparison(hass) -> None:
         result = await flow.async_step_feature_conf_light_groups(
             {CONF_OVERHEAD_LIGHTS: [GROUP_B]}
         )
-        assert result["errors"] == {
-            CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"
-        }
+        assert not result.get("errors")
     finally:
         await shutdown_integration(hass, [kitchen, living])
 
 
-async def test_unresolvable_group_is_refused_not_treated_as_conflict_free(hass) -> None:
-    """A group without any state cannot be verified: refused with its own error key."""
+async def test_a_light_that_does_not_exist_is_refused(hass) -> None:
+    """Input check: no state and no registry entry; the message gets the entity id."""
     kitchen = _entry(MockAreaIds.KITCHEN, {})
     await init_integration(hass, [kitchen], areas=[MockAreaIds.KITCHEN])
     try:
@@ -148,15 +132,15 @@ async def test_unresolvable_group_is_refused_not_treated_as_conflict_free(hass) 
         result = await flow.async_step_feature_conf_light_groups(
             {CONF_OVERHEAD_LIGHTS: ["light.missing_group"]}
         )
-        # Neither a state nor a registry entry: an unknown entity id (not a group we can read).
         assert result["errors"] == {CONF_OVERHEAD_LIGHTS: "light_entity_unknown"}
+        assert result["description_placeholders"]["light"] == "light.missing_group"
         assert dict(flow.area_options[CONF_ENABLED_FEATURES]) == before
     finally:
         await shutdown_integration(hass, [kitchen])
 
 
-async def test_conflict_inside_one_container_entry_is_refused(hass) -> None:
-    """Two Areas in one Config Entry: the second Area cannot take the first Area's light."""
+async def test_shared_lamp_inside_one_container_entry_is_saved(hass) -> None:
+    """Two Areas in one Config Entry may use the same light."""
     kitchen_cfg = get_basic_config_entry_data(MockAreaIds.KITCHEN)
     kitchen_cfg[CONF_ENABLED_FEATURES] = {
         CONF_FEATURE_LIGHT_GROUPS: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
@@ -191,9 +175,7 @@ async def test_conflict_inside_one_container_entry_is_refused(hass) -> None:
         result = await flow.async_step_feature_conf_light_groups(
             {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
         )
-        assert result["errors"] == {
-            CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"
-        }
+        assert not result.get("errors")
     finally:
         await shutdown_integration(hass, [container])
 
@@ -213,8 +195,8 @@ async def test_unavailable_known_light_does_not_block_saving(hass) -> None:
         await shutdown_integration(hass, [kitchen])
 
 
-async def test_nested_group_conflict_across_two_entries_is_refused(hass) -> None:
-    """A nested group in the other Area reaches the light of this Area: refused."""
+async def test_nested_group_across_two_entries_is_saved(hass) -> None:
+    """A nested group that reaches the other Area's light is saved."""
     kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
     living = _entry(MockAreaIds.LIVING_ROOM, {})
     await init_integration(
@@ -229,8 +211,6 @@ async def test_nested_group_conflict_across_two_entries_is_refused(hass) -> None
         result = await flow.async_step_feature_conf_light_groups(
             {CONF_OVERHEAD_LIGHTS: [outer]}
         )
-        assert result["errors"] == {
-            CONF_OVERHEAD_LIGHTS: "light_ownership_conflict_overhead"
-        }
+        assert not result.get("errors")
     finally:
         await shutdown_integration(hass, [kitchen, living])

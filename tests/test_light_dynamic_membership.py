@@ -8,9 +8,8 @@ current members on every automatic command, so the change is detected without a 
 Areas: kitchen (A) owns its native group NESTED (member LAMP_A). Living room (B) owns LIGHT_B.
 Dining room (C) owns LAMP_C and is never affected.
 
-Step 1 adds LIGHT_B to NESTED: NESTED now contains a lamp owned by B. That is a conflict.
-Automatic commands for the conflicted lamp and for A's group are suppressed; C keeps working;
-manual service calls still work. Removing the membership again restores the regular control.
+Step 1 adds LIGHT_B to NESTED: the lamp is now shared with B. A's group keeps working; its
+OFF leaves LIGHT_B on while B needs it. Removing the membership restores the group call.
 """
 
 from __future__ import annotations
@@ -61,6 +60,7 @@ pytestmark = pytest.mark.usefixtures("probe_devices")
 
 NESTED = "light.nested_kitchen_overhead"
 KITCHEN_OVERHEAD = "light.adaptive_areas_light_groups_kitchen_overhead_lights"
+KITCHEN_ALL = "light.adaptive_areas_light_groups_kitchen_all_lights"
 LAMP_A = "light.mock_light_1"  # kitchen, member of the native group
 LIGHT_B = "light.mock_light_2"  # living room, owned by B
 LAMP_C = "light.mock_light_3"  # dining room, unaffected
@@ -157,6 +157,17 @@ def _membership(members: list[str]) -> Step:
     return step
 
 
+def _native_on(members: list[str]) -> Step:
+    """Report the native group as on, so that an automatic OFF has something to switch."""
+
+    async def step(hass: HomeAssistant) -> None:
+        hass.states.async_set(LAMP_A, STATE_ON)
+        hass.states.async_set(NESTED, STATE_ON, {"entity_id": members})
+        await hass.async_block_till_done()
+
+    return step
+
+
 async def _enable(hass: HomeAssistant) -> None:
     for key in AREA:
         switch = f"switch.adaptive_areas_light_groups_{AREA[key].value}_light_control"
@@ -231,61 +242,34 @@ async def test_baseline_group_is_controlled_before_the_membership_change(
     assert _auto_targets(per[1], "turn_on").count(NESTED) == 1
 
 
-async def test_membership_change_creates_a_conflict_and_is_blocked_at_runtime(
+async def test_membership_change_is_respected_without_reload(
     hass: HomeAssistant,
 ) -> None:
-    """A native group gains a lamp of B: A's group and B's lamp get no automatic command.
+    """A native group gains a lamp of the occupied Area B: A's OFF leaves that lamp.
 
     Real service calls are checked, not only the final light states.
     """
     steps = [
         _dark_step(hass),
-        _occupy("a"),  # baseline: one ON for NESTED (before the change)
-        _free("a"),  # regular clear OFF from A's ALL group
+        _occupy("b"),
         _membership([LAMP_A, LIGHT_B]),  # runtime change, no config change
-        _occupy("a"),  # A's group: suppressed as a unit
+        _occupy("a"),
+        _native_on([LAMP_A, LIGHT_B]),
         _free("a"),
-        _occupy("b"),  # B's lamp is conflicted: no automatic command
-        _occupy("c"),  # C is unaffected
     ]
     per, _ = await _run(hass, steps)
-    assert NESTED in _auto_targets(per[1], "turn_on")
-    after_change = [e for step in per[4:] for e in _automatic(step)]
-    assert not any(NESTED in e["targets"] for e in after_change)
-    assert not any(LIGHT_B in e["targets"] for e in after_change)
-    assert LAMP_C in _auto_targets(per[7], "turn_on")
+    # B has priority for LIGHT_B: A switches only its own lamp, not the group.
+    on = _auto_targets(per[3], "turn_on")
+    assert LAMP_A in on and NESTED not in on and LIGHT_B not in on
+    off = _auto_targets(per[5], "turn_off")
+    assert LAMP_A in off
+    assert LIGHT_B not in off and NESTED not in off
 
 
-async def test_conflict_is_detected_without_reload_or_configuration_write(
+async def test_manual_service_call_works_with_a_shared_lamp(
     hass: HomeAssistant,
 ) -> None:
-    """The production rule sees the conflict from the live group state alone.
-
-    Checked inside the running integration: before the change no lamp is conflicted, after the
-    change LIGHT_B is conflicted, and the stored entries are unchanged (no update, no reload).
-    """
-    from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-        conflicted_lights,
-    )
-
-    seen: list[frozenset[str]] = []
-
-    def _probe() -> Step:
-        async def step(hass_: HomeAssistant) -> None:
-            seen.append(conflicted_lights(hass_))
-
-        return step
-
-    steps = [_probe(), _membership([LAMP_A, LIGHT_B]), _probe()]
-    await _run(hass, steps)
-    assert seen[0] == frozenset()
-    assert LIGHT_B in seen[1]
-
-
-async def test_manual_service_call_still_works_during_the_conflict(
-    hass: HomeAssistant,
-) -> None:
-    """A user action reaches the conflicted lamp; the manual path is not blocked."""
+    """A user action reaches the shared lamp."""
 
     async def manual(hass_: HomeAssistant) -> None:
         user = await hass_.auth.async_create_user(
@@ -306,57 +290,29 @@ async def test_manual_service_call_still_works_during_the_conflict(
     assert manual_calls, "the manual service call must reach the lamp"
 
 
-async def test_removing_the_conflict_restores_regular_control(
-    hass: HomeAssistant,
-) -> None:
-    """After the conflicting membership is removed, a regular occupation switches A's group on."""
-    steps = [
-        _dark_step(hass),
-        _membership([LAMP_A, LIGHT_B]),
-        _occupy("a"),
-        _free("a"),
-        _membership([LAMP_A]),
-        _occupy("a"),
-    ]
-    per, _ = await _run(hass, steps)
-    assert NESTED not in _auto_targets(per[2], "turn_on")
-    assert _auto_targets(per[5], "turn_on").count(NESTED) == 1
-
-
-async def test_conflict_at_setup_blocks_then_a_regular_event_decides_again(
-    hass: HomeAssistant,
-) -> None:
-    """Shared-light safety test: the conflict exists at setup and is removed later.
-
-    While it exists A's group is not switched. Removing it replays nothing; the next
-    regular occupation decides again and switches A's group on once.
-    """
-    steps = [
-        _dark_step(hass),
-        _occupy("a"),
-        _membership([LAMP_A]),
-        _free("a"),
-        _occupy("a"),
-    ]
+async def test_sharing_present_at_setup_is_controlled(hass: HomeAssistant) -> None:
+    """A lamp shared from the start does not pause A's group."""
+    steps = [_dark_step(hass), _occupy("a")]
     per, _ = await _run(hass, steps, initial_members=[LAMP_A, LIGHT_B])
-    assert NESTED not in _auto_targets(per[1], "turn_on")
-    assert _auto_targets(per[2]) == []
-    assert _auto_targets(per[4], "turn_on").count(NESTED) == 1
+    assert _auto_targets(per[1], "turn_on").count(NESTED) == 1
 
 
-async def test_all_off_respects_the_actual_ownership(hass: HomeAssistant) -> None:
-    """A's clear during the conflict never switches the conflicted lamp of B automatically."""
-    steps = [
-        _dark_step(hass),
-        _membership([LAMP_A, LIGHT_B]),
-        _occupy("a"),
-        _free("a"),
-        _occupy("b"),
-        _free("b"),
-    ]
+@pytest.mark.parametrize("b_occupied", [True, False], ids=["b_needs", "b_clear"])
+async def test_all_off_leaves_a_shared_lamp_only_while_needed(
+    hass: HomeAssistant, b_occupied
+) -> None:
+    """A's clear switches the shared lamp off unless the occupied Area B needs it."""
+    both = [LAMP_A, LIGHT_B]
+    steps = [_dark_step(hass), _membership(both)]
+    if b_occupied:
+        steps.append(_occupy("b"))
+    steps += [_occupy("a"), _native_on(both), _free("a")]
     per, _ = await _run(hass, steps)
-    assert LIGHT_B not in _auto_targets(per[3], "turn_off")
-    assert LIGHT_B not in _auto_targets(per[5], "turn_off")
+    off = _auto_targets(per[-1], "turn_off")
+    assert off, "A's CLEAR must send an OFF"
+    assert (KITCHEN_ALL in off) is not b_occupied
+    assert (NESTED in off) is not b_occupied
+    assert not (b_occupied and LIGHT_B in off)
 
 
 async def test_no_listener_timer_or_registry_is_added_by_the_change(
@@ -368,36 +324,21 @@ async def test_no_listener_timer_or_registry_is_added_by_the_change(
     assert counts["before"] == counts["after"]
 
 
-async def test_dashboard_marks_only_the_conflicted_group_as_ownership_blocked(
+async def test_dashboard_reports_no_pause_for_a_shared_lamp(
     hass: HomeAssistant,
 ) -> None:
-    """The public control_path payload shows ownership_blocked for A's group only, live."""
+    """The control path payload has no block flag: sharing is allowed."""
     from custom_components.adaptive_areas.dashboard import build_light_runtime_status
     from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 
-    seen: dict[str, dict] = {}
+    seen: list[dict] = []
 
-    def _capture(label: str) -> Step:
-        async def step(hass_: HomeAssistant) -> None:
-            for area in iter_runtime_areas(hass_):
-                if area.slug in (AREA["a"].value, AREA["c"].value):
-                    seen[f"{label}:{area.slug}"] = build_light_runtime_status(
-                        hass_, area
-                    )["light"]["control_path"]
+    async def _capture(hass_: HomeAssistant) -> None:
+        for area in iter_runtime_areas(hass_):
+            if area.slug == AREA["a"].value:
+                seen.append(build_light_runtime_status(hass_, area)["light"])
 
-        return step
-
-    steps = [_capture("before"), _membership([LAMP_A, LIGHT_B]), _capture("after")]
-    await _run(hass, steps)
-
-    native = [
-        group
-        for group in seen["after:kitchen"]["groups"]
-        if group["entity_id"] == KITCHEN_OVERHEAD
-    ]
-    assert native, "the kitchen overhead group must appear in the control path"
-    assert native[0]["ownership_blocked"] is True
-    assert all(
-        group["ownership_blocked"] is False
-        for group in seen["before:kitchen"]["groups"]
-    )
+    await _run(hass, [_membership([LAMP_A, LIGHT_B]), _capture])
+    groups = seen[0]["control_path"]["groups"]
+    assert KITCHEN_OVERHEAD in [group["entity_id"] for group in groups]
+    assert all("ownership_blocked" not in group for group in groups)

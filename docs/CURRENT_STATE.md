@@ -1,5 +1,14 @@
 # Current state
 
+## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, PR #18, not released)
+
+- Implemented: shared lamps are saved and controlled first come, first served; excluded lamp checks in options flow, dashboard and creation. Rules: [source/features/light-groups.md](source/features/light-groups.md).
+- Start and release (2026-12-05): only acquired needs hold a lamp; a configured or never active group holds nothing. A withheld OFF is made up once when the last claim ends.
+- Open: no practical test on Home Assistant OS; groups with unknown members (ZHA, MQTT, deCONZ always) get no priority; priority is not stored; a lamp can go off and on again at a start when an occupied Area decides late; a reload keeps manual overrides and waiting offs and switches nothing by itself; removing a claim switches automatically lit lamps off; the start of an occupation is kept across a reload only.
+- Review fixes (2026-12-05): command identity for overlapping commands, OFF after a still running ON, handover after a failed ON, late own device reports, rename of a group entity, only on/off is a manual intervention. Tests: `tests/test_light_command_lifecycle.py`.
+- Known limits: switching single lamps of a group that stays on does not reliably set an override; a device button pressed in the commanded direction before the device answered counts as the answer; template or derived lights may report as foreign.
+- Known flaky test (not caused by this change): `test_meta_area_sums_member_energy_in_kwh` fails often under `pytest -n 6` when it is the first test of a worker; the serial run used by CI passes.
+
 ## Agent architecture (2026-12-04)
 
 - Project skills are versioned in `.claude/skills/` (`home-assistant`, `dashboard`, `quality-assurance`) with the command `.claude/commands/prepare-release.md`. The former local agent tooling and knowledge base are retired.

@@ -48,6 +48,7 @@ from custom_components.adaptive_areas.helpers.sources import (
     is_presence_source_active,
 )
 from custom_components.adaptive_areas.const import (
+    DOMAIN,
     ATTR_ACTIVE_SENSORS,
     ATTR_ACTIVE_SOURCE_COUNT,
     ATTR_ACTIVE_SOURCES,
@@ -97,6 +98,18 @@ from custom_components.adaptive_areas.const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+# Start of running occupations while their config entry is reloaded.
+_OCCUPANCY_CARRY = f"{DOMAIN}_occupancy_carry"
+
+
+async def _async_drop_occupancy(hass, entry, key, since) -> None:
+    """Forget the start when the reload, or the plain unload, of the entry is over."""
+    async with entry.setup_lock:
+        pass
+    if hass.data[_OCCUPANCY_CARRY].get(key) is since:
+        del hass.data[_OCCUPANCY_CARRY][key]
 
 
 class AreaStateTrackerEntity(BinaryAdaptiveEntity):
@@ -1087,6 +1100,32 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
                     with suppress(ValueError):
                         setattr(self, target, datetime.fromisoformat(value))
             self._last_reason = last_state.attributes.get(ATTR_LAST_REASON)
+
+        self._continue_occupancy()
+
+    def _continue_occupancy(self) -> None:
+        """Keep the start of an occupation that a reload only interrupted technically.
+
+        The extended state counts from there. The start is handed over in memory while the
+        config entry is reloaded; after an unload or a Home Assistant restart nothing is
+        known about the gap, so a new occupation begins.
+        """
+        key = (self.area.hass_config.entry_id, self.area.id)
+        carried = self.hass.data.get(_OCCUPANCY_CARRY, {}).pop(key, None)
+        if carried is not None and self.area.is_occupied():
+            self.area.last_changed = carried
+
+        @callback
+        def _hand_over() -> None:
+            if not self.area.is_occupied():
+                return
+            since = self.area.last_changed
+            self.hass.data.setdefault(_OCCUPANCY_CARRY, {})[key] = since
+            self.hass.async_create_task(
+                _async_drop_occupancy(self.hass, self.area.hass_config, key, since)
+            )
+
+        self.async_on_remove(_hand_over)
 
     async def _setup_listeners(self) -> None:
         # Setup state change listener

@@ -32,8 +32,7 @@
           "members": [
             "light.accent_lamp"
           ],
-          "members_resolved": true,
-          "ownership_blocked": false
+          "members_resolved": true
         },
         {
           "category": "all_lights",
@@ -44,8 +43,7 @@
           "members": [
             "light.accent_lamp"
           ],
-          "members_resolved": true,
-          "ownership_blocked": false
+          "members_resolved": true
         }
       ]
     }

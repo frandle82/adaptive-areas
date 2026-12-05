@@ -2,6 +2,9 @@
 
 import asyncio
 import logging
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from types import MappingProxyType
 
 from homeassistant.components.group.light import FORWARDED_ATTRIBUTES, LightGroup
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
@@ -13,15 +16,19 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
 )
-from homeassistant.core import callback
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import CoreState, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
+    CONF_AREAS,
     CONF_EXCLUDE_ENTITIES,
+    LIGHT_GROUP_ACTIVATION_DEFAULTS,
     DOMAIN,
     EMPTY_STRING,
     EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED,
@@ -51,8 +58,15 @@ from custom_components.adaptive_areas.helpers.brightness import BrightnessState
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     excluded_members_by_group,
-    group_is_blocked,
+    light_group_configs_of_entry,
+    physical_lamps,
 )
+from custom_components.adaptive_areas.helpers.light_automatic import (
+    AutomaticLamps,
+    ends_automatic_control,
+    OwnReports,
+)
+from custom_components.adaptive_areas.helpers.light_priority import LampPriority
 from custom_components.adaptive_areas.helpers.light_transition import (
     Override,
     MODE_DARK_ON_BRIGHT_OFF,
@@ -64,10 +78,13 @@ from custom_components.adaptive_areas.helpers.light_transition import (
     TransitionAction,
     TransitionReason,
     initial_decision,
+    releases_need,
     transition_decision,
 )
 from custom_components.adaptive_areas.helpers.light_origin import (
+    adopt_requests,
     new_light_group_context,
+    own_requests,
     request_for_context,
 )
 from custom_components.adaptive_areas.helpers.sources import area_presence_available
@@ -78,6 +95,322 @@ from custom_components.adaptive_areas.util import cleanup_removed_entries
 
 _LOGGER = logging.getLogger(__name__)
 ATTR_MANUAL_OVERRIDE = "manual_override"
+# The listening light groups of all Areas, of every config entry.
+_ACTIVE_GROUPS = f"{DOMAIN}_active_light_groups"
+
+
+_LAMP_PRIORITY = f"{DOMAIN}_lamp_priority"
+
+
+def _active_groups(hass) -> set:
+    return hass.data.setdefault(_ACTIVE_GROUPS, set())
+
+
+_CHECK_WAITING = f"{DOMAIN}_withheld_check_waiting"
+
+
+@callback
+def _async_check_withheld(hass) -> None:
+    """Let every group with lamps still to switch off look again.
+
+    While any Adaptive Areas entry is being set up, unloaded, reloaded or removed, the
+    check waits for it: a reloaded group first gets the chance to decide again, and a
+    group about to be unloaded sends nothing.
+    """
+    waiting = [group for group in _active_groups(hass) if group.wishes_off]
+    automatic = hass.data.get(_AUTOMATIC)
+    if (
+        not waiting
+        and not hass.data.get(_ORPHANED)
+        and (_active_groups(hass) or not (automatic and automatic.lamps))
+    ):
+        return
+    busy = [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.setup_lock.locked()
+    ]
+    if busy:
+        if not hass.data.get(_CHECK_WAITING):
+            hass.data[_CHECK_WAITING] = True
+            hass.async_create_task(
+                _async_check_after(hass, busy), "adaptive_areas withheld off check"
+            )
+        return
+    for group in list(_active_groups(hass)):
+        group._refresh_need()
+    for group in list(_active_groups(hass)):
+        group.async_check_withheld_off()
+    _async_release_orphans(hass)
+    if not _active_groups(hass):
+        # Nothing controls lights any more: no listener and no state stays behind.
+        hass.data.pop(_ORPHANED, None)
+        automatic_lamps(hass).discard(automatic_lamps(hass).lamps)
+        own_reports(hass).clear()
+
+
+async def _async_check_after(hass, entries) -> None:
+    try:
+        for entry in entries:
+            async with entry.setup_lock:
+                pass
+    finally:
+        hass.data[_CHECK_WAITING] = False
+    # Queued after the decisions the finished setup has already scheduled.
+    hass.loop.call_soon(_async_check_withheld, hass)
+
+
+# What a group hands to its successor while its config entry is being reloaded.
+_RELOAD_CARRY = f"{DOMAIN}_light_reload_carry"
+# Config entries that are being reloaded right now (entry id -> marker).
+_RELOADING = f"{DOMAIN}_light_reloading"
+
+
+@dataclass(frozen=True, slots=True)
+class _ReloadCarry:
+    """Volatile state of one group across a reload; never stored."""
+
+    previous: AreaState | None  # last decision input
+    manual_override: bool
+    had_need: bool
+    lamps: frozenset  # lamps of the group when it was unloaded
+    carried_lamps: frozenset  # lamps still held from an earlier override
+    wished: frozenset  # lamps an OFF still waits for
+    requests: tuple  # own calls of the Area, for late answers of a device
+
+
+async def _async_drop_carry(hass, entry, key, carry) -> None:
+    """Settle a carry when the reload, unload or removal of the entry is over."""
+    async with entry.setup_lock:
+        pass
+    if hass.data[_RELOAD_CARRY].get(key) is carry:
+        del hass.data[_RELOAD_CARRY][key]
+    _note_removed_claim(hass, key, carry)
+
+
+async def _async_drop_reload_mark(hass, entry, mark) -> None:
+    """End the mark when the reload, or the plain unload, of the entry is over."""
+    async with entry.setup_lock:
+        pass
+    if hass.data[_RELOADING].get(entry.entry_id) is mark:
+        del hass.data[_RELOADING][entry.entry_id]
+    # The last waiter of this reload: every removed claim is noted by now, and the new
+    # groups have queued their first decisions.
+    hass.loop.call_soon(_async_check_withheld, hass)
+
+
+@callback
+def _async_watch_reload(hass, entry) -> None:
+    """Mark the entry on unload, so that its setup knows whether it is a reload.
+
+    A reload holds the setup lock from unload to setup. A plain unload releases it, and
+    the mark is gone before anything could set the entry up again.
+    """
+
+    @callback
+    def _mark() -> None:
+        mark = object()
+        hass.data.setdefault(_RELOADING, {})[entry.entry_id] = mark
+        hass.async_create_task(_async_drop_reload_mark(hass, entry, mark))
+
+    entry.async_on_unload(_mark)
+
+
+# Lamps whose claim a configuration change removed, waiting to be switched off.
+_ORPHANED = f"{DOMAIN}_orphaned_lamps"
+_AUTOMATIC = f"{DOMAIN}_automatic_lamps"
+_REPORTS = f"{DOMAIN}_own_reports"
+# Context registry for calls that belong to no Area any more.
+_ORPHAN_CALLS = f"{DOMAIN}_orphan_calls"
+
+
+class _OrphanCalls:
+    """Holder of the own call registry for calls without an Area."""
+
+
+def _orphan_calls(hass) -> _OrphanCalls:
+    return hass.data.setdefault(_ORPHAN_CALLS, _OrphanCalls())
+
+
+def _is_own_call(hass, context, *areas) -> bool:
+    """Whether a Context (or its parent) belongs to a call of the light automation."""
+    candidates = [context.id]
+    if context.parent_id is not None:
+        candidates.append(context.parent_id)
+    known = {
+        id(area): area
+        for area in (
+            *areas,
+            *(group.area for group in _active_groups(hass)),
+            _orphan_calls(hass),
+        )
+    }
+    return any(
+        request_for_context(area, candidate) is not None
+        for area in known.values()
+        for candidate in candidates
+    )
+
+
+def own_reports(hass) -> OwnReports:
+    """Return the expected results of own calls."""
+    if (reports := hass.data.get(_REPORTS)) is None:
+        reports = hass.data[_REPORTS] = OwnReports(
+            hass, lambda context: _is_own_call(hass, context)
+        )
+    return reports
+
+
+def automatic_lamps(hass) -> AutomaticLamps:
+    """Return the lamps currently under automatic control."""
+    if (lamps := hass.data.get(_AUTOMATIC)) is None:
+        lamps = hass.data[_AUTOMATIC] = AutomaticLamps(hass, own_reports(hass).is_own)
+    return lamps
+
+
+def _configured_lamps(hass, entry_id: str, area_id: str, category: str):
+    """Lamps the stored configuration lets one group automate; None means unchanged.
+
+    A removed Area, group or lamp, a disabled group activation or feature, an excluded
+    lamp and a deleted Home Assistant area leave nothing. Removing the whole integration
+    changes nothing.
+    """
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None:
+        remaining = hass.config_entries.async_entries(DOMAIN)
+        return None if not remaining else frozenset()
+    groups = light_group_configs_of_entry(entry).get(f"{entry_id}/{area_id}")
+    if groups is None or async_get_area_registry(hass).async_get_area(area_id) is None:
+        return frozenset()
+    activation = groups.get(
+        LIGHT_GROUP_ACTIVATION[category], LIGHT_GROUP_ACTIVATION_DEFAULTS[category]
+    )
+    if activation == LIGHT_GROUP_ACTIVATION_DISABLED:
+        return frozenset()
+    areas = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS))
+    if isinstance(areas, dict):
+        config = areas.get(area_id, {})
+    else:
+        config = {**entry.data, **entry.options}
+    excluded = set(config.get(CONF_EXCLUDE_ENTITIES) or [])
+    return physical_lamps(hass, groups.get(category) or []) - excluded
+
+
+def _note_removed_claim(hass, key, carry) -> None:
+    """Remember the lamps of a claim the new configuration no longer contains.
+
+    A manual choice needs no case here: it already removed the lamp from the automatic
+    ones, also for the override of a removed group.
+    """
+    entry_id, area_id, category = key
+    if not carry.had_need:
+        return
+    configured = _configured_lamps(hass, entry_id, area_id, category)
+    if configured is None:
+        return
+    removed = carry.lamps - configured
+    adopt_requests(_orphan_calls(hass), carry.requests)
+    hass.data.setdefault(_ORPHANED, set()).update(removed)
+
+
+@callback
+def _async_release_orphans(hass) -> None:
+    """Switch off, once, the automatic lamps nobody claims after a removal."""
+    orphans = hass.data.get(_ORPHANED)
+    if not orphans:
+        return
+    groups = list(_active_groups(hass))
+    held: set[str] = set(lamp_priority(hass).owners())
+    waiting: set[str] = set()
+    manual: set[str] = set()
+    for group in groups:
+        lamps = None
+        if group._pending_action == TransitionAction.TURN_ON.value:
+            lamps = waiting
+        elif group._carry is not None and group._carry.had_need:
+            lamps = held  # a former claim that has not decided again yet
+        if lamps is not None:
+            lamps |= physical_lamps(hass, group._entity_ids)
+        held |= group._switching_off
+        if group._manually_held():
+            manual |= physical_lamps(hass, group._entity_ids)
+        if group._carried_lamps and group.area.is_occupied():
+            manual |= group._carried_lamps
+    automatic = automatic_lamps(hass)
+    # Gone: off, touched by somebody, or protected by a manual choice.
+    orphans &= {
+        lamp
+        for lamp in automatic.lamps - manual
+        if hass.states.is_state(lamp, STATE_ON)
+    }
+    targets = sorted(orphans - held - waiting)
+    if not targets:
+        return
+    orphans.difference_update(targets)
+    automatic.discard(targets)
+    own_reports(hass).expect(targets, STATE_OFF)
+    for group in groups:
+        group._set_wished_off(group._wished_off - frozenset(targets))
+    context = new_light_group_context(
+        _orphan_calls(hass), service=SERVICE_TURN_OFF, target=",".join(targets)
+    )
+    hass.async_create_task(
+        _async_switch_off_removed(hass, targets, context),
+        "adaptive_areas release removed claim",
+    )
+
+
+async def _async_switch_off_removed(hass, targets: list[str], context) -> None:
+    """Send the one OFF for removed claims; a failure is reported, not retried."""
+    try:
+        await hass.services.async_call(
+            LIGHT_DOMAIN,
+            SERVICE_TURN_OFF,
+            {ATTR_ENTITY_ID: targets},
+            blocking=True,
+            context=context,
+        )
+    except Exception as err:  # noqa: BLE001 - reported, not retried
+        _LOGGER.warning("Switching off after a removal failed: %s", err)
+
+
+def _in_flight_lamps(hass, turn_on: bool, *, skip=None) -> frozenset:
+    """Lamps of unanswered calls in one direction, without one command."""
+    return frozenset().union(
+        *(
+            lamps
+            for group in _active_groups(hass)
+            for seq, (is_on, lamps) in group._in_flight.items()
+            if is_on is turn_on and (group, seq) != skip
+        )
+    )
+
+
+def _coming_on(hass) -> frozenset:
+    return _in_flight_lamps(hass, True)
+
+
+@callback
+def _async_hand_over_failed(hass, lamps: frozenset) -> None:
+    """Let the groups that waited behind a failed ON decide; each fails at most once."""
+    for group in list(_active_groups(hass)):
+        group.async_retry_after_failure(lamps)
+
+
+def lamp_priority(hass) -> LampPriority:
+    """Return the volatile priority state of all lamps."""
+    if (priority := hass.data.get(_LAMP_PRIORITY)) is None:
+
+        def lamps_of(key):
+            return {
+                lamp
+                for group in _active_groups(hass)
+                if group.need_key == key
+                for lamp in physical_lamps(hass, group._entity_ids)
+            }
+
+        priority = hass.data[_LAMP_PRIORITY] = LampPriority(lamps_of)
+    return priority
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -88,6 +421,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     group exists on the very first setup, before the children's groups are in the
     entity registry.
     """
+    _async_watch_reload(hass, config_entry)
     created: dict[str, list[str]] = {}
     for area in get_runtime_areas_for_entry(hass, config_entry):
         groups = await _async_setup_area(hass, area, async_add_entities, created)
@@ -133,7 +467,7 @@ def _configured_group_lights(
 
     A member is accepted when it is a light that exists (state or registry entry) and is
     not excluded by `exclude_entities`. HA-Area membership is not required (Option C).
-    Ownership conflicts are checked separately by the runtime.
+    A lamp may also be a member elsewhere; shared lamps are coordinated per command.
     """
     excluded = set(area.config.get(CONF_EXCLUDE_ENTITIES, []) or [])
     registry = er.async_get(hass)
@@ -200,7 +534,7 @@ async def _async_setup_area(
         child_light_groups: list[AreaLightGroup] = []
         feature_config = area.feature_config(AdaptiveAreasFeatures.LIGHT_GROUPS)
         # An explicitly configured group member is authoritative (Option C): it does not
-        # need to be found by the HA-Area entity lookup. Ownership is checked at runtime.
+        # need to be found by the HA-Area entity lookup.
         configured_lights = set(
             _configured_group_lights(hass, area, light_entities, feature_config)
         )
@@ -333,8 +667,23 @@ class AreaLightGroup(AdaptiveLightGroup):
     _decision_previous: AreaState | None = None
     _decision_seq: int = 0
     _initial_done: bool = False
+    _restored_decision: bool = False
+    # Lamps an OFF of this group left on for a claim; checked again when claims end.
+    _wished_off: frozenset = frozenset()
+    _wish_unsubscribe = None
+    # Calls handed to Home Assistant and not answered yet: seq -> (is ON, lamps).
+    _in_flight: Mapping[int, tuple[bool, frozenset]] = MappingProxyType({})
+    # Whether an ON or an already lit group backs the current need.
+    _need_proven: bool = False
     _pending_action: str | None = None
+    _pending_seq: int = 0
     _failed_action: str | None = None
+    _carry: _ReloadCarry | None = None
+    _after_reload: bool = False
+    # Lamps of a restored override in a group that got further lamps with the reload.
+    _carried_lamps: frozenset = frozenset()
+    # Set while Home Assistant adds this instance again under a new entity ID.
+    _renaming: bool = False
 
     def __init__(self, area, entities, category=None, child_groups=None):
         """Initialize light group."""
@@ -411,12 +760,15 @@ class AreaLightGroup(AdaptiveLightGroup):
         return self._icon
 
     async def async_added_to_hass(self) -> None:
-        """Set up listeners; every setup generation starts without a manual override.
+        """Take over from a reloaded predecessor, then set up the listeners.
 
-        A stored `manual_override` or `controlling` attribute is never read back: the
-        override is a runtime state of the current setup generation (restart and reload
-        start without it). The group state itself comes from its members.
+        A stored `manual_override` or `controlling` attribute is never read back: after a
+        Home Assistant start there is no override. Only a reload hands a valid one over
+        in memory. The group state itself comes from its members.
         """
+        renamed, self._renaming = self._renaming, False
+        if not renamed:
+            self._take_over()
         await self._setup_listeners()
         await super().async_added_to_hass()
 
@@ -432,6 +784,7 @@ class AreaLightGroup(AdaptiveLightGroup):
     async def _setup_listeners(self, _=None) -> None:
         """Set up listeners for area state chagne."""
         self._active = True
+        _active_groups(self.hass).add(self)
         self.async_on_remove(self._async_deactivate)
         # Enabling the automation is a relevant event: the current state is evaluated.
         # The Area's own switch reports it, whatever entity ID the registry gave it.
@@ -486,14 +839,17 @@ class AreaLightGroup(AdaptiveLightGroup):
         if self.category == LightGroupCategory.ALL:
             return self.state_change_primary(states_tuple)
 
-        # Handle light category
-        return self.state_change_secondary(states_tuple)
+        # Handle light category; commands run later and see the released needs.
+        result = self.state_change_secondary(states_tuple)
+        self._refresh_need()
+        return result
 
     @callback
     def area_presence_activity(self, area_id: str, reason: str) -> bool:
         """Re-evaluate real-area child lights without resetting manual control."""
         if area_id != self.area.id or self.category == LightGroupCategory.ALL:
             return False
+        self._refresh_need()
         if not self._initial_done:
             return self._apply_initial_decision()
         if not self.is_control_enabled():
@@ -540,6 +896,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         """
         if area_id != self.area.id or not self._active:
             return
+        self._refresh_need()
         if not self._initial_done:
             self._apply_initial_decision()
         elif self.is_control_enabled():
@@ -551,10 +908,35 @@ class AreaLightGroup(AdaptiveLightGroup):
 
         A call already handed to Home Assistant cannot be recalled here; it finishes.
         """
-        self._active = False
+        was_active, self._active = self._active, False
+        if was_active and self._is_being_renamed():
+            # The same instance is added again: claim, wishes and manual choice stay.
+            # A call already handed over finishes; nothing is cancelled or repeated.
+            self._renaming = True
+            return
+        if self.hass is not None:
+            released = self.category != LightGroupCategory.ALL and lamp_priority(
+                self.hass
+            ).release(self.need_key)
+            if was_active:
+                self._hand_over(released)
+            # Waiting wishes end with this instance; it never sends again.
+            self._set_wished_off(frozenset())
+            _active_groups(self.hass).discard(self)
+            if released:
+                self.hass.loop.call_soon(_async_check_withheld, self.hass)
         for task in list(self._clear_tasks):
             task.cancel()
         self._clear_tasks.clear()
+
+    def _is_being_renamed(self) -> bool:
+        """Whether the registry moves this very entity to another entity ID."""
+        entry = self.registry_entry
+        return (
+            entry is not None
+            and entry.disabled_by is None
+            and entry.entity_id != self.entity_id
+        )
 
     def state_change_secondary(self, states_tuple):
         """Re-evaluate a light group after every area state transition."""
@@ -605,18 +987,292 @@ class AreaLightGroup(AdaptiveLightGroup):
     # Light Handling
 
     def _is_own_context(self, context) -> bool:
-        """Return whether a state change belongs to a call of this Area's own automation.
+        """Return whether a state change belongs to a call of the light automation.
 
-        A registered group call (light_origin) is the only own automation. The change's Context
-        or its parent must be one of those calls. A user id, a time window or a guess decides nothing.
+        A registered group call (light_origin) of any Area is own automation: with shared
+        lamps, another Area's call is no manual intervention here. The change's Context or
+        its parent must be one of those calls. A user id, a time window or a guess decides
+        nothing.
         """
-        candidates = [context.id]
-        if context.parent_id is not None:
-            candidates.append(context.parent_id)
-        return any(
-            request_for_context(self.area, candidate) is not None
-            for candidate in candidates
+        return _is_own_call(self.hass, context, self.area)
+
+    # Reload
+
+    @property
+    def _carry_key(self) -> tuple[str, str, str]:
+        return (self.area.hass_config.entry_id, *self.need_key)
+
+    def _hand_over(self, had_need: bool) -> None:
+        """Leave the volatile state for a successor of a reload."""
+        waiting = self._carry  # unloaded again before it decided
+        carry = _ReloadCarry(
+            previous=(
+                self._decision_previous
+                if self._initial_done
+                else waiting and waiting.previous
+            ),
+            manual_override=self.manual_override,
+            had_need=had_need or bool(waiting and waiting.had_need),
+            lamps=physical_lamps(self.hass, self._entity_ids),
+            carried_lamps=self._carried_lamps,
+            wished=self._wished_off,
+            requests=own_requests(self.area),
         )
+        self.hass.data.setdefault(_RELOAD_CARRY, {})[self._carry_key] = carry
+        self.hass.async_create_task(
+            _async_drop_carry(self.hass, self.area.hass_config, self._carry_key, carry)
+        )
+
+    def _take_over(self) -> None:
+        """Take the state of the predecessor of a reload, if there is one.
+
+        A manual override stays only while its end has not happened: an Area known to be
+        clear or an active blocking state ends it. It belongs to the lamps it was made for:
+        if the group got further lamps, only the former ones stay held.
+        """
+        entry_id = self.area.hass_config.entry_id
+        self._after_reload = entry_id in self.hass.data.get(_RELOADING, {})
+        carry = self.hass.data.get(_RELOAD_CARRY, {}).pop(self._carry_key, None)
+        self._carry = carry
+        if carry is None:
+            return
+        adopt_requests(self.area, carry.requests)
+        # The waiting OFF is a wish, not a command: it is judged again after the reload.
+        # Only lamps that are still the automation's own qualify.
+        self._set_wished_off(
+            carry.wished
+            & automatic_lamps(self.hass).lamps
+            & physical_lamps(self.hass, self._entity_ids)
+        )
+        if self._manual_choice_ended():
+            return
+        lamps = physical_lamps(self.hass, self._entity_ids)
+        if carry.manual_override and lamps <= carry.lamps:
+            # No trace or logbook entry: the reload starts no override.
+            self.manual_override = True
+            self._attr_extra_state_attributes[ATTR_MANUAL_OVERRIDE] = True
+            return
+        held = carry.lamps if carry.manual_override else carry.carried_lamps
+        self._carried_lamps = lamps & held
+
+    def _manual_choice_ended(self) -> bool:
+        departed = area_presence_available(self.area) and not self.area.is_occupied()
+        return departed or bool(self._active_blocking_states())
+
+    def _continued_decision(self, carry: _ReloadCarry, current: AreaState):
+        """Continue from the predecessor: a reload alone switches nothing.
+
+        Only a change of the Area since the last decision acts. A need that existed and is
+        still justified is registered again, without any call.
+        """
+        if (
+            carry.had_need
+            and self.category != LightGroupCategory.ALL
+            and not releases_need(self._group_config(), current)
+        ):
+            lamp_priority(self.hass).request(self.need_key, restored=True)
+        return transition_decision(
+            self._group_config(),
+            replace(carry.previous, override=Override.NONE),
+            current,
+        )
+
+    # Shared Lamps
+
+    @property
+    def need_key(self) -> tuple[str, str]:
+        """Return the identity of this group in the lamp priority."""
+        return (self.area.id, str(self.category))
+
+    def _refresh_need(self) -> None:
+        """Release the need when the current state of this group no longer has one."""
+        if self.category == LightGroupCategory.ALL or not self._active:
+            return
+        if releases_need(self._group_config(), self._current_area_state()):
+            if lamp_priority(self.hass).release(self.need_key):
+                self.hass.loop.call_soon(_async_check_withheld, self.hass)
+
+    def _manually_held(self) -> bool:
+        """Whether a user's choice for these lamps must not be undone by another group."""
+        return (
+            self.category != LightGroupCategory.ALL
+            and self.manual_override
+            and self.area.is_occupied()
+        )
+
+    def _command_targets(self, turn_on: bool) -> tuple[list[str], bool]:
+        """Return (targets of an automatic command, whether lamps are left out).
+
+        ON leaves out lamps another Area has priority for. OFF releases this group's need
+        and leaves out lamps any group still needs or has just decided to switch on. Both
+        leave out lamps another group is switching the same way right now, so one lamp
+        gets one call, and lamps another group holds after a manual action. With lamps
+        left out, the remaining physical lamps are switched instead of the group.
+
+        Lamps an OFF leaves on for a need or a decided ON are remembered and checked again
+        when that ends. A group that is only configured holds nothing.
+        """
+        priority = lamp_priority(self.hass)
+        own = physical_lamps(self.hass, self._entity_ids)
+        others = [group for group in _active_groups(self.hass) if group is not self]
+        for group in others:
+            group._refresh_need()
+        manual = self._manually_held_by(others)
+        if turn_on:
+            owners = priority.owners()
+            held = {
+                lamp for lamp in own if owners.get(lamp) not in (None, self.area.id)
+            }
+            for group in others:
+                held |= group._switching_on
+        else:
+            priority.release(self.need_key)
+            claimed = self._claimed_lamps(others)
+            held = set(claimed)
+            for group in others:
+                held |= group._switching_off
+            self._set_wished_off(self._lit(own & claimed - manual))
+        held |= manual
+        if not own & held:
+            return [self.entity_id], False
+        return sorted(own - held), True
+
+    def _claimed_lamps(self, others) -> set[str]:
+        """Return lamps some group needs, or has decided and not yet switched on."""
+        claimed = set(lamp_priority(self.hass).owners())
+        for group in others:
+            if group._pending_action == TransitionAction.TURN_ON.value:
+                claimed |= physical_lamps(self.hass, group._entity_ids)
+        return claimed
+
+    def _manually_held_by(self, others) -> set[str]:
+        """Return lamps a person's choice protects from this command."""
+        held: set[str] = set()
+        for group in others:
+            if group._manually_held():
+                held |= physical_lamps(self.hass, group._entity_ids)
+        for group in (self, *others):
+            if group._carried_lamps and group.area.is_occupied():
+                held |= group._carried_lamps
+        return held
+
+    def _lit(self, lamps) -> frozenset:
+        return frozenset(
+            lamp for lamp in lamps if self.hass.states.is_state(lamp, STATE_ON)
+        )
+
+    def _startup_over(self) -> bool:
+        """Whether Home Assistant is running and this group's entry is set up."""
+        hass = self.area.hass
+        return (
+            hass.state is CoreState.running
+            and self.area.hass_config.state is ConfigEntryState.LOADED
+        )
+
+    @property
+    def _switching_on(self) -> frozenset:
+        """Lamps of ON calls that are not answered yet."""
+        return frozenset().union(
+            *(lamps for is_on, lamps in self._in_flight.values() if is_on)
+        )
+
+    @property
+    def _switching_off(self) -> frozenset:
+        """Lamps of OFF calls that are not answered yet."""
+        return frozenset().union(
+            *(lamps for is_on, lamps in self._in_flight.values() if not is_on)
+        )
+
+    @callback
+    def async_retry_after_failure(self, lamps: frozenset) -> None:
+        """Switch on once, if this group waited for a lamp whose ON failed elsewhere."""
+        priority = lamp_priority(self.hass)
+        if not self._active or not priority.needs(self.need_key):
+            return
+        self._refresh_need()
+        owners = priority.owners()
+        free = physical_lamps(self.hass, self._entity_ids) & lamps
+        if not any(
+            owners.get(lamp) == self.area.id
+            and self.hass.states.is_state(lamp, STATE_OFF)
+            for lamp in free
+        ):
+            return
+        decision = initial_decision(self._group_config(), self._current_area_state())
+        if decision.action is TransitionAction.TURN_ON:
+            self._async_schedule_command(decision.action, "handover")
+
+    # Withheld OFF
+
+    @property
+    def wishes_off(self) -> bool:
+        """Whether lamps still wait to be switched off by this group."""
+        return bool(self._wished_off)
+
+    def _set_wished_off(self, lamps: frozenset) -> None:
+        """Remember the lamps to switch off later and watch them for other changes."""
+        if lamps == self._wished_off:
+            return
+        if self._wish_unsubscribe is not None:
+            self._wish_unsubscribe()
+            self._wish_unsubscribe = None
+        self._wished_off = lamps
+        if not lamps:
+            return
+        self._wish_unsubscribe = async_track_state_change_event(
+            self.hass, sorted(lamps), self._wished_lamp_changed
+        )
+
+    @callback
+    def _wished_lamp_changed(self, event) -> None:
+        """Forget a lamp somebody switched; check again when an own ON arrives."""
+        if ends_automatic_control(event, self._is_own_report):
+            self._set_wished_off(self._wished_off - {event.data["entity_id"]})
+            return
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if old and new and old.state != new.state and new.state == STATE_ON:
+            self.hass.loop.call_soon(_async_check_withheld, self.hass)
+
+    def _is_own_report(self, event) -> bool:
+        """Whether a state change of a lamp is the result of an own call."""
+        return own_reports(self.hass).is_own(event)
+
+    def _wish_validity(self) -> bool | None:
+        """Whether the waiting OFF is still wanted; None while inputs are unknown."""
+        if (
+            not self.is_control_enabled()
+            or not self.controlling
+            or self.manual_override
+        ):
+            return False
+        decision = initial_decision(self._group_config(), self._current_area_state())
+        if decision.reason is TransitionReason.UNKNOWN_INPUT:
+            return None
+        return decision.action is TransitionAction.TURN_OFF
+
+    def _released_targets(self) -> list[str]:
+        """Return the waiting lamps that are still on and no longer held."""
+        others = [group for group in _active_groups(self.hass) if group is not self]
+        held = self._claimed_lamps(others)
+        for group in others:
+            held |= group._switching_off
+        manual = self._manually_held_by(others)
+        # A manual choice ends the wish; a claim only keeps it waiting.
+        self._set_wished_off(self._wished_off - manual)
+        own = physical_lamps(self.hass, self._entity_ids)
+        return sorted(self._lit(self._wished_off & own) - held)
+
+    @callback
+    def async_check_withheld_off(self) -> None:
+        """Schedule the waiting OFF if it is still wanted and something is free."""
+        if not self._wished_off or not self._active:
+            return
+        validity = self._wish_validity()
+        if validity is False:
+            self._set_wished_off(frozenset())
+        if validity is not True or not self._released_targets():
+            return
+        self._async_schedule_command(TransitionAction.TURN_OFF, "release_check")
 
     def _all_target_lights_on(self) -> bool:
         """Only skip activation when every member is actually on."""
@@ -660,6 +1316,8 @@ class AreaLightGroup(AdaptiveLightGroup):
         An effective blocker ends a manual override first. The decision compares the current
         decision input with the previous one, so identical inputs never send a second command.
         """
+        if self._active_blocking_states():
+            self._carried_lamps = frozenset()
         if self._active_blocking_states() and self.manual_override:
             self._set_manual_override(
                 False, trigger=trigger, reason_codes=["blocking_state_active"]
@@ -706,6 +1364,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         current = self._current_area_state()
         decision = initial_decision(self._group_config(), current)
         missing = self._missing_initial_input(decision)
+        self._restored_decision = not self._startup_over()
         if missing is not None:
             reason_codes = ["initial_pending", missing]
             if not self._is_last_group_trace(reason_codes):
@@ -722,6 +1381,19 @@ class AreaLightGroup(AdaptiveLightGroup):
             return False
         self._initial_done = True
         self._decision_previous = current
+        carry, self._carry = self._carry, None
+        if carry is not None and carry.previous is not None:
+            continued = self._continued_decision(carry, current)
+            # A group that would do nothing anyway keeps its own reason in the trace.
+            if decision.action is not TransitionAction.NO_ACTION:
+                decision = continued
+        elif self._after_reload and decision.action is TransitionAction.TURN_OFF:
+            # A reload is no wish to switch off, also for a group without predecessor.
+            decision = replace(
+                decision,
+                action=TransitionAction.NO_ACTION,
+                reason=TransitionReason.NO_TRANSITION,
+            )
         return self._dispatch_decision(decision, "initial")
 
     def _is_last_group_trace(self, reason_codes: list[str]) -> bool:
@@ -796,6 +1468,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         self._decision_seq += 1
         seq = self._decision_seq
         self._pending_action = action.value
+        self._pending_seq = seq
         task = self.hass.async_create_task(
             self._async_group_command(action, seq, trigger), eager_start=False
         )
@@ -807,15 +1480,53 @@ class AreaLightGroup(AdaptiveLightGroup):
         try:
             await self._run_group_command(action, seq, trigger)
         finally:
-            if self._pending_action == action.value:
+            # Only the own marker: a newer command keeps its one.
+            if self._pending_seq == seq:
                 self._pending_action = None
+            if action is TransitionAction.TURN_ON:
+                # Executed, failed or dropped: waiting OFFs look again.
+                self.hass.loop.call_soon(_async_check_withheld, self.hass)
+
+    def _after_failed_on(
+        self, seq: int, served: frozenset, unanswered: frozenset
+    ) -> None:
+        """Drop what only existed because of a failed ON; others may still back it."""
+        # Nothing was lit: an OFF waiting for this answer has nothing to do.
+        dark = unanswered - self._lit(served)
+        for group in _active_groups(self.hass):
+            group._set_wished_off(group._wished_off - dark)
+        if self._need_proven or any(
+            is_on for key, (is_on, _) in self._in_flight.items() if key != seq
+        ):
+            return
+        if lamp_priority(self.hass).release(self.need_key):
+            # Waiting Areas decide once the failed command is out of the way.
+            self.hass.loop.call_soon(_async_hand_over_failed, self.hass, served)
+
+    def _remember_failure(self, action, context) -> None:
+        """Log a new failure state once; the same action is not resent."""
+        if self._failed_action != action.value:
+            async_log_functional(
+                self.hass,
+                (
+                    "light_turn_on_failed"
+                    if action is TransitionAction.TURN_ON
+                    else "light_turn_off_failed"
+                ),
+                name=self._logbook_name(),
+                entity_id=self.entity_id,
+                context=context,
+            )
+        self._failed_action = action.value
 
     async def _run_group_command(self, action, seq: int, trigger: str) -> None:
         """Send at most one automatic call for one decision; a failure is never retried.
 
         Stale decisions (a later decision replaced this one, or the instance was removed),
-        disabled automation, a new manual override, a conflicted group and an already fully
-        on group are checked immediately before the call.
+        disabled automation, a new manual override and an already fully on group are checked
+        immediately before the call. An ON registers the need of the group before anything
+        is awaited, so simultaneous requests are ordered; shared lamps are left out as
+        described in _command_targets.
         """
         turn_on = action is TransitionAction.TURN_ON
         service = SERVICE_TURN_ON if turn_on else SERVICE_TURN_OFF
@@ -850,16 +1561,54 @@ class AreaLightGroup(AdaptiveLightGroup):
         if self.manual_override:
             trace("skipped", "manual_override_active")
             return
-        if group_is_blocked(self.hass, self.entity_id, self._entity_ids):
-            trace("skipped", "ownership_conflict")
-            return
+        if turn_on:
+            # This group wants light again: an older waiting OFF is obsolete.
+            self._set_wished_off(frozenset())
+        if turn_on and self.category != LightGroupCategory.ALL:
+            if releases_need(self._group_config(), self._current_area_state()):
+                # The state that asked for light is gone: no call and no claim.
+                trace("skipped", "stale_decision")
+                return
+            if lamp_priority(self.hass).request(
+                self.need_key,
+                restored=trigger == "initial" and self._restored_decision,
+            ):
+                self._need_proven = False
         if turn_on and self._all_target_lights_on():
+            self._need_proven = True
             trace("skipped", "already_on")
             return
         if not turn_on and not self.is_on:
-            # Already off (for example switched off by the user): an OFF is not needed.
+            # Already off, or an ON is still on its way: then the OFF follows its answer.
+            coming = physical_lamps(self.hass, self._entity_ids) & _coming_on(self.hass)
+            if coming:
+                self._set_wished_off(self._wished_off | coming)
+                trace("skipped", "on_in_flight")
+                return
             trace("skipped", "already_off")
             return
+        if trigger == "release_check":
+            # Judged again right before the call: state, claims and manual choices.
+            if self._wish_validity() is not True:
+                trace("skipped", "stale_decision")
+                return
+            targets, held_back = self._released_targets(), True
+        else:
+            targets, held_back = self._command_targets(turn_on)
+        if held_back:
+            wanted = STATE_OFF if turn_on else STATE_ON
+            if not any(self.hass.states.is_state(item, wanted) for item in targets):
+                trace("skipped", "held_by_other_group")
+                return
+
+        # Set before anything is awaited: other groups see which lamps are served.
+        served = physical_lamps(self.hass, targets if held_back else self._entity_ids)
+        self._in_flight = {**self._in_flight, seq: (turn_on, served)}
+        if not turn_on:
+            for group in _active_groups(self.hass):
+                group._set_wished_off(group._wished_off - served)
+            # A lamp an older ON may still light is switched off again afterwards.
+            self._set_wished_off(self._wished_off | (served & _coming_on(self.hass)))
 
         group_context = new_light_group_context(
             self.area,
@@ -867,30 +1616,51 @@ class AreaLightGroup(AdaptiveLightGroup):
             target=self.entity_id,
             group=str(self.category),
         )
+        automatic = automatic_lamps(self.hass)
+        newly_automatic: set[str] = set()
+        if turn_on:
+            # Only lamps this call really switches on; a lit lamp stays somebody's.
+            newly_automatic = {
+                lamp
+                for lamp in served - automatic.lamps
+                if not self.hass.states.is_state(lamp, STATE_ON)
+            }
+            automatic.add(newly_automatic)
+        else:
+            automatic.discard(served)
+        reports = own_reports(self.hass)
+        wanted_state = STATE_ON if turn_on else STATE_OFF
+        reports.expect(served, wanted_state)
         try:
             await self.hass.services.async_call(
                 LIGHT_DOMAIN,
                 service,
-                {ATTR_ENTITY_ID: self.entity_id},
+                {ATTR_ENTITY_ID: targets if held_back else self.entity_id},
                 blocking=True,
                 context=group_context,
             )
         except Exception as err:  # noqa: BLE001 - reported, not retried
-            if self._failed_action != action.value:
-                # One logbook entry per new failure state; the same action is not resent.
-                async_log_functional(
-                    self.hass,
-                    "light_turn_on_failed" if turn_on else "light_turn_off_failed",
-                    name=self._logbook_name(),
-                    entity_id=self.entity_id,
-                    context=group_context,
-                )
-            self._failed_action = action.value
+            others = _in_flight_lamps(self.hass, turn_on, skip=(self, seq))
+            reports.forget(served - others, wanted_state)
+            automatic.discard(newly_automatic - others)
+            if turn_on:
+                self._after_failed_on(seq, served, served - others)
             trace("failed", "action_failed", type(err).__name__)
             self.logger.warning("%s: automatic %s failed: %s", self.name, service, err)
+            # An answer to an outdated command says nothing about the current one.
+            if seq == self._decision_seq:
+                self._remember_failure(action, group_context)
             return
-        self._failed_action = None
-        trace("executed", "action_executed")
+        finally:
+            self._in_flight = {
+                key: value for key, value in self._in_flight.items() if key != seq
+            }
+        if turn_on:
+            self._need_proven = True
+        if seq == self._decision_seq:
+            self._failed_action = None
+        left_out = held_back and trigger != "release_check"
+        trace("executed", "held_by_other_group" if left_out else "action_executed")
 
     # Control Release
 
@@ -907,6 +1677,7 @@ class AreaLightGroup(AdaptiveLightGroup):
     def reset_control(self, trigger: str = "area_state_changed"):
         """Reset control status."""
         self.controlling = True
+        self._carried_lamps = frozenset()
         self._set_manual_override(
             False, trigger=trigger, reason_codes=["presence_cleared"]
         )
@@ -1112,12 +1883,23 @@ class AreaLightGroup(AdaptiveLightGroup):
 
                 new_state = origin_event.data["new_state"].state
             else:
-                # A service call (user or automation) changed the group itself: its own new
-                # state is the decision input.
+                # A service call (user or automation) changed the group itself. Only a
+                # switch between on and off is a choice: dimming, colour and colour
+                # temperature are not.
+                old = event.data.get("old_state")
                 group_new = event.data.get("new_state")
-                new_state = group_new.state if group_new else None
+                if (
+                    old is None
+                    or group_new is None
+                    or {old.state, group_new.state} != {STATE_ON, STATE_OFF}
+                ):
+                    return False
+                new_state = group_new.state
 
-            own = self._is_own_context(origin_event.context)
+            own = self._is_own_context(origin_event.context) or (
+                origin_event.event_type == "state_changed"
+                and own_reports(self.hass).is_own(origin_event)
+            )
             if self.category == LightGroupCategory.ALL:
                 self.handle_manual_group_state_change(
                     new_state, own=own, context=event.context
@@ -1128,6 +1910,7 @@ class AreaLightGroup(AdaptiveLightGroup):
                     new_state, own=own, context=event.context
                 )
 
+        self._refresh_need()
         # Update attribute
         self._attr_extra_state_attributes["controlling"] = self.controlling
         self._attr_extra_state_attributes[ATTR_MANUAL_OVERRIDE] = self.manual_override

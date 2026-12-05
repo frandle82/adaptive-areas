@@ -189,13 +189,14 @@ async def test_l03_restart_with_unknown_presence_switches_nothing(
 # L04, L05: a reload ends an override on purpose ---------------------------------------
 
 
-async def test_l04_l05_reload_ends_a_valid_override_and_decides_again(
+async def test_l04_l05_reload_keeps_a_valid_override_and_switches_nothing(
     hass: HomeAssistant, hass_storage
 ) -> None:
-    """L04/L05: a user OFF while occupied and dark; each reload ends the override.
+    """L04/L05: a user OFF while occupied and dark; reloads keep the choice.
 
-    The regular initial decision of the new generation then switches the lamp on (dark and
-    occupied). Two more reloads change nothing: the lamp is on, no second ON is sent.
+    Rule of 2026-12-05 (replaces J.3 A for reloads): a reload is no light command. The
+    override survives, the lamp stays off and no call is sent. A restart still starts
+    without an override (previous test).
     """
     entry = await _setup(hass, hass_storage)
     try:
@@ -203,16 +204,12 @@ async def test_l04_l05_reload_ends_a_valid_override_and_decides_again(
         await _user_off(hass)
         assert _override(hass, GROUP)
         calls = Calls(hass)
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-        _no_override(hass)
-        assert hass.states.get(LAMP).state == STATE_ON
-        assert calls.booleans() == ["input_boolean.turn_on"]
-        for _reload in range(2):
+        for _reload in range(3):
             assert await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
-            _no_override(hass)
-        assert calls.booleans() == ["input_boolean.turn_on"]
+            assert _override(hass, GROUP)
+            assert hass.states.get(LAMP).state == STATE_OFF
+        assert calls.booleans() == []
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
 

@@ -69,10 +69,9 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
 from custom_components.adaptive_areas.helpers.climate_profile import (
     profile_save_error,
 )
-from custom_components.adaptive_areas.helpers.light_ownership import GROUP_MEMBER_KEYS
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    excluded_members_by_group,
-    light_group_ownership_problem,
+    light_group_save_problem,
+    new_excluded_hit,
 )
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
 from custom_components.adaptive_areas.migration import get_global_entries
@@ -334,8 +333,28 @@ def available_areas(hass: HomeAssistant) -> list[dict[str, str]]:
     ]
 
 
+def _excluded_group_member_error(
+    hass: HomeAssistant,
+    config: Mapping[str, Any],
+    stored: Mapping[str, Any] | None = None,
+) -> dict[str, str] | None:
+    """Refuse a save that newly lets a group member switch a known excluded lamp."""
+    hit = new_excluded_hit(hass, config, stored)
+    if hit is None:
+        return None
+    member, lamps = hit
+    return {
+        CONF_ENABLED_FEATURES: (
+            f"Group member {member} would switch excluded lights: {', '.join(lamps)}"
+        )
+    }
+
+
 async def async_create_area(
-    hass: HomeAssistant, area_id: str, updates: Mapping[str, Any]
+    hass: HomeAssistant,
+    area_id: str,
+    updates: Mapping[str, Any],
+    details: dict[str, dict[str, str]] | None = None,
 ) -> tuple[ConfigEntry | None, dict[str, str]]:
     """Create one regular Area in the unique GlobalEntry container."""
     entries = get_global_entries(hass)
@@ -366,6 +385,21 @@ async def async_create_area(
     stamp_climate_units(hass, defaults.get(CONF_ENABLED_FEATURES))
     if errors := climate_profile_errors(hass, {}, defaults.get(CONF_ENABLED_FEATURES)):
         return None, errors
+    # A new Area follows the same light rules as a saved one: no excluded lamp through a
+    # group and no light entity that does not exist.
+    if CONF_FEATURE_LIGHT_GROUPS in (updates.get(CONF_ENABLED_FEATURES) or {}):
+        if errors := _excluded_group_member_error(hass, defaults):
+            return None, errors
+        problem = light_group_save_problem(
+            hass,
+            f"{entry.entry_id}/{area_id}",
+            defaults[CONF_ENABLED_FEATURES].get(CONF_FEATURE_LIGHT_GROUPS) or {},
+        )
+        if problem is not None:
+            key, error, placeholders = problem
+            if details is not None:
+                details[key] = placeholders
+            return None, {key: error}
     data = {**defaults, CONF_ID: area_id, CONF_NAME: area.name}
     areas[area_id] = data
     hass.config_entries.async_update_entry(
@@ -470,8 +504,8 @@ async def async_update_area(
 ) -> dict[str, str]:
     """Atomically update one logical Area and reload its container once.
 
-    Errors map a field to an error key. For light ownership conflicts, `details` (when given)
-    receives the placeholders of the message (lamp, owning group's Area) for that field.
+    Errors map a field to an error key. For an unknown light entity, `details` (when given)
+    receives the placeholders of the message (the light) for that field.
     """
     legacy_entry = area_id if isinstance(area_id, ConfigEntry) else None
     if legacy_entry is not None:
@@ -541,33 +575,14 @@ async def async_update_area(
     # Identity belongs to the container key and is deliberately not panel-editable.
     validated.pop(CONF_ID, None)
     validated.pop(CONF_NAME, None)
-    # Same ownership rule as the options flow: a light belongs to one individual group only,
-    # within one Area and across all Areas. Checked only when the light groups are saved, so
-    # unrelated edits never fail on a light that Home Assistant no longer knows.
-    # Refused saves leave the stored config untouched.
+    # Only what this save changes is judged: a newly added light entity that does not exist,
+    # or a group member that newly switches an excluded lamp. Shared lamps are allowed. The
+    # panel sends the whole feature map on every save. Refused saves leave the stored config
+    # untouched.
     submitted = updates.get(CONF_ENABLED_FEATURES) or {}
-    if CONF_FEATURE_LIGHT_GROUPS in submitted:
-        # A configured group member (also a nested native group) must not switch an
-        # excluded lamp through the group: refused at save, nothing is changed.
-        configured_groups = (
-            validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
-            or {}
-        )
-        members = [
-            str(item)
-            for key in GROUP_MEMBER_KEYS
-            for item in (configured_groups.get(key) or [])
-        ]
-        blocked = excluded_members_by_group(
-            hass, members, validated.get(CONF_EXCLUDE_ENTITIES) or []
-        )
-        if blocked:
-            member, hits = sorted(blocked.items())[0]
-            return {
-                CONF_ENABLED_FEATURES: (
-                    f"Group member {member} would switch excluded lights: {', '.join(hits)}"
-                )
-            }
+    if CONF_FEATURE_LIGHT_GROUPS in submitted or CONF_EXCLUDE_ENTITIES in updates:
+        if errors := _excluded_group_member_error(hass, validated, stored):
+            return errors
     if CONF_FEATURE_LIGHT_GROUPS in submitted:
         own_groups = (
             validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
@@ -576,7 +591,7 @@ async def async_update_area(
         own_area_id = current.get(CONF_ID) or (
             area_id if isinstance(area_id, str) else entry.unique_id
         )
-        problem = light_group_ownership_problem(
+        problem = light_group_save_problem(
             hass, f"{entry.entry_id}/{own_area_id}", own_groups
         )
     else:

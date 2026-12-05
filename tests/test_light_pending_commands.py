@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.adaptive_areas.const import LightGroupCategory
+from custom_components.adaptive_areas.const import AreaStates, LightGroupCategory
 from custom_components.adaptive_areas.helpers.light_transition import TransitionAction
 from tests.test_light_clear_cutover import _entry, _run
 from tests.test_light_coordination_regression import (  # noqa: F401
@@ -49,6 +49,8 @@ async def test_identical_pending_commands_are_sent_once(hass) -> None:
 
     async def _two_identical(hass_: HomeAssistant) -> None:
         group = _overhead(hass_)
+        # An ON is only sent for an occupied Area; no event, so no third decision.
+        group.area.states.append(AreaStates.OCCUPIED)
         group._async_schedule_command(TransitionAction.TURN_ON, "area_state_changed")
         group._async_schedule_command(TransitionAction.TURN_ON, "area_state_changed")
         await hass_.async_block_till_done()
