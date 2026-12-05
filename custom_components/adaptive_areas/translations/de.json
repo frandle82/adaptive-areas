@@ -375,6 +375,7 @@
       "option_error": "Ungültige Option",
       "malformed_input": "Diese Eingabe ist ungültig",
       "light_entity_unknown": "{light} gibt es in Home Assistant nicht. Nichts wurde gespeichert.",
+      "light_excluded_member": "{light} würde eine in diesem Bereich ausgeschlossene Lampe schalten. Nichts wurde gespeichert.",
       "no_entity_selected": "Keine Entität ausgewählt",
       "invalid_entity": "Ungültige Entität ausgewählt",
       "climate_no_preset_support": "Klimaentität unterstützt keine Preset Modi",

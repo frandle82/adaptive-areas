@@ -27,6 +27,7 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS,
     CONF_SLEEP_LIGHTS,
     CONF_TASK_LIGHTS,
+    CONF_TYPE,
 )
 from custom_components.adaptive_areas.helpers import light_ownership_runtime as runtime
 from tests.const import MockAreaIds
@@ -435,5 +436,62 @@ async def test_unknown_members_are_no_exclusion_hit(hass) -> None:
         )
         assert errors == {}
         assert runtime.excluded_members_by_group(hass, [ghost], [LIGHT_A]) == {}
+    finally:
+        await shutdown_integration(hass, [container])
+
+
+@pytest.mark.parametrize("step", ["light_groups", "area_config"])
+async def test_options_flow_refuses_a_new_excluded_lamp_case(hass, step) -> None:
+    """The options flow applies the excluded lamp rule like the panel."""
+    groups = {} if step == "light_groups" else {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
+    kitchen = _entry(MockAreaIds.KITCHEN, groups)
+    await init_integration(hass, [kitchen], areas=[MockAreaIds.KITCHEN])
+    try:
+        flow = await _flow(hass, kitchen)
+        if step == "light_groups":
+            flow.area_options[CONF_EXCLUDE_ENTITIES] = [LIGHT_A]
+            result = await flow.async_step_feature_conf_light_groups(
+                {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
+            )
+            field = CONF_OVERHEAD_LIGHTS
+        else:
+            await flow.async_step_area_config()
+            result = await flow.async_step_area_config(
+                {CONF_TYPE: "interior", CONF_EXCLUDE_ENTITIES: [LIGHT_A]}
+            )
+            field = CONF_EXCLUDE_ENTITIES
+        assert result["errors"] == {field: "light_excluded_member"}
+        assert result["description_placeholders"] == {"light": LIGHT_A}
+    finally:
+        await shutdown_integration(hass, [kitchen])
+
+
+async def test_options_flow_keeps_other_changes_with_a_stored_excluded_case(
+    hass,
+) -> None:
+    """A stored case does not block an independent light group change."""
+    kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
+    await init_integration(hass, [kitchen], areas=[MockAreaIds.KITCHEN])
+    try:
+        flow = await _flow(hass, kitchen)
+        flow.area_options[CONF_EXCLUDE_ENTITIES] = [LIGHT_A]
+        result = await flow.async_step_feature_conf_light_groups(
+            {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_SLEEP_LIGHTS: [LIGHT_B]}
+        )
+        assert not result.get("errors")
+    finally:
+        await shutdown_integration(hass, [kitchen])
+
+
+async def test_panel_refuses_excluding_a_grouped_lamp(hass) -> None:
+    """A save that only changes the excluded entities is checked as well."""
+    container = await _setup(
+        hass, {MockAreaIds.DINING_ROOM: {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}}
+    )
+    try:
+        errors = await async_update_area(
+            hass, DINING, {CONF_EXCLUDE_ENTITIES: [LIGHT_A]}
+        )
+        assert LIGHT_A in errors[CONF_ENABLED_FEATURES]
     finally:
         await shutdown_integration(hass, [container])

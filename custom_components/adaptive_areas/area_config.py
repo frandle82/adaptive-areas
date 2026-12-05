@@ -69,10 +69,9 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
 from custom_components.adaptive_areas.helpers.climate_profile import (
     profile_save_error,
 )
-from custom_components.adaptive_areas.helpers.light_ownership import GROUP_MEMBER_KEYS
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    excluded_members_by_group,
     light_group_save_problem,
+    new_excluded_hit,
 )
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
 from custom_components.adaptive_areas.migration import get_global_entries
@@ -334,39 +333,19 @@ def available_areas(hass: HomeAssistant) -> list[dict[str, str]]:
     ]
 
 
-def _excluded_group_hits(
-    hass: HomeAssistant, config: Mapping[str, Any]
-) -> set[tuple[str, str]]:
-    """Return (group member, excluded lamp) pairs of one Area configuration."""
-    groups = config.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS) or {}
-    members = [
-        str(item) for key in GROUP_MEMBER_KEYS for item in (groups.get(key) or [])
-    ]
-    blocked = excluded_members_by_group(
-        hass, members, config.get(CONF_EXCLUDE_ENTITIES) or []
-    )
-    return {(member, lamp) for member, lamps in blocked.items() for lamp in lamps}
-
-
 def _excluded_group_member_error(
     hass: HomeAssistant,
     config: Mapping[str, Any],
     stored: Mapping[str, Any] | None = None,
 ) -> dict[str, str] | None:
-    """Refuse a save that newly lets a group member switch a known excluded lamp.
-
-    Nested native groups count with their known members. Stored cases never block other
-    changes; the runtime keeps such a member uncontrolled. Unknown members are no hit.
-    """
-    known = _excluded_group_hits(hass, stored) if stored is not None else set()
-    new = _excluded_group_hits(hass, config) - known
-    if not new:
+    """Refuse a save that newly lets a group member switch a known excluded lamp."""
+    hit = new_excluded_hit(hass, config, stored)
+    if hit is None:
         return None
-    member = min(new)[0]
-    hits = sorted(lamp for item, lamp in new if item == member)
+    member, lamps = hit
     return {
         CONF_ENABLED_FEATURES: (
-            f"Group member {member} would switch excluded lights: {', '.join(hits)}"
+            f"Group member {member} would switch excluded lights: {', '.join(lamps)}"
         )
     }
 
@@ -601,9 +580,10 @@ async def async_update_area(
     # panel sends the whole feature map on every save. Refused saves leave the stored config
     # untouched.
     submitted = updates.get(CONF_ENABLED_FEATURES) or {}
-    if CONF_FEATURE_LIGHT_GROUPS in submitted:
+    if CONF_FEATURE_LIGHT_GROUPS in submitted or CONF_EXCLUDE_ENTITIES in updates:
         if errors := _excluded_group_member_error(hass, validated, stored):
             return errors
+    if CONF_FEATURE_LIGHT_GROUPS in submitted:
         own_groups = (
             validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
             or {}

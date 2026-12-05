@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
     CONF_ENABLED_FEATURES,
+    CONF_EXCLUDE_ENTITIES,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_ID,
     DOMAIN,
@@ -34,7 +35,7 @@ from custom_components.adaptive_areas.helpers.light_ownership import (
 from custom_components.adaptive_areas.migration import is_global_entry
 
 _LOGGER = logging.getLogger(__name__)
-LIGHT_SAVE_ERRORS = frozenset({"light_entity_unknown"})
+LIGHT_SAVE_ERRORS = frozenset({"light_entity_unknown", "light_excluded_member"})
 
 
 def _as_list(value) -> list:
@@ -186,6 +187,34 @@ def _listed(areas: Mapping[str, Mapping]) -> list[str]:
         for key in GROUP_MEMBER_KEYS
         for item in _as_list(groups.get(key))
     ]
+
+
+def excluded_group_hits(hass: HomeAssistant, config: Mapping) -> set[tuple[str, str]]:
+    """Return (group member, excluded lamp) pairs of one Area configuration."""
+    groups = _light_groups_of(config)
+    members = [
+        str(item) for key in GROUP_MEMBER_KEYS for item in _as_list(groups.get(key))
+    ]
+    blocked = excluded_members_by_group(
+        hass, members, config.get(CONF_EXCLUDE_ENTITIES) or []
+    )
+    return {(member, lamp) for member, lamps in blocked.items() for lamp in lamps}
+
+
+def new_excluded_hit(
+    hass: HomeAssistant, config: Mapping, before: Mapping | None
+) -> tuple[str, list[str]] | None:
+    """Return (member, excluded lamps) that a save newly introduces, if any.
+
+    Stored cases never block other changes; the runtime keeps such a member uncontrolled.
+    Unknown members are no hit.
+    """
+    known = excluded_group_hits(hass, before) if before is not None else set()
+    new = excluded_group_hits(hass, config) - known
+    if not new:
+        return None
+    member = min(new)[0]
+    return member, sorted(lamp for item, lamp in new if item == member)
 
 
 def physical_lamps(hass: HomeAssistant, configured: Iterable[str]) -> frozenset[str]:
