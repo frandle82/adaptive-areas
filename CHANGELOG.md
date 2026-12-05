@@ -12,6 +12,8 @@
 - Two light groups that switch the same lamp on or off at the same moment send one call for it.
 - An off that a shared lamp had to wait with is carried out once when the last need ends, unless it is no longer wanted or somebody touched the lamp.
 - A configuration reload keeps a manual override and switches nothing by itself, so saving one Area no longer switches off lamps you switched on by hand. This replaces the earlier rule that every reload ends the override. A Home Assistant restart still starts without one.
+- Removing a claim in the configuration (Area, light group, lamp, activation or feature) switches an automatically lit lamp off once when nobody else needs it; a technical reload does not.
+- The extended state is no longer lost on a reload or restart: it counts from the start of the occupation, so lights activated by it are no longer switched off by saving a setting.
 - Unavailable light groups and groups with unknown members are saved.
 - A change that newly lets a group member switch an excluded lamp is refused in the options flow, the dashboard and on Area creation; an existing case no longer blocks other changes.
 - The only other light group refusal is a newly added light entity that does not exist.

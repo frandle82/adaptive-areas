@@ -168,11 +168,19 @@ Your own switching is never blocked. As before, a manual override starts when yo
 
 Unknown presence is not absence: it keeps a claim the Area already has, and it never creates one. An Area whose presence stays unknown keeps its claim until its presence returns, its light automation is switched off, or it is reloaded. Without a claim it does not stop another Area from switching the lamp off.
 
+### Removing is not reloading
+
+Removing something in the configuration ends the claim that belonged to it, although the integration reloads as a whole. This applies to a deleted Area (also a deleted Home Assistant area), a removed light group or lamp, a lamp added to the excluded entities, a group activation set to disabled and a switched-off light group feature.
+
+When such a change removes the last claim on a lamp **that the automation switched on**, the lamp is switched off, once, after the remaining Areas have been set up again. It stays on when another Area or group needs it or has just decided to switch it on, when you hold a manual override on it, or when anybody switched or changed it since the automation switched it on. A lamp that was already on when the automation asked for it counts as yours.
+
+The **Light Control** switch is not a removal: switching it off leaves lamps as they are (a waiting off is still made up as described above). Disabling the whole integration or restarting Home Assistant switches nothing off, and after a restart it is no longer known which lamps the automation had switched on.
+
 ### Start and reload
 
 The priority is not stored. After a start or reload it begins again, and the former order cannot be known: needs are ordered by Area ID, later requests join at the end.
 
-**A configuration reload switches nothing by itself** (saving an Area, registry changes, reloading the integration; see [Manual Override](#-manual-override-and-ungrouped-lamps)). Waiting offs of the old groups are dropped and not carried over. So after removing or changing an Area, a shared lamp that was only waiting for that Area stays on until an Area changes again.
+**A configuration reload switches nothing by itself** (saving an Area, registry changes, reloading the integration; see [Manual Override](#-manual-override-and-ungrouped-lamps)). Waiting offs of the old groups are not carried over.
 
 At a Home Assistant start there is nothing to carry over: a clear Area switches a lit shared lamp off unless another Area claims it in the same start. If an occupied Area can only decide later (its sensors are not available yet), the lamp goes off first and is switched on again by that Area's own decision, if its conditions then call for light. At a start, older setups with one config entry per Area do not switch a needed lamp off either.
 
@@ -201,7 +209,7 @@ A group with a known excluded member is not controlled automatically as a whole.
 - **An override survives a configuration reload, not a Home Assistant restart.** While the integration is reloaded (for example after saving an Area or assigning a device), a valid override is handed to the new groups in memory. It is not restored when the Area is clear by then or a blocking state is active, and it ends as usual afterwards. If the group got further lamps, only the former lamps stay held; the new ones are controlled normally. After a Home Assistant restart, or when the integration is disabled and enabled later, there is no override.
 - **A reload switches nothing by itself.** A reloaded group continues from its last decision: it acts only when the Area changed meanwhile (for example it was left) or when your configuration change alters its activation or blocking state. A changed brightness mode or a newly added lamp takes effect with the next presence activity or state change. A manually lit lamp therefore stays on, also in a clear Area.
 - **The initial decision waits for its inputs.** After a setup or reload each group decides once, but only when its native group is available (after Home Assistant has started), the light control switch exists, presence is known and, if the decision needs it, the brightness is known. Until then nothing is switched and the trace shows `initial_pending` with the missing input. A failed call is not repeated.
-- **Time-based states start again with a reload.** A group activated only by the extended state can be switched off after a reload when that state is recalculated. A manual override protects against this.
+- **The extended state continues across a reload.** It counts from the start of the occupation, not from the reload, so a group activated by it keeps its lamps. A real change of the occupancy ends it as usual.
 - **Own commands are recognised by their Home Assistant context only.** Home Assistant keeps a call's context on an entity for 5 seconds. A device that reports its new state later (slow cloud or polled integrations, long transitions) reports it with a new context. Neither Home Assistant nor Adaptive Areas can then attribute it, so it counts as a change from outside and sets the override.
 - **The decision trace shows where an override came from.** Its start is recorded with the change (`manual_on` or `manual_off`) and the origin class, which says only what Home Assistant's Context proves: a call under a user account (frontend, app, API or voice assistant), a derived context (for example an automation, script or scene), or not attributable (device report, physical switch, another integration, an automation with a time or sun trigger, or a device answer after the 5-second window). The panel's light diagnosis shows each group with its state, automatic control, manual override and last decision, so an override of the ALL group is not shown as one of the accent group. Its end is recorded with the cause (area clear or blocking state). Skipped light decisions show their reason, for example `manual_override`, `no_transition` or `already_on`.
 

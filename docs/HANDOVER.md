@@ -18,6 +18,7 @@ Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur 
 - First come, first served umgesetzt auf `fix/light-ownership-validation` (PR #18); nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
 - Start/Freigabe: Nur erworbene Ansprüche halten eine Lampe; nie aktive Gruppen halten nichts. Zurückgestelltes Aus wird beim letzten Anspruchsende genau einmal nachgeholt.
 - Reload: manueller Override bleibt (nur im Speicher), Reload schaltet selbst nichts, wartende Aus-Wünsche entfallen. J.3 A gilt nur noch für Neustarts.
+- Entfernen ≠ Reload: entfallene Ansprüche schalten automatisch eingeschaltete Lampen einmal aus; Schalter „Light Control“ zählt nicht als Entfernen. „Erweitert belegt“ übersteht den Neuaufbau.
 - Vor dem Merge: Review und praktische Abnahme auf HAOS (zwei Areas mit gemeinsamer Lampe: Vorrang und Übergabe, Helligkeit, Sperrzustand, manuelles Schalten, Neustart auch mit spät verfügbaren Sensoren).
 - PR #16 und #17 sind gemergt.
 
