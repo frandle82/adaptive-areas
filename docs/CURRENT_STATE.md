@@ -4,7 +4,7 @@
 
 - Implemented: shared lamps are saved and controlled first come, first served; excluded lamp checks in options flow, dashboard and creation. Rules: [source/features/light-groups.md](source/features/light-groups.md).
 - Start and release (2026-12-05): only acquired needs hold a lamp; a configured or never active group holds nothing. A withheld OFF is made up once when the last claim ends.
-- Open: no practical test on Home Assistant OS; groups with unknown members (ZHA, MQTT, deCONZ always) get no priority; priority is not stored; a lamp can go off and on again at a start when an occupied Area decides late; a GlobalEntry reload drops waiting OFFs and every Area decides again.
+- Open: no practical test on Home Assistant OS; groups with unknown members (ZHA, MQTT, deCONZ always) get no priority; priority is not stored; a lamp can go off and on again at a start when an occupied Area decides late; a reload keeps manual overrides and switches nothing by itself, but drops waiting OFFs; time-based states restart with a reload.
 
 ## Agent architecture (2026-12-04)
 
