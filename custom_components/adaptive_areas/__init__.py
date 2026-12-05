@@ -14,7 +14,6 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import (
     EVENT_DEVICE_REGISTRY_UPDATED,
     EventDeviceRegistryUpdatedData,
-    async_entries_for_area,
     async_entries_for_config_entry,
     async_get as async_get_device_registry,
 )
@@ -78,6 +77,7 @@ from custom_components.adaptive_areas.const import (
     SIGNAL_AREAS_CHANGED,
     AdaptiveConfigEntryVersion,
 )
+from custom_components.adaptive_areas.helpers.sources import area_registry_entries
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     materialize_legacy_aggregate_selection,
 )
@@ -252,18 +252,10 @@ def _eligible_primary_sources(
     hass: HomeAssistant, config_entry: ConfigEntry, config: dict[str, Any]
 ) -> dict[SensorDeviceClass, list[str]]:
     """Find unambiguous RC5 Area climate candidates without guessing."""
-    area_id = config.get(CONF_ID)
     entity_registry = async_get_entity_registry(hass)
-    device_registry = async_get_device_registry(hass)
     entity_ids = {
-        entry.entity_id
-        for entry in entity_registry.entities.get_entries_for_area_id(area_id)
+        entry.entity_id for entry in area_registry_entries(hass, config.get(CONF_ID))
     }
-    for device in async_entries_for_area(device_registry, area_id):
-        entity_ids.update(
-            entry.entity_id
-            for entry in entity_registry.entities.get_entries_for_device_id(device.id)
-        )
     entity_ids.update(config.get(CONF_INCLUDE_ENTITIES, []))
     excluded = set(config.get(CONF_EXCLUDE_ENTITIES, []))
     result = {

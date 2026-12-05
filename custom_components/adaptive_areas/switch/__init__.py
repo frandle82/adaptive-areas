@@ -45,6 +45,9 @@ from custom_components.adaptive_areas.const import (
     AdaptiveAreasFeatures,
     SwitchGroupCategory,
 )
+from custom_components.adaptive_areas.helpers.sources import (
+    configured_entity_usable,
+)
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
@@ -187,11 +190,6 @@ class SwitchGroupControlSwitch(SwitchBase):
 
 def _build_switch_groups(area: AdaptiveArea) -> list[AreaSwitchGroup]:
     """Build switch group entities for a regular area."""
-    if not area.has_entities(SWITCH_DOMAIN):
-        _LOGGER.debug("%s: No switch entities for switch groups.", area.name)
-        return []
-
-    available_switches = [e["entity_id"] for e in area.entities[SWITCH_DOMAIN]]
     switch_groups: list[AreaSwitchGroup] = []
     child_groups: list[AreaSwitchGroup] = []
     assigned_switches: list[str] = []
@@ -202,7 +200,8 @@ def _build_switch_groups(area: AdaptiveArea) -> list[AreaSwitchGroup]:
             for switch_entity in area.feature_config(
                 AdaptiveAreasFeatures.SWITCH_GROUPS
             ).get(category, {})
-            if switch_entity in available_switches
+            # An explicit selection is not limited to the Home Assistant Area.
+            if configured_entity_usable(area.hass, area.config, switch_entity)
         ]
         if not category_switches:
             continue

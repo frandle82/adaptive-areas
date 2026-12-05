@@ -1881,17 +1881,24 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         """Configure the area aware media player feature."""
 
         available_states = [AREA_STATE_OCCUPIED, AREA_STATE_EXTENDED, AREA_STATE_SLEEP]
+        # Stored devices stay selectable when Home Assistant moved them elsewhere.
+        stored = (
+            self.area_options.get(CONF_ENABLED_FEATURES, {})
+            .get(CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER, {})
+            .get(CONF_NOTIFICATION_DEVICES, [])
+        )
+        media_players = sorted({*self.all_media_players, *stored})
 
         return await self.do_feature_config(
             name=CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER,
             options=OPTIONS_AREA_AWARE_MEDIA_PLAYER,
             dynamic_validators={
-                CONF_NOTIFICATION_DEVICES: cv.multi_select(self.all_media_players),
+                CONF_NOTIFICATION_DEVICES: cv.multi_select(media_players),
                 CONF_NOTIFY_STATES: cv.multi_select(available_states),
             },
             selectors={
                 CONF_NOTIFICATION_DEVICES: self._build_selector_entity_simple(
-                    self.all_media_players, multiple=True
+                    media_players, multiple=True
                 ),
                 CONF_NOTIFY_STATES: self._build_selector_select(
                     available_states,

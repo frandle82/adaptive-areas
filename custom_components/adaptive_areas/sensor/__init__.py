@@ -37,6 +37,7 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.helpers.sources import (
     area_entity_ids,
+    current_area_entity_ids,
     entity_device_class,
 )
 from custom_components.adaptive_areas.sensor.base import (
@@ -109,9 +110,15 @@ def aggregate_source_candidates(
         area.hass, area.hass_config, area.config, domain=SENSOR_DOMAIN
     )
     entity_ids.update(
-        entity[ATTR_ENTITY_ID]
-        for entity in area.entities.get(SENSOR_DOMAIN, [])
-        if isinstance(entity.get(ATTR_ENTITY_ID), str)
+        current_area_entity_ids(
+            area.hass,
+            area.config,
+            (
+                entity[ATTR_ENTITY_ID]
+                for entity in area.entities.get(SENSOR_DOMAIN, [])
+                if isinstance(entity.get(ATTR_ENTITY_ID), str)
+            ),
+        )
     )
 
     for entity_id in sorted(entity_ids):
