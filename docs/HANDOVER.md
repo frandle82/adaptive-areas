@@ -17,16 +17,11 @@ Lokal, nicht versioniert: ein Stash und Sicherungen neben dem Repository (`adapt
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
-## Fortsetzungspunkt (Area-Zuordnung und Lichtgruppen, 2026-12-05)
+## Fortsetzungspunkt (1.7.0-rc.19, 2026-12-05)
 
-- PR #19 (Auswahl der Lichtgruppen) und PR #20 (eine Area-Regel für alle automatisch ausgewerteten Domains, versionierter Graphify-Snapshot) sind auf `main` zusammengeführt; nicht veröffentlicht (`1.7.0-rc.18` enthält sie nicht). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
-- Offen: praktische Abnahme auf HAOS nach `AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md` (vorbereitet, nicht ausgeführt; braucht ein Pre-Release oder eine ausdrückliche Ausnahme).
-- `CHANGELOG.md` trennt `1.7.0-rc.18` von den noch nicht veröffentlichten Änderungen unter „Unreleased“.
-
-## Fortsetzungspunkt (Schaltergruppen, 2026-12-05)
-
-- PR #22 (per Squash auf `main`): gespeicherte Schaltergruppen bleiben erhalten, sind in Panel und Options Flow bearbeitbar, werden beim Deaktivieren geparkt; ausgeschlossene Schalter sind markiert; alte Gruppenobjekte reagieren nach einem Reload nicht mehr. Nicht veröffentlicht; kein Tag, kein Release ohne ausdrücklichen Auftrag.
-- Offen: praktische Abnahme auf HAOS (anlegen, leeren, deaktivieren und reaktivieren, Reload, Schalter aus anderer Area). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- Als Pre-Release `1.7.0-rc.19` freigegeben (PR #19 bis #22). Ob und worauf es veröffentlicht ist, zeigen die GitHub Releases.
+- Offen: praktische Abnahme auf HAOS nach `RC19_PRACTICAL_TEST_PLAN.md` (nicht ausgeführt). Bis dahin ruht die Entwicklung (`CONTRIBUTING.md`).
+- Der Beta-Job scheitert an der Abhängigkeitsauflösung; die Ausnahme galt nur für dieses Pre-Release. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
