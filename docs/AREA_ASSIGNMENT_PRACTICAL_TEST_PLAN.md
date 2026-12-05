@@ -56,4 +56,4 @@ Record per test: actual result, relevant log or state, passed or failed.
 
 ## Switch groups
 
-Switch groups have no editor in the panel or the options flow, so S1 cannot be set up in the user interface. Run it only if the instance already has a stored switch group; otherwise record it as not executed (automated coverage: `tests/test_entity_area_resolution.py`). The options flow code drops stored switch groups when it loads and saves an Area; do not open it for that Area before S1.
+The test state `b9bfdf0` has no switch group editor, so S1 can be run there only with an already stored switch group; otherwise record it as not executed (automated coverage: `tests/test_entity_area_resolution.py`). In that state the options flow drops stored switch groups when it loads and saves an Area; do not open it for that Area before S1. A later test state that contains the switch group fix offers the editor in the panel; the checksums above then no longer apply and must be renewed.

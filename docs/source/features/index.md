@@ -14,6 +14,9 @@ Entities grouped with presence-aware automation logic.
 * 🌡️ [Climate Control](climate-control.md)
   Applies a climate profile (preset or individual settings) per area state to one climate entity.
 
+* 🔀 [Switch Groups](switch-groups.md)
+  Groups manually chosen `switch` entities and switches them with the Area state.
+
 ## 🧱 Simple Groups
 Passive entity grouping for easier control.
 

@@ -4,7 +4,8 @@
 
 | Worktree-Ordner | Branch | Zweck |
 | --- | --- | --- |
-| `adaptive-areas` | `main` | Einziger dauerhafter Worktree. Neue Arbeit zweigt von `main` ab. |
+| `adaptive-areas` | `main` | Dauerhafter Worktree. Neue Arbeit zweigt von `main` ab. |
+| `adaptive-areas-switch-groups` | `fix/switch-group-configuration` | Konfiguration der Schaltergruppen; nach dem Merge entfernen. |
 
 Lokale Branches ohne Worktree, nicht löschen oder umschreiben:
 
@@ -13,7 +14,7 @@ Lokale Branches ohne Worktree, nicht löschen oder umschreiben:
 
 Auf `origin` außerdem offen: Dependabot-PR #1 (`pre-commit`).
 
-Lokal, nicht versioniert: ein Stash und Sicherungen neben dem Repository (`adaptive-areas-local-backup-2026-12-05`, `adaptive-areas-graphify-backup-2026-12-05`) mit überholten Agentenregeln, losen Arbeitsdateien und dem früheren lokalen Graphen. Den Stash nicht auf `main` anwenden. Im Haupt-Worktree liegen weiterhin einige unversionierte Arbeitsdateien.
+Lokal, nicht versioniert: ein Stash und Sicherungen neben dem Repository (`adaptive-areas-local-backup-2026-12-05`, `adaptive-areas-graphify-backup-2026-12-05`) mit überholten Agentenregeln, losen Arbeitsdateien und dem früheren lokalen Graphen. Den Stash nicht auf `main` anwenden. Die früher losen Arbeitsdateien des Haupt-Worktrees liegen in der Sicherung `adaptive-areas-local-backup-2026-12-05`.
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
@@ -21,7 +22,12 @@ Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur 
 
 - PR #19 (Auswahl der Lichtgruppen) und PR #20 (eine Area-Regel für alle automatisch ausgewerteten Domains, versionierter Graphify-Snapshot) sind auf `main` zusammengeführt; nicht veröffentlicht (`1.7.0-rc.18` enthält sie nicht). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
 - Offen: praktische Abnahme auf HAOS nach `AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md` (vorbereitet, nicht ausgeführt; braucht ein Pre-Release oder eine ausdrückliche Ausnahme).
-- Offen: `CHANGELOG.md` hat keine Überschrift für `1.7.0-rc.18`; vor dem nächsten Release die Einträge unter „Unreleased“ trennen.
+- `CHANGELOG.md` trennt `1.7.0-rc.18` von den noch nicht veröffentlichten Änderungen unter „Unreleased“.
+
+## Fortsetzungspunkt (Schaltergruppen, 2026-12-05)
+
+- Branch `fix/switch-group-configuration`: gespeicherte Schaltergruppen bleiben erhalten und sind in Panel und Options Flow bearbeitbar; Pull Request zur Prüfung, nicht selbst mergen. Kein Tag, kein Release ohne ausdrücklichen Auftrag.
+- Offen: Prüfung des Pull Requests; praktische Abnahme auf HAOS (anlegen, leeren, Reload, Schalter aus anderer Area). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
