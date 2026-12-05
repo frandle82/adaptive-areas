@@ -2110,7 +2110,7 @@ async def test_global_entry_start_with_a_lit_shared_lamp(
 
 @pytest.mark.parametrize("change", ["reload", "remove_holder"])
 async def test_global_entry_withheld_off_after_a_container_reload(hass, change) -> None:
-    """A container reload ends waiting OFFs and is no OFF itself: the lamp stays."""
+    """A reload switches nothing; removing the last claimant switches off once."""
     areas = ar.async_get(hass)
     hall = areas.async_create("Hall")
     office = areas.async_create("Office")
@@ -2143,5 +2143,9 @@ async def test_global_entry_withheld_off_after_a_container_reload(hass, change) 
         )
     await hass.async_block_till_done()
     switched_off = [c for c in calls if c[0] == "turn_off" and lamp in c[1]]
-    assert hass.states.get(lamp).state == STATE_ON and not switched_off, calls
+    if change == "reload":
+        assert hass.states.get(lamp).state == STATE_ON and not switched_off, calls
+    else:
+        assert hass.states.get(lamp).state == STATE_OFF, calls
+        assert len(switched_off) == 1, calls
     assert not any(g.wishes_off for g in _active_groups(hass))

@@ -321,7 +321,11 @@ async def test_no_listener_timer_or_registry_is_added_by_the_change(
     """The membership change adds no bus listeners; the state change is the only input."""
     steps = [_dark_step(hass), _membership([LAMP_A, LIGHT_B]), _occupy("c")]
     _per, counts = await _run(hass, steps)
-    assert counts["before"] == counts["after"]
+    # Switching C on starts the one shared watch of automatically lit lamps; the
+    # membership change itself adds nothing.
+    before = dict(counts["before"])
+    before["call_service"] = before.get("call_service", 0) + 1
+    assert before == counts["after"]
 
 
 async def test_dashboard_reports_no_pause_for_a_shared_lamp(

@@ -8,7 +8,6 @@ from homeassistant.components.group.light import FORWARDED_ATTRIBUTES, LightGrou
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
-    ENTITY_MATCH_ALL,
     EVENT_CALL_SERVICE,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
@@ -20,16 +19,15 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.helpers.target import (
-    TargetSelection,
-    async_extract_referenced_entity_ids,
-)
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
+    CONF_AREAS,
     CONF_EXCLUDE_ENTITIES,
+    LIGHT_GROUP_ACTIVATION_DEFAULTS,
     DOMAIN,
     EMPTY_STRING,
     EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED,
@@ -59,7 +57,13 @@ from custom_components.adaptive_areas.helpers.brightness import BrightnessState
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     excluded_members_by_group,
+    light_group_configs_of_entry,
     physical_lamps,
+)
+from custom_components.adaptive_areas.helpers.light_automatic import (
+    AutomaticLamps,
+    ends_automatic_control,
+    foreign_light_call,
 )
 from custom_components.adaptive_areas.helpers.light_priority import LampPriority
 from custom_components.adaptive_areas.helpers.light_transition import (
@@ -90,17 +94,6 @@ from custom_components.adaptive_areas.util import cleanup_removed_entries
 
 _LOGGER = logging.getLogger(__name__)
 ATTR_MANUAL_OVERRIDE = "manual_override"
-# A change of these lamp attributes that no own call explains is somebody's choice.
-_CHOICE_ATTRIBUTES = (
-    "brightness",
-    "color_temp_kelvin",
-    "hs_color",
-    "rgb_color",
-    "rgbw_color",
-    "rgbww_color",
-    "xy_color",
-    "effect",
-)
 # The listening light groups of all Areas, of every config entry.
 _ACTIVE_GROUPS = f"{DOMAIN}_active_light_groups"
 
@@ -124,7 +117,12 @@ def _async_check_withheld(hass) -> None:
     group about to be unloaded sends nothing.
     """
     waiting = [group for group in _active_groups(hass) if group.wishes_off]
-    if not waiting:
+    automatic = hass.data.get(_AUTOMATIC)
+    if (
+        not waiting
+        and not hass.data.get(_ORPHANED)
+        and (_active_groups(hass) or not (automatic and automatic.lamps))
+    ):
         return
     busy = [
         entry
@@ -142,6 +140,11 @@ def _async_check_withheld(hass) -> None:
         group._refresh_need()
     for group in list(_active_groups(hass)):
         group.async_check_withheld_off()
+    _async_release_orphans(hass)
+    if not _active_groups(hass):
+        # Nothing controls lights any more: no listener and no state stays behind.
+        hass.data.pop(_ORPHANED, None)
+        automatic_lamps(hass).discard(automatic_lamps(hass).lamps)
 
 
 async def _async_check_after(hass, entries) -> None:
@@ -174,11 +177,12 @@ class _ReloadCarry:
 
 
 async def _async_drop_carry(hass, entry, key, carry) -> None:
-    """Drop a carry nobody took when the reload or unload of the entry is over."""
+    """Settle a carry when the reload, unload or removal of the entry is over."""
     async with entry.setup_lock:
         pass
     if hass.data[_RELOAD_CARRY].get(key) is carry:
         del hass.data[_RELOAD_CARRY][key]
+    _note_removed_claim(hass, key, carry)
 
 
 async def _async_drop_reload_mark(hass, entry, mark) -> None:
@@ -187,6 +191,9 @@ async def _async_drop_reload_mark(hass, entry, mark) -> None:
         pass
     if hass.data[_RELOADING].get(entry.entry_id) is mark:
         del hass.data[_RELOADING][entry.entry_id]
+    # The last waiter of this reload: every removed claim is noted by now, and the new
+    # groups have queued their first decisions.
+    hass.loop.call_soon(_async_check_withheld, hass)
 
 
 @callback
@@ -204,6 +211,155 @@ def _async_watch_reload(hass, entry) -> None:
         hass.async_create_task(_async_drop_reload_mark(hass, entry, mark))
 
     entry.async_on_unload(_mark)
+
+
+# Lamps whose claim a configuration change removed, waiting to be switched off.
+_ORPHANED = f"{DOMAIN}_orphaned_lamps"
+_AUTOMATIC = f"{DOMAIN}_automatic_lamps"
+# Context registry for calls that belong to no Area any more.
+_ORPHAN_CALLS = f"{DOMAIN}_orphan_calls"
+
+
+class _OrphanCalls:
+    """Holder of the own call registry for calls without an Area."""
+
+
+def _orphan_calls(hass) -> _OrphanCalls:
+    return hass.data.setdefault(_ORPHAN_CALLS, _OrphanCalls())
+
+
+def _is_own_call(hass, context, *areas) -> bool:
+    """Whether a Context (or its parent) belongs to a call of the light automation."""
+    candidates = [context.id]
+    if context.parent_id is not None:
+        candidates.append(context.parent_id)
+    known = {
+        id(area): area
+        for area in (
+            *areas,
+            *(group.area for group in _active_groups(hass)),
+            _orphan_calls(hass),
+        )
+    }
+    return any(
+        request_for_context(area, candidate) is not None
+        for area in known.values()
+        for candidate in candidates
+    )
+
+
+def automatic_lamps(hass) -> AutomaticLamps:
+    """Return the lamps currently under automatic control."""
+    if (lamps := hass.data.get(_AUTOMATIC)) is None:
+        lamps = hass.data[_AUTOMATIC] = AutomaticLamps(
+            hass, lambda context: _is_own_call(hass, context)
+        )
+    return lamps
+
+
+def _configured_lamps(hass, entry_id: str, area_id: str, category: str):
+    """Lamps the stored configuration lets one group automate; None means unchanged.
+
+    A removed Area, group or lamp, a disabled group activation or feature, an excluded
+    lamp and a deleted Home Assistant area leave nothing. Removing the whole integration
+    changes nothing.
+    """
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None:
+        remaining = hass.config_entries.async_entries(DOMAIN)
+        return None if not remaining else frozenset()
+    groups = light_group_configs_of_entry(entry).get(f"{entry_id}/{area_id}")
+    if groups is None or async_get_area_registry(hass).async_get_area(area_id) is None:
+        return frozenset()
+    activation = groups.get(
+        LIGHT_GROUP_ACTIVATION[category], LIGHT_GROUP_ACTIVATION_DEFAULTS[category]
+    )
+    if activation == LIGHT_GROUP_ACTIVATION_DISABLED:
+        return frozenset()
+    areas = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS))
+    if isinstance(areas, dict):
+        config = areas.get(area_id, {})
+    else:
+        config = {**entry.data, **entry.options}
+    excluded = set(config.get(CONF_EXCLUDE_ENTITIES) or [])
+    return physical_lamps(hass, groups.get(category) or []) - excluded
+
+
+def _note_removed_claim(hass, key, carry) -> None:
+    """Remember the lamps of a claim the new configuration no longer contains.
+
+    A manual choice needs no case here: it already removed the lamp from the automatic
+    ones, also for the override of a removed group.
+    """
+    entry_id, area_id, category = key
+    if not carry.had_need:
+        return
+    configured = _configured_lamps(hass, entry_id, area_id, category)
+    if configured is None:
+        return
+    removed = carry.lamps - configured
+    adopt_requests(_orphan_calls(hass), carry.requests)
+    hass.data.setdefault(_ORPHANED, set()).update(removed)
+
+
+@callback
+def _async_release_orphans(hass) -> None:
+    """Switch off, once, the automatic lamps nobody claims after a removal."""
+    orphans = hass.data.get(_ORPHANED)
+    if not orphans:
+        return
+    groups = list(_active_groups(hass))
+    held: set[str] = set(lamp_priority(hass).owners())
+    waiting: set[str] = set()
+    manual: set[str] = set()
+    for group in groups:
+        lamps = None
+        if group._pending_action == TransitionAction.TURN_ON.value:
+            lamps = waiting
+        elif group._carry is not None and group._carry.had_need:
+            lamps = held  # a former claim that has not decided again yet
+        if lamps is not None:
+            lamps |= physical_lamps(hass, group._entity_ids)
+        held |= group._switching_off
+        if group._manually_held():
+            manual |= physical_lamps(hass, group._entity_ids)
+        if group._carried_lamps and group.area.is_occupied():
+            manual |= group._carried_lamps
+    automatic = automatic_lamps(hass)
+    # Gone: off, touched by somebody, or protected by a manual choice.
+    orphans &= {
+        lamp
+        for lamp in automatic.lamps - manual
+        if hass.states.is_state(lamp, STATE_ON)
+    }
+    targets = sorted(orphans - held - waiting)
+    if not targets:
+        return
+    orphans.difference_update(targets)
+    automatic.discard(targets)
+    for group in groups:
+        group._set_wished_off(group._wished_off - frozenset(targets))
+    context = new_light_group_context(
+        _orphan_calls(hass), service=SERVICE_TURN_OFF, target=",".join(targets)
+    )
+    hass.async_create_task(
+        _async_switch_off_removed(hass, targets, context),
+        "adaptive_areas release removed claim",
+    )
+
+
+async def _async_switch_off_removed(hass, targets: list[str], context) -> None:
+    """Send the one OFF for removed claims; a failure is reported, not retried."""
+    try:
+        await hass.services.async_call(
+            LIGHT_DOMAIN,
+            SERVICE_TURN_OFF,
+            {ATTR_ENTITY_ID: targets},
+            blocking=True,
+            context=context,
+        )
+    except Exception as err:  # noqa: BLE001 - reported, not retried
+        _LOGGER.warning("Switching off after a removal failed: %s", err)
 
 
 def lamp_priority(hass) -> LampPriority:
@@ -782,17 +938,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         its parent must be one of those calls. A user id, a time window or a guess decides
         nothing.
         """
-        candidates = [context.id]
-        if context.parent_id is not None:
-            candidates.append(context.parent_id)
-        areas = {
-            id(group.area): group.area for group in (self, *_active_groups(self.hass))
-        }
-        return any(
-            request_for_context(area, candidate) is not None
-            for area in areas.values()
-            for candidate in candidates
-        )
+        return _is_own_call(self.hass, context, self.area)
 
     # Reload
 
@@ -992,40 +1138,17 @@ class AreaLightGroup(AdaptiveLightGroup):
 
     @callback
     def _light_called(self, event) -> None:
-        """Forget the lamps somebody else calls a light service for.
-
-        Seen even when nothing changes, for example "on" for a lamp that is already on.
-        """
-        if event.data.get("domain") != LIGHT_DOMAIN or self._is_own_context(
-            event.context
-        ):
-            return
-        data = event.data.get("service_data") or {}
-        if data.get(ATTR_ENTITY_ID) == ENTITY_MATCH_ALL:
-            self._set_wished_off(frozenset())
-            return
-        selected = async_extract_referenced_entity_ids(self.hass, TargetSelection(data))
-        called = physical_lamps(
-            self.hass, selected.referenced | selected.indirectly_referenced
+        """Forget the lamps somebody else calls a light service for."""
+        called = foreign_light_call(self.hass, event, self._is_own_context)
+        self._set_wished_off(
+            frozenset() if called is None else self._wished_off - called
         )
-        self._set_wished_off(self._wished_off - called)
 
     @callback
     def _wished_lamp_changed(self, event) -> None:
         """Forget a lamp that is off already or that somebody else changed."""
-        old, new = event.data.get("old_state"), event.data.get("new_state")
-        if old is None or new is None:
-            return
-        if new.state != STATE_OFF:
-            if old.state != STATE_ON or new.state != STATE_ON:
-                # Coming back from unavailable or unknown is no choice of anybody.
-                return
-            if self._is_own_context(event.context) or all(
-                old.attributes.get(name) == new.attributes.get(name)
-                for name in _CHOICE_ATTRIBUTES
-            ):
-                return
-        self._set_wished_off(self._wished_off - {event.data["entity_id"]})
+        if ends_automatic_control(event, self._is_own_context):
+            self._set_wished_off(self._wished_off - {event.data["entity_id"]})
 
     def _wish_validity(self) -> bool | None:
         """Whether the waiting OFF is still wanted; None while inputs are unknown."""
@@ -1366,6 +1489,18 @@ class AreaLightGroup(AdaptiveLightGroup):
             target=self.entity_id,
             group=str(self.category),
         )
+        automatic = automatic_lamps(self.hass)
+        newly_automatic: set[str] = set()
+        if turn_on:
+            # Only lamps this call really switches on; a lit lamp stays somebody's.
+            newly_automatic = {
+                lamp
+                for lamp in served - automatic.lamps
+                if not self.hass.states.is_state(lamp, STATE_ON)
+            }
+            automatic.add(newly_automatic)
+        else:
+            automatic.discard(served)
         try:
             await self.hass.services.async_call(
                 LIGHT_DOMAIN,
@@ -1375,6 +1510,7 @@ class AreaLightGroup(AdaptiveLightGroup):
                 context=group_context,
             )
         except Exception as err:  # noqa: BLE001 - reported, not retried
+            automatic.discard(newly_automatic)
             if newly_needed:
                 # Not executed: this request acquires no priority.
                 lamp_priority(self.hass).release(self.need_key)
