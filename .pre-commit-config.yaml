@@ -3,6 +3,7 @@ repos:
     rev: v5.0.0
     hooks:
       - id: check-added-large-files
+        exclude: ^graphify-out/graph\.json$
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: mixed-line-ending
