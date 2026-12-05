@@ -45,6 +45,17 @@ Record a new decision here only after it is accepted. Include context, decision,
 - A generated entity without a name of its own gets no Home Assistant Area of its own (Home Assistant refuses it); setup continues.
 - Tests: `tests/test_entity_area_resolution.py`.
 
+## Switch group configuration (2026-12-05)
+
+- Reverses the earlier removal of switch groups from the configuration interfaces, which was present since the initial commit and deleted stored settings at setup and in the options flow (order by Andreas).
+- One storage structure: `features.switch_groups` with the existing keys. No new key, no migration, entity and unique IDs unchanged.
+- A setting that a save does not send keeps its stored value; an empty list empties a group. The Home Assistant frontend (20260930) sends an empty list for a cleared multiple selector.
+- Disabling is not deleting (decision by Andreas, 2026-12-05): the panel and the options flow both park the settings in `retained_features` and restore them on re-enabling. The options flow does this for switch groups only; other features keep their behaviour there.
+- An excluded switch is not offered as a new member; a stored one is kept, marked in the panel and never switched.
+- A switch group releases its Area state subscription on removal, so only the group of the current configuration reacts after a reload.
+- Members may belong to any Home Assistant Area. The panel editor is offered for regular and exterior Areas, not for Meta Areas.
+- Tests: `tests/test_switch_group_configuration.py`.
+
 ## Versioned Graphify snapshot (2026-12-05)
 
 - Replaces the earlier rule that `graphify-out/` is never committed. Versioned are only `graph.json`, `snapshot.json` and `README.md`: a code-only AST graph without model calls, without absolute paths and with the source file hashes as consistency proof. Caches, manifests, reports, HTML and everything machine-specific stay ignored.

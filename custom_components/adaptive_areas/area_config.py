@@ -51,6 +51,15 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIST_GLOBAL,
     CONF_FEATURE_LIST_META,
     CONF_FEATURE_SWITCH_GROUPS,
+    AREA_STATE_ACCENT,
+    CONF_SLEEP_SWITCHES_ACT_ON,
+    CONF_SLEEP_SWITCHES_ACTION,
+    CONF_SLEEP_SWITCHES_STATES,
+    CONF_TASK_SWITCHES_ACT_ON,
+    CONF_TASK_SWITCHES_ACTION,
+    CONF_TASK_SWITCHES_STATES,
+    LIGHT_GROUP_ACT_ON_OPTIONS,
+    SWITCH_GROUP_ACTION_OPTIONS,
     CONF_ID,
     CONF_NAME,
     CONF_PRESENCE_DEVICE_PLATFORMS,
@@ -129,7 +138,7 @@ def _available_features(config: Mapping[str, Any]) -> list[str]:
         features = CONF_FEATURE_LIST_GLOBAL
     else:
         features = CONF_FEATURE_LIST_META
-    return [feature for feature in features if feature != CONF_FEATURE_SWITCH_GROUPS]
+    return list(features)
 
 
 # Choices of the panel's feature sections. Same sources as the Options Flow steps
@@ -155,6 +164,34 @@ _FEATURE_FORM_CHOICES: dict[str, dict[str, list[str]]] = {
         )
     },
     CONF_FEATURE_HEALTH: {CONF_HEALTH_SENSOR_DEVICE_CLASSES: DISTRESS_SENSOR_CLASSES},
+    CONF_FEATURE_SWITCH_GROUPS: {
+        key: choices
+        for states, act_on, action in (
+            (
+                CONF_SLEEP_SWITCHES_STATES,
+                CONF_SLEEP_SWITCHES_ACT_ON,
+                CONF_SLEEP_SWITCHES_ACTION,
+            ),
+            (
+                CONF_TASK_SWITCHES_STATES,
+                CONF_TASK_SWITCHES_ACT_ON,
+                CONF_TASK_SWITCHES_ACTION,
+            ),
+        )
+        for key, choices in (
+            (
+                states,
+                [
+                    AREA_STATE_OCCUPIED,
+                    AREA_STATE_EXTENDED,
+                    AREA_STATE_SLEEP,
+                    AREA_STATE_ACCENT,
+                ],
+            ),
+            (act_on, LIGHT_GROUP_ACT_ON_OPTIONS),
+            (action, SWITCH_GROUP_ACTION_OPTIONS),
+        )
+    },
 }
 
 
@@ -477,6 +514,18 @@ def _with_retained_features(
     previous = current.get(CONF_ENABLED_FEATURES) or {}
     submitted = dict(updates[CONF_ENABLED_FEATURES] or {})
     retained = dict(current.get(CONF_RETAINED_FEATURES) or {})
+    # Switch group fields that are not submitted keep their stored value; removing a
+    # member or emptying a group is an explicit, submitted list.
+    if CONF_FEATURE_SWITCH_GROUPS in submitted:
+        stored_groups = previous.get(CONF_FEATURE_SWITCH_GROUPS) or retained.get(
+            CONF_FEATURE_SWITCH_GROUPS
+        )
+        if stored_groups:
+            submitted[CONF_FEATURE_SWITCH_GROUPS] = {
+                **stored_groups,
+                **(submitted[CONF_FEATURE_SWITCH_GROUPS] or {}),
+            }
+            retained.pop(CONF_FEATURE_SWITCH_GROUPS, None)
     for key, config in previous.items():
         if key not in submitted:
             retained[key] = config

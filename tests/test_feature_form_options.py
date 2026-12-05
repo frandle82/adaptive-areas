@@ -47,6 +47,16 @@ PANEL_VALUES = {
         "wasp_device_classes": ["motion"],
     },
     "health": {"health_binary_sensor_device_classes": ["smoke", "gas"]},
+    "switch_groups": {
+        "sleep_switches": [],
+        "sleep_switches_states": ["sleep"],
+        "sleep_switches_act_on": ["sleep"],
+        "sleep_switches_action": "turn_off",
+        "task_switches": ["switch.elsewhere"],
+        "task_switches_states": ["occupied", "accented"],
+        "task_switches_act_on": ["occupancy", "dark"],
+        "task_switches_action": "turn_on",
+    },
 }
 
 

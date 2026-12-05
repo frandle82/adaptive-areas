@@ -78,6 +78,7 @@ nav:
           - Light Groups: features/light-groups.md
           - Fan Groups: features/fan-groups.md
           - Climate Control: features/climate-control.md
+          - Switch Groups: features/switch-groups.md
       - Simple Groups:
           - Cover Groups: features/cover-groups.md
           - Media Player Groups: features/media-player-groups.md

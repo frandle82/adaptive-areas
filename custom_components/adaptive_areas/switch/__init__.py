@@ -320,8 +320,13 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
 
     async def _setup_listeners(self, _=None) -> None:
         """Set up listeners for area and entity state changes."""
-        async_dispatcher_connect(
-            self.hass, EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED, self.area_state_changed
+        # Released on removal: a reload must not leave the former group reacting.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED,
+                self.area_state_changed,
+            )
         )
         self.async_on_remove(
             async_track_state_change_event(

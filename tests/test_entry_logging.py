@@ -15,10 +15,8 @@ from custom_components.adaptive_areas.const import (
 )
 
 
-async def test_global_entry_switch_group_cleanup_logs_without_name(
-    hass, caplog
-) -> None:
-    """A GlobalEntry without a name key cleans legacy switch groups without KeyError."""
+async def test_global_entry_with_switch_groups_logs_without_name(hass, caplog) -> None:
+    """A GlobalEntry without a name key keeps its stored switch groups and no KeyError."""
     caplog.set_level(logging.INFO)
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -37,9 +35,7 @@ async def test_global_entry_switch_group_cleanup_logs_without_name(
     await hass.async_block_till_done()
 
     assert "KeyError" not in caplog.text
-    assert CONF_FEATURE_SWITCH_GROUPS not in entry.options.get(
-        CONF_ENABLED_FEATURES, {}
-    )
+    assert CONF_FEATURE_SWITCH_GROUPS in entry.options[CONF_ENABLED_FEATURES]
 
 
 async def test_nameless_legacy_entry_migration_logs_without_key_error(

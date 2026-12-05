@@ -1,11 +1,17 @@
 # Current state
 
+## Switch group configuration (2026-12-05, PR #22, not released)
+
+- Implemented: setup and options flow keep stored switch groups; editor in the panel and the options flow on the existing keys; partial saves keep what they do not send; disabling parks the settings in both; excluded switches are marked in the panel; former group objects no longer react after a reload; the panel picker inherits the Area of a parent device. Tests: `tests/test_switch_group_configuration.py`, SW1 to SW17 in `tests/frontend/run.mjs`.
+- Already deleted switch groups cannot be restored.
+- Not verified in a running Home Assistant. That a cleared selector is sent as an empty list was checked in the frontend source only.
+- The options flow selector shows a stored excluded switch without a mark. Light group pickers are unchanged.
+
 ## Effective entity Area and light group selection (2026-12-05, PR #19 and PR #20 on `main`, not released)
 
 - Implemented: one effective Area rule for all discovered domains; light group pickers offer lamps of every area; explicit selections are authoritative; corrected registry event handling; setup no longer fails on a refused Area assignment; versioned code-only Graphify snapshot. Rules: `DECISIONS.md`.
 - Open: no practical test on Home Assistant OS; prepared in [AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md](AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md).
-- Switch groups have no editor in the panel or the options flow; only stored ones run.
-- Known limits: when the last fan or cover leaves an Area, the empty group entity stays registered (unavailable); with `reload_on_registry_change` off, groups keep their members until a reload; the panel's entity picker does not inherit the Area of a parent device.
+- Known limits: when the last fan or cover leaves an Area, the empty group entity stays registered (unavailable); with `reload_on_registry_change` off, groups keep their members until a reload.
 
 ## Shared lamps (2026-12-05, PR #18, released in `1.7.0-rc.18`)
 

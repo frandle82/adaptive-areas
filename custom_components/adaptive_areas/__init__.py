@@ -47,7 +47,6 @@ from custom_components.adaptive_areas.const import (
     CONF_ENVIRONMENT_WINDOWS,
     CONF_FEATURE_ENVIRONMENT,
     CONF_FEATURE_ROOM_USAGE,
-    CONF_FEATURE_SWITCH_GROUPS,
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
     CONF_ID,
@@ -58,14 +57,6 @@ from custom_components.adaptive_areas.const import (
     CONF_PRESENCE_MINUTES_TO_DUE,
     CONF_PRESENCE_SECONDS_TO_DUE,
     CONF_TRACK_ROOM_USAGE,
-    CONF_SLEEP_SWITCHES,
-    CONF_SLEEP_SWITCHES_ACTION,
-    CONF_SLEEP_SWITCHES_ACT_ON,
-    CONF_SLEEP_SWITCHES_STATES,
-    CONF_TASK_SWITCHES,
-    CONF_TASK_SWITCHES_ACTION,
-    CONF_TASK_SWITCHES_ACT_ON,
-    CONF_TASK_SWITCHES_STATES,
     CONF_TYPE,
     DATA_AREA_OBJECT,
     DATA_AREAS,
@@ -419,45 +410,6 @@ def _migrate_room_usage_feature(
     return migrated_data, migrated_options, data_changed, options_changed
 
 
-def _sanitize_switch_groups_options(
-    options: dict[str, Any] | None,
-) -> tuple[dict[str, Any], bool]:
-    """Remove persisted switch-group related settings from options."""
-    if not isinstance(options, dict):
-        return {}, False
-
-    cleaned_options = dict(options)
-    changed = False
-
-    enabled_features = cleaned_options.get(CONF_ENABLED_FEATURES, {})
-    if (
-        isinstance(enabled_features, dict)
-        and CONF_FEATURE_SWITCH_GROUPS in enabled_features
-    ):
-        updated_enabled_features = dict(enabled_features)
-        updated_enabled_features.pop(CONF_FEATURE_SWITCH_GROUPS, None)
-        cleaned_options[CONF_ENABLED_FEATURES] = updated_enabled_features
-        changed = True
-
-    # Legacy safety net: remove any old top-level switch-group keys if present.
-    switch_group_keys = (
-        CONF_SLEEP_SWITCHES,
-        CONF_SLEEP_SWITCHES_STATES,
-        CONF_SLEEP_SWITCHES_ACT_ON,
-        CONF_SLEEP_SWITCHES_ACTION,
-        CONF_TASK_SWITCHES,
-        CONF_TASK_SWITCHES_STATES,
-        CONF_TASK_SWITCHES_ACT_ON,
-        CONF_TASK_SWITCHES_ACTION,
-    )
-    for key in switch_group_keys:
-        if key in cleaned_options:
-            cleaned_options.pop(key)
-            changed = True
-
-    return cleaned_options, changed
-
-
 async def _async_rollback_setup(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -537,16 +489,6 @@ async def async_setup_entry(  # noqa: C901
     remove_reload_timer: Callable[[], None] | None = None
     remove_repair_timer: Callable[[], None] | None = None
     reloading = False
-
-    cleaned_options, options_changed = _sanitize_switch_groups_options(
-        dict(config_entry.options)
-    )
-    if options_changed:
-        _LOGGER.info(
-            "%s: Removing persisted switch groups settings from config entry options.",
-            config_entry.title,
-        )
-        hass.config_entries.async_update_entry(config_entry, options=cleaned_options)
 
     @callback
     def _async_reload_entry(*args, **kwargs) -> None:

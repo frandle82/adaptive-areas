@@ -10,6 +10,8 @@
  *   scope           Area ID: only entities of this Home Assistant Area (entity area before
  *                   device area) and entities the Area includes explicitly are offered
  *   exclude-own     entities created by Adaptive Areas itself are not offered
+ *   mark-excluded   entities the Area excludes are not offered; a stored one is
+ *                   kept and marked as excluded
  *   disabled        read-only while the panel saves
  *
  * Values are kept as hidden <input name="..."> children in the light DOM, so the
@@ -180,7 +182,8 @@ class AaEntityPicker extends HTMLElement {
     const state = this._panel()?._hass?.states?.[entityId];
     const scope = this.getAttribute("scope");
     let key = null;
-    if (!state) key = "fxMarkNotFound";
+    if (this._excluded(entityId)) key = "fxMarkExcluded";
+    else if (!state) key = "fxMarkNotFound";
     else if (scope && this._registryKnown() && !this._inScope(entityId, scope)) key = "fxOutOfScope";
     else if (state.state === "unavailable") key = "fxMarkUnavailable";
     return key && t[key] ? t[key].replace("{entity}", this._entityLabel(entityId)) : null;
@@ -210,6 +213,10 @@ class AaEntityPicker extends HTMLElement {
     return this._panel()?._hass?.entities !== undefined;
   }
 
+  _excluded(entityId) {
+    return this.hasAttribute("mark-excluded") && Boolean(this._panel()?._entityExcluded?.(entityId));
+  }
+
   _matchesFilters(entityId) {
     const panel = this._panel();
     const state = panel?._hass?.states?.[entityId];
@@ -237,7 +244,7 @@ class AaEntityPicker extends HTMLElement {
     // Stored values stay offered (and marked) even when they no longer match the filters.
     const known = [...new Set([...Object.keys(states), ...stored])];
     return known
-      .filter((id) => this._matchesFilters(id) || stored.includes(id))
+      .filter((id) => (this._matchesFilters(id) && !this._excluded(id)) || stored.includes(id))
       .filter((id) => {
         if (!query) return true;
         const name = String(states[id]?.attributes?.friendly_name || "");
@@ -387,7 +394,7 @@ class AaEntityPicker extends HTMLElement {
       textBox.className = "option-text";
       const name = document.createElement("span");
       name.className = "option-name";
-      name.textContent = this._entityLabel(entityId);
+      name.textContent = this._excluded(entityId) ? this._described(entityId) : this._entityLabel(entityId);
       const id = document.createElement("span");
       id.className = "option-id";
       id.textContent = entityId;

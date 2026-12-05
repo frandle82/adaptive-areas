@@ -3391,8 +3391,109 @@ async function aggregateSelectionRegression(browser) {
   check("AS22 the section is translated (German)", german?.title === "Raumklima" && german.method === "Höchstwert" && german.status === "Geeignete Quellen: 2 · Mindestanzahl 2." && german.heading === "Sensortypen", JSON.stringify(german));
 }
 
+// SW: switch groups editor and the area resolution of the entity picker.
+async function switchGroupRegression(browser) {
+  const states = {
+    "switch.own": { state: "off", attributes: { friendly_name: "Own switch" } },
+    "switch.foreign": { state: "off", attributes: { friendly_name: "Foreign switch" } },
+    "switch.generated": { state: "off", attributes: { friendly_name: "Generated switch" } },
+    "light.desk": { state: "off", attributes: { friendly_name: "Desk" } },
+  };
+  const registry = {
+    entities: { "switch.own": { area_id: "kitchen" }, "switch.foreign": { area_id: "living_room" }, "switch.generated": { area_id: "kitchen", platform: "adaptive_areas" }, "light.desk": { device_id: "child" }, "light.override": { area_id: "living_room", device_id: "child" } },
+    devices: { parent: { area_id: "kitchen" }, child: { parent_device_id: "parent" } },
+  };
+  const stored = { sleep_switches: ["switch.foreign"], sleep_switches_states: ["sleep"], sleep_switches_act_on: ["occupancy", "state"], sleep_switches_action: "turn_off", task_switches: [], task_switches_states: [], task_switches_act_on: ["occupancy", "state"], task_switches_action: "turn_on" };
+  const PICKER = `${RETAINED_FORM}.querySelector('aa-entity-picker[name="ff:switch_groups:sleep_switches"]')`;
+  const open = async ({ language = "en", features = { switch_groups: stored }, retained = {} } = {}) => {
+    await browser.evaluate(mountCode({ admin: true, language, states }));
+    await waitFor(browser, `${text()}.includes("${language === "de" ? "Verbunden" : "Connected"}")`);
+    await browser.evaluate(`(() => { Object.assign(window.__h.hass, ${JSON.stringify(registry)}); return true; })()`);
+    await clickByText(browser, language === "de" ? "Konfiguration" : "Configuration");
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-area-pick]") !== null`);
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = ${JSON.stringify(features)}; config.areas[0].options.retained_features = ${JSON.stringify(retained)}; window.__h.hass.__state.config = config; p._data.config = JSON.parse(JSON.stringify(config)); return true; })()`);
+    await browser.evaluate(selectArea("kitchen"));
+    await waitFor(browser, `${RETAINED_FORM} !== null`);
+  };
+
+  await open();
+  const shown = await browser.evaluate(sectionValues("switch_groups"));
+  check("SW1 stored switch groups are shown with their members and settings", shown && shown.hidden === false && sortedJson(shown.values["ff:switch_groups:sleep_switches"]) === sortedJson(["switch.foreign"]) && shown.values["ff:switch_groups:sleep_switches_action"] === "turn_off", JSON.stringify(shown));
+  const offered = await browser.evaluate(`(() => { const pk = ${PICKER}; pk._open = true; pk._query = ""; pk._render(); return { ids: [...pk.shadowRoot.querySelectorAll('[role="option"] .option-id')].map((o) => o.textContent), chips: pk.shadowRoot.querySelector(".chips").textContent }; })()`);
+  check("SW2 switches of every Area are offered, generated and non-switch entities are not", offered && sortedJson([...offered.ids].sort()) === sortedJson(["switch.foreign", "switch.own"]), JSON.stringify(offered));
+  check("SW3 a stored switch of another Area carries no out-of-Area mark", offered && offered.chips.includes("Foreign switch") && !offered.chips.includes("outside this Area"), JSON.stringify(offered));
+  const areas = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); return { inherited: p._entityArea("light.desk"), own: p._entityArea("light.override"), none: p._entityArea("light.unknown") }; })()`);
+  check("SW4 an entity inherits the Area of a parent device, its own Area wins, otherwise none", areas.inherited === "kitchen" && areas.own === "living_room" && areas.none === null, JSON.stringify(areas));
+
+  const untouched = await submitRetained(browser);
+  check("SW5 saving without touching switch groups sends the stored groups unchanged", untouched && sortedJson(untouched.features?.switch_groups) === sortedJson(stored), JSON.stringify(untouched?.features));
+
+  await open();
+  await browser.evaluate(`(() => { ${PICKER}._toggle("switch.own"); return true; })()`);
+  await sleep(100);
+  const added = await submitRetained(browser);
+  check("SW6 an added switch is saved next to the stored one", added && sortedJson([...(added.features?.switch_groups?.sleep_switches || [])].sort()) === sortedJson(["switch.foreign", "switch.own"]), JSON.stringify(added?.features?.switch_groups));
+
+  await open();
+  await browser.evaluate(`(() => { ${PICKER}._toggle("switch.foreign"); return true; })()`);
+  await sleep(100);
+  const emptied = await submitRetained(browser);
+  check("SW7 a deliberately emptied group is sent as an empty list", emptied && Array.isArray(emptied.features?.switch_groups?.sleep_switches) && emptied.features.switch_groups.sleep_switches.length === 0, JSON.stringify(emptied?.features?.switch_groups));
+
+  await open({ features: {} });
+  await browser.evaluate(setFeature("switch_groups", true));
+  const fresh = await submitRetained(browser);
+  check("SW8 a newly enabled switch group feature saves empty groups and the turn-on defaults", fresh && sortedJson(fresh.features?.switch_groups?.sleep_switches) === "[]" && fresh.features.switch_groups.task_switches_action === "turn_on", JSON.stringify(fresh?.features));
+
+  const listed = `(() => { const pk = ${PICKER}; pk._open = true; pk._query = ""; pk._render(); return { ids: [...pk.shadowRoot.querySelectorAll('[role="option"] .option-id')].map((o) => o.textContent).sort(), names: [...pk.shadowRoot.querySelectorAll('[role="option"] .option-name')].map((o) => o.textContent).join("|"), chips: pk.shadowRoot.querySelector(".chips").textContent, selected: pk.selected }; })()`;
+  const exclude = async (ids) => {
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.exclude_entities = ${JSON.stringify(ids)}; window.__h.hass.__state.config = config; p._data.config = JSON.parse(JSON.stringify(config)); p._ui.editing = null; p._openArea(p._data.config.areas[0]); return true; })()`);
+    await waitFor(browser, `${RETAINED_FORM} !== null && ${PICKER} !== null`);
+  };
+  await open();
+  await exclude(["switch.own"]);
+  const newExcluded = await browser.evaluate(listed);
+  check("SW10 an excluded switch is not offered as a new member", newExcluded && sortedJson(newExcluded.ids) === sortedJson(["switch.foreign"]), JSON.stringify(newExcluded));
+
+  await open();
+  await exclude(["switch.foreign"]);
+  const storedExcluded = await browser.evaluate(listed);
+  check("SW11 a stored excluded switch stays selected and is marked as excluded", storedExcluded && storedExcluded.selected.includes("switch.foreign") && storedExcluded.chips.includes("excluded; not switched") && storedExcluded.names.includes("excluded; not switched"), JSON.stringify(storedExcluded));
+  const keptExcluded = await submitRetained(browser);
+  check("SW12 saving keeps the stored excluded switch", keptExcluded && sortedJson(keptExcluded.features?.switch_groups?.sleep_switches) === sortedJson(["switch.foreign"]), JSON.stringify(keptExcluded?.features?.switch_groups));
+  await open();
+  await exclude(["switch.foreign"]);
+  await browser.evaluate(`(() => { ${PICKER}._toggle("switch.foreign"); return true; })()`);
+  const removedExcluded = await browser.evaluate(listed);
+  check("SW13 a removed excluded switch is no longer offered", removedExcluded && !removedExcluded.ids.includes("switch.foreign") && removedExcluded.selected.length === 0, JSON.stringify(removedExcluded));
+
+  await open();
+  await browser.evaluate(`(() => { ${RETAINED_FORM}.querySelector('aa-entity-picker[name="exclude_entities"]')._toggle("switch.foreign"); return true; })()`);
+  await sleep(100);
+  const unsaved = await browser.evaluate(`${PICKER}.shadowRoot.querySelector(".chips").textContent`);
+  check("SW17 an exclusion entered in the form marks the stored switch before saving", unsaved.includes("excluded; not switched"), unsaved);
+
+  await open();
+  await browser.evaluate(setFeature("switch_groups", false));
+  const disabled = await submitRetained(browser);
+  check("SW14 disabling switch groups sends no switch group settings", disabled && disabled.features && !("switch_groups" in disabled.features), JSON.stringify(disabled?.features));
+  await open({ features: {}, retained: { switch_groups: stored } });
+  await browser.evaluate(setFeature("switch_groups", true));
+  const restored = await submitRetained(browser);
+  check("SW15 enabling a parked feature shows and sends the stored groups", restored && sortedJson(restored.features?.switch_groups) === sortedJson(stored), JSON.stringify(restored?.features));
+
+  await open({ language: "de" });
+  await exclude(["switch.foreign"]);
+  const germanExcluded = await browser.evaluate(listed);
+  check("SW16 the exclusion mark is translated (German)", germanExcluded.chips.includes("ausgeschlossen; wird nicht geschaltet"), JSON.stringify(germanExcluded));
+
+  await open({ language: "de" });
+  const german = await browser.evaluate(`${RETAINED_FORM}.querySelector('[data-feature-section="switch_groups"]').textContent`);
+  check("SW9 the editor is translated (German)", german.includes("Schlaf-Schalter") && german.includes("Ausschalten") && !german.includes("sleep_switches") && !german.includes("turn_off"), german.slice(0, 400));
+}
+
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {
