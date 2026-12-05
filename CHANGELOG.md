@@ -26,7 +26,7 @@
 
 ### Fixed
 
-- A GlobalEntry with a media player group, or a cover group of covers without a device class, no longer fails to set up on Home Assistant 2026.10 because of an Area assignment Home Assistant refuses.
+- A GlobalEntry with a media player group no longer fails to set up on Home Assistant 2026.10 because of an Area assignment Home Assistant refuses.
 - Disabling, enabling, renaming or detaching an entity of an Area now updates its groups.
 - Floor and Meta Areas no longer pick up sensors of a Home Assistant Area that happens to share their ID.
 - Aggregates no longer keep a sensor that was moved away while the automatic reload is switched off.
