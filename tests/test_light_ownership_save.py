@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -16,8 +18,10 @@ from custom_components.adaptive_areas.const import (
     CONF_SLEEP_LIGHTS,
     DOMAIN,
 )
+from custom_components.adaptive_areas.helpers.light_ownership import GROUP_MEMBER_KEYS
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    runtime_ownership_conflicts,
+    light_group_configs_of_entry,
+    physical_lamps,
 )
 from tests.const import MockAreaIds
 from tests.helpers import (
@@ -55,6 +59,18 @@ def _container(areas: dict) -> MockConfigEntry:
 def _light_groups(entry: MockConfigEntry, area_id: str) -> dict:
     cfg = entry.options[CONF_AREAS][area_id]
     return cfg.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS, {})
+
+
+def _shared_lamps(hass: HomeAssistant) -> list[str]:
+    """Physical lamps that are in more than one stored individual light group."""
+    places = Counter(
+        lamp
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        for groups in light_group_configs_of_entry(entry).values()
+        for key in GROUP_MEMBER_KEYS
+        for lamp in physical_lamps(hass, groups.get(key) or [])
+    )
+    return sorted(lamp for lamp, count in places.items() if count > 1)
 
 
 async def test_panel_save_accepts_a_light_of_another_area(
@@ -142,10 +158,10 @@ async def test_panel_save_accepts_a_second_group_of_the_same_area(
         await shutdown_integration(hass, [container])
 
 
-async def test_runtime_check_sees_stored_areas_of_the_global_entry(
+async def test_sharing_between_stored_areas_of_the_global_entry(
     hass: HomeAssistant,
 ) -> None:
-    """A lamp shared by two Areas of the GlobalEntry is found at runtime."""
+    """A lamp stored in two Areas of the GlobalEntry stays as configured."""
     container = _container(
         {
             KITCHEN: _area(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
@@ -156,8 +172,7 @@ async def test_runtime_check_sees_stored_areas_of_the_global_entry(
         hass, [container], areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
     )
     try:
-        conflicts = runtime_ownership_conflicts(hass)
-        assert [c.light for c in conflicts] == [LIGHT_A]
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 

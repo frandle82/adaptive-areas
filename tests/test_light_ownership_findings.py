@@ -1,14 +1,12 @@
-"""Shared lamps and unreadable groups: saving, runtime pause and logging.
+"""Shared lamps and unreadable groups: saving and member resolution.
 
 Rule (docs/DECISIONS.md): shared lamps and groups with unknown members are the user's
-choice and are saved. While the behaviour for competing commands is undefined, the groups
-of a shared lamp are not controlled automatically; the tests pin that current state.
+choice and are saved. Runtime behaviour: test_light_ownership_runtime.py.
 The scenarios are the former refusal scenarios with their new expected result.
 """
 
 from __future__ import annotations
 
-import logging
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -29,12 +27,16 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS,
     CONF_SLEEP_LIGHTS,
 )
-from custom_components.adaptive_areas.helpers import light_ownership_runtime as runtime
 from tests.const import MockAreaIds
 from tests.helpers import init_integration, shutdown_integration
 from tests.test_light import setup_entities_light_two  # noqa: F401
 from tests.test_light_ownership_options import _entry, _flow
-from tests.test_light_ownership_save import _area, _container, _light_groups
+from tests.test_light_ownership_save import (
+    _area,
+    _container,
+    _light_groups,
+    _shared_lamps,
+)
 
 pytestmark = pytest.mark.usefixtures("entities_light_two")
 
@@ -112,7 +114,7 @@ async def test_control_a_available_native_group_is_saved(hass) -> None:
     try:
         assert hass.states.get(group).attributes["entity_id"] == [LIGHT_A]
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [group]}))[0] == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -137,7 +139,6 @@ async def test_impact_a_recovery_keeps_the_saved_sharing(hass) -> None:
     """After recovery the saved configuration is unchanged and the sharing is visible."""
     container = await _kitchen_owns_a_living_empty(hass)
     group = await _native_group(hass, "native_a", [LIGHT_A])
-    kitchen_group = "light.adaptive_areas_light_groups_kitchen_overhead_lights"
     try:
         hass.states.async_set(LIGHT_A, "unavailable")
         await hass.async_block_till_done()
@@ -146,7 +147,6 @@ async def test_impact_a_recovery_keeps_the_saved_sharing(hass) -> None:
         hass.states.async_set(LIGHT_A, "off")
         await hass.async_block_till_done()
         assert _light_groups(container, LIVING)[CONF_OVERHEAD_LIGHTS] == [group]
-        assert runtime.group_is_blocked(hass, kitchen_group, [LIGHT_A])
     finally:
         await shutdown_integration(hass, [container])
 
@@ -190,12 +190,7 @@ async def test_expected_b_nested_sharing_names_both_areas(hass) -> None:
     try:
         assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: [outer]}))[0] == {}
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
-        (shared,) = runtime.runtime_ownership_conflicts(hass)
-        assert shared.light == LIGHT_A
-        assert [unit.split("/")[1] for unit in shared.areas] == [
-            f"{KITCHEN}#{CONF_OVERHEAD_LIGHTS}",
-            f"{LIVING}#{CONF_OVERHEAD_LIGHTS}",
-        ]
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -255,7 +250,7 @@ async def test_control_c_single_stored_conflict_can_be_repaired(hass) -> None:
     try:
         errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_B]})
         assert errors == {}
-        assert runtime.runtime_ownership_conflicts(hass) == []
+        assert _shared_lamps(hass) == []
     finally:
         await shutdown_integration(hass, [container])
 
@@ -306,7 +301,7 @@ async def test_control_c_disabling_the_feature_is_a_way_out(hass) -> None:
         errors = await async_update_area(hass, LIVING, {CONF_ENABLED_FEATURES: {}})
         await hass.async_block_till_done()
         assert errors == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_C]
+        assert _shared_lamps(hass) == [LIGHT_C]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -344,25 +339,25 @@ async def test_unavailable_yaml_group_without_unique_id_is_saved(hass) -> None:
         assert er.async_get(hass).async_get(group) is None
         assert "entity_id" not in hass.states.get(group).attributes
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [group]}))[0] == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
 
 @pytest.mark.parametrize(
-    ("platform", "translation_key", "unresolved"),
+    ("platform", "translation_key"),
     [
-        ("group", None, True),
-        ("adaptive_areas", None, True),
-        ("hue", "hue_grouped_light", True),
-        ("hue", None, False),
-        ("zha", None, False),
+        ("group", None),
+        ("adaptive_areas", None),
+        ("hue", "hue_grouped_light"),
+        ("hue", None),
+        ("zha", None),
     ],
 )
-async def test_which_stateful_entities_count_as_unreadable_groups(
-    hass, platform, translation_key, unresolved
+async def test_unavailable_entities_of_any_platform_are_saved(
+    hass, platform, translation_key
 ) -> None:
-    """Every such entity is saved; only known group platforms count as unreadable."""
+    """Every such entity is saved, with or without a readable member list."""
     container = await _setup(hass, {MockAreaIds.LIVING_ROOM: {}})
     entity_id = (
         er.async_get(hass)
@@ -378,7 +373,6 @@ async def test_which_stateful_entities_count_as_unreadable_groups(
     hass.states.async_set(entity_id, "unavailable")
     try:
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [entity_id]}))[0] == {}
-        assert (entity_id in runtime._unreadable_stored_groups(hass)) is unresolved
     finally:
         await shutdown_integration(hass, [container])
 
@@ -404,7 +398,7 @@ async def test_stored_unavailable_group_keeps_its_members_provable(hass) -> None
             hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A, LIGHT_C]}
         )
         assert errors == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
+        assert _shared_lamps(hass) == [LIGHT_A]
         assert (await _save(hass, KITCHEN, {CONF_OVERHEAD_LIGHTS: []}))[0] == {}
     finally:
         await shutdown_integration(hass, [container])
@@ -430,34 +424,7 @@ async def test_unavailable_group_nested_in_a_readable_group_is_resolved(hass) ->
     try:
         assert hass.states.get(outer).attributes["entity_id"] == [inner, LIGHT_B]
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [outer]}))[0] == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
-    finally:
-        await shutdown_integration(hass, [container])
-
-
-async def test_stored_unreadable_group_is_diagnosed_once(
-    hass, monkeypatch, caplog
-) -> None:
-    """Unknown members are no warning: one debug line while it lasts."""
-    monkeypatch.setattr(runtime, "_REPORTED", set())
-    caplog.set_level(logging.DEBUG, logger=runtime.__name__)
-    group = (
-        er.async_get(hass)
-        .async_get_or_create("light", "group", "ghost", suggested_object_id="ghost")
-        .entity_id
-    )
-    container = await _setup(
-        hass, {MockAreaIds.KITCHEN: {CONF_OVERHEAD_LIGHTS: [group]}}
-    )
-    hass.states.async_set(group, "unavailable")
-    try:
-        caplog.clear()
-        runtime.conflicted_lights(hass)
-        runtime.conflicted_lights(hass)
-        found = [r for r in caplog.records if "currently unknown" in r.getMessage()]
-        assert len(found) == 1
-        assert found[0].levelno == logging.DEBUG
-        assert group in found[0].getMessage()
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -493,13 +460,13 @@ async def test_a_shared_lamp_can_get_further_places(hass, area_id, groups) -> No
         assert _light_groups(container, area_id) | groups == _light_groups(
             container, area_id
         )
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
 
 async def test_involved_area_keeps_saving_independent_settings(hass) -> None:
-    """Other settings and further groups save; the shared lamp stays paused."""
+    """Other settings and further groups save; the lamp stays shared."""
     container = await _shared(hass)
     try:
         features = dict(container.options[CONF_AREAS][LIVING][CONF_ENABLED_FEATURES])
@@ -515,8 +482,7 @@ async def test_involved_area_keeps_saving_independent_settings(hass) -> None:
             {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_SLEEP_LIGHTS: [LIGHT_C]},
         )
         assert errors == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
-        assert runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A])
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -533,9 +499,9 @@ async def test_partial_repair_of_two_conflicts(hass) -> None:
     try:
         errors, _ = await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_C]})
         assert errors == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_C]
+        assert _shared_lamps(hass) == [LIGHT_C]
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: []}))[0] == {}
-        assert runtime.runtime_ownership_conflicts(hass) == []
+        assert _shared_lamps(hass) == []
     finally:
         await shutdown_integration(hass, [container])
 
@@ -602,53 +568,3 @@ async def test_options_flow_saves_shared_lamps_through_groups(
         assert not result.get("errors")
     finally:
         await shutdown_integration(hass, entries)
-
-
-# D: recurring conflict -------------------------------------------------------------
-
-
-def _stored_conflict(hass: HomeAssistant) -> MockConfigEntry:
-    entry = _container(
-        {
-            KITCHEN: _area(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
-            LIVING: _area(MockAreaIds.LIVING_ROOM, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}),
-        }
-    )
-    entry.add_to_hass(hass)
-    return entry
-
-
-def _conflict_fix_conflict(hass: HomeAssistant) -> list[bool]:
-    """Conflict, repaired, same conflict again; return the blocked state of each step."""
-    entry = _stored_conflict(hass)
-    broken = dict(entry.options)
-    fixed = {
-        CONF_AREAS: {
-            **broken[CONF_AREAS],
-            LIVING: _area(MockAreaIds.LIVING_ROOM, {}),
-        }
-    }
-    blocked = []
-    for options in (broken, fixed, broken):
-        hass.config_entries.async_update_entry(entry, options=options)
-        blocked.append(runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A]))
-    return blocked
-
-
-async def test_control_d_recurring_conflict_is_blocked_again(hass, monkeypatch) -> None:
-    """Enforcement and the live flag used by the dashboard follow every change."""
-    monkeypatch.setattr(runtime, "_REPORTED", set())
-    assert _conflict_fix_conflict(hass) == [True, False, True]
-
-
-async def test_expected_d_recurring_conflict_is_logged_again(
-    hass, monkeypatch, caplog
-) -> None:
-    """A conflict that returns after a repair is a new event for the log."""
-    monkeypatch.setattr(runtime, "_REPORTED", set())
-    caplog.set_level(logging.WARNING)
-    _conflict_fix_conflict(hass)
-    warnings = [
-        r for r in caplog.records if "Automatic light control paused" in r.message
-    ]
-    assert len(warnings) == 2, f"logged {len(warnings)} time(s)"

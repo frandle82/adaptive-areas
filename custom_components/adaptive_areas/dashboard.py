@@ -56,9 +56,6 @@ from custom_components.adaptive_areas.helpers.area import (
     iter_runtime_areas,
 )
 from custom_components.adaptive_areas.helpers.light_transition import TransitionReason
-from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    group_is_blocked,
-)
 from custom_components.adaptive_areas.helpers.sources import (
     light_illuminance_entity_id,
     light_source_snapshot,
@@ -748,7 +745,7 @@ TRACE_REASON_CODES = frozenset(
         "accented_state_inactive",
         # Light group command execution (light.py, _run_group_command/_async_schedule_command).
         "stale_decision",
-        "ownership_conflict",
+        "held_by_other_group",
         "command_pending",
         "failed_not_retried",
         "group_unavailable",
@@ -946,9 +943,6 @@ def light_group_diagnostics(
                     else []
                 ),
                 "members_resolved": state is not None,
-                "ownership_blocked": bool(
-                    state is not None and group_is_blocked(hass, entity_id, configured)
-                ),
                 **_group_runtime(area, category, state),
             }
         )
@@ -972,10 +966,6 @@ def light_group_diagnostics(
                 else []
             ),
             "members_resolved": all_state is not None,
-            "ownership_blocked": bool(
-                all_state is not None
-                and group_is_blocked(hass, all_entity_id, all_members)
-            ),
             **_group_runtime(area, LightGroupCategory.ALL, all_state),
         }
     )

@@ -2474,12 +2474,10 @@ async function d07Regression(browser) {
       const f = ${fixture};
       const render = (mutate) => { const c = JSON.parse(JSON.stringify(f)); mutate(c.light); p._data.lightRuntime = c; return p._analysisLightHtml(t); };
       const base = render(() => {});
-      const blocked = render((l) => { l.control_path.groups[0].ownership_blocked = true; });
-      return { t: { control: t.lxControlPathLabel, active: t.lxGroupActive, blocked: t.lxGroupOwnershipBlocked }, base, blocked };
+      return { t: { control: t.lxControlPathLabel, active: t.lxGroupActive }, base };
     })()`);
     const t = out.t;
     check(`D07 ${language}: control path section shows the group control and its lamp`, out.base.includes(t.control) && out.base.includes(t.active) && out.base.includes("light.accent_lamp"), language);
-    check(`D07 ${language}: ownership block of a group is shown`, out.blocked.includes(t.blocked), language);
   }
 }
 

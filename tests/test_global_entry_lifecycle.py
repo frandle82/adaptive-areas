@@ -1365,15 +1365,14 @@ async def test_outage_recovery_override_and_clear_in_a_global_entry(hass) -> Non
     assert hass.states.get(_group("hall")).attributes["manual_override"] is True
 
 
-async def test_shared_lamp_in_a_global_entry_is_never_switched(hass) -> None:
-    """Negative safety test: a stored shared lamp blocks both Areas' groups."""
+async def test_shared_lamp_in_a_global_entry_follows_both_areas(hass) -> None:
+    """A lamp stored in two Areas is switched on and left on while one needs it."""
     areas = ar.async_get(hass)
     hall = areas.async_create("Hall")
     office = areas.async_create("Office")
     (lamp, _spare), (m_hall, m_office) = await _devices(
         hass, ["hall", "office"], {"hall": hall.id, "office": office.id}
     )
-    # Stored directly: a save through the panel or options flow would refuse it.
     entry = _global_entry(
         {
             hall.id: _area_config(hall.id, "Hall", lamp, m_hall),
@@ -1388,8 +1387,11 @@ async def test_shared_lamp_in_a_global_entry_is_never_switched(hass) -> None:
     await _motion(hass, m_hall, STATE_ON)
     await _motion(hass, m_office, STATE_ON)
     await _lux(hass, DARK_LUX)
-    assert ("turn_on", [lamp]) not in calls
-    assert hass.states.get(lamp).state == "off"
+    assert ("turn_on", [lamp]) in calls
+    assert hass.states.get(lamp).state == STATE_ON
+    await _motion(hass, m_office, "off")
+    await _advance(hass, 120)
+    assert hass.states.get(lamp).state == STATE_ON
 
 
 # Phase G: Meta Area ALL group on the first setup ---------------------------------
@@ -1486,10 +1488,6 @@ async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> Non
     """
     from homeassistant.core import Context
 
-    from custom_components.adaptive_areas.dashboard import (
-        build_light_runtime_status,
-    )
-
     areas = ar.async_get(hass)
     hall, office, dining = (areas.async_create(n) for n in ("Hall", "Office", "Dining"))
     (lamp_h, lamp_o, lamp_d), (m_h, m_o, m_d) = await _devices(
@@ -1544,38 +1542,24 @@ async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> Non
         await hass.async_block_till_done()
         await _advance(hass, 5)
 
-    def blocked() -> dict[str, bool]:
-        return {
-            f"{area.slug}:{group['category']}": group["ownership_blocked"]
-            for area in get_runtime_areas_for_entry(hass, entry)
-            for group in build_light_runtime_status(hass, area)["light"][
-                "control_path"
-            ]["groups"]
-            if group["entity_id"] is not None
-        }
-
-    assert not any(blocked().values())
-
-    # Conflict: the native group now also switches the Office lamp.
+    # Sharing: the native group now also switches the Office lamp.
     await membership([lamp_h, lamp_o])
     assert set(hass.states.get(nested).attributes["entity_id"]) == {lamp_h, lamp_o}
     assert dict(entry.options) == stored
-    state = blocked()
-    assert state["hall:overhead_lights"] and state["hall:all_lights"]
-    assert state["office:overhead_lights"] and state["office:all_lights"]
-    assert not state["dining:overhead_lights"] and not state["dining:all_lights"]
 
     calls.clear()
     await _lux(hass, BRIGHT_LUX)
     await _lux(hass, DARK_LUX)
-    # CLEAR in Office: its ALL-OFF would switch the shared lamp and is suppressed.
-    await _motion(hass, m_o, "off")
-    await _advance(hass, 5)
-    shared = {_group("hall"), _group("hall", "all_lights"), nested, lamp_o}
-    shared |= {_group("office"), _group("office", "all_lights")}
-    assert not [c for c in calls if set(c[1]) & shared], calls
     assert _group_calls(calls, "turn_off", _group("dining")) == 1
     assert _group_calls(calls, "turn_on", _group("dining")) == 1
+    assert hass.states.get(lamp_o).state == STATE_ON
+    # CLEAR in Office while Hall is occupied: the shared lamp is left on.
+    calls.clear()
+    await _motion(hass, m_o, "off")
+    await _advance(hass, 5)
+    assert hass.states.get(lamp_o).state == STATE_ON
+    assert not [c for c in calls if c[0] == "turn_off" and lamp_o in c[1]], calls
+    assert _group_calls(calls, "turn_off", _group("office", "all_lights")) == 0
 
     # Manual operation stays possible.
     user = await hass.auth.async_create_user("phase-g")
@@ -1588,9 +1572,8 @@ async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> Non
     )
     assert hass.states.get(lamp_o).state == STATE_ON
 
-    # Conflict removed: control returns on the next relevant event.
+    # Sharing removed: control continues unchanged.
     await membership([lamp_h])
-    assert not any(blocked().values())
     await _motion(hass, m_o, STATE_ON)
     calls.clear()
     await _lux(hass, BRIGHT_LUX)

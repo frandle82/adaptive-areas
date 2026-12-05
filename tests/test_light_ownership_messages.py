@@ -1,4 +1,4 @@
-"""Localized light messages: the input check and the runtime pause, in every language file."""
+"""Localized light messages: the input check, in every language file."""
 
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ REMOVED = (
     "light_group_unresolved",
     "pickerAssignedTo",
     "pickerAssignedToArea",
+    "lxGroupOwnershipBlocked",
+    "ownership_conflict",
 )
 
 

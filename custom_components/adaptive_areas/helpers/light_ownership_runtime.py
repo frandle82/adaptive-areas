@@ -1,19 +1,8 @@
-"""Shared lamps: save input check and the current runtime pause.
+"""Light group membership at runtime: save input check, member resolution, exclusions.
 
-A physical light may belong to several Areas and several light groups; saving never refuses
-that, and unreadable groups never refuse a save. The only save check left here rejects a
-newly added light entity that does not exist.
-
-Competing automatic commands to a shared lamp are not defined yet (product decision open,
-see docs/DECISIONS.md). Until then the automatic paths ask this module on every command:
-
-- A shared light is not controlled automatically.
-- A light group with a shared member is paused as one unit. It is never split into its
-  physical members, and no replacement call goes to its other members.
-
-The shared lamps are computed from the current config entries and light states each time, so
-a reload keeps the pause and a changed configuration lifts it without any repair step.
-Nothing is changed in storage and no Area is preferred.
+A physical light may belong to several Areas and light groups; saving never refuses that,
+and unreadable groups never refuse a save. Competing automatic commands are coordinated per
+command in light.py. Nothing here changes stored configuration.
 """
 
 from __future__ import annotations
@@ -39,18 +28,12 @@ from homeassistant.helpers.entity_registry import async_validate_entity_ids
 
 from custom_components.adaptive_areas.helpers.light_ownership import (
     GROUP_MEMBER_KEYS,
-    OwnershipConflict,
-    describe,
     expand_members,
-    find_ownership_conflicts,
-    group_units,
     resolve_group_tree,
 )
 from custom_components.adaptive_areas.migration import is_global_entry
 
 _LOGGER = logging.getLogger(__name__)
-_REPORTED: set[str] = set()
-
 LIGHT_SAVE_ERRORS = frozenset({"light_entity_unknown"})
 
 
@@ -150,8 +133,8 @@ def _declared_members(hass: HomeAssistant, entity_id: str) -> list[str]:
 def _attributes_lookup(hass: HomeAssistant):
     """Return state attributes, completed with the declared members of a group.
 
-    One lookup for the runtime pause and the excluded lamp check, so they never judge the
-    same group differently.
+    One lookup for shared lamps and the excluded lamp check, so they never judge the same
+    group differently.
     """
     is_group = _group_lookup(hass)
 
@@ -205,23 +188,16 @@ def _listed(areas: Mapping[str, Mapping]) -> list[str]:
     ]
 
 
-def runtime_ownership_conflicts(hass: HomeAssistant) -> list[OwnershipConflict]:
-    """Every physical light that is a member of more than one individual group now."""
-    areas: dict[str, dict] = {}
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        areas.update(light_group_configs_of_entry(entry))
-    listed = sorted(
-        {
-            str(item)
-            for groups in areas.values()
-            for key in GROUP_MEMBER_KEYS
-            for item in _as_list(groups.get(key))
-        }
-    )
+def physical_lamps(hass: HomeAssistant, configured: Iterable[str]) -> frozenset[str]:
+    """Return the physical lamps behind the configured entries, nested groups included.
+
+    A group whose members are unknown counts as one entry of its own.
+    """
+    items = sorted({str(item) for item in configured})
     members, _unresolved, _unknown = resolve_group_tree(
-        listed, _attributes_lookup(hass), lambda _entity_id: False
+        items, _attributes_lookup(hass), lambda _entity_id: False
     )
-    return find_ownership_conflicts(group_units(areas), members)
+    return expand_members(items, members)
 
 
 def excluded_members_by_group(
@@ -246,65 +222,3 @@ def excluded_members_by_group(
         if hit:
             result[item] = hit
     return result
-
-
-def _unreadable_stored_groups(hass: HomeAssistant) -> list[str]:
-    """Return configured light groups whose members cannot be read now."""
-    areas: dict[str, dict] = {}
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        areas.update(light_group_configs_of_entry(entry))
-    registry = entityreg_async_get(hass)
-    is_group = _group_lookup(hass)
-    _members, unresolved, _unknown = resolve_group_tree(
-        _listed(areas),
-        _attributes_lookup(hass),
-        lambda entity_id: registry.async_get(entity_id) is not None,
-        is_group,
-    )
-    return [entity_id for entity_id in unresolved if is_group(entity_id)]
-
-
-def conflicted_lights(hass: HomeAssistant) -> frozenset[str]:
-    """Physical lights whose automatic control is paused because they are shared.
-
-    Each finding is logged once while it lasts; after it ended, a recurrence is logged
-    again. Unknown members are expected for some groups and only logged for debugging.
-    Logging never changes which lights are returned.
-    """
-    conflicts = runtime_ownership_conflicts(hass)
-    lines = describe(conflicts)
-    unreadable = _unreadable_stored_groups(hass)
-    for line in lines:
-        if line not in _REPORTED:
-            _LOGGER.warning("Automatic light control paused: %s", line)
-    for entity_id in unreadable:
-        if entity_id not in _REPORTED:
-            _LOGGER.debug("Members of light group %s are currently unknown", entity_id)
-    _REPORTED.clear()
-    _REPORTED.update(lines, unreadable)
-    return frozenset(conflict.light for conflict in conflicts)
-
-
-def group_is_blocked(
-    hass: HomeAssistant,
-    group_entity_id: str,
-    configured: Iterable[str],
-) -> bool:
-    """Return whether the light group has at least one conflicted member.
-
-    A conflicted group is one indivisible unit: the whole automatic group action is
-    suppressed, never split into its physical members.
-    """
-    conflicted = conflicted_lights(hass)
-    if not conflicted:
-        return False
-    members, _unresolved, _unknown = resolve_group_tree(
-        [group_entity_id], _attributes_lookup(hass), lambda _entity_id: False
-    )
-    # An unresolved group has no known physical members; only its configured members count.
-    physical = (
-        expand_members([group_entity_id], members)
-        if group_entity_id in members
-        else frozenset()
-    )
-    return bool(conflicted & (physical | set(configured)))

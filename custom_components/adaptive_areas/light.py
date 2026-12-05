@@ -51,7 +51,7 @@ from custom_components.adaptive_areas.helpers.brightness import BrightnessState
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     excluded_members_by_group,
-    group_is_blocked,
+    physical_lamps,
 )
 from custom_components.adaptive_areas.helpers.light_transition import (
     Override,
@@ -64,6 +64,7 @@ from custom_components.adaptive_areas.helpers.light_transition import (
     TransitionAction,
     TransitionReason,
     initial_decision,
+    keeps_light_on,
     transition_decision,
 )
 from custom_components.adaptive_areas.helpers.light_origin import (
@@ -78,6 +79,12 @@ from custom_components.adaptive_areas.util import cleanup_removed_entries
 
 _LOGGER = logging.getLogger(__name__)
 ATTR_MANUAL_OVERRIDE = "manual_override"
+# The listening light groups of all Areas, of every config entry.
+_ACTIVE_GROUPS = f"{DOMAIN}_active_light_groups"
+
+
+def _active_groups(hass) -> set:
+    return hass.data.setdefault(_ACTIVE_GROUPS, set())
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -133,7 +140,7 @@ def _configured_group_lights(
 
     A member is accepted when it is a light that exists (state or registry entry) and is
     not excluded by `exclude_entities`. HA-Area membership is not required (Option C).
-    Ownership conflicts are checked separately by the runtime.
+    A lamp may also be a member elsewhere; shared lamps are coordinated per command.
     """
     excluded = set(area.config.get(CONF_EXCLUDE_ENTITIES, []) or [])
     registry = er.async_get(hass)
@@ -200,7 +207,7 @@ async def _async_setup_area(
         child_light_groups: list[AreaLightGroup] = []
         feature_config = area.feature_config(AdaptiveAreasFeatures.LIGHT_GROUPS)
         # An explicitly configured group member is authoritative (Option C): it does not
-        # need to be found by the HA-Area entity lookup. Ownership is checked at runtime.
+        # need to be found by the HA-Area entity lookup.
         configured_lights = set(
             _configured_group_lights(hass, area, light_entities, feature_config)
         )
@@ -432,6 +439,7 @@ class AreaLightGroup(AdaptiveLightGroup):
     async def _setup_listeners(self, _=None) -> None:
         """Set up listeners for area state chagne."""
         self._active = True
+        _active_groups(self.hass).add(self)
         self.async_on_remove(self._async_deactivate)
         # Enabling the automation is a relevant event: the current state is evaluated.
         # The Area's own switch reports it, whatever entity ID the registry gave it.
@@ -552,6 +560,8 @@ class AreaLightGroup(AdaptiveLightGroup):
         A call already handed to Home Assistant cannot be recalled here; it finishes.
         """
         self._active = False
+        if self.hass is not None:
+            _active_groups(self.hass).discard(self)
         for task in list(self._clear_tasks):
             task.cancel()
         self._clear_tasks.clear()
@@ -605,18 +615,53 @@ class AreaLightGroup(AdaptiveLightGroup):
     # Light Handling
 
     def _is_own_context(self, context) -> bool:
-        """Return whether a state change belongs to a call of this Area's own automation.
+        """Return whether a state change belongs to a call of the light automation.
 
-        A registered group call (light_origin) is the only own automation. The change's Context
-        or its parent must be one of those calls. A user id, a time window or a guess decides nothing.
+        A registered group call (light_origin) of any Area is own automation: with shared
+        lamps, another Area's call is no manual intervention here. The change's Context or
+        its parent must be one of those calls. A user id, a time window or a guess decides
+        nothing.
         """
         candidates = [context.id]
         if context.parent_id is not None:
             candidates.append(context.parent_id)
+        areas = {
+            id(group.area): group.area for group in (self, *_active_groups(self.hass))
+        }
         return any(
-            request_for_context(self.area, candidate) is not None
+            request_for_context(area, candidate) is not None
+            for area in areas.values()
             for candidate in candidates
         )
+
+    # Shared Lamps
+
+    def keeps_lamps_on(self) -> bool:
+        """Whether another group's OFF has to leave the lamps of this group on."""
+        if not self._active or self.category == LightGroupCategory.ALL:
+            return False
+        return keeps_light_on(self._group_config(), self._current_area_state())
+
+    def _off_targets(self, reason) -> tuple[list[str], bool]:
+        """Return (targets of an automatic OFF, whether lamps are left on).
+
+        A bright OFF always switches the whole group. Every other OFF leaves out the lamps
+        another group still needs, of this or any other Area; no Area has priority. The
+        group is then switched through its remaining physical lamps.
+        """
+        whole = [self.entity_id]
+        if reason is TransitionReason.BRIGHT_OFF:
+            return whole, False
+        held: set[str] = set()
+        for group in _active_groups(self.hass):
+            if group is not self and group.keeps_lamps_on():
+                held |= physical_lamps(self.hass, group._entity_ids)
+        if not held:
+            return whole, False
+        own = physical_lamps(self.hass, self._entity_ids)
+        if not own & held:
+            return whole, False
+        return sorted(own - held), True
 
     def _all_target_lights_on(self) -> bool:
         """Only skip activation when every member is actually on."""
@@ -760,11 +805,13 @@ class AreaLightGroup(AdaptiveLightGroup):
                 target_count=len(self._entity_ids),
             )
             return False
-        self.hass.loop.call_soon(self._async_schedule_command, decision.action, trigger)
+        self.hass.loop.call_soon(
+            self._async_schedule_command, decision.action, trigger, decision.reason
+        )
         return True
 
     @callback
-    def _async_schedule_command(self, action, trigger: str) -> None:
+    def _async_schedule_command(self, action, trigger: str, reason=None) -> None:
         """Register one command on the loop: a new sequence number and a pending marker.
 
         A command of the same action that is still pending is not duplicated. A different
@@ -797,25 +844,29 @@ class AreaLightGroup(AdaptiveLightGroup):
         seq = self._decision_seq
         self._pending_action = action.value
         task = self.hass.async_create_task(
-            self._async_group_command(action, seq, trigger), eager_start=False
+            self._async_group_command(action, seq, trigger, reason), eager_start=False
         )
         self._clear_tasks.add(task)
         task.add_done_callback(self._clear_tasks.discard)
 
-    async def _async_group_command(self, action, seq: int, trigger: str) -> None:
+    async def _async_group_command(
+        self, action, seq: int, trigger: str, reason=None
+    ) -> None:
         """Run one scheduled command and release its pending marker afterwards."""
         try:
-            await self._run_group_command(action, seq, trigger)
+            await self._run_group_command(action, seq, trigger, reason)
         finally:
             if self._pending_action == action.value:
                 self._pending_action = None
 
-    async def _run_group_command(self, action, seq: int, trigger: str) -> None:
+    async def _run_group_command(
+        self, action, seq: int, trigger: str, off_reason=None
+    ) -> None:
         """Send at most one automatic call for one decision; a failure is never retried.
 
         Stale decisions (a later decision replaced this one, or the instance was removed),
-        disabled automation, a new manual override, a conflicted group and an already fully
-        on group are checked immediately before the call.
+        disabled automation, a new manual override and an already fully on group are checked
+        immediately before the call. An OFF leaves out lamps another group still needs.
         """
         turn_on = action is TransitionAction.TURN_ON
         service = SERVICE_TURN_ON if turn_on else SERVICE_TURN_OFF
@@ -850,9 +901,6 @@ class AreaLightGroup(AdaptiveLightGroup):
         if self.manual_override:
             trace("skipped", "manual_override_active")
             return
-        if group_is_blocked(self.hass, self.entity_id, self._entity_ids):
-            trace("skipped", "ownership_conflict")
-            return
         if turn_on and self._all_target_lights_on():
             trace("skipped", "already_on")
             return
@@ -860,6 +908,14 @@ class AreaLightGroup(AdaptiveLightGroup):
             # Already off (for example switched off by the user): an OFF is not needed.
             trace("skipped", "already_off")
             return
+        targets, held_back = [self.entity_id], False
+        if not turn_on:
+            targets, held_back = self._off_targets(off_reason)
+            if held_back and not any(
+                self.hass.states.is_state(entity_id, STATE_ON) for entity_id in targets
+            ):
+                trace("skipped", "held_by_other_group")
+                return
 
         group_context = new_light_group_context(
             self.area,
@@ -871,7 +927,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             await self.hass.services.async_call(
                 LIGHT_DOMAIN,
                 service,
-                {ATTR_ENTITY_ID: self.entity_id},
+                {ATTR_ENTITY_ID: targets if held_back else self.entity_id},
                 blocking=True,
                 context=group_context,
             )
@@ -890,7 +946,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             self.logger.warning("%s: automatic %s failed: %s", self.name, service, err)
             return
         self._failed_action = None
-        trace("executed", "action_executed")
+        trace("executed", "held_by_other_group" if held_back else "action_executed")
 
     # Control Release
 

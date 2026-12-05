@@ -1,8 +1,7 @@
 """Product decisions of 2026-12-05: the user's light configuration is authoritative.
 
 Shared lamps and unknown group members never refuse a save. Known excluded lamps are only
-refused when a save newly reaches them. Competing automatic commands are undecided; the
-groups of a shared lamp stay paused until then.
+refused when a save newly reaches them. How shared lamps are switched is tested in test_light_ownership_runtime.py.
 """
 
 from __future__ import annotations
@@ -46,7 +45,7 @@ from tests.test_light_ownership_findings import (
     _setup,
 )
 from tests.test_light_ownership_options import _entry, _flow
-from tests.test_light_ownership_save import _light_groups
+from tests.test_light_ownership_save import _light_groups, _shared_lamps
 
 pytestmark = pytest.mark.usefixtures("entities_light_two")
 
@@ -141,20 +140,19 @@ async def test_declared_members_are_still_recognised_while_unavailable(hass) -> 
         assert hass.data[DATA_COMPONENT].get_entity(group) is None
 
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
-        assert runtime.group_is_blocked(hass, group, [group])
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
 
-async def test_removing_the_sharing_lifts_the_pause_after_reload(hass) -> None:
-    """Share, reload, then take the lamp out of one Area again."""
+async def test_removing_the_sharing_survives_a_reload(hass) -> None:
+    """Share, reload, then remove one Area from the stored configuration."""
     container = await _kitchen_and_living(hass, [LIGHT_A])
     try:
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
         assert await hass.config_entries.async_reload(container.entry_id)
         await hass.async_block_till_done()
-        assert runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A])
+        assert _shared_lamps(hass) == [LIGHT_A]
 
         areas = dict(container.options[CONF_AREAS])
         areas.pop(LIVING)
@@ -162,7 +160,7 @@ async def test_removing_the_sharing_lifts_the_pause_after_reload(hass) -> None:
             container, options={**container.options, CONF_AREAS: areas}
         )
         await hass.async_block_till_done()
-        assert not runtime.group_is_blocked(hass, "light.any_group", [LIGHT_A])
+        assert _shared_lamps(hass) == []
         assert _light_groups(container, KITCHEN)[CONF_OVERHEAD_LIGHTS] == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
@@ -215,7 +213,7 @@ async def test_unknown_membership_never_blocks_other_changes(hass) -> None:
         assert errors == {}
         groups = {CONF_SLEEP_LIGHTS: [LIGHT_B, LIGHT_A]}
         assert (await _save(hass, LIVING, groups))[0] == {}
-        assert not runtime.group_is_blocked(hass, "light.any_group", [LIGHT_B])
+        assert _shared_lamps(hass) == []
     finally:
         await shutdown_integration(hass, [container])
 
@@ -227,9 +225,9 @@ async def test_recovery_reveals_the_members_again(hass) -> None:
     hass.states.async_set(ghost, "unavailable")
     try:
         assert (await _save(hass, LIVING, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}))[0] == {}
-        assert runtime.runtime_ownership_conflicts(hass) == []
+        assert _shared_lamps(hass) == []
         hass.states.async_set(ghost, "off", {"entity_id": [LIGHT_A]})
-        assert [c.light for c in runtime.runtime_ownership_conflicts(hass)] == [LIGHT_A]
+        assert _shared_lamps(hass) == [LIGHT_A]
     finally:
         await shutdown_integration(hass, [container])
 
@@ -243,7 +241,7 @@ async def test_an_empty_member_list_of_an_unloaded_object_is_no_proof(hass) -> N
     entity.extra_state_attributes = {"entity_id": []}
     try:
         with patch.object(hass.data[DATA_COMPONENT], "get_entity", return_value=entity):
-            assert ghost in runtime._unreadable_stored_groups(hass)
+            assert runtime.physical_lamps(hass, [ghost]) == {ghost}
     finally:
         await shutdown_integration(hass, [container])
 
