@@ -10,10 +10,11 @@
 - A light group that only lists a shared lamp, without ever having asked for it, never keeps the lamp on, also after a start.
 - An automatic on whose reason is gone before it runs (for example the Area is already clear) is no longer sent.
 - Two light groups that switch the same lamp on or off at the same moment send one call for it.
-- An off that a shared lamp had to wait with is carried out once when the last need ends, unless it is no longer wanted or somebody touched the lamp.
+- An off that a shared lamp had to wait with is carried out once when the last need ends, unless it is no longer wanted or somebody switched the lamp. It survives a configuration reload.
+- Only switching a light on or off counts as manual intervention. Dimming, colour and colour temperature changes start no override and change no priority.
 - A configuration reload keeps a manual override and switches nothing by itself, so saving one Area no longer switches off lamps you switched on by hand. This replaces the earlier rule that every reload ends the override. A Home Assistant restart still starts without one.
 - Removing a claim in the configuration (Area, light group, lamp, activation or feature) switches an automatically lit lamp off once when nobody else needs it; a technical reload does not.
-- The extended state is no longer lost on a reload or restart: it counts from the start of the occupation, so lights activated by it are no longer switched off by saving a setting.
+- The extended state is no longer lost on a configuration reload, so lights activated by it are no longer switched off by saving a setting. After a restart the occupation starts anew.
 - Unavailable light groups and groups with unknown members are saved.
 - A change that newly lets a group member switch an excluded lamp is refused in the options flow, the dashboard and on Area creation; an existing case no longer blocks other changes.
 - The only other light group refusal is a newly added light entity that does not exist.
@@ -21,6 +22,11 @@
 
 ### Fixed
 
+- A late failure of an older command no longer removes the priority of a newer one.
+- Leaving while an on is still on its way no longer leaves the lamp lit.
+- When an Area's on fails, a waiting Area takes over without new motion, without repeated calls.
+- A device that reports an own command late is no longer treated as a manual change.
+- Renaming a light group entity keeps its priority, waiting off and manual override.
 - An unavailable light group is no longer mistaken for a single lamp: its declared members are used for shared and excluded lamps.
 - The options flow names the entity in the message about a light that does not exist.
 
