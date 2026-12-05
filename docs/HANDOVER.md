@@ -13,11 +13,10 @@
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
-## Fortsetzungspunkt (Area-Zuordnung, 2026-12-05)
+## Fortsetzungspunkt (Area-Zuordnung und Lichtgruppen, 2026-12-05)
 
-- Branch `fix/entity-area-resolution` (Worktree `adaptive-areas-entity-area`): eine Area-Regel für alle automatisch ausgewerteten Domains, manuelle Zuordnungen bleiben gültig, versionierter Graphify-Snapshot. Regeln: `DECISIONS.md`.
-- Nicht gemergt, nicht veröffentlicht; keine praktische HAOS-Abnahme.
-- PR #19 (`adaptive-areas-area-semantics`) ändert dieselben Stellen in `base/adaptive.py`; beim späteren Zusammenführen gilt die allgemeine Regel dieses Branches.
+- PR #19 (Auswahl der Lichtgruppen) und PR #20 (eine Area-Regel für alle automatisch ausgewerteten Domains, versionierter Graphify-Snapshot) sind auf `main` zusammengeführt; nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- Offen: praktische Abnahme auf HAOS.
 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 

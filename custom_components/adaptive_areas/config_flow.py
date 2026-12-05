@@ -816,13 +816,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             + list(evaluation_source_candidates)
         )
 
-        self.all_lights = sorted(
-            self.resolve_groups(
-                entity["entity_id"]
-                for entity in self.area.entities.get(LIGHT_DOMAIN, [])
-                if entity["entity_id"] in self.all_entities
-            )
-        )
+        self.all_lights = self._light_group_candidates()
         self.all_media_players = sorted(
             self.resolve_groups(
                 entity["entity_id"]
@@ -886,6 +880,30 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         menu_options.append("finish")
 
         return self.async_show_menu(step_id="show_menu", menu_options=menu_options)
+
+    def _light_group_candidates(self) -> list[str]:
+        """Lights offered for the manually configured light groups.
+
+        The user decides about membership, so lights of every Home Assistant Area are
+        offered. Generated and excluded lights are not offered; stored members stay
+        selectable so the form never drops or blocks them.
+        """
+        registry = entityreg_async_get(self.hass)
+        excluded = set(self.config_entry.options.get(CONF_EXCLUDE_ENTITIES, []))
+        offered = {
+            entity_id
+            for entity_id in self.hass.states.async_entity_ids(LIGHT_DOMAIN)
+            if entity_id not in excluded
+            and not (
+                (entry := registry.async_get(entity_id)) and entry.platform == DOMAIN
+            )
+        }
+        features = self.config_entry.options.get(CONF_ENABLED_FEATURES, {})
+        if isinstance(features, dict):
+            groups = features.get(CONF_FEATURE_LIGHT_GROUPS) or {}
+            for category in LIGHT_GROUP_CATEGORIES:
+                offered.update(groups.get(category) or [])
+        return sorted(offered)
 
     @staticmethod
     def resolve_groups(raw_list):

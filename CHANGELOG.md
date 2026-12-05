@@ -7,7 +7,6 @@
 - Home Assistant Area assignment is the same for every automatically discovered entity: its own Area wins over its device's Area, so an entity is never counted in two Areas. This affects presence, light, fan, cover, media player and switch discovery, aggregates, thresholds, Area Climate and the legacy climate source migration.
 - Explicitly selected notification devices and switch group members stay valid when Home Assistant places them in another Area.
 - `graphify-out/` now carries a versioned, code-only dependency graph of the repository.
-
 - A lamp may be used in several light groups and Areas. Saving no longer refuses it, the dashboard no longer locks lamps assigned elsewhere, and shared lamps are controlled automatically instead of being paused.
 - First come, first served: the Area that switched a shared lamp on first has priority until its own automation no longer needs it; then the next Area with a need takes over.
 - An automatic command of any Area is no longer treated as manual intervention by another Area, and a manual choice is not undone by another Area.
@@ -26,6 +25,8 @@
 
 ### Fixed
 
+- Light groups offer lights of every Home Assistant area in the options flow and the dashboard; the options flow no longer refuses such a lamp, including one that was already saved.
+- An entity with its own Home Assistant area is no longer also counted for the area of its device.
 - A GlobalEntry with a media player group no longer fails to set up on Home Assistant 2026.10 because of an Area assignment Home Assistant refuses.
 - Disabling, enabling, renaming or detaching an entity of an Area now updates its groups.
 - Floor and Meta Areas no longer pick up sensors of a Home Assistant Area that happens to share their ID.
