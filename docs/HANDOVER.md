@@ -16,7 +16,7 @@ Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
 - First come, first served umgesetzt auf `fix/light-ownership-validation` (PR #18); nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
-- Start/Freigabe: Nur erworbene Ansprüche halten eine Lampe; nie aktive Gruppen halten nichts.
+- Start/Freigabe: Nur erworbene Ansprüche halten eine Lampe; nie aktive Gruppen halten nichts. Zurückgestelltes Aus wird beim letzten Anspruchsende genau einmal nachgeholt.
 - Vor dem Merge: Review und praktische Abnahme auf HAOS (zwei Areas mit gemeinsamer Lampe: Vorrang und Übergabe, Helligkeit, Sperrzustand, manuelles Schalten, Neustart auch mit spät verfügbaren Sensoren).
 - PR #16 und #17 sind gemergt.
 

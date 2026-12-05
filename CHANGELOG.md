@@ -9,7 +9,8 @@
 - An automatic command of any Area is no longer treated as manual intervention by another Area, and a manual choice is not undone by another Area.
 - A light group that only lists a shared lamp, without ever having asked for it, never keeps the lamp on, also after a start.
 - An automatic on whose reason is gone before it runs (for example the Area is already clear) is no longer sent.
-- Two light groups that switch the same lamp on at the same moment send one call for it.
+- Two light groups that switch the same lamp on or off at the same moment send one call for it.
+- An off that a shared lamp had to wait with is carried out once when the last need ends, unless it is no longer wanted or somebody touched the lamp.
 - Unavailable light groups and groups with unknown members are saved.
 - A change that newly lets a group member switch an excluded lamp is refused in the options flow, the dashboard and on Area creation; an existing case no longer blocks other changes.
 - The only other light group refusal is a newly added light entity that does not exist.

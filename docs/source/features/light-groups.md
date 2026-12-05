@@ -141,7 +141,20 @@ A need starts only with an automatic on (also when the lamp is already on); a fa
 | The light automation or the group's activation is switched off | You operated the group manually and the Area is still occupied |
 | The Area or group is removed or reloaded | |
 
-When the priority Area's need ends, the next waiting Area takes over. Nothing is sent at that moment and no earlier command is replayed; the lamp simply stays on. When no need is left, the off command of the last group switches it off. An off that runs while another group has just decided to switch on waits for that call; if it fails or is dropped, the off is made up if it is still wanted. If a need ends without an off command (automation switched off, Area removed or reloaded), the lamp stays as it is.
+When the priority Area's need ends, the next waiting Area takes over. Nothing is sent at that moment and no earlier command is replayed; the lamp simply stays on. When no need is left, the off command of the last group switches it off. An off that runs while another group has just decided to switch on waits for that call; if it fails or is dropped, the off is made up if it is still wanted. If the last need ends without any off waiting for it, the lamp stays as it is.
+
+### An off that has to wait
+
+When an Area wants a shared lamp off but another need keeps it on, the Area remembers that lamp. It is switched off later, once, when the last need ends, also when it ends without an off command (light automation switched off, group disabled, Area removed or reloaded, lamp no longer listed). Right before the call the state is judged again. Nothing is switched when:
+
+- the waiting Area is occupied again or its state no longer calls for off, its automation is off, or it has a manual override;
+- another need exists or has just been decided;
+- anybody else touched the lamp in the meantime: it was switched on or off, its brightness or colour changed, or a light service was called for it (also for a lamp that was already on). A device report that cannot be attributed counts as well;
+- the waiting group itself was unloaded or reloaded.
+
+While Adaptive Areas is being set up or reloaded, the check waits until that is finished, so a reloaded Area can ask for the lamp again first. While the waiting Area's presence is unknown, the off stays pending. A failed off is not retried.
+
+A scene or switch that sets exactly the state the lamp already has, without a light service call, is not noticed.
 
 ### Several groups of one Area
 
@@ -158,6 +171,10 @@ Unknown presence is not absence: it keeps a claim the Area already has, and it n
 ### Start and reload
 
 The priority is not stored. After a start or reload it begins again, and the former order cannot be known. Needs from decisions taken while starting are ordered by Area ID; a decision taken later (for example when a sensor returns) joins at the end. A reload ends the needs of the reloaded groups, so a group that keeps running takes over.
+
+Waiting offs are not kept across a reload. All Areas of the normal setup share one config entry, so changing or removing one Area reloads all of them, and every Area decides again from the current state: a clear Area then switches its lamps off, also one you switched on by hand in the meantime.
+
+At a Home Assistant start, older setups with one config entry per Area do not switch a needed lamp off either. Only when such entries are unloaded and loaded again one after another while Home Assistant is running can a clear Area switch off before the occupied one is back.
 
 A clear Area switches a lit shared lamp off at the start unless another Area claims it in the same start. If an occupied Area can only decide later (its sensors are not available yet), the lamp goes off first and is switched on again by that Area's own decision, provided its conditions then call for light.
 
