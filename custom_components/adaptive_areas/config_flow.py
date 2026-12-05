@@ -206,6 +206,7 @@ from .const import (
     SelectorTranslationKeys,
     RoomCategory,
     SWITCH_GROUP_ACTION_OPTIONS,
+    SWITCH_GROUP_CATEGORIES,
 )
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
@@ -334,8 +335,13 @@ class ConfigBase:
         saved_options: dict | None = None,
         dynamic_validators=None,
         selectors=None,
+        keep_omitted=False,
     ) -> vol.Schema:
-        """Build schema for configuration options."""
+        """Build schema for configuration options.
+
+        With ``keep_omitted`` the schema injects no defaults, so the step can tell an
+        omitted field from a submitted one.
+        """
         _LOGGER.debug(
             "ConfigFlow: Building schema from options: %s - dynamic_validators: %s",
             str(options),
@@ -365,7 +371,7 @@ class ConfigBase:
                         else default
                     )
                 },
-                default=default,
+                default=vol.UNDEFINED if keep_omitted else default,
             ): (
                 selectors[name]
                 if name in selectors
@@ -681,11 +687,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 if feature != CONF_FEATURE_ENVIRONMENT
             ]
 
-        # Hide switch groups from UI feature selection.
-        feature_list = [
-            feature for feature in feature_list if feature != CONF_FEATURE_SWITCH_GROUPS
-        ]
-
         return feature_list
 
     def _get_configurable_features(self) -> list[str]:
@@ -695,46 +696,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             for feature in NON_CONFIGURABLE_FEATURES_META:
                 if feature in filtered_configurable_features:
                     filtered_configurable_features.remove(feature)
-        # Hide switch groups from UI feature configuration menu.
-        if CONF_FEATURE_SWITCH_GROUPS in filtered_configurable_features:
-            filtered_configurable_features.remove(CONF_FEATURE_SWITCH_GROUPS)
-
         return filtered_configurable_features
-
-    def _remove_switch_groups_settings(self) -> bool:
-        """Remove persisted switch-groups settings from current options."""
-        changed = False
-
-        enabled_features = self.area_options.get(CONF_ENABLED_FEATURES, {})
-        if (
-            isinstance(enabled_features, dict)
-            and CONF_FEATURE_SWITCH_GROUPS in enabled_features
-        ):
-            updated_enabled_features = dict(enabled_features)
-            updated_enabled_features.pop(CONF_FEATURE_SWITCH_GROUPS, None)
-            self.area_options[CONF_ENABLED_FEATURES] = updated_enabled_features
-            changed = True
-
-        # Legacy safety net: drop old top-level switch-group keys if present.
-        for key in (
-            CONF_SLEEP_SWITCHES,
-            CONF_SLEEP_SWITCHES_STATES,
-            CONF_SLEEP_SWITCHES_ACT_ON,
-            CONF_SLEEP_SWITCHES_ACTION,
-            CONF_TASK_SWITCHES,
-            CONF_TASK_SWITCHES_STATES,
-            CONF_TASK_SWITCHES_ACT_ON,
-            CONF_TASK_SWITCHES_ACTION,
-        ):
-            if key in self.area_options:
-                self.area_options.pop(key)
-                changed = True
-
-        return changed
 
     async def _update_options(self):
         """Update config entry options."""
-        self._remove_switch_groups_settings()
         return self.async_create_entry(title="", data=dict(self.area_options))
 
     async def async_step_init(self, user_input=None):
@@ -851,7 +816,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
         area_schema = META_AREA_SCHEMA if self.area.is_meta() else REGULAR_AREA_SCHEMA
         self.area_options = area_schema(dict(self.config_entry.options))
-        self._remove_switch_groups_settings()
 
         _LOGGER.debug(
             "%s: Loaded area options: %s", self.area.name, str(self.area_options)
@@ -888,11 +852,19 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         offered. Generated and excluded lights are not offered; stored members stay
         selectable so the form never drops or blocks them.
         """
+        return self._group_member_candidates(
+            LIGHT_DOMAIN, CONF_FEATURE_LIGHT_GROUPS, LIGHT_GROUP_CATEGORIES
+        )
+
+    def _group_member_candidates(
+        self, domain: str, feature: str, categories
+    ) -> list[str]:
+        """Entities of every Area for one kind of manually configured group."""
         registry = entityreg_async_get(self.hass)
         excluded = set(self.config_entry.options.get(CONF_EXCLUDE_ENTITIES, []))
         offered = {
             entity_id
-            for entity_id in self.hass.states.async_entity_ids(LIGHT_DOMAIN)
+            for entity_id in self.hass.states.async_entity_ids(domain)
             if entity_id not in excluded
             and not (
                 (entry := registry.async_get(entity_id)) and entry.platform == DOMAIN
@@ -900,8 +872,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         }
         features = self.config_entry.options.get(CONF_ENABLED_FEATURES, {})
         if isinstance(features, dict):
-            groups = features.get(CONF_FEATURE_LIGHT_GROUPS) or {}
-            for category in LIGHT_GROUP_CATEGORIES:
+            groups = features.get(feature) or {}
+            for category in categories:
                 offered.update(groups.get(category) or [])
         return sorted(offered)
 
@@ -1688,20 +1660,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             if secondary_states_config.get(extra_state_entity, None):
                 available_states.append(extra_state)
 
-        all_switches = [
-            entity_id
-            for entity_id in self.all_entities
-            if (
-                entity_id.split(".")[0] == SWITCH_DOMAIN
-                and not entity_id.split(".")[1].startswith(
-                    ADAPTIVEAREAS_UNIQUEID_PREFIX
-                )
-            )
-        ]
+        all_switches = self._group_member_candidates(
+            SWITCH_DOMAIN, CONF_FEATURE_SWITCH_GROUPS, SWITCH_GROUP_CATEGORIES
+        )
 
         return await self.do_feature_config(
             name=CONF_FEATURE_SWITCH_GROUPS,
             options=OPTIONS_SWITCH_GROUP,
+            keep_omitted=True,
             dynamic_validators={
                 CONF_SLEEP_SWITCHES: cv.multi_select(all_switches),
                 CONF_SLEEP_SWITCHES_STATES: cv.multi_select(available_states),
@@ -2106,8 +2072,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         return_to=None,
         merge_options=False,
         step_name=None,
+        keep_omitted=False,
     ):
-        """Execute step for a generic feature."""
+        """Execute step for a generic feature.
+
+        With ``keep_omitted`` a field that is not submitted keeps its stored value;
+        only a submitted value, also an empty one, changes it.
+        """
         errors: dict[str, str] = {}
 
         if not dynamic_validators:
@@ -2124,7 +2095,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 str(user_input),
             )
             try:
-                if custom_schema:
+                if keep_omitted:
+                    stored = self.area_options.get(CONF_ENABLED_FEATURES, {})
+                    validated_input = CONFIGURABLE_FEATURES[name](
+                        {**(stored.get(name) or {}), **user_input}
+                    )
+                elif custom_schema:
                     validated_input = custom_schema(user_input)
                 else:
                     if not CONFIGURABLE_FEATURES[name]:
@@ -2193,6 +2169,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 saved_options=saved_options.get(name, {}),
                 dynamic_validators=dynamic_validators,
                 selectors=selectors,
+                keep_omitted=keep_omitted,
             ),
             errors=errors,
             description_placeholders=(

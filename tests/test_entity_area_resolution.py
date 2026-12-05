@@ -708,8 +708,8 @@ async def test_manual_light_and_switch_groups_keep_foreign_members(hass, home) -
     await hass.async_block_till_done()
     assert ("light", "turn_on", [lamp]) in home.calls
 
-    # Switch groups are stored only through the legacy options flow, so the stored
-    # selection is placed on the runtime Area and the groups are built from it.
+    # Saving switch groups is covered in test_switch_group_configuration.py; here the
+    # selection is placed on the runtime Area to build the groups from it directly.
     living.config["features"]["switch_groups"] = {"task_switches": [switch]}
     groups = _build_switch_groups(living)
     assert {member for item in groups for member in item._group_entities} == {switch}

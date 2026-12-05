@@ -504,9 +504,10 @@
         "presence_hold",
         "ble_trackers",
         "fan_groups",
+        "switch_groups",
         "wasp_in_a_box"
       ],
-      "entry_id": "01M90QHSX1N5SY217T384QAZD0",
+      "entry_id": "01M93NZP0MSYG4V6S74NWRWA0W",
       "name": "Arbeitszimmer",
       "options": {
         "area_humidity_sensor": "",
@@ -735,6 +736,62 @@
       "choices": {},
       "defaults": {
         "presence_minutes_to_due": 480.0
+      }
+    },
+    "switch_groups": {
+      "choices": {
+        "sleep_switches_act_on": [
+          "occupancy",
+          "dark",
+          "extended",
+          "sleep"
+        ],
+        "sleep_switches_action": [
+          "turn_on",
+          "turn_off"
+        ],
+        "sleep_switches_states": [
+          "occupied",
+          "extended",
+          "sleep",
+          "accented"
+        ],
+        "task_switches_act_on": [
+          "occupancy",
+          "dark",
+          "extended",
+          "sleep"
+        ],
+        "task_switches_action": [
+          "turn_on",
+          "turn_off"
+        ],
+        "task_switches_states": [
+          "occupied",
+          "extended",
+          "sleep",
+          "accented"
+        ]
+      },
+      "defaults": {
+        "sleep_switches": [],
+        "sleep_switches_act_on": [
+          "occupancy",
+          "dark",
+          "extended",
+          "sleep"
+        ],
+        "sleep_switches_action": "turn_on",
+        "sleep_switches_states": [],
+        "task_switches": [],
+        "task_switches_act_on": [
+          "occupancy",
+          "dark",
+          "extended",
+          "sleep"
+        ],
+        "task_switches_action": "turn_on",
+        "task_switches_states": []
       }
     },
     "wasp_in_a_box": {
