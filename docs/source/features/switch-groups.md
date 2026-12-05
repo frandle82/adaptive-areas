@@ -8,12 +8,21 @@ Enable **Switch groups** in the Adaptive Areas panel (**Configuration**, choose 
 
 | Option (per group) | Default | Description |
 |---|---|---|
-| **Switches** | empty | The members. Switches of every Home Assistant area can be chosen; their area assignment is not changed. Excluded switches and switches created by Adaptive Areas are not offered. |
+| **Switches** | empty | The members. Switches of every Home Assistant area can be chosen; their area assignment is not changed. Excluded switches and switches created by Adaptive Areas are not offered as new members. |
 | **Active in these states** | none | Area states in which the action is carried out: occupied, extended, sleep, accented. |
 | **React to changes of** | occupancy, state | Which changes of the Area state the group reacts to. |
 | **Action** | turn on | Turn on or turn off. |
 
-Settings that a save does not contain stay as they are. To empty a group, remove its switches and save. Disabling the feature in the panel keeps its settings for later; deselecting it in the options flow removes them.
+## Disabling, emptying, removing
+
+* **Disabling** the feature (panel or options flow) keeps the switches and settings. Nothing is switched while it is disabled, and enabling it again restores them, also after a reload.
+* **Emptying** a group: remove all its switches and save. The group stays empty.
+* **Removing a member**: remove it and save. There is no separate action that deletes the whole stored configuration.
+* A field that a save **does not contain** stays as it is.
+
+## Excluded switches
+
+A switch the Area excludes is never switched. It is not offered as a new member. One that is already stored stays stored; the panel marks it as excluded, so you can remove it yourself. The options flow shows it without a mark. A switch of another Home Assistant area is not excluded by that.
 
 ## Behaviour
 

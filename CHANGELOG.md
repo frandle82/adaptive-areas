@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Disabling switch groups keeps their settings, in the panel and in the options flow; enabling them again restores them.
 - Switch groups can be configured again, in the Adaptive Areas panel (**Configuration**, section **Switch groups**) and in the options flow of single-Area entries. Both use the existing stored settings; there is no migration. Switches of every Home Assistant Area can be selected.
 - Home Assistant Area assignment is the same for every automatically discovered entity: its own Area wins over its device's Area, so an entity is never counted in two Areas. This affects presence, light, fan, cover, media player and switch discovery, aggregates, thresholds, Area Climate and the legacy climate source migration.
 - Explicitly selected notification devices and switch group members stay valid when Home Assistant places them in another Area.
@@ -15,6 +16,8 @@
 - An Area with stored switch groups can be saved from the panel again; the save was refused as an unsupported feature selection.
 - A save that leaves out switch group settings keeps them; a group is emptied only when it is sent empty.
 - The panel's entity picker uses the area of a parent device when neither the entity nor its device has one.
+- The panel no longer offers excluded switches as new switch group members and marks stored ones as excluded.
+- After a reload, a switch group no longer also reacts with its former configuration.
 - Light groups offer lights of every Home Assistant area in the options flow and the dashboard; the options flow no longer refuses such a lamp, including one that was already saved.
 - An entity with its own Home Assistant area is no longer also counted for the area of its device.
 - A GlobalEntry with a media player group no longer fails to set up on Home Assistant 2026.10 because of an Area assignment Home Assistant refuses.
