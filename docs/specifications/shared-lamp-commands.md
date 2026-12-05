@@ -1,9 +1,8 @@
 # Shared lamps: competing automatic commands (decision open)
 
-**Decided 2026-12-05: option A**, with two refinements: a vacancy or blocker OFF leaves a needed
-lamp on; a bright OFF always switches it off. Automatic ON sends no brightness or colour, so there
-is nothing to reconcile there. Current behaviour: `../source/features/light-groups.md`. The rest of
-this note is the analysis the decision was based on (state before the implementation).
+**Current rule: first come, first served** (`../DECISIONS.md`,
+`../source/features/light-groups.md`). It replaced option A below on the same day, before any
+release. This note is kept as the analysis of the behaviour without coordination.
 
 ## How commands were issued before
 

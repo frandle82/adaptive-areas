@@ -109,34 +109,56 @@ Light groups are tied to area states:
 
 ## 🔗 Shared Lamps
 
-You decide which lamps a light group contains. The same physical lamp may be used in several light groups and in several Areas; saving never refuses that, and nothing is reassigned or removed automatically. The same applies when a new Area is created.
+You decide which lamps a light group contains. The same physical lamp may be used in several light groups and in several Areas; saving never refuses that, and nothing is reassigned or removed automatically.
 
-### When a shared lamp is switched
+### First come, first served
 
-No Area has priority. The same rules apply between Areas and between groups of one Area.
+The Area whose automatic **on** is executed first has priority for that physical lamp. It keeps it while its own automation needs the lamp. Other Areas that also need it wait in the order of their requests.
 
-| Automatic command | Shared lamp |
+| While another Area has priority | |
 | --- | --- |
-| On | Switched on. Automatic on sends no brightness or colour. |
-| Off because the Area is clear, or because of a blocking or no longer matching activation state | **Left on** while another group still needs it. The group's other lamps are switched off. |
-| Off because it is bright (also with a blocking state at the same time) | Switched off. Another group can switch it on again at its next presence activity or state change. |
+| Automatic on | The shared lamp is left alone; the group's other lamps are switched. |
+| Automatic off | The shared lamp is left alone; the group's other lamps are switched off. |
+| Your own switching | Always works. |
 
-A group **still needs** a lamp while its Area is occupied, its light automation is on, its activation matches and no blocking state is active, and it would not switch the lamp off itself: it wants it on, or it makes no statement because of the brightness (for example "only when dark" in a room that is now bright), or you operated it manually. This also holds if that group never switched the lamp on itself. When the last such group no longer needs it, its own off command switches the lamp off.
+Automatic commands only switch on or off. Light groups send no brightness, colour or scene, so there are no settings to arbitrate or to apply when the priority changes.
 
-A command of Adaptive Areas from any Area is not a manual intervention. If **you** switch a shared lamp, every Area that contains it treats this as manual.
+### When an Area needs a lamp
 
-Right after a start or reload, an Area whose presence is not yet known needs nothing, so a clear Area can switch a shared lamp off before the occupied one has evaluated.
+A need starts only with an executed automatic on (also when the lamp is already on). Presence alone is no need: an "only when dark" group in a room that is already bright never asked for light.
+
+| The need ends | The need stays |
+| --- | --- |
+| The Area is clear | Presence is unknown |
+| The activation no longer matches, or a blocking state is active | Brightness is unknown |
+| An off because it is bright (modes that switch off when bright) | The room is merely not dark any more, also because of its own light |
+| The light automation or the group's activation is switched off | You operated the group manually and the Area is still occupied |
+| The Area or group is removed or reloaded | |
+
+When the priority Area's need ends, the next waiting Area takes over. Nothing is sent at that moment and no earlier command is replayed; the lamp simply stays on. When no need is left, the off command of the last group switches it off. If a need ends without an off command (automation switched off, Area removed), the lamp stays as it is.
+
+### Several groups of one Area
+
+They share one place in the order: the Area keeps its priority while any of its groups needs the lamp, and a needed lamp is not switched off by another group of the same Area. As the controlling group the first needing one in the order overhead, sleep, accent, task is recorded.
+
+### Manual operation
+
+Your own switching is never blocked. As before, a manual override starts when your action changes the on/off state of a light group of an occupied Area, and lasts until that Area is clear or a blocking state applies. While it lasts, no other group switches the lamps of that group on or off. Switching one lamp of a group whose other lamps stay on starts no override: other Areas still respect the priority, but the priority Area's own next activity can switch the lamp again. A change of brightness or colour only starts no override; automatic commands do not change them. Commands of Adaptive Areas from any Area are never treated as manual. Other automations and scripts are.
+
+### Start and reload
+
+The priority is not stored. After a start or reload it begins again: needs from the first decisions are ordered by Area ID (not by the former history), later requests follow in their real order. A reload ends the needs of the reloaded groups, so a group that keeps running takes over. A first off decision leaves a shared lamp alone while another group that uses it has not decided yet, for example because its presence is still unknown; that off is not repeated later.
 
 ### Groups with unknown members
 
 Unavailable lamps and groups are saved like any other. Where the members of a group are known (a loaded Home Assistant light group or the stored members of a UI light group helper) they are used also while the group is unavailable. Where they are unknown, the group is saved and controlled as configured, and nothing is assumed about its content.
 
-ZHA, Zigbee2MQTT, other MQTT and deCONZ groups report no members. Sharing a lamp through such a group is not detected, so the lamp is not left on for the other side.
+ZHA, Zigbee2MQTT, other MQTT and deCONZ groups report no members. Sharing a lamp through such a group is not detected: no priority applies, and several automations can switch the lamp. The same holds for any group whose members are currently unknown.
 
 ### What a save still refuses
 
 - A newly added light entity that does not exist in Home Assistant (neither a state nor an entity registry entry). Stored entries are not checked again.
-- In the dashboard: a change that newly lets a group member switch a lamp listed in the Area's excluded entities. Stored cases do not block other changes. The options flow does not make this check.
+- A change that newly lets a group member switch a lamp listed in the Area's excluded entities (options flow, dashboard and Area creation). Stored cases do not block other changes.
 
 ### Excluded lamps
 

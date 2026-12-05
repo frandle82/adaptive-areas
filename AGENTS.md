@@ -49,9 +49,11 @@ Check which of these functional areas a change touches. Behaviour is documented 
   3. Automatic light group membership: `overhead_lights`, `sleep_lights`, `accent_lights`,
      `task_lights`. A `light.group` entity is resolved to its physical members.
 - Sharing is detected on physical light entity ids (`helpers/light_ownership.py`).
-- No Area priority. A shared lamp stays on while another group still needs it (vacancy and
-  blocker OFF); a bright OFF switches it off (`docs/DECISIONS.md`).
-- Tests with a shared light cover both sides: what is switched and what is left on.
+- First come, first served per physical lamp: the Area whose automatic ON was executed first
+  has priority until its own automation no longer needs the lamp (`docs/DECISIONS.md`,
+  `helpers/light_priority.py`). Never infer a need from presence alone.
+- Tests with a shared light check the executed service calls: what is switched and what is
+  left alone.
 
 ## Commits, tests and documentation
 
