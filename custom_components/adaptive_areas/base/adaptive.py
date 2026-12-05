@@ -8,6 +8,7 @@ from time import monotonic
 from typing import Any
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -381,6 +382,13 @@ class AdaptiveArea:
             ]
         )
 
+        # A lamp's own Home Assistant Area wins over its device's Area.
+        entity_list = [
+            entity
+            for entity in entity_list
+            if entity.domain != LIGHT_DOMAIN or entity.area_id in (None, self.id)
+        ]
+
         if include_entities and isinstance(include_entities, list):
             for include_entity in include_entities:
                 entity_entry = entity_registry.async_get(include_entity)
@@ -647,8 +655,8 @@ class AdaptiveArea:
                 if event_data["changes"]["area_id"] == self.id:
                     return True
 
-                # Is from our area
-                if _belongs_to_area():
+                # Is from our area, or held through its device and moved elsewhere
+                if _belongs_to_area() or entity_id in self._area_entities:
                     return True
 
                 return False
