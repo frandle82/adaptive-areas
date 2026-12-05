@@ -48,6 +48,8 @@ Check which of these functional areas a change touches. Behaviour is documented 
   other supported features of another area (`include_entities`, notification devices, switch
   groups, selected sensors). That never changes the Home Assistant area, and automatic discovery
   never removes or overwrites a stored selection.
+- Regular light groups are built from the user's configuration only. The automatically determined
+  area serves pre-filtering of other selections and functions that find their entities themselves.
 - Floors and meta areas are not Home Assistant areas. They aggregate their member areas.
 
 ## Shared lamps (product rule, 2026-12-05)

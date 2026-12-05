@@ -35,7 +35,8 @@ does not satisfy it: the result must be a traceable dependency analysis.
 2. Run every Graphify command inside that worktree (`cd <root> && graphify …`); the shell may
    start elsewhere. Never reuse another worktree's graph.
 3. Check freshness: `built_at_commit` against `HEAD`, and code changed since the last build.
-   If stale, run `GRAPHIFY_NO_BACKUP=1 graphify update .` (incremental, no model call).
+   If a local working graph is stale, run `GRAPHIFY_NO_BACKUP=1 graphify update .` (incremental, no
+   model call); it overwrites the tracked `graph.json`, so restore that file before committing.
    The versioned snapshot has no `built_at_commit`: run
    `python3 scripts/graphify_snapshot.py --check`. For a local working graph, an update that
    changes no structure leaves `built_at_commit` behind `HEAD`: compare the hashes in
