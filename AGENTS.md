@@ -67,6 +67,8 @@ Check which of these functional areas a change touches. Behaviour is documented 
 - First come, first served per physical lamp: the Area whose automatic ON was executed first
   has priority until its own automation no longer needs the lamp (`docs/DECISIONS.md`,
   `helpers/light_priority.py`). Never infer a need from presence alone.
+- Only switching a light on or off by hand is a manual intervention that starts an override.
+  Dimming, colour and colour temperature changes alone do not.
 - Tests with a shared light check the executed service calls: what is switched and what is
   left alone.
 
