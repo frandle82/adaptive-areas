@@ -1,32 +1,37 @@
 # Handover – Dashboard redesign (Phase 5)
 
-## Worktree-Orientierung (Stand 2026-12-04)
+## Worktree-Orientierung (Stand 2026-12-05)
 
 | Worktree-Ordner | Branch | Zweck |
 | --- | --- | --- |
-| `adaptive-areas-agents` | `chore/agent-architecture` | Agentenarchitektur (PR #16). Keine Produkt-, Test- oder CI-Änderungen. |
-| `adaptive-areas-test-lifecycle` | `test/stabilize-light-call-recording` | Abgeschlossen: Test-Stabilisierung, PR #17 gemergt. |
-| `adaptive-areas-ownership` | `fix/light-ownership-validation` | Funktionale Korrektur der Lichtbesitzprüfung (eigener PR). |
-| `adaptive-areas-170` | `fix/1.7.0-completion` | Produktentwicklung 1.7.0. PR #15 ist gemergt; vor neuer Arbeit mit `main` abgleichen. |
-| `adaptive-areas` | `fix/light-manual-override-lifecycle` | Überholt (PR #3 gemergt). Enthält lokale Commits und uncommittierte Dateien: nicht für neue Arbeit nutzen, nichts ohne Freigabe verwerfen. |
-| `adaptive-areas-rc6` | `fix/retained-feature-configuration` | Historisch (PR #4 gemergt). |
+| `adaptive-areas` | `main` | Einziger dauerhafter Worktree. Neue Arbeit zweigt von `main` ab. |
+
+Lokale Branches ohne Worktree, nicht löschen oder umschreiben:
+
+- `fix/light-manual-override-lifecycle`: nicht integrierte Arbeiten (lokal 6 Commits vor `origin`).
+- `backup/pre-push-222036a`: bewusst erhaltene Sicherung.
+
+Auf `origin` außerdem offen: Dependabot-PR #1 (`pre-commit`).
+
+Lokal, nicht versioniert: ein Stash und Sicherungen neben dem Repository (`adaptive-areas-local-backup-2026-12-05`, `adaptive-areas-graphify-backup-2026-12-05`) mit überholten Agentenregeln, losen Arbeitsdateien und dem früheren lokalen Graphen. Den Stash nicht auf `main` anwenden. Im Haupt-Worktree liegen weiterhin einige unversionierte Arbeitsdateien.
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
 ## Fortsetzungspunkt (Area-Zuordnung und Lichtgruppen, 2026-12-05)
 
-- PR #19 (Auswahl der Lichtgruppen) und PR #20 (eine Area-Regel für alle automatisch ausgewerteten Domains, versionierter Graphify-Snapshot) sind auf `main` zusammengeführt; nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
-- Offen: praktische Abnahme auf HAOS.
+- PR #19 (Auswahl der Lichtgruppen) und PR #20 (eine Area-Regel für alle automatisch ausgewerteten Domains, versionierter Graphify-Snapshot) sind auf `main` zusammengeführt; nicht veröffentlicht (`1.7.0-rc.18` enthält sie nicht). Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- Offen: praktische Abnahme auf HAOS nach `AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md` (vorbereitet, nicht ausgeführt; braucht ein Pre-Release oder eine ausdrückliche Ausnahme).
+- Offen: `CHANGELOG.md` hat keine Überschrift für `1.7.0-rc.18`; vor dem nächsten Release die Einträge unter „Unreleased“ trennen.
 
 ## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
 
-- First come, first served umgesetzt auf `fix/light-ownership-validation` (PR #18); nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- First come, first served (PR #18) ist auf `main` und in `1.7.0-rc.18` enthalten. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
 - Start/Freigabe: Nur erworbene Ansprüche halten eine Lampe; nie aktive Gruppen halten nichts. Zurückgestelltes Aus wird beim letzten Anspruchsende genau einmal nachgeholt.
 - Reload: manueller Override bleibt (nur im Speicher), Reload schaltet selbst nichts, wartende Aus-Wünsche bleiben und werden neu geprüft. J.3 A gilt nur noch für Neustarts.
 - Review-Befunde B1–B3 und W1–W5 behoben (2026-12-05). Produktentscheidung: Nur manuelles Ein- und Ausschalten zählt als manueller Eingriff.
 - Offen: `test_meta_area_sums_member_energy_in_kwh` ist unter `pytest -n` instabil (auch auf altem Code nachgestellt), seriell grün.
 - Entfernen ≠ Reload: entfallene Ansprüche schalten automatisch eingeschaltete Lampen einmal aus; Schalter „Light Control“ zählt nicht als Entfernen. „Erweitert belegt“ übersteht nur den Reload, nicht Unload oder Neustart.
-- Vor dem Merge: Review und praktische Abnahme auf HAOS (zwei Areas mit gemeinsamer Lampe: Vorrang und Übergabe, Helligkeit, Sperrzustand, manuelles Schalten, Neustart auch mit spät verfügbaren Sensoren).
+- Offen (kein Ergebnis dokumentiert): praktische Abnahme auf HAOS (zwei Areas mit gemeinsamer Lampe: Vorrang und Übergabe, Helligkeit, Sperrzustand, manuelles Schalten, Neustart auch mit spät verfügbaren Sensoren).
 - PR #16 und #17 sind gemergt.
 
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)

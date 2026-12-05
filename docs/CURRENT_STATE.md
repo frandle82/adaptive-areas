@@ -1,12 +1,13 @@
 # Current state
 
-## Effective entity Area and light group selection (2026-12-05, PR #19 and PR #20, not released)
+## Effective entity Area and light group selection (2026-12-05, PR #19 and PR #20 on `main`, not released)
 
 - Implemented: one effective Area rule for all discovered domains; light group pickers offer lamps of every area; explicit selections are authoritative; corrected registry event handling; setup no longer fails on a refused Area assignment; versioned code-only Graphify snapshot. Rules: `DECISIONS.md`.
-- Open: no practical test on Home Assistant OS.
+- Open: no practical test on Home Assistant OS; prepared in [AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md](AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md).
+- Switch groups have no editor in the panel or the options flow; only stored ones run.
 - Known limits: when the last fan or cover leaves an Area, the empty group entity stays registered (unavailable); with `reload_on_registry_change` off, groups keep their members until a reload; the panel's entity picker does not inherit the Area of a parent device.
 
-## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, PR #18, not released)
+## Shared lamps (2026-12-05, PR #18, released in `1.7.0-rc.18`)
 
 - Implemented: shared lamps are saved and controlled first come, first served; excluded lamp checks in options flow, dashboard and creation. Rules: [source/features/light-groups.md](source/features/light-groups.md).
 - Start and release (2026-12-05): only acquired needs hold a lamp; a configured or never active group holds nothing. A withheld OFF is made up once when the last claim ends.

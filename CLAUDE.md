@@ -65,6 +65,8 @@ tests or source review.
   semantic build, so read documents directly. Run a full semantic extraction only when missing
   relationships require it and the token cost is justified.
 - Use `--force` only after proving that a deleted or renamed source remains in the graph.
+- In a local graph that includes YAML, node IDs can collide when list items share a key name, so
+  distinct entries may merge into one node.
 - The minified panel JavaScript has unreliable method attribution; JSON and YAML mainly expose
   structure; panel-to-backend WebSocket calls are not edges. Check message types in the panel and
   `websocket.py`.
