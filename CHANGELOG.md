@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-rc.19 - 2026-12-05
+
+Pre-release for practical validation. This is not a stable release. It has not been accepted on a real Home Assistant OS installation. No migration; entity IDs and the stored configuration structure are unchanged.
+
+**Create a full Home Assistant backup before updating.**
 
 ### Changed
 
@@ -9,6 +13,7 @@
 - Home Assistant Area assignment is the same for every automatically discovered entity: its own Area wins over its device's Area, so an entity is never counted in two Areas. This affects presence, light, fan, cover, media player and switch discovery, aggregates, thresholds, Area Climate and the legacy climate source migration.
 - Explicitly selected notification devices and switch group members stay valid when Home Assistant places them in another Area.
 - `graphify-out/` now carries a versioned, code-only dependency graph of the repository.
+- Agent instructions, handover notes and a practical test plan describe the current behaviour.
 
 ### Fixed
 
@@ -24,6 +29,13 @@
 - Disabling, enabling, renaming or detaching an entity of an Area now updates its groups.
 - Floor and Meta Areas no longer pick up sensors of a Home Assistant Area that happens to share their ID.
 - Aggregates no longer keep a sensor that was moved away while the automatic reload is switched off.
+
+### Known limitations
+
+- The CI beta job cannot resolve its dependencies (Home Assistant 2026.12.0b7 and the pinned test harness), so no test runs against the beta. Beta compatibility is not claimed.
+- Switch group settings that an earlier version already deleted are not restored.
+- The options flow shows a stored excluded switch without a mark; the panel marks it.
+- There is no action that deletes the whole stored switch group configuration; groups can be emptied.
 
 ## 1.7.0-rc.18 - 2026-12-05
 
