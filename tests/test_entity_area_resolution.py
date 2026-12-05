@@ -167,7 +167,12 @@ class Home:
         self.entry: MockConfigEntry | None = None
         self.calls: list[tuple[str, str, list[str]]] = []
 
-    async def setup(self, living: dict | None = None, hall: dict | None = None):
+    async def setup(
+        self,
+        living: dict | None = None,
+        hall: dict | None = None,
+        living_config: dict | None = None,
+    ):
         """Set up the GlobalEntry and record service calls."""
         self.entry = MockConfigEntry(
             domain=DOMAIN,
@@ -178,7 +183,8 @@ class Home:
             options={
                 CONF_GLOBAL_OPTIONS: {},
                 CONF_AREAS: {
-                    self.living: _area_config(self.living, "Living", **(living or {})),
+                    self.living: living_config
+                    or _area_config(self.living, "Living", **(living or {})),
                     self.hall: _area_config(self.hall, "Hall", **(hall or {})),
                     FLOOR_ID: _meta_config(FLOOR_ID, "Ground"),
                     "global": _meta_config("global", "Global"),
@@ -452,6 +458,74 @@ async def test_explicit_selections_may_use_entities_of_other_areas(hass, home) -
     assert ("media_player", "play_media", [foreign_player]) in home.calls
     assert foreign_switch not in home.loaded(home.living, "switch")
     assert home.entry.options[CONF_AREAS][home.living] == stored
+
+
+async def test_stored_switch_group_switches_a_switch_of_another_area(
+    hass, home
+) -> None:
+    """A stored switch group is loaded unchanged and really switches its member."""
+    switch = home.moved["switch"]
+    config = _area_config(home.living, "Living")
+    config["features"]["switch_groups"] = {"task_switches": [switch]}
+    await home.setup(living_config=config)
+    stored = dict(home.entry.options[CONF_AREAS][home.living])
+
+    (group,) = home.generated(home.living, "switch", "task_switches")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": group}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert ("switch", "turn_on", [switch]) in home.calls
+    assert switch not in home.loaded(home.living, "switch")
+    assert home.entry.options[CONF_AREAS][home.living] == stored
+
+
+async def test_dashboard_saved_foreign_lamp_survives_a_move(
+    hass, home, hass_ws_client
+) -> None:
+    """Save through the panel API, move the lamp, wait for the reload, unload."""
+    lamp = home.moved["light"]
+    await home.setup()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {
+            "type": "adaptive_areas/update_area",
+            "area_id": home.living,
+            "options": {
+                "features": {
+                    **home.entry.options[CONF_AREAS][home.living]["features"],
+                    "light_groups": {"overhead_lights": [lamp]},
+                }
+            },
+        }
+    )
+    response = await client.receive_json()
+    assert response["success"] and response["result"]["ok"], response
+    await home.settle()
+    assert home.members(home.living, "light", "overhead_lights") == {lamp}
+    assert er.async_get(hass).async_get(lamp).area_id == home.hall
+    stored = dict(home.entry.options[CONF_AREAS])
+
+    # The lamp loses its own Area (device Area: living), then moves back.
+    for override, effective in ((None, home.living), (home.hall, home.hall)):
+        before = home.area(home.living)
+        er.async_get(hass).async_update_entity(lamp, area_id=override)
+        await home.settle()
+        assert home.area(home.living) is not before, "no completed reload"
+        _assert_only_in(home, lamp, effective)
+        assert home.members(home.living, "light", "overhead_lights") == {lamp}
+        assert dict(home.entry.options[CONF_AREAS]) == stored
+
+    (group,) = home.generated(home.living, "light", "overhead_lights")
+    home.calls.clear()
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": group}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert ("light", "turn_on", [lamp]) in home.calls
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert home.entry.state is ConfigEntryState.NOT_LOADED
 
 
 # Registry changes at runtime --------------------------------------------------------
