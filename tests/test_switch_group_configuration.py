@@ -12,8 +12,13 @@ from typing import Any
 import pytest
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    EVENT_CALL_SERVICE,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+)
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
@@ -317,6 +322,9 @@ async def test_panel_offers_creates_edits_and_removes(
 
     await _panel_save(hass, client, {FEATURE: {"sleep_switches": []}})
     assert _stored(entry)["sleep_switches"] == []
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await _settle(hass)
+    assert _stored(entry)["sleep_switches"] == []
     assert _stored(entry)["task_switches"] == [FOREIGN, SPARE]
 
     # Disabling parks the configuration; enabling it again restores it.
@@ -394,3 +402,264 @@ async def test_unavailable_and_removed_switches_are_not_switched(
     await _settle(hass)
     assert _group(hass).attributes["entity_id"] == [OWN]
     assert _stored(entry)["task_switches"] == [OWN, FOREIGN, "switch.ghost"]
+
+
+# Emptying, disabling and exclusions -----------------------------------------------
+
+HOLD = f"switch.adaptive_areas_presence_hold_{KITCHEN}"
+CONTROL = f"switch.adaptive_areas_switch_groups_{KITCHEN}_switch_group_control"
+
+
+def _record_switch_calls(hass: HomeAssistant) -> list[tuple[str, str]]:
+    """Record every switch service call as (service, entity_id)."""
+    calls: list[tuple[str, str]] = []
+
+    @callback
+    def _record(event) -> None:
+        if event.data["domain"] != SWITCH_DOMAIN:
+            return
+        targets = event.data["service_data"].get("entity_id")
+        for target in [targets] if isinstance(targets, str) else targets or []:
+            calls.append((event.data["service"], target))
+
+    hass.bus.async_listen(EVENT_CALL_SERVICE, _record)
+    return calls
+
+
+async def _occupy_and_clear(hass: HomeAssistant) -> list[tuple[str, str]]:
+    """Occupy and clear the Area; return the calls the automation made."""
+    if hass.states.get(CONTROL) is not None:
+        await hass.services.async_call(
+            SWITCH_DOMAIN, "turn_on", {"entity_id": CONTROL}, blocking=True
+        )
+    await _settle(hass)
+    calls = _record_switch_calls(hass)
+    for service in ("turn_on", "turn_off"):
+        await hass.services.async_call(
+            SWITCH_DOMAIN, service, {"entity_id": HOLD}, blocking=True
+        )
+        await _settle(hass)
+    return [call for call in calls if call[1] != HOLD]
+
+
+def _automated(members: list[str]) -> dict[str, Any]:
+    return {"task_switches": members, "task_switches_states": ["occupied"]}
+
+
+def _entry_with_hold(groups: dict, exclude: list[str] | None = None) -> MockConfigEntry:
+    entry = _legacy_entry(groups, exclude)
+    features = entry.options[CONF_ENABLED_FEATURES]
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data=dict(entry.data),
+        options={
+            **entry.options,
+            CONF_ENABLED_FEATURES: {**features, "presence_hold": {}},
+        },
+    )
+
+
+def _enabled(switch_groups: bool) -> tuple[str, dict]:
+    return ("select_features", {"presence_hold": True, FEATURE: switch_groups})
+
+
+async def _form_values(hass, entry) -> dict[str, Any]:
+    """Return the values the switch groups form shows when it is opened."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "feature_conf_switch_groups"}
+    )
+    values = {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+    }
+    hass.config_entries.options.async_abort(result["flow_id"])
+    return values
+
+
+async def test_automation_switches_the_configured_group(
+    hass, switches, entries
+) -> None:
+    """Control for the tests below: occupancy really calls the group."""
+    await _setup(hass, entries, _entry_with_hold(_automated([FOREIGN])))
+    group = _group(hass).entity_id
+    calls = await _occupy_and_clear(hass)
+    assert ("turn_on", group) in calls
+    assert ("turn_off", group) in calls
+
+
+async def test_options_flow_removing_the_last_switch_stays_empty(
+    hass, switches, entries
+) -> None:
+    """The Home Assistant frontend sends [] for a cleared selector."""
+    entry = await _setup(hass, entries, _entry_with_hold(_automated([FOREIGN])))
+    submitted = await _form_values(hass, entry)
+    submitted["task_switches"] = []
+
+    await _flow(hass, entry, ("feature_conf_switch_groups", submitted))
+
+    assert _stored(entry)["task_switches"] == []
+    assert (await _form_values(hass, entry))["task_switches"] == []
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await _settle(hass)
+    assert _stored(entry)["task_switches"] == []
+    assert _group(hass) is None or _group(hass).state == STATE_UNAVAILABLE
+    calls = await _occupy_and_clear(hass)
+    assert calls == []
+    assert hass.states.get(FOREIGN).state == STATE_OFF
+
+
+async def test_options_flow_disabling_retains_and_restores(
+    hass, switches, entries
+) -> None:
+    """Disabled switch groups are kept, do not switch and come back unchanged."""
+    entry = await _setup(
+        hass,
+        entries,
+        _entry_with_hold({**_automated([FOREIGN]), "sleep_switches": [OWN]}),
+    )
+    before = _stored(entry)
+
+    await _flow(hass, entry, _enabled(False))
+    assert _stored(entry) is None
+    # Saving through the flow fills the schema defaults; no stored value changes.
+    parked = entry.options[CONF_RETAINED_FEATURES][FEATURE]
+    assert parked.items() >= before.items()
+    assert "presence_hold" in entry.options[CONF_ENABLED_FEATURES]
+    assert await _occupy_and_clear(hass) == []
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await _settle(hass)
+    assert entry.options[CONF_RETAINED_FEATURES][FEATURE] == parked
+    # Saving something else keeps the parked settings.
+    await _flow(hass, entry)
+    assert entry.options[CONF_RETAINED_FEATURES][FEATURE] == parked
+
+    await _flow(hass, entry, _enabled(True))
+    assert _stored(entry) == parked
+    assert FEATURE not in entry.options[CONF_RETAINED_FEATURES]
+    assert _group(hass).attributes["entity_id"] == [FOREIGN]
+
+
+async def test_options_flow_disabling_others_does_not_park(
+    hass, switches, entries
+) -> None:
+    """Only switch groups are parked; other features keep their behaviour."""
+    entry = await _setup(hass, entries, _entry_with_hold(_automated([FOREIGN])))
+    await _flow(hass, entry, ("select_features", {FEATURE: True}))
+    assert "presence_hold" not in entry.options[CONF_ENABLED_FEATURES]
+    assert "presence_hold" not in entry.options.get(CONF_RETAINED_FEATURES, {})
+
+
+async def test_panel_disabled_groups_survive_reload_without_switching(
+    hass, switches, entries, hass_ws_client
+) -> None:
+    """Parked by the panel, reloaded, enabled again."""
+    entry = await _setup(hass, entries, _global_entry(_automated([FOREIGN])))
+    client = await hass_ws_client(hass)
+    await _panel_save(
+        hass,
+        client,
+        {
+            **entry.options[CONF_AREAS][KITCHEN][CONF_ENABLED_FEATURES],
+            "presence_hold": {},
+        },
+    )
+    before = _stored(entry)
+
+    await _panel_save(hass, client, {"presence_hold": {}})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await _settle(hass)
+    area = entry.options[CONF_AREAS][KITCHEN]
+    assert area[CONF_RETAINED_FEATURES][FEATURE] == before
+    assert await _occupy_and_clear(hass) == []
+
+    await _panel_save(hass, client, {"presence_hold": {}, FEATURE: {}})
+    assert _stored(entry) == before
+
+
+async def test_replaced_members_are_not_switched_by_an_old_group(
+    hass, switches, entries
+) -> None:
+    """After a change and reload only the current group object reacts."""
+    entry = await _setup(hass, entries, _entry_with_hold(_automated([FOREIGN])))
+    for _ in range(2):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await _settle(hass)
+    group = _group(hass).entity_id
+    calls = await _occupy_and_clear(hass)
+    assert calls.count(("turn_on", group)) == 1
+
+
+async def test_excluded_switch_stays_stored_and_is_never_switched(
+    hass, switches, entries
+) -> None:
+    """An exclusion filters the runtime, not the stored selection."""
+    entry = await _setup(
+        hass,
+        entries,
+        _entry_with_hold(_automated([OWN, FOREIGN]), exclude=[FOREIGN]),
+    )
+    assert _group(hass).attributes["entity_id"] == [OWN]
+    calls = await _occupy_and_clear(hass)
+    assert calls
+    assert FOREIGN not in {target for _, target in calls}
+    assert hass.states.get(FOREIGN).state == STATE_OFF
+    await _flow(hass, entry)
+    assert _stored(entry)["task_switches"] == [OWN, FOREIGN]
+
+
+async def test_legacy_minimal_configuration_stays_usable(
+    hass, switches, entries
+) -> None:
+    """A stored configuration with only members runs and is not rewritten."""
+    stored = {"sleep_switches": [FOREIGN]}
+    entry = await _setup(hass, entries, _legacy_entry(stored))
+    assert _stored(entry) == stored
+    assert _group(hass, "sleep_switches").attributes["entity_id"] == [FOREIGN]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"task_switches_states": ["extended"]},
+        {"task_switches": []},
+    ],
+    ids=["other state", "emptied"],
+)
+async def test_replaced_configuration_no_longer_reacts(
+    hass, switches, entries, change
+) -> None:
+    """A group built from the old configuration is gone after the reload."""
+    entry = await _setup(hass, entries, _entry_with_hold(_automated([FOREIGN])))
+    await _flow(hass, entry, ("feature_conf_switch_groups", change))
+
+    calls = await _occupy_and_clear(hass)
+
+    assert [call for call in calls if call[0] == "turn_on"] == []
+    assert hass.states.get(FOREIGN).state == STATE_OFF
+
+
+async def test_replaced_action_does_not_switch_new_members(
+    hass, switches, entries
+) -> None:
+    """The former "turn off" action may not turn the new members on at vacancy."""
+    entry = await _setup(
+        hass,
+        entries,
+        _entry_with_hold({**_automated([FOREIGN]), "task_switches_action": "turn_off"}),
+    )
+    await _flow(
+        hass,
+        entry,
+        (
+            "feature_conf_switch_groups",
+            {"task_switches": [OWN], "task_switches_action": "turn_on"},
+        ),
+    )
+    group = _group(hass).entity_id
+
+    calls = await _occupy_and_clear(hass)
+
+    assert calls.count(("turn_on", group)) == 1
+    assert hass.states.get(OWN).state == STATE_OFF
