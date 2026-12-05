@@ -1,5 +1,10 @@
 # Current state
 
+## Light groups and Home Assistant areas (2026-12-05, branch `fix/light-group-area-semantics`, not released)
+
+- Implemented: lamp discovery uses the effective area; light group pickers offer lamps of every area. See [DECISIONS.md](DECISIONS.md).
+- Open: no practical test on Home Assistant OS. Fan, cover, media player, switch, sensor and binary sensor discovery still counts an entity with its own area also for its device's area.
+
 ## Shared lamps (2026-12-05, branch `fix/light-ownership-validation`, PR #18, not released)
 
 - Implemented: shared lamps are saved and controlled first come, first served; excluded lamp checks in options flow, dashboard and creation. Rules: [source/features/light-groups.md](source/features/light-groups.md).

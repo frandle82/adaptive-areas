@@ -194,6 +194,7 @@ Uses the Home Assistant registries that the frontend already holds (`hass.entiti
 | Relevant windows | this Area | `binary_sensor` |
 | Outdoor temperature, outdoor humidity | all entities | `sensor` |
 
+- Light group members are not limited to the Area: lamps of every Home Assistant area can be selected (checks S10, S11).
 - Device class is not a filter: the configuration flow states that the device class is only an automatic suggestion; every sensor of the Area is selectable.
 - A stored value outside the filter is kept selected, labelled as outside this Area (cross-area use allowed) when the entity exists, or as not found when it is missing from the states; both are saved unchanged unless the user changes the field (tests G2, G4).
 - If the registry is not available, all entities of the domain are offered and the field says so.
