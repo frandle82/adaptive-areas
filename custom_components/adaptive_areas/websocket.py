@@ -316,12 +316,16 @@ async def websocket_update_global_configuration(hass, connection, msg):
 @websocket_api.async_response
 async def websocket_create_area(hass, connection, msg):
     """Create a ConfigEntry-backed regular Area after schema validation."""
-    entry, errors = await async_create_area(hass, msg["area_id"], msg["options"])
+    details: dict[str, dict[str, str]] = {}
+    entry, errors = await async_create_area(
+        hass, msg["area_id"], msg["options"], details
+    )
     connection.send_result(
         msg["id"],
         {
             "ok": entry is not None,
             "errors": errors,
+            "details": details,
             "area": (
                 area_configuration(entry, entry.options["areas"][msg["area_id"]])
                 if entry

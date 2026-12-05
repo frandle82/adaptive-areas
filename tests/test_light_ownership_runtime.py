@@ -1,11 +1,8 @@
-"""Runtime light ownership: a physical light is automatically controlled by one Area at most.
+"""Runtime behaviour of shared lamps (first come, first served, 2026-12-05).
 
-Real Home Assistant, real config entries and real service events. Automatic calls are the
-light calls without a user context; a group call also shows its forwarded member calls, so
-"no call reaches the lamp" covers group commands too. No sleeps.
-
-Valid configuration (distinct lamps) is tested first. The stored invalid configuration (one
-lamp in two Areas) follows; it is blocked at runtime, never repaired or reassigned.
+A lamp shared between light groups stays on while another group still needs it, and a call
+of another Area is no manual intervention. Priority itself: test_light_priority.py. Real Home Assistant, config entries and
+service events; no sleeps.
 """
 
 from __future__ import annotations
@@ -27,14 +24,15 @@ from custom_components.adaptive_areas.const import (
     CONF_INCLUDE_ENTITIES,
     CONF_OVERHEAD_LIGHTS,
     CONF_OVERHEAD_LIGHTS_ACT_ON,
+    CONF_OVERHEAD_LIGHTS_BLOCKING_STATES,
     CONF_OVERHEAD_LIGHTS_STATES,
+    CONF_SECONDARY_STATES,
+    CONF_SLEEP_ENTITY,
+    CONF_SLEEP_LIGHTS,
+    LIGHT_GROUP_ACTIVATION,
     DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     AreaStates,
-)
-from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    conflicted_lights,
-    runtime_ownership_conflicts,
 )
 from tests.const import MockAreaIds
 from tests.helpers import (
@@ -245,190 +243,215 @@ async def test_distinct_lamps_are_controlled_independently(hass: HomeAssistant) 
     assert LIGHT_B in _targets(per[3]) and LIGHT not in _targets(per[3])
 
 
-async def test_stored_shared_lamp_is_detected_by_the_runtime_check(
-    hass: HomeAssistant,
+SLEEP = "binary_sensor.probe_sleep"
+BOTH = pytest.mark.parametrize(
+    ("first", "second"), [("a", "b"), ("b", "a")], ids=["a_first", "b_first"]
+)
+
+
+def _shared() -> dict[str, MockConfigEntry]:
+    """mock_light_1 is a member of the overhead group of both Areas."""
+    return {
+        "a": _area_entry("a", [LIGHT], [LIGHT]),
+        "b": _area_entry("b", [LIGHT], [LIGHT]),
+    }
+
+
+def _groups(entry: MockConfigEntry) -> dict:
+    return entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+
+
+def _override(hass: HomeAssistant, key: str, group: str = "overhead_lights") -> bool:
+    entity_id = f"light.adaptive_areas_light_groups_{AREA[key].value}_{group}"
+    return hass.states.get(entity_id).attributes["manual_override"]
+
+
+def _expect(lamp: str, **overrides: bool) -> Step:
+    """Assert the shared lamp state and the manual override of the named Areas."""
+
+    async def step(hass: HomeAssistant) -> None:
+        assert hass.states.get(LIGHT).state == lamp
+        for key, expected in overrides.items():
+            assert _override(hass, key) is expected, key
+
+    return step
+
+
+async def _bright(hass: HomeAssistant) -> None:
+    hass.states.async_set(LUX, "500", {"unit_of_measurement": "lx"})
+    await hass.async_block_till_done()
+
+
+async def _sleep_on(hass: HomeAssistant) -> None:
+    hass.states.async_set(SLEEP, STATE_ON)
+    await hass.async_block_till_done()
+
+
+async def test_distinct_lamps_use_the_normal_group_call(hass: HomeAssistant) -> None:
+    """Without sharing an OFF still targets the group entity."""
+    entries = {
+        "a": _area_entry("a", [LIGHT], [LIGHT]),
+        "b": _area_entry("b", [LIGHT_B], [LIGHT_B]),
+    }
+    per = await _run(hass, entries, [_dark, _occupy("a"), _occupy("b"), _free("b")])
+    assert ["turn_off", [LIVING_ALL]] in [
+        [e["service"], e["targets"]] for e in _automatic(per[3])
+    ]
+
+
+@BOTH
+async def test_the_last_area_to_leave_switches_the_shared_lamp_off(
+    hass: HomeAssistant, first, second
 ) -> None:
-    """Invalid, stored: the runtime check names the shared lamp; nothing is repaired."""
-    conflicts: list[str] = []
-
-    async def _diagnose(hass_: HomeAssistant) -> None:
-        conflicts.append(sorted(conflicted_lights(hass_)))
-        found = runtime_ownership_conflicts(hass_)
-        assert sorted(c.light for c in found) == [LIGHT]
-
-    await _run(hass, _shared(), [_diagnose])
-    assert conflicts == [[LIGHT]]
-
-
-async def test_no_area_switches_the_shared_lamp_automatically(
-    hass: HomeAssistant,
-) -> None:
-    """Invalid, stored: neither Area's occupation nor its vacancy reaches the shared lamp."""
+    """Whoever leaves first leaves the lamp on; no Area records a manual override."""
     per = await _run(
         hass,
         _shared(),
-        [_dark, _occupy("a"), _occupy("b"), _free("b"), _free("a")],
+        [
+            _dark,
+            _occupy("a"),
+            _occupy("b"),
+            _free(first),
+            _expect(STATE_ON, a=False, b=False),
+            _free(second),
+            _expect(STATE_OFF, a=False, b=False),
+        ],
     )
-    _no_automatic_call_to(per, LIGHT)
+    assert LIGHT not in _targets(per[3])
+    assert [e["service"] for e in _automatic(per[5]) if LIGHT in e["targets"]]
 
 
-async def test_group_command_does_not_bypass_the_block(hass: HomeAssistant) -> None:
-    """Invalid, stored: B's CLEAR would call its ALL group, which forwards to the shared lamp.
-
-    The group entity is not called at all, so the forwarded member call cannot happen either.
-    """
-    per = await _run(hass, _shared(), [_dark, _occupy("b"), _free("b")])
-    automatic_group_calls = {t for e in _automatic(per[2]) for t in e["targets"]}
-    assert LIVING_ALL not in automatic_group_calls
-    assert LIGHT not in _targets(per[2])
-    _no_automatic_call_to(per, LIGHT)
-
-
-async def test_partly_conflicted_group_is_suppressed_as_one_unit(
-    hass: HomeAssistant,
-) -> None:
-    """B's overhead group has one conflicted member: the whole group action is suppressed.
-
-    No call to the group entity and no replacement call to its other member (LIGHT_B).
-    """
+async def test_only_the_needed_lamp_is_left_out(hass: HomeAssistant) -> None:
+    """B leaves: its own lamp goes off, the shared one stays for A."""
     entries = {
         "a": _area_entry("a", [LIGHT], [LIGHT]),
         "b": _area_entry("b", [LIGHT, LIGHT_B], [LIGHT, LIGHT_B]),
     }
-    per = await _run(hass, entries, [_dark, _occupy("b")])
-    automatic = [t for e in _automatic(per[1]) for t in e["targets"]]
-    assert LIVING_OVERHEAD not in automatic
-    assert LIGHT_B not in automatic
-    assert LIGHT not in automatic
+
+    async def _check(hass_: HomeAssistant) -> None:
+        assert hass_.states.get(LIGHT).state == STATE_ON
+        assert hass_.states.get(LIGHT_B).state == STATE_OFF
+
+    per = await _run(
+        hass, entries, [_dark, _occupy("a"), _occupy("b"), _free("b"), _check]
+    )
+    assert LIGHT_B in _targets(per[3]) and LIGHT not in _targets(per[3])
+    assert LIVING_ALL not in {t for e in _automatic(per[3]) for t in e["targets"]}
 
 
-async def test_conflict_free_group_gets_exactly_one_call(hass: HomeAssistant) -> None:
-    """Unaffected: a conflict-free group gets exactly one automatic call to its own entity."""
+async def test_disabled_automation_of_the_other_area_keeps_nothing(hass) -> None:
+    """An Area whose light automation is off does not hold the lamp."""
+
+    async def _disable_b(hass_: HomeAssistant) -> None:
+        await hass_.services.async_call(
+            "switch",
+            "turn_off",
+            {
+                ATTR_ENTITY_ID: "switch.adaptive_areas_light_groups_"
+                f"{AREA['b'].value}_light_control"
+            },
+            blocking=True,
+        )
+
+    await _run(
+        hass,
+        _shared(),
+        [_dark, _occupy("a"), _occupy("b"), _disable_b, _free("a"), _expect(STATE_OFF)],
+    )
+
+
+async def test_a_blocking_state_leaves_the_lamp_for_the_other_area(hass) -> None:
+    """A's sleep blocker does not darken the occupied Area B."""
+    hass.states.async_set(SLEEP, STATE_OFF)
+    entries = _shared()
+    data = _area_data("a", [LIGHT, SLEEP], [LIGHT])
+    data[CONF_SECONDARY_STATES] = {CONF_SLEEP_ENTITY: SLEEP}
+    data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS][
+        CONF_OVERHEAD_LIGHTS_BLOCKING_STATES
+    ] = [AreaStates.SLEEP]
+    entries["a"] = MockConfigEntry(
+        domain=DOMAIN, data=data, options=entries["a"].options
+    )
+    per = await _run(
+        hass,
+        entries,
+        [_dark, _occupy("a"), _occupy("b"), _sleep_on, _expect(STATE_ON, b=False)],
+    )
+    assert LIGHT not in _targets(per[3])
+
+
+async def test_groups_of_one_area_follow_the_same_rule(hass: HomeAssistant) -> None:
+    """Overhead is blocked by sleep, the sleep group wants the same lamp: it stays on."""
+    hass.states.async_set(SLEEP, STATE_OFF)
+    data = _area_data("a", [LIGHT, SLEEP], [LIGHT])
+    data[CONF_SECONDARY_STATES] = {CONF_SLEEP_ENTITY: SLEEP}
+    groups = data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+    groups[CONF_OVERHEAD_LIGHTS_BLOCKING_STATES] = [AreaStates.SLEEP]
+    groups[CONF_SLEEP_LIGHTS] = [LIGHT]
+    groups[LIGHT_GROUP_ACTIVATION[CONF_SLEEP_LIGHTS]] = AreaStates.SLEEP
     entries = {
-        "a": _area_entry("a", [LIGHT], [LIGHT]),
+        "a": MockConfigEntry(
+            domain=DOMAIN,
+            data=data,
+            options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
+        ),
         "b": _area_entry("b", [LIGHT_B], [LIGHT_B]),
     }
-    per = await _run(hass, entries, [_dark, _occupy("b")])
-    calls = [e for e in _automatic(per[1]) if e["targets"] == [LIVING_OVERHEAD]]
-    assert len(calls) == 1
-    assert calls[0]["service"] == "turn_on"
+    await _run(
+        hass, entries, [_dark, _occupy("a"), _sleep_on, _expect(STATE_ON, a=False)]
+    )
 
 
-async def test_manual_group_command_is_not_blocked(hass: HomeAssistant) -> None:
-    """Manual: a user command on a conflicted group is not an automatic action and passes."""
+async def test_a_user_switching_off_overrides_every_area(hass: HomeAssistant) -> None:
+    """A manual action is manual for every Area that contains the lamp."""
 
-    async def _manual_group_off(hass_: HomeAssistant) -> None:
+    async def _user_off(hass_: HomeAssistant) -> None:
         await hass_.services.async_call(
             "light",
             "turn_off",
-            {ATTR_ENTITY_ID: LIVING_OVERHEAD},
+            {ATTR_ENTITY_ID: LIGHT},
             blocking=True,
             context=Context(user_id=regression.PROBE_USER[0]),
         )
-        await hass_.async_block_till_done()
 
-    per = await _run(hass, _shared(), [_dark, _manual_group_off])
-    manual = [e for e in per[1] if e["user"]]
-    # The group call itself is a user call; its member forward inherits the user context.
-    assert ("turn_off", [LIVING_OVERHEAD]) in [
-        (e["service"], e["targets"]) for e in manual
-    ]
+    await _run(
+        hass,
+        _shared(),
+        [
+            _dark,
+            _occupy("a"),
+            _occupy("b"),
+            _user_off,
+            _expect(STATE_OFF, a=True, b=True),
+        ],
+    )
 
 
-async def test_reload_keeps_the_block(hass: HomeAssistant) -> None:
-    """Invalid, stored: after a reload of both Areas the shared lamp is still not commanded."""
-    entries: dict[str, MockConfigEntry] = {}
+@pytest.mark.parametrize("order", ["ab", "ba"])
+async def test_reload_keeps_the_lamp_for_the_occupied_area(hass, order) -> None:
+    """Reload of both Areas, A occupied and B clear: the lamp ends up on."""
+    entries = _shared()
 
     async def _reload(hass_: HomeAssistant) -> None:
-        for entry in entries.values():
-            await hass_.config_entries.async_reload(entry.entry_id)
-        await hass_.async_block_till_done()
+        for key in order:
+            await hass_.config_entries.async_reload(entries[key].entry_id)
+            await hass_.async_block_till_done()
         await _enable(hass_, AREA["a"].value)
         await _enable(hass_, AREA["b"].value)
 
-    entries.update(_shared())
-    per = await _run(
-        hass,
-        entries,
-        [_dark, _reload, _occupy("a"), _occupy("b"), _free("b")],
-    )
-    _no_automatic_call_to(per, LIGHT)
+    await _run(hass, entries, [_dark, _occupy("a"), _reload, _expect(STATE_ON)])
 
 
-async def test_correcting_the_configuration_restores_regular_control(
-    hass: HomeAssistant,
-) -> None:
-    """After the stored conflict is removed (user edits B), the Area controls its lamp again."""
+async def test_removing_the_other_area_ends_its_claim(hass: HomeAssistant) -> None:
+    """After Area B is unloaded, A switches the lamp off as usual."""
     entries = _shared()
 
-    async def _correct_b(hass_: HomeAssistant) -> None:
-        hass_.config_entries.async_update_entry(
-            entries["b"], data=_area_data("b", [LIGHT_B], [LIGHT_B])
-        )
-        await hass_.config_entries.async_reload(entries["b"].entry_id)
+    async def _unload_b(hass_: HomeAssistant) -> None:
+        assert await hass_.config_entries.async_unload(entries["b"].entry_id)
         await hass_.async_block_till_done()
-        await _enable(hass_, AREA["b"].value)
 
-    per = await _run(
+    await _run(
         hass,
         entries,
-        [_dark, _occupy("a"), _correct_b, _free("a"), _occupy("a")],
+        [_dark, _occupy("a"), _occupy("b"), _unload_b, _free("a"), _expect(STATE_OFF)],
     )
-    _no_automatic_call_to(per[:4], LIGHT)
-    assert LIGHT in _targets(per[4])
-
-
-def test_stored_shared_lamp_is_diagnosed_by_the_ownership_check() -> None:
-    """A stored configuration with one lamp in two Areas is named by the ownership check.
-
-    Diagnosis only: the options flow refuses new conflicts, the runtime block stops the
-    automatic commands, and nothing in the stored configuration is changed.
-    """
-    from custom_components.adaptive_areas.const import (
-        CONF_ENABLED_FEATURES,
-        CONF_FEATURE_LIGHT_GROUPS,
-    )
-    from custom_components.adaptive_areas.helpers.light_ownership import (
-        describe,
-        find_ownership_conflicts,
-    )
-
-    areas = {}
-    for key in ("a", "b"):
-        entry = _area_entry(key, [LIGHT], [LIGHT])
-        groups = entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
-        areas[f"{entry.entry_id}/{AREA[key].value}"] = groups
-    conflicts = find_ownership_conflicts(areas)
-    assert [c.light for c in conflicts] == [LIGHT]
-    assert sorted(conflicts[0].areas) == sorted(areas)
-    (line,) = describe(conflicts)
-    assert line.startswith(f"{LIGHT} is a controllable group member of ")
-
-
-async def test_same_lamp_in_two_groups_of_one_area_blocks_both_groups(hass) -> None:
-    """Invalid, stored: overhead and accent of one Area hold the same lamp.
-
-    The individual groups are the ownership units: both are suppressed as a whole, the policy
-    never targets the lamp, and the other Area's lamp stays controllable.
-    """
-    from custom_components.adaptive_areas.const import (
-        CONF_ACCENT_LIGHTS,
-        CONF_ACCENT_LIGHTS_ACT_ON,
-        CONF_ACCENT_LIGHTS_STATES,
-        LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
-        AreaStates,
-    )
-
-    entries = {
-        "a": _area_entry("a", [LIGHT], [LIGHT]),
-        "b": _area_entry("b", [LIGHT_B], [LIGHT_B]),
-    }
-    groups = entries["a"].data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
-    groups[CONF_ACCENT_LIGHTS] = [LIGHT]
-    groups[CONF_ACCENT_LIGHTS_ACT_ON] = [LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE]
-    groups[CONF_ACCENT_LIGHTS_STATES] = [AreaStates.OCCUPIED]
-    per = await _run(hass, entries, [_dark, _occupy("a"), _occupy("b")])
-    assert _lamp_calls_on(per[1], LIGHT) == []
-    assert _lamp_calls_on(per[1], OVERHEAD) == []
-    assert _lamp_calls_on(per[1], ACCENT) == []
-    assert _lamp_calls_on(per[2], LIGHT_B)

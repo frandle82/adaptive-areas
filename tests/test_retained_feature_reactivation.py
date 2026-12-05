@@ -231,10 +231,10 @@ async def test_restored_configuration_survives_reload_and_setup(
     assert getattr(area, "climate_control_switch", None) is not None
 
 
-async def test_restored_light_groups_are_still_ownership_checked(
+async def test_restored_light_groups_may_share_a_lamp(
     hass: HomeAssistant,
 ) -> None:
-    """N16 (negative/safety test with a shared light): a parked lamp now owned elsewhere."""
+    """N16: a parked lamp that another Area uses now is restored as well."""
     entry, area_id = await setup_retained_scenario(hass)
     await _disable_with_panel_payload(hass, area_id)
     other = async_get_area_registry(hass).async_create(OTHER_AREA_NAME)
@@ -245,13 +245,12 @@ async def test_restored_light_groups_are_still_ownership_checked(
         options={"features": {"light_groups": {"overhead_lights": [LIGHTS["accent"]]}}},
     )
     assert created["ok"], created
-    before = stored_area(entry, area_id)
 
     result = await _reenable_with_panel_payload(hass, area_id)
 
-    assert result["ok"] is False
-    assert any("ownership" in str(error) for error in result["errors"].values())
-    assert stored_area(entry, area_id) == before
+    assert result["ok"], result
+    restored = stored_area(entry, area_id)[CONF_ENABLED_FEATURES]["light_groups"]
+    assert LIGHTS["accent"] in restored["accent_lights"]
 
 
 async def test_reenabling_one_feature_keeps_the_others_parked(

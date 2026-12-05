@@ -148,6 +148,25 @@ def _desired(
     return None, TransitionReason.BRIGHTNESS_NOT_DARK
 
 
+def releases_need(config: GroupConfig, state: AreaState) -> bool:
+    """Whether the automation of a group gives up its need for its lamps.
+
+    Released: vacancy, disabled automation or activation, a blocker or non-matching
+    activation, and a bright OFF. Kept: unknown presence or brightness, a brightness that
+    is merely not dark (also the group's own light), and a manual override while occupied.
+    A kept need is not a new one: it exists only after an executed automatic ON.
+    """
+    if not state.controlling or not config.activation_enabled:
+        return True
+    if state.occupied is None:
+        return False
+    if state.occupied is False or state.blocked:
+        return True
+    if state.override is not Override.NONE:
+        return False
+    return _desired(config, state)[0] is False
+
+
 def _previous_allows_transition(before_reason: TransitionReason | None) -> bool:
     """Whether a previous state without a desire can still start a transition.
 
@@ -278,7 +297,7 @@ def light_owner(
       configuration is decisive). Several groups of the same Area are allowed; they are
       reported as ``multiple_groups_same_area``.
     - Otherwise: no automatic owner. A lamp outside every group is never switched automatically.
-    Cross-Area ownership is an invalid configuration and is refused by the ownership check.
+    A lamp shared between groups is coordinated at command time (see helpers/light_priority.py).
     """
     groups = tuple(
         sorted(name for name, members in group_members.items() if light in set(members))

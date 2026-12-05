@@ -13,6 +13,17 @@
 
 Wechsel nur bewusst. Vor jeder Arbeit Worktree und Branch prüfen; Graphify nur im bearbeiteten Worktree ausführen. Die Tabelle nach jedem Merge oder Branch-Wechsel aktualisieren.
 
+## Fortsetzungspunkt (gemeinsame Lampen, 2026-12-05)
+
+- First come, first served umgesetzt auf `fix/light-ownership-validation` (PR #18); nicht gemergt, nicht veröffentlicht. Regeln: `DECISIONS.md`, Grenzen: `CURRENT_STATE.md`.
+- Start/Freigabe: Nur erworbene Ansprüche halten eine Lampe; nie aktive Gruppen halten nichts. Zurückgestelltes Aus wird beim letzten Anspruchsende genau einmal nachgeholt.
+- Reload: manueller Override bleibt (nur im Speicher), Reload schaltet selbst nichts, wartende Aus-Wünsche bleiben und werden neu geprüft. J.3 A gilt nur noch für Neustarts.
+- Review-Befunde B1–B3 und W1–W5 behoben (2026-12-05). Produktentscheidung: Nur manuelles Ein- und Ausschalten zählt als manueller Eingriff.
+- Offen: `test_meta_area_sums_member_energy_in_kwh` ist unter `pytest -n` instabil (auch auf altem Code nachgestellt), seriell grün.
+- Entfernen ≠ Reload: entfallene Ansprüche schalten automatisch eingeschaltete Lampen einmal aus; Schalter „Light Control“ zählt nicht als Entfernen. „Erweitert belegt“ übersteht nur den Reload, nicht Unload oder Neustart.
+- Vor dem Merge: Review und praktische Abnahme auf HAOS (zwei Areas mit gemeinsamer Lampe: Vorrang und Übergabe, Helligkeit, Sperrzustand, manuelles Schalten, Neustart auch mit spät verfügbaren Sensoren).
+- PR #16 und #17 sind gemergt.
+
 ## Fortsetzungspunkt (Agentenarchitektur, 2026-12-04)
 
 - Projekt-Skills und `/prepare-release` liegen versioniert unter `.claude/`; Regeln in `AGENTS.md`, Dashboard-Standard in `specifications/dashboard.md` §2, Release-Strategie in `CONTRIBUTING.md`.

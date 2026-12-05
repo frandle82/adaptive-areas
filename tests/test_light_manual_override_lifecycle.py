@@ -247,14 +247,13 @@ async def test_j05_delayed_device_answer_within_context_window(
         await shutdown_integration(hass, [])
 
 
-async def test_j05_device_answer_after_context_window_is_unattributable(
+async def test_j05_device_answer_after_context_window_is_still_own(
     hass: HomeAssistant, freezer
 ) -> None:
-    """J05 limit: an answer later than CONTEXT_RECENT_TIME_SECONDS gets a fresh Context.
+    """J05: an answer later than CONTEXT_RECENT_TIME_SECONDS gets a fresh Context.
 
-    Home Assistant itself no longer links such a report to the call: the Context is new,
-    without parent and user. It is indistinguishable from a physical switch or another
-    integration switching the lamp. This documents that limit; see docs/DECISIONS.md.
+    It has no parent and no user. It is the expected result of the pending own call and so
+    no manual change. The next change is a person's again.
     """
     _entry, lamp = await _setup(hass, auto_report=False)
     seen: list[Context] = []
@@ -274,7 +273,10 @@ async def test_j05_device_answer_after_context_window_is_unattributable(
         assert hass.states.get(LAMP).state == STATE_ON
         (context,) = seen
         assert context.parent_id is None and context.user_id is None
-        # Not attributable: the existing external-change rule applies (override ON).
+        assert _override(hass) is False
+
+        hass.states.async_set(LAMP, STATE_OFF)
+        await hass.async_block_till_done()
         assert _override(hass) is True
     finally:
         await shutdown_integration(hass, [])

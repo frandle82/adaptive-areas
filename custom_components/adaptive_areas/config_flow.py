@@ -163,6 +163,7 @@ from .const import (
     FAN_GROUPS_ALLOWED_TRACKED_DEVICE_CLASS,
     LIGHT_GROUP_ACT_ON_OPTIONS,
     LIGHT_GROUP_ACTIVATION_DISABLED,
+    LIGHT_GROUP_CATEGORIES,
     LIGHT_GROUP_BRIGHTNESS_OPTIONS,
     LIGHT_GROUP_FEATURE_SCHEMA,
     ADAPTIVEAREAS_UNIQUEID_PREFIX,
@@ -224,13 +225,11 @@ from custom_components.adaptive_areas.helpers.sources import (
 )
 from custom_components.adaptive_areas.area_config import illuminance_sensor_error
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
-    light_group_ownership_problem,
+    LIGHT_SAVE_ERRORS,
+    light_group_save_problem,
+    new_excluded_hit,
 )
 from custom_components.adaptive_areas.migration import is_global_entry
-from custom_components.adaptive_areas.helpers.light_ownership import (
-    LIGHT_OWNERSHIP_ERRORS,
-    OWNERSHIP_CONFLICT_ERRORS,
-)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -648,8 +647,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
     """Handle a option flow for Adaptive Lighting."""
 
     area: AdaptiveArea
-    # Placeholders of the last light ownership conflict (lamp, owning group, owning area).
-    _ownership_placeholders: dict[str, str] | None = None
+    # Placeholders of the last refused light group save (the light).
+    _light_save_placeholders: dict[str, str] | None = None
 
     def __init__(self):
         """Initialize options flow."""
@@ -917,7 +916,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             )
             try:
                 validated = options_schema(user_input)
-                self.area_options.update(validated)
+                hit = new_excluded_hit(
+                    self.hass, {**self.area_options, **validated}, self.area_options
+                )
+                if hit is not None:
+                    self._light_save_placeholders = {"light": hit[0]}
+                    errors = {CONF_EXCLUDE_ENTITIES: "light_excluded_member"}
+                else:
+                    self.area_options.update(validated)
             except vol.MultipleInvalid as validation:
                 errors = {
                     str(error.path[0]): str(error.msg) for error in validation.errors
@@ -936,6 +942,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                     str(e),
                 )
             else:
+                if errors:
+                    return self._show_area_config(errors)
                 _LOGGER.debug(
                     "OptionsFlow: Saving area %s base config: %s",
                     self.area.name,
@@ -944,6 +952,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
                 return await self.async_step_show_menu()
 
+        return self._show_area_config(errors)
+
+    def _show_area_config(self, errors):
+        """Show the basic settings form of the Area."""
         presence_control_entities = [
             entity_id
             for domain in PRESENCE_CONTROL_ENTITY_DOMAINS
@@ -984,6 +996,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             step_id="area_config",
             data_schema=data_schema,
             errors=errors,
+            description_placeholders=(
+                self._light_save_placeholders
+                if "light_excluded_member" in errors.values()
+                else None
+            ),
         )
 
     async def async_step_presence_tracking(self, user_input=None):
@@ -1397,9 +1414,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                         [vol.Invalid("activation is blocked", path=[blockers_key])]
                     )
 
-            ownership = self._light_ownership_error(raw_input)
-            if ownership is not None:
-                key, message = ownership
+            problem = self._light_save_error(raw_input)
+            if problem is not None:
+                key, message = problem
                 raise vol.MultipleInvalid([vol.Invalid(message, path=[key])])
 
             return LIGHT_GROUP_FEATURE_SCHEMA(raw_input)
@@ -2008,20 +2025,49 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    def _light_ownership_error(self, raw_input):
-        """Return (group key, error key) if the saved light groups would break ownership.
+    def _light_save_error(self, raw_input):
+        """Return (group key, error key) if these light groups cannot be saved.
 
-        Shared check with the panel save path (light_group_ownership_problem). Nothing is
-        changed here; the caller refuses the save.
+        Shared checks with the panel save path: a light that does not exist, and a member
+        that newly switches an excluded lamp. Nothing is changed here.
         """
         own_key = f"{self.config_entry.entry_id}/{self.area.id}"
-        self._ownership_placeholders = None
-        problem = light_group_ownership_problem(self.hass, own_key, raw_input)
+        self._light_save_placeholders = None
+        problem = light_group_save_problem(self.hass, own_key, raw_input)
+        if problem is None:
+            problem = self._excluded_lamp_problem(raw_input)
         if problem is None:
             return None
         key, error, details = problem
-        self._ownership_placeholders = details
+        self._light_save_placeholders = details
         return key, error
+
+    def _excluded_lamp_problem(self, raw_input):
+        """Return (group key, error key, placeholders) for a new excluded lamp case."""
+        features = self.area_options.get(CONF_ENABLED_FEATURES) or {}
+        hit = new_excluded_hit(
+            self.hass,
+            {
+                **self.area_options,
+                CONF_ENABLED_FEATURES: {
+                    **features,
+                    CONF_FEATURE_LIGHT_GROUPS: raw_input,
+                },
+            },
+            self.area_options,
+        )
+        if hit is None:
+            return None
+        member = hit[0]
+        key = next(
+            (
+                key
+                for key in LIGHT_GROUP_CATEGORIES
+                if member in (raw_input.get(key) or [])
+            ),
+            "base",
+        )
+        return key, "light_excluded_member", {"light": member}
 
     async def do_feature_config(
         self,
@@ -2063,7 +2109,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 errors = {
                     str(error.path[0]): (
                         str(error.msg)
-                        if str(error.msg) in LIGHT_OWNERSHIP_ERRORS
+                        if str(error.msg) in LIGHT_SAVE_ERRORS
                         else "malformed_input"
                     )
                     for error in validation.errors
@@ -2125,8 +2171,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             ),
             errors=errors,
             description_placeholders=(
-                self._ownership_placeholders
-                if any(error in OWNERSHIP_CONFLICT_ERRORS for error in errors.values())
+                self._light_save_placeholders
+                if any(error in LIGHT_SAVE_ERRORS for error in errors.values())
                 else None
             ),
         )

@@ -63,3 +63,20 @@ def new_light_group_context(
 def request_for_context(area: Any, context_id: str) -> OwnRequest | None:
     """Return the registered request of this Context id, if any (read only)."""
     return _registry(area).get(context_id)
+
+
+def own_requests(area: Any) -> tuple[OwnRequest, ...]:
+    """Return the registered requests of an Area, oldest first."""
+    return tuple(_registry(area).values())
+
+
+def adopt_requests(area: Any, requests: tuple[OwnRequest, ...]) -> None:
+    """Take over the requests of the same Area's predecessor after a reload.
+
+    A device may answer a call of the predecessor late; that answer is still own.
+    """
+    registry = _registry(area)
+    for request in requests:
+        registry.setdefault(request.context_id, request)
+    while len(registry) > _REGISTRY_LIMIT:
+        registry.popitem(last=False)
