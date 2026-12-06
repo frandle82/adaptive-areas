@@ -264,10 +264,15 @@ Phase J (2026-11-27): `tests/test_light_manual_override_lifecycle.py` runs the r
 
 Tests read and prepare the per-entry runtime through `tests/runtime_helpers.py` (`runtime_area`,
 `runtime_areas`, `areas_by_id`, `runtime_area_by_id`, `has_runtime`, `install_runtime`,
-`clear_runtimes`, `mark_failed_unload`) and do not index `hass.data[MODULE_DATA]` themselves.
-Only the helpers' writers (`install_runtime`, `clear_runtimes`) and the production accessors in
-`runtime_data.py` know the storage layout, so a later move to `ConfigEntry.runtime_data` changes
-those places only.
+`clear_runtimes`, `mark_failed_unload`) and do not touch `entry.runtime_data` themselves.
+The runtime lives on the config entry, so `install_runtime` needs an entry that Home Assistant
+knows (a string creates and adds a `MockConfigEntry`): the production iterator walks
+`hass.config_entries`, not a map. `clear_runtimes` removes the runtime of every entry.
 
-Direct access stays on purpose in `tests/test_runtime_accessors.py` and `tests/test_runtime_helpers.py`,
-because they verify the accessors and helpers against the storage layout.
+Direct access stays on purpose in `tests/test_runtime_accessors.py`, `tests/test_runtime_helpers.py`
+and `tests/test_runtime_data_lifecycle.py`, because they verify the accessors, the helpers and the
+setup, rollback and unload lifecycle. The lifecycle file injects failures at the points P1 to P7 of
+the design (listener registration, platform discovery, initialisation, forward, final steps),
+cancellation, failed cleanup steps and `FAILED_UNLOAD`, and asserts the results that can be seen:
+the runtime, the Areas the iterators list, bus listeners, entities, stores and the change signal.
+`tests/test_runtime_registry_during_setup.py` changes the entity, device and Area registry at three points of a running setup (before the first Area initialises, before and after the platform forward), once with a successful and once with a failing setup, and covers a partial platform forward. `tests/test_light_all_group_fcfs.py` pins the first-come-first-served behaviour of two Areas that share a lamp, including the ALL group.

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+No migration; entity IDs and the stored configuration are unchanged.
+
+### Changed
+
+- The state of a loaded entry is kept in Home Assistant's `ConfigEntry.runtime_data` instead of a shared dictionary (code quality; no change for users).
+- The `areas` attribute of Meta presence sensors lists the Areas in a stable order (by Area id), independent of the order in which entries were set up.
+- The options flow of an Area that is not loaded shows its stored settings read-only and ends with a clear message instead of an error. Nothing is written.
+
+### Fixed
+
+- A setup that fails halfway now releases everything it created (listeners, Areas, platforms) and tells other Areas to refresh, so a failed entry no longer keeps its Areas listed.
+- Removing an entry whose unload had failed now releases its Areas, timers and listeners and tells other Areas to refresh, instead of leaving them running until a restart.
+
 ## 1.7.0-rc.19 - 2026-12-05
 
 Pre-release for practical validation. This is not a stable release. It has not been accepted on a real Home Assistant OS installation. No migration; entity IDs and the stored configuration structure are unchanged.

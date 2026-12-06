@@ -20,7 +20,14 @@
     }
   },
   "options": {
+    "abort": {
+      "entry_not_loaded": "The Area is not loaded. Reload the entry and try again."
+    },
     "step": {
+      "not_loaded": {
+        "title": "Not loaded",
+        "description": "This Area is not loaded, so its options cannot be edited now. Nothing is changed. Stored settings: {stored}. Reload the entry and open the options again."
+      },
       "select_features": {
         "title": "Feature selection",
         "description": "Select the features you want to enable for this area. A new menu option will show up for configuring the feature if there are configurations options for that feature.",

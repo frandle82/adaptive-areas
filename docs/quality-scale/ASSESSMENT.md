@@ -12,12 +12,12 @@ This is a self-assessment. It is not an official tier and none is claimed.
 
 | Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
 |---|---|---|---|---|---|---|
-| Bronze | 13 | 1 | 1 | 5 | 0 | 20 |
+| Bronze | 14 | 1 | 0 | 5 | 0 | 20 |
 | Silver | 3 | 1 | 0 | 2 | 4 | 10 |
 | Gold | 0 | 6 | 3 | 3 | 9 | 21 |
 | Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
 
-**Proven level: none.** Bronze is not yet reached: only `runtime-data` fails (`ConfigEntry.runtime_data` is not used). `common-modules` is rated PASS on our own reading of the rule, not officially confirmed. No Bronze rule is unverified any more. `test-coverage` and `parallel-updates` now pass; Silver still has unverified rules.
+**Proven level: none.** No Bronze rule fails any more (`runtime-data` passes since the step 3 migration); the level is not claimed until the whole tier has been reviewed. `common-modules` is rated PASS on our own reading of the rule, not officially confirmed. No Bronze rule is unverified any more. `test-coverage` and `parallel-updates` now pass; Silver still has unverified rules.
 
 ## Rule matrix
 
@@ -39,7 +39,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `entity-event-setup` | Bronze | PASS | Audit by syntax tree over all entity modules (32 subscription calls). Every state, dispatcher and bus subscription of an entity is created in `async_added_to_hass` or a helper it calls, and is released through `async_on_remove` or an explicit handle that `async_will_remove_from_hass` or the removal callbacks clear (`presence.py:154-218`, `light.py:794-818`, `wasp_in_a_box.py:125-141`, `ble_tracker.py:64`, `sensor/base.py:136-154`, `binary_sensor/base.py:75`, `switch/__init__.py:330-337`, `fan_control.py:79-95`, `climate_control.py:151-165`). Aggregate managers register on the config entry (`async_on_unload`), not on an entity. Lifecycle tests: `tests/test_setup_rollback.py`, `tests/test_light_lifecycle.py`. | The former constructor registration in `switch/base.py` (`async_on_remove(self._clear_timers)`) now happens in `ResettableSwitchBase.async_added_to_hass`; `tests/test_switch_presence_hold_lifecycle.py`. | Niedrig |
 | `entity-unique-id` | Bronze | PASS | `AdaptiveEntity.__init__` is the only place that assigns `_attr_unique_id` (`base/entities.py`, text search finds no other assignment; `tests/test_entity_compliance.py::test_unique_id_is_assigned_in_one_place`). Every one of the entity classes (found by importing the whole package) either defines no `__init__` or calls through `AdaptiveEntity` (parametrised test). Live checks in the same file: unique IDs and entity IDs are unique, belong to an Area device, and are unchanged after a reload of every entry and after renaming a Home Assistant Area (the slug of a registered entity is kept, `assign_area_slugs`). Platforms reached live: binary_sensor, switch, sensor, cover, media_player, plus the Meta Areas of the full mock setup. | Light, fan, number and climate entities are proven by the single assignment point and by the existing light and fan suites, not by an own live ID comparison. The ID format is unchanged. | None needed | Niedrig |
 | `has-entity-name` | Bronze | PASS | `_attr_has_entity_name = True` in `AdaptiveEntity` (`base/entities.py:29`). `tests/test_entity_compliance.py` asserts `has_entity_name is True` for every entity class (parametrised over all of them, 36 including bases) and that no class overrides it. Live: every registered entity of the full setup reports `has_entity_name`. Names come from `translation_key`, the Area is the device (`device_info`), so the Area name is not repeated in the entity name. | None | None needed | Niedrig |
-| `runtime-data` | Bronze | FAIL | No `runtime_data`; state lives in `hass.data[MODULE_DATA]` (__init__.py:654, 729, 810-870). | Architecture review done: see RUNTIME_DATA_ARCHITECTURE_REVIEW.md (recommended: per-entry state to typed `runtime_data` in four small PRs; process-wide FCFS and carry state stays in `hass.data`). Step 1 of 4 done in this PR: typed `AdaptiveAreasRuntime` / `AdaptiveAreasConfigEntry` and read-only accessors in `runtime_data.py` (still backed by `hass.data`). `ConfigEntry.runtime_data` is not set yet, so the rule stays FAIL until step 3. | Hoch |
+| `runtime-data` | Bronze | PASS | Per-entry state (`areas`, `tracked_listeners`, `legacy_area`) lives in the typed `ConfigEntry.runtime_data` (`AdaptiveAreasRuntime`, `runtime_data.py`); only `async_setup_entry` assigns it, rollback and unload clear it. `grep MODULE_DATA custom_components tests` finds nothing. Process-wide FCFS, carry, logbook and panel state stays in `hass.data` on purpose (it must outlive an unload). | Evidence: RUNTIME_DATA_BACKEND_DESIGN.md (design), VERIFICATION.md ("Runtime Data PR 3"), `tests/test_runtime_data_lifecycle.py`. Open: typing the platform signatures with `AdaptiveAreasConfigEntry` (step 4). | Erledigt |
 | `test-before-configure` | Bronze | N/A | No connection to a device or service during configuration. | - | - |
 | `test-before-setup` | Bronze | N/A | No connection to a device or service; setup does not depend on an external endpoint. `ConfigEntryNotReady` is not needed. | - | - |
 | `unique-config-entry` | Bronze | PASS | `async_set_unique_id` plus `_abort_if_unique_id_configured` in config_flow.py:409-410, 455-456, 484-485, 581-582. | Add a test per path if missing. | Niedrig |
@@ -80,7 +80,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 
 ## Main technical risks
 
-1. `runtime-data` migration touches the GlobalEntry lifecycle and `hass.data[MODULE_DATA]` in `__init__.py`; a wrong move breaks reload and legacy migration. Needs its own task and an architecture review before editing.
+1. `runtime-data` migration (done, step 3): it touched the GlobalEntry lifecycle in `__init__.py`; reload and legacy migration are covered by the existing suites and `tests/test_runtime_data_lifecycle.py`.
 2. (Resolved in phase B1) `action-setup`: services moved to `async_setup`; `async_unload_services` removed.
 3. Coverage above 95 % needs behaviour tests in `config_flow.py` (82 %), `base/adaptive.py` (88 %), `binary_sensor/__init__.py`, `switch/media_player_control.py` (57 %), `diagnostics.py` (85 %), `helpers/sources.py` (82 %).
 4. `strict-typing` has an unknown error count because mypy ignores all errors.

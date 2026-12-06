@@ -762,8 +762,14 @@ class AdaptiveMetaArea(AdaptiveArea):
         return active_areas
 
     def get_child_areas(self):
-        """Return areas that a Meta area is watching."""
-        areas: list[str] = []
+        """Return the slugs of the areas that a Meta area is watching.
+
+        The order is deterministic: by Area id, then by config entry id (the same Area id
+        can exist under a GlobalEntry and a legacy entry while a migration runs). It
+        does not depend on the order in which entries were set up. Sorting changes only
+        the order, never which Areas belong to the Meta Area.
+        """
+        children: list[tuple[str, str, str]] = []
         from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 
         for area in iter_runtime_areas(self.hass):
@@ -772,16 +778,15 @@ class AdaptiveMetaArea(AdaptiveArea):
                 continue
 
             if self.floor_id:
-                if self.floor_id == area.floor_id:
-                    areas.append(area.slug)
-            else:
-                if (
-                    self.id == MetaAreaType.GLOBAL
-                    or area.config.get(CONF_TYPE) == self.id
-                ):
-                    areas.append(area.slug)
+                if self.floor_id != area.floor_id:
+                    continue
+            elif not (
+                self.id == MetaAreaType.GLOBAL or area.config.get(CONF_TYPE) == self.id
+            ):
+                continue
+            children.append((str(area.id), area.hass_config.entry_id, area.slug))
 
-        return areas
+        return [slug for _, _, slug in sorted(children)]
 
     async def initialize(self, _=None) -> None:
         """Initialize Meta area."""

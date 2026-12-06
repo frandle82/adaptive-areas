@@ -417,7 +417,14 @@
           "keep_only_entities": "Entitäten auswählen, die lediglich als Bestätigung dienen und nur dann berücksichtigt werden, wenn der Bereich bereits belegt ist. Dies ist nützlich, um zu verhindern, dass überempfindliche Sensoren wie mmWave-Sensoren und BLE-Tracker die Anwesenheit eines Bereichs fälschlicherweise auslösen.",
           "clear_timeout": "Wie lange soll seit dem letzten Anwesenheitsereignis gewartet werden, bevor der Bereich freigegeben wird?"
         }
+      },
+      "not_loaded": {
+        "title": "Nicht geladen",
+        "description": "Dieser Bereich ist nicht geladen, deshalb können seine Optionen jetzt nicht bearbeitet werden. Es wird nichts geändert. Gespeicherte Einstellungen: {stored}. Lade den Eintrag neu und öffne die Optionen erneut."
       }
+    },
+    "abort": {
+      "entry_not_loaded": "Der Bereich ist nicht geladen. Lade den Eintrag neu und versuche es erneut."
     },
     "error": {
       "option_error": "Ungültige Option",

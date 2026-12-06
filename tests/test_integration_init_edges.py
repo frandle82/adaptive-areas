@@ -17,6 +17,7 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
     AdaptiveConfigEntryVersion,
 )
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasRuntime
 from tests.runtime_helpers import clear_runtimes
 
 
@@ -41,20 +42,21 @@ async def test_rollback_continues_after_failing_cleanup_and_keeps_original_error
     listener_boom = MagicMock(side_effect=RuntimeError("listener"))
     error = RuntimeError("setup failed")
 
-    await _async_rollback_setup(
-        hass,
-        entry,
-        [area],
-        platforms=["sensor"],
+    runtime = AdaptiveAreasRuntime(
+        areas={"kitchen": area},
         tracked_listeners=[listener_boom, lambda: removed.append("ok")],
-        error=error,
     )
+    entry.runtime_data = runtime
+
+    await _async_rollback_setup(hass, entry, runtime, platforms=["sensor"], error=error)
 
     assert unloaded == ["area"]
     assert removed == ["ok"]
     assert "cleanup of platforms failed" in caplog.text
     assert any("room usage" in note for note in error.__notes__)
     assert str(error) == "setup failed"
+    assert not hasattr(entry, "runtime_data")
+    assert runtime.tracked_listeners == []
 
 
 async def test_unload_of_entry_without_runtime_data_succeeds(

@@ -1,9 +1,9 @@
 """Typed runtime data of an Adaptive Areas config entry.
 
-These definitions describe what a loaded config entry owns at runtime. Today the data
-still lives in ``hass.data[MODULE_DATA][entry_id]``; ``helpers/area.py`` exposes it
-through typed, read-only accessors so that the storage can move to
-``ConfigEntry.runtime_data`` later without touching every reader.
+These definitions describe what a loaded config entry owns at runtime. The data lives in
+``ConfigEntry.runtime_data``; ``helpers/area.py`` exposes it through typed, read-only
+accessors, which are the single read access for every other module. Only
+``async_setup_entry`` assigns the runtime and only its rollback and unload clear it.
 
 Process-wide state is not part of this type: the shared lamp priority, the reload and
 occupancy carry, the logbook texts and the panel and websocket flags must survive an
@@ -14,18 +14,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from custom_components.adaptive_areas.const import (
-    CONF_ID,
-    DATA_AREA_OBJECT,
-    DATA_AREAS,
-    DATA_TRACKED_LISTENERS,
-    MODULE_DATA,
-)
+from custom_components.adaptive_areas.const import CONF_ID, DOMAIN
 
 if TYPE_CHECKING:
     from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
@@ -58,13 +52,14 @@ def get_runtime(
     not change the stored runtime. The Area objects and listener callables inside are
     the same instances as in the stored runtime; changing an Area object is visible
     everywhere, which is intended. Reading has no side effect: nothing is created,
-    registered or cleaned up (``MODULE_DATA`` is not created either). A runtime that is
-    still being built (Areas known, listeners not yet registered) yields what exists.
+    registered or cleaned up. A runtime that is still being built (Areas known,
+    listeners not yet registered) yields what exists. ``config_entry`` must be the live
+    object of ``hass.config_entries``, because only it carries the ``runtime_data``.
     """
-    stored = hass.data.get(MODULE_DATA, {}).get(config_entry.entry_id)
+    stored = getattr(config_entry, "runtime_data", None)
     if stored is None:
         return None
-    return _runtime_of(stored)
+    return _snapshot_of(stored)
 
 
 def get_legacy_area(
@@ -108,26 +103,44 @@ def get_runtime_areas_for_entry(
 
 
 def iter_runtime_areas(hass: HomeAssistant):
-    """Yield every loaded Adaptive Area across legacy and container runtimes."""
-    for entry_id in list(hass.data.get(MODULE_DATA, {})):
-        stored = hass.data[MODULE_DATA].get(entry_id)
-        if stored is None:
-            continue
-        yield from _areas_of(_runtime_of(stored))
+    """Yield every loaded Adaptive Area across legacy and container runtimes.
+
+    Order: the entries in registry order, then the Areas of each entry. There is no state
+    filter on purpose: an entry in ``SETUP_IN_PROGRESS`` (Meta Areas resolve their
+    children while a setup is running) or ``FAILED_UNLOAD`` (its entities still run)
+    stays visible, which ``async_loaded_entries`` would hide.
+    """
+    for entry in list(hass.config_entries.async_entries(DOMAIN)):
+        stored = getattr(entry, "runtime_data", None)
+        if stored is not None:
+            yield from _areas_of(_snapshot_of(stored))
 
 
 def iter_legacy_areas(hass: HomeAssistant):
-    """Yield the single Area of every loaded legacy entry."""
-    for stored in list(hass.data.get(MODULE_DATA, {}).values()):
-        if (area := stored.get(DATA_AREA_OBJECT)) is not None:
-            yield area
+    """Yield the single Area of every legacy entry that has a runtime."""
+    for entry in list(hass.config_entries.async_entries(DOMAIN)):
+        stored = getattr(entry, "runtime_data", None)
+        if stored is not None and stored.legacy_area is not None:
+            yield stored.legacy_area
 
 
-def _runtime_of(stored: dict[str, Any]) -> AdaptiveAreasRuntime:
+def clear_runtime(config_entry: ConfigEntry) -> None:
+    """Remove the runtime of an entry; idempotent.
+
+    This is what Home Assistant does itself after a successful unload (guarded by
+    ``hasattr``), so a second removal by Home Assistant is harmless. Setup rollback and
+    unload call it before ``SIGNAL_AREAS_CHANGED``, because the handlers of that signal
+    must not see Areas that have just been unloaded.
+    """
+    if hasattr(config_entry, "runtime_data"):
+        object.__delattr__(config_entry, "runtime_data")
+
+
+def _snapshot_of(stored: AdaptiveAreasRuntime) -> AdaptiveAreasRuntime:
     return AdaptiveAreasRuntime(
-        areas=dict(stored.get(DATA_AREAS) or {}),
-        tracked_listeners=list(stored.get(DATA_TRACKED_LISTENERS) or []),
-        legacy_area=stored.get(DATA_AREA_OBJECT),
+        areas=dict(stored.areas),
+        tracked_listeners=list(stored.tracked_listeners),
+        legacy_area=stored.legacy_area,
     )
 
 
