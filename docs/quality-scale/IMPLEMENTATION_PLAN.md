@@ -17,7 +17,7 @@ version change or stored-data migration without a proven need.
 | C4 | Unload/reload/availability review and tests | `config-entry-unloading`, `entity-unavailable` | planned |
 | C5 | Exception translations | `action-exceptions`, `exception-translations` | planned |
 | D | Diagnostics, repairs, icon translations, entity metadata, user documentation | gold rules | planned |
-| E | mypy without `ignore_errors`: measure first, then module by module | `strict-typing` | whole integration checked (`check_untyped_defs`, CI job `Type checks (mypy)`); next: the `--strict` options one at a time (520 errors in 46 modules) |
+| E | mypy without `ignore_errors`, then `--strict` | `strict-typing` | done: `strict = true` on the whole integration, CI job `Type checks (mypy)`; the core `.strict-typing` listing is not available to a custom integration (PARTIAL) |
 
 Open follow-ups from the Bronze verification (F4 to F10) are listed in VERIFICATION.md. None is started.
 

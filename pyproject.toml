@@ -145,10 +145,11 @@ namespace_packages = true
 explicit_package_bases = true
 follow_imports = "silent"
 ignore_missing_imports = true
-check_untyped_defs = true
+# `strict` is the binding check (Home Assistant rule `strict-typing`): it enables
+# check_untyped_defs, disallow_untyped_defs/calls, disallow_any_generics, warn_return_any,
+# no_implicit_reexport, warn_unused_ignores, warn_redundant_casts and the rest of `mypy --strict`.
+strict = true
 warn_incomplete_stub = true
-warn_redundant_casts = true
-warn_unused_ignores = true
 warn_unused_configs = true
 
 # The only exception, and it concerns a library, not our code: Home Assistant 2026.10 replaces
