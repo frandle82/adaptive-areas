@@ -1,6 +1,6 @@
 # Runtime data backend migration: implementation design (step 3)
 
-Status: design only. No production code changes. Basis: `main` at `b49836c` (typed accessors and
+Status: implemented in the step 3 PR (`refactor(runtime): migrate entry state to ConfigEntry.runtime_data`); the document stays the binding reference. Basis (when written): `main` at `b49836c` (typed accessors and
 test helpers are merged; `runtime-data` is still FAIL). The strategic decision is in
 `RUNTIME_DATA_ARCHITECTURE_REVIEW.md` (variant A); this document makes step 3 implementable
 without a new fundamental discussion.
@@ -71,7 +71,7 @@ without calling `async_unload_entry` (`config_entries.py:1113-1116`). The setup 
 `tracked_listeners` (an empty list from the start, appended to as each listener is registered; there is no second assignment at
 `:739`). Rollback must act on the live `entry.runtime_data` object, not on an accessor snapshot (`get_runtime` returns copies).
 One function owns cleanup: `_async_rollback_setup`, extended so that it also covers the range before the platform forward
-(`platforms=[]` means "no platform forward was attempted").
+(`platforms=None` means "no platform forward was attempted"; an empty list means a forward without platforms).
 
 **Order (reverse of acquisition), every step runs even if an earlier one failed:**
 1. platforms (`async_unload_platforms`, only when a forward was attempted),
@@ -153,7 +153,7 @@ of raising; a loaded entry's flow is unchanged (existing tests); the GlobalEntry
 2. A failed setup leaves nothing behind: no runtime, no listener, no registry entry created by cleanup.
 3. A failed unload keeps Areas, listeners and entities readable and usable. A second unload of a `FAILED_UNLOAD` entry is refused by Home Assistant (`config_entries.py:164,1110-1111`) and never reaches `async_unload_entry`; only a restart recovers it.
 4. `SIGNAL_AREAS_CHANGED` listeners never read the Areas of the entry that has just been unloaded.
-5. Iteration order (decision B in section 3b). Today it is the order in which each entry reached the early assignment (`:664`; the second assignment keeps the position; a reloaded entry moves to the end). It becomes the registry order of the entries. Reviewed consumers: the Meta presence sensor attribute `areas` (`binary_sensor/presence.py:1238`, built from `get_child_areas()`, `base/adaptive.py:784`) changes its order across legacy entries (a single GlobalEntry is unaffected); `dashboard.py:1170` and `meta_summary.py:27` sort; the media player order (`media_player/__init__.py:121`) only reaches a debug log; services and environment consumers aggregate. Decided: sort `get_child_areas()` by Area id, see section 3b.
+5. Iteration order (decision B in section 3b). Also `get_active_areas()` of a Meta Area lists its children in the same sorted order. Today it is the order in which each entry reached the early assignment (`:664`; the second assignment keeps the position; a reloaded entry moves to the end). It becomes the registry order of the entries. Reviewed consumers: the Meta presence sensor attribute `areas` (`binary_sensor/presence.py:1238`, built from `get_child_areas()`, `base/adaptive.py:784`) changes its order across legacy entries (a single GlobalEntry is unaffected); `dashboard.py:1170` and `meta_summary.py:27` sort; the media player order (`media_player/__init__.py:121`) only reaches a debug log; services and environment consumers aggregate. Decided: sort `get_child_areas()` by Area id, see section 3b.
 6. Services resolve Areas at call time and keep raising `area_not_loaded` for entries that exist but are not `LOADED`.
 7. No change to `entry.data`, `entry.options`, unique IDs or device identifiers.
 
@@ -305,3 +305,15 @@ The reviewer ran no Graphify commands (the brief carried none); all verdicts com
 | FCFS and reload carry after a failed setup | open, leaning refuted (claim released at `light.py:924-926`, carry and mark dropped after the lock, `:188-221`) | T35 |
 
 Remaining objections (open, not blocking the design): whether `assign_area_slugs` writes before P1 is not verified; the `ALL` category path of FCFS and `_async_drop_occupancy` in `presence.py` were not verified; the Repair evaluation task is untracked (known gap, pinned by T35); Home Assistant 2026.8 was not checked.
+
+## 13. Review of the implementation (agent `architecture-reviewer`, step 3 PR)
+
+Verdict: the implementation meets the design; no resource leak, double cleanup, hidden original error or exposure of unloaded Areas in the normal paths.
+
+| Finding | Handling |
+| --- | --- |
+| L1: a cancellation inside a cleanup step skipped the remaining steps | fixed: `_run` remembers the first `BaseException`, finishes every step, clears the runtime, sends the signal and re-raises it last; test `test_cancellation_inside_the_rollback_does_not_skip_the_other_steps` |
+| L2: removing an entry in `FAILED_UNLOAD` (Home Assistant removes it without unloading) drops its Areas from the iterators without a signal; before, they stayed in `hass.data` until a restart | accepted and recorded; pinned by `test_removing_an_entry_in_failed_unload_drops_its_areas_without_a_signal` |
+| `get_active_areas()` order also follows the sorted child order | recorded in section 4 point 5; `test_active_areas_of_a_meta_area_are_stable_across_setup_orders` |
+| P7 for a container entry | `test_final_step_failure_of_a_container_entry_is_rolled_back` |
+| Pre-existing: after a partial forward, unloading a platform that never loaded may raise inside Home Assistant; the rollback notes the error and continues | unchanged, noted |
