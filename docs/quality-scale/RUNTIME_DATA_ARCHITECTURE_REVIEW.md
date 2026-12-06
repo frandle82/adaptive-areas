@@ -119,7 +119,7 @@ Iterator choice inside A: `async_loaded_entries` is wrong. It would hide the ent
    route `repairs.py:278` and `config_flow.py:709,757` through them.
 2. **Tests stop indexing `MODULE_DATA` directly (M, mechanical). Done: `tests/runtime_helpers.py`, see `docs/TESTING.md`.** Test helper `runtime_area(hass, entry)`; replace the
    89 non-import lines, and the 7 writes with a fake-entry helper. No production change.
-3. **Switch the backend to `runtime_data` (M, highest risk, about 60 production lines).** Set at `:664`, mutate at
+3. **Switch the backend to `runtime_data` (M, highest risk, about 60 production lines).** Implementation design, test matrix T1-T17 and review: `RUNTIME_DATA_BACKEND_DESIGN.md`. Set at `:664`, mutate at
    `:739`, `del` instead of the pops at `:682` and `:458`; unload returns True when missing; drop the `setdefault`;
    helpers iterate `async_entries(DOMAIN)` with `getattr`. Keep `tracked_listeners` as a list; moving them to
    `async_on_unload` is not part of this rule.
