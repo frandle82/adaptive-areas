@@ -3,7 +3,7 @@
 from collections.abc import Collection
 import logging
 
-from homeassistant.components.fan.const import DOMAIN as FAN_DOMAIN
+from homeassistant.components.fan import DOMAIN as FAN_DOMAIN
 from homeassistant.components.sensor.const import DOMAIN as SENSOR_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
