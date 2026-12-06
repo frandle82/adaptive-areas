@@ -1,0 +1,95 @@
+# Quality Scale assessment
+
+Status of Adaptive Areas against the official Home Assistant Integration Quality Scale.
+This is a self-assessment. It is not an official tier and none is claimed.
+
+- Assessed commit: `ba3a355` (main, 1.7.0-rc.19), branch `quality/ha-integration-quality-scale`.
+- Rule source: `home-assistant/developers.home-assistant`, `docs/core/integration-quality-scale/` at upstream commit `50b5188989` (2026-10-16); 52 rules from `_includes/tiers.json`.
+- Statuses: PASS (proven by code or test), PARTIAL, FAIL, N/A (not technically applicable, reason given), UNVERIFIED (not yet checked against the rule text).
+- Phase A state: the first audit pass. Rules marked UNVERIFIED have evidence pointers only; each moves to another status in the phase that changes it.
+
+## Fulfilment per tier
+
+| Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
+|---|---|---|---|---|---|---|
+| Bronze | 2 | 2 | 3 | 5 | 8 | 20 |
+| Silver | 1 | 1 | 2 | 2 | 4 | 10 |
+| Gold | 0 | 6 | 3 | 3 | 9 | 21 |
+| Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
+
+**Proven level: none.** Bronze is not yet reached: `action-setup`, `runtime-data` and `config-flow-test-coverage` fail, and several rules are unverified. Silver also fails `test-coverage` (92 %, rule: over 95 %) and `parallel-updates`.
+
+## Rule matrix
+
+| Rule | Tier | Status | Evidence | Gap / Action | Priority |
+|---|---|---|---|---|---|
+| `action-setup` | Bronze | FAIL | services.py:68 `async_setup_services` is called from `async_setup_entry` (__init__.py:800); no `async_setup`, no `CONFIG_SCHEMA`. | Register actions in `async_setup` and add `cv.config_entry_only_config_schema`. Services must stay available without loaded entries and raise when no entry exists. | Hoch |
+| `appropriate-polling` | Bronze | PASS | No polling: `should_poll` is False (base/entities.py:94, switch/base.py:25); no `SCAN_INTERVAL`, no time-interval updates found by text search. `iot_class` is `calculated`. | - | - |
+| `brands` | Bronze | UNVERIFIED | `custom_components/adaptive_areas/brand/` holds icon.png, icon@2x.png, dark_icon.png, dark_icon@2x.png. | Check file sizes and formats against the rule; no logo.png present (optional). | Niedrig |
+| `common-modules` | Bronze | UNVERIFIED | Shared bases in `base/` and `helpers/`. No data coordinator (calculated integration, no external data). | Review whether base entity and event-subscription helpers meet the rule; document the coordinator exception. | Niedrig |
+| `config-flow-test-coverage` | Bronze | FAIL | `config_flow.py` coverage 82 % (79 statements missed, 37 partial branches) in the baseline run; the rule requires 100 % and tests of every path. | Add tests for all flow paths (aborts, errors, options steps) until config_flow.py is 100 %. | Hoch |
+| `config-flow` | Bronze | UNVERIFIED | Config flow exists (`config_flow: true`; unique IDs at config_flow.py:409, 455, 484, 581). `data_description` coverage in strings.json and the data/options split are not yet checked. | Verify `data_description` for every field and correct use of `data` vs. `options`. | Mittel |
+| `dependency-transparency` | Bronze | N/A | `manifest.json` `requirements` is empty. No PyPI package is used, so there is no library to publish or verify. | - | - |
+| `docs-actions` | Bronze | PARTIAL | `services.yaml` and docs/source/features exist for the Cleaning Tracker actions; completeness against the rule is not yet checked. Documentation URL in the manifest points to the GitHub wiki, not docs/source. | Check action documentation (fields, examples) and point `documentation` at the real docs. | Mittel |
+| `docs-triggers` | Bronze | N/A | The integration provides no device triggers. Revisit if the rule applies to custom triggers. | - | - |
+| `docs-conditions` | Bronze | N/A | The integration provides no device conditions. | - | - |
+| `docs-high-level-description` | Bronze | UNVERIFIED | docs/source/index.md, README.md. | Check against the rule text. | Niedrig |
+| `docs-installation-instructions` | Bronze | UNVERIFIED | README.md, docs/source. | Check for step-by-step HACS and manual instructions. | Niedrig |
+| `docs-removal-instructions` | Bronze | UNVERIFIED | Not located yet. | Search docs; add a removal page if missing. | Mittel |
+| `entity-event-setup` | Bronze | UNVERIFIED | 32 `async_added_to_hass` and 30 `async_on_remove` occurrences; one-to-one pairing per subscription is not proven. | Audit each subscription for matching cleanup. | Mittel |
+| `entity-unique-id` | Bronze | UNVERIFIED | Entities derive unique IDs in base/entities.py; `tests/test_entity_area_resolution.py` and lifecycle tests exist. | Verify every platform entity sets a unique ID. | Mittel |
+| `has-entity-name` | Bronze | PARTIAL | `_attr_has_entity_name` is set in base/entities.py (only one file). Other entity classes must inherit it. | Confirm inheritance for every entity class; add a guard test over all registered entities. | Mittel |
+| `runtime-data` | Bronze | FAIL | No `runtime_data`; state lives in `hass.data[MODULE_DATA]` (__init__.py:654, 729, 810-870). | Evaluate migration with a typed `ConfigEntry` alias. Likely an architecture change (GlobalEntry lifecycle): decide before editing; separate task. | Hoch |
+| `test-before-configure` | Bronze | N/A | No connection to a device or service during configuration. | - | - |
+| `test-before-setup` | Bronze | N/A | No connection to a device or service; setup does not depend on an external endpoint. `ConfigEntryNotReady` is not needed. | - | - |
+| `unique-config-entry` | Bronze | PASS | `async_set_unique_id` plus `_abort_if_unique_id_configured` in config_flow.py:409-410, 455-456, 484-485, 581-582. | Add a test per path if missing. | Niedrig |
+| `action-exceptions` | Silver | PARTIAL | services.py:51 raises `ServiceValidationError`; websocket.py:101, 108 raise plain `HomeAssistantError` without translation. | Use `ServiceValidationError`/`HomeAssistantError` with `translation_domain` and `translation_key`. | Mittel |
+| `config-entry-unloading` | Silver | UNVERIFIED | `async_unload_entry` exists; lifecycle tests (test_global_entry_lifecycle, test_area_reload, test_light_lifecycle). | Verify listeners, timers and tasks are removed; add tests for unload and re-setup. | Hoch |
+| `docs-configuration-parameters` | Silver | UNVERIFIED | docs/source/features. | Check that every option is documented. | Mittel |
+| `docs-installation-parameters` | Silver | UNVERIFIED | docs/source. | Check that every setup field is documented. | Mittel |
+| `entity-unavailable` | Silver | UNVERIFIED | Needs a review of every entity for `unknown`/`unavailable` handling. | Review per entity class; tests exist for several modules. | Hoch |
+| `integration-owner` | Silver | PASS | `manifest.json` `codeowners: ["@frandle82"]`. | - | - |
+| `log-when-unavailable` | Silver | N/A | No external device or service whose availability changes. | Justify in VERIFICATION.md. | - |
+| `parallel-updates` | Silver | FAIL | No `PARALLEL_UPDATES` in any platform module. | Set `PARALLEL_UPDATES` per platform (0 for platforms without I/O, 1 for switch/light control if needed). | Hoch |
+| `reauthentication-flow` | Silver | N/A | No authentication. | - | - |
+| `test-coverage` | Silver | FAIL | Baseline 92 % statements plus branches (10009 statements, 610 missed; branch count 3474); rule requires over 95 %. 1583 tests passed. | Raise to over 95 % with behaviour tests (see IMPLEMENTATION_PLAN.md). | Kritisch |
+| `devices` | Gold | PARTIAL | `DeviceInfo` in base/entities.py:99; device model for Areas exists. | Verify every entity belongs to the right device and device info is complete. | Mittel |
+| `diagnostics` | Gold | PARTIAL | diagnostics.py exists (85 % coverage; missed lines 61-63, 78, 96, 100, 269-271, 296-300, 358-360). | Check redaction, cover error paths, test with incomplete setup. | Hoch |
+| `discovery-update-info` | Gold | N/A | No network device is discovered. | - | - |
+| `discovery` | Gold | N/A | No discoverable devices (virtual areas). | - | - |
+| `docs-data-update` | Gold | UNVERIFIED | docs/source/concepts. | Document how data is refreshed (event-driven). | Mittel |
+| `docs-examples` | Gold | UNVERIFIED | docs/source/how-to. | Check for automation examples. | Niedrig |
+| `docs-known-limitations` | Gold | UNVERIFIED | docs/DECISIONS.md and feature pages. | Add a user-facing limitations page if missing. | Mittel |
+| `docs-supported-devices` | Gold | N/A | No physical devices; supported source entity domains documented in features. | Justify in VERIFICATION.md. | - |
+| `docs-supported-functions` | Gold | UNVERIFIED | docs/source/features. | Check completeness. | Niedrig |
+| `docs-troubleshooting` | Gold | UNVERIFIED | Not located. | Search docs; add a page if missing. | Mittel |
+| `docs-use-cases` | Gold | UNVERIFIED | docs/source/concepts. | Check against the rule. | Niedrig |
+| `dynamic-devices` | Gold | UNVERIFIED | Areas are created by users via config entries. | Check whether new Areas appear without reload and are tested. | Mittel |
+| `entity-category` | Gold | PARTIAL | `EntityCategory.CONFIG` is used on several switches (for example switch/__init__.py:150, 184). Diagnostic entities not yet reviewed. | Review each entity class. | Mittel |
+| `entity-device-class` | Gold | UNVERIFIED | `device_class` appears 261 times in the source. | Review each entity. | Niedrig |
+| `entity-disabled-by-default` | Gold | FAIL | No `entity_registry_enabled_default` found. | Review noisy or diagnostic entities; disable by default only where it will not change existing installs (stored registry state is kept). | Niedrig |
+| `entity-translations` | Gold | PARTIAL | `translation_key` used with strings.json `entity` (line 386); full coverage not proven. | Add a test comparing registered entities with translation keys. | Mittel |
+| `exception-translations` | Gold | FAIL | strings.json has no `exceptions` section. | Add translations for raised exceptions (services, websocket). | Mittel |
+| `icon-translations` | Gold | FAIL | No `icons.json`; icons set in code (base/entities.py:74, binary_sensor/presence.py:1053). | Move static icons to `icons.json`. Area-specific icons from the area registry stay dynamic. | Mittel |
+| `reconfiguration-flow` | Gold | UNVERIFIED | No `async_step_reconfigure` in config_flow.py. Configuration is done in the options flow and the dashboard. | Decide applicability; do not duplicate the dashboard. | Niedrig |
+| `repair-issues` | Gold | PARTIAL | repairs.py creates issues with `translation_key` (repairs.py:148, 679, 693, 748, 763); fix flows exist. | Check that every issue is actionable and has translations; no repairs for transient states. | Mittel |
+| `stale-devices` | Gold | PARTIAL | `_remove_orphaned_area_devices` (__init__.py:239) removes devices. | Verify against the rule and test device removal for deleted Areas. | Mittel |
+| `async-dependency` | Platinum | N/A | No external library (`requirements` empty). | - | - |
+| `inject-websession` | Platinum | N/A | No HTTP client used. | - | - |
+| `strict-typing` | Platinum | FAIL | mypy `ignore_errors = true` (pyproject.toml); not listed in `.strict-typing`; no typed `ConfigEntry`; no `py.typed` (not required for core). | Run mypy without `ignore_errors`, record the error count, fix module by module. Depends on runtime-data. | Mittel |
+
+## Main technical risks
+
+1. `runtime-data` migration touches the GlobalEntry lifecycle and `hass.data[MODULE_DATA]` in `__init__.py`; a wrong move breaks reload and legacy migration. Needs its own task and an architecture review before editing.
+2. `action-setup` moves service registration to `async_setup`; unload logic that removes services on the last entry (`async_unload_services`, __init__.py:869) must change with it.
+3. Coverage above 95 % needs behaviour tests in `config_flow.py` (82 %), `base/adaptive.py` (88 %), `binary_sensor/__init__.py`, `switch/media_player_control.py` (57 %), `diagnostics.py` (85 %), `helpers/sources.py` (82 %).
+4. `strict-typing` has an unknown error count because mypy ignores all errors.
+5. The beta test job fails at dependency resolution (documented in docs/TESTING.md); no beta compatibility is claimed.
+
+## Not applicable rules
+
+The integration is `calculated`: it connects to no device, network endpoint, account or library. N/A rules: `dependency-transparency`, `test-before-configure`, `test-before-setup`, `log-when-unavailable`, `reauthentication-flow`, `discovery`, `discovery-update-info`, `docs-supported-devices`, `docs-triggers`, `docs-conditions`, `async-dependency`, `inject-websession`. No artificial devices, discovery or authentication are added.
+
+## Remaining work
+
+See IMPLEMENTATION_PLAN.md.
