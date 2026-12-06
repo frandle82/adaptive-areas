@@ -1,5 +1,9 @@
 name: "Create Release"
 
+# Phase 2 of an agent-controlled release. It publishes only a commit that is already on `main`:
+# the squash merge of the release pull request prepared by "Prepare Release". It never commits,
+# never pushes to `main` and never moves or overwrites a tag. See CONTRIBUTING.md, "Releases".
+
 on:
   workflow_dispatch:
     inputs:
@@ -10,34 +14,72 @@ on:
       release_type:
         description: "Release state"
         required: true
-        default: draft
+        default: prerelease
         type: choice
         options:
           - draft
           - prerelease
           - release
+      expected_sha:
+        description: "Commit of main that was verified and approved (required unless verify_only)"
+        required: false
+        default: ""
+        type: string
       verify_only:
-        description: "Only run the full verification of this commit; create nothing"
+        description: "Only run the checks and the full verification; create nothing"
         required: false
         default: false
         type: boolean
 
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  # Is this exact commit the current tip of main, the merged release commit of this version, with
+  # no tag yet? Cheap and decisive, so it runs before the long verification.
+  guard:
+    name: "Check the commit to release"
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: "Checkout the commit"
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: "Check the release commit"
+        id: check
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          args=(--version "$VERSION" --release-type "$RELEASE_TYPE" --expect-sha "$EXPECTED_SHA")
+          if [ "$VERIFY_ONLY" != "true" ]; then
+            args+=(--require-expected)
+          fi
+          python3 scripts/release_guard.py check "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+
   # Gate: the full validation (stable suite with coverage >= 95 %, Ruff and Black via lint, HACS,
   # Hassfest, frontend harness, Graphify snapshot, docs) must pass on the commit that is released.
-  # It runs fresh on github.sha and reuses no earlier result. This only verifies; it does not
-  # release by itself. With verify_only the workflow stops after it.
+  # It runs fresh on github.sha and reuses no earlier result.
   verify:
     name: "Verify main before releasing"
-    if: github.ref == 'refs/heads/main'
+    needs: guard
     uses: ./.github/workflows/ci.yml
     # A called workflow can never use more than its caller grants: these are the maximum of the
     # jobs in ci.yml (tests/test_ci_workflows.py checks that).
@@ -50,12 +92,13 @@ jobs:
 
   release:
     name: "Create ${{ inputs.release_type }} ${{ inputs.version }}"
-    needs: verify
+    needs: [guard, verify]
     if: github.ref == 'refs/heads/main' && !inputs.verify_only
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      # The exact commit that "verify" tested, not whatever main is by now. If main moved in the
-      # meantime, pushing the version commit fails (not a fast-forward) and nothing is released.
+      # The exact commit that "verify" tested. Nothing is committed here.
       - name: "Checkout the verified commit"
         uses: actions/checkout@v7
         with:
@@ -66,6 +109,17 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+
+      # Checked again right before publishing: main may have moved during the verification.
+      - name: "Check the release commit again"
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 scripts/release_guard.py check \
+            --version "$VERSION" --release-type "$RELEASE_TYPE" \
+            --expect-sha "$EXPECTED_SHA" --require-expected
 
       - name: "Check release does not already exist"
         env:
@@ -79,26 +133,6 @@ jobs:
             fi
           fi
 
-      - name: "Update integration version"
-        id: version
-        env:
-          RELEASE_TYPE: ${{ inputs.release_type }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          python3 scripts/set_version.py "$VERSION" --release-type "$RELEASE_TYPE"
-
-          if ! git diff --quiet -- custom_components/adaptive_areas/manifest.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add custom_components/adaptive_areas/manifest.json
-            git commit -m "chore(release): $VERSION"
-          fi
-          # main is protected (pull requests only), so the version commit goes to its own release
-          # branch, based on the verified commit. The release and its tag point to that commit.
-          git push origin "HEAD:refs/heads/release/$VERSION"
-
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: "Create or publish release"
         id: release
         uses: release-drafter/release-drafter@v7
@@ -107,24 +141,40 @@ jobs:
           name: ${{ inputs.version }}
           tag: ${{ inputs.version }}
           version: ${{ inputs.version }}
-          commitish: ${{ steps.version.outputs.sha }}
+          commitish: ${{ github.sha }}
           publish: ${{ inputs.release_type != 'draft' }}
           prerelease: ${{ inputs.release_type == 'prerelease' }}
           latest: ${{ inputs.release_type == 'release' }}
 
-      # A draft keeps its branch (the tag is created when it is published); a published release
-      # has its tag, so the branch is removed.
-      - name: "Remove the release branch"
+      # A published release has its tag; it must point to the verified commit. A draft has none yet.
+      - name: "Check the tag"
+        id: tag
         if: ${{ inputs.release_type != 'draft' }}
         env:
           VERSION: ${{ inputs.version }}
-        run: git push origin --delete "release/$VERSION"
+        run: |
+          set -o pipefail
+          python3 scripts/release_guard.py tag-check --version "$VERSION" --sha "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
+      # The release branch is merged and no longer needed (the repository may have removed it).
+      - name: "Remove the merged release branch"
+        if: ${{ inputs.release_type != 'draft' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$(git ls-remote --heads origin "release/$VERSION")" ]; then
+            git push origin --delete "release/$VERSION"
+          fi
 
       - name: "Write summary"
         env:
           RELEASE_TYPE: ${{ inputs.release_type }}
           RELEASE_URL: ${{ steps.release.outputs.html_url }}
+          TAG_SHA: ${{ steps.tag.outputs.tag_sha }}
           VERSION: ${{ inputs.version }}
         run: |
-          echo "## $VERSION" >> "$GITHUB_STEP_SUMMARY"
-          echo "Created **$RELEASE_TYPE**: $RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## $VERSION"
+            echo "Created **$RELEASE_TYPE**: $RELEASE_URL"
+            echo "Commit \`$GITHUB_SHA\`, tag \`${TAG_SHA:-none (draft)}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

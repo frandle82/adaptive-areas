@@ -122,21 +122,75 @@ def test_beta_is_separate_and_never_hides_failures() -> None:
 
 
 def test_release_is_gated_by_the_full_validation_and_never_automatic() -> None:
-    """The release job needs the verification and stays a manual workflow."""
+    """Publishing is manual, checks the commit, verifies it fresh and never commits."""
     data = load("release.yml")
     assert set(data["triggers"]) == {"workflow_dispatch"}
+    inputs = data["triggers"]["workflow_dispatch"]["inputs"]
+    assert {"version", "release_type", "expected_sha", "verify_only"} <= set(inputs)
     assert data["jobs"]["verify"]["uses"] == "./.github/workflows/ci.yml"
-    assert data["jobs"]["release"]["needs"] == "verify"
-    assert "verify_only" in data["triggers"]["workflow_dispatch"]["inputs"]
+    assert data["jobs"]["verify"]["needs"] == "guard"
+    assert data["jobs"]["release"]["needs"] == ["guard", "verify"]
     assert "inputs.verify_only" in data["jobs"]["release"]["if"]
+    assert data["jobs"]["release"]["permissions"] == {"contents": "write"}
+    assert data["permissions"] == {"contents": "read"}
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert (
         "ref: ${{ github.sha }}" in text
-    ), "release the commit that was verified, not a moving main"
+    ), "release the verified commit, not a moving main"
     assert "ref: main" not in text
+    assert "release_guard.py check" in text and "--require-expected" in text
     assert (
-        "HEAD:refs/heads/release/" in text and "HEAD:main" not in text
-    ), "main is protected"
+        "release_guard.py tag-check" in text
+    ), "the tag must point to the released commit"
+    for forbidden in (
+        "git commit",
+        "git push origin HEAD",
+        "set_version",
+        "--force",
+        "-f origin",
+    ):
+        assert forbidden not in text, f"the release workflow must not use {forbidden}"
+
+
+def test_prepare_workflow_only_creates_the_release_branch() -> None:
+    """Preparing never publishes: no tag, no release, no push to main."""
+    data = load("release-prepare.yml")
+    assert set(data["triggers"]) == {"workflow_dispatch"}
+    assert set(data["triggers"]["workflow_dispatch"]["inputs"]) == {
+        "version",
+        "release_type",
+    }
+    assert data["permissions"] == {"contents": "write"}
+    text = (ROOT / ".github" / "workflows" / "release-prepare.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "release_guard.py prepare" in text and "--push" in text
+    for forbidden in (
+        "release-drafter",
+        "gh release",
+        "git tag",
+        "HEAD:main",
+        "--force",
+        "pull_request",
+    ):
+        assert forbidden not in text, f"the prepare workflow must not use {forbidden}"
+
+
+def test_pipes_into_the_output_file_keep_the_exit_code() -> None:
+    """A failing guard must fail its step, also when its output is piped to tee."""
+    for name in ("release.yml", "release-prepare.yml"):
+        for line_number, line in enumerate(
+            (ROOT / ".github" / "workflows" / name)
+            .read_text(encoding="utf-8")
+            .splitlines()
+        ):
+            if "| tee" in line:
+                text = (ROOT / ".github" / "workflows" / name).read_text(
+                    encoding="utf-8"
+                )
+                assert (
+                    "set -o pipefail" in text
+                ), f"{name}:{line_number + 1} pipes without pipefail"
 
 
 def test_old_duplicate_workflows_are_gone() -> None:

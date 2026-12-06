@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Guards for the agent-controlled release process (prepare, check, tag-check).
+
+Releases are made in two phases that never skip the protected `main`:
+
+1. `prepare` creates the branch `release/<version>` with one commit that only changes the
+   manifest version. A pull request (opened by the agent) integrates it into `main` through the
+   normal checks and a squash merge. Nothing is published.
+2. `check` runs before and inside the publish workflow. It proves that the commit to release is
+   the current tip of `main`, carries exactly the requested version, is the squash merge of the
+   release pull request, and that neither a tag nor a published release exists. `tag-check`
+   proves afterwards that the tag points to that commit.
+
+Every function only reads or, for `prepare`, creates one new branch. Nothing is overwritten,
+forced or deleted. Problems are printed one per line and make the exit code 1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import set_version  # noqa: E402 (needs the path line above)
+
+MANIFEST = "custom_components/adaptive_areas/manifest.json"
+CHANGELOG = "CHANGELOG.md"
+BRANCH = "refs/heads/main"
+
+
+def git(*args: str, check: bool = True) -> str:
+    """Return the output of one git command."""
+    return subprocess.run(["git", *args], check=check, capture_output=True, text=True).stdout.strip()
+
+
+def remote_ref(remote: str, ref: str) -> str:
+    """Return the commit a ref has on the remote, or an empty string."""
+    peeled = git("ls-remote", remote, f"{ref}^{{}}", check=False)
+    plain = git("ls-remote", remote, ref, check=False)
+    line = (peeled or plain).splitlines()
+    return line[0].split()[0] if line else ""
+
+
+def manifest_version(commit: str = "HEAD") -> str:
+    """Return the manifest version of a commit."""
+    return json.loads(git("show", f"{commit}:{MANIFEST}"))["version"]
+
+
+def prepare(version: str, release_type: str, remote: str, push: bool) -> list[str]:
+    """Create the release branch with the version commit; return the problems."""
+    problems = []
+    invalid = set_version.validate(version, release_type)
+    if invalid:
+        return [invalid]
+    if git("status", "--porcelain"):
+        problems.append("the working tree is not clean")
+    head = git("rev-parse", "HEAD")
+    tip = remote_ref(remote, BRANCH)
+    if head != tip:
+        problems.append(f"HEAD {head[:7]} is not the tip of {remote}/main ({tip[:7] or 'unknown'})")
+    if manifest_version() == version:
+        problems.append(f"the manifest on main already has version {version}")
+    if remote_ref(remote, f"refs/tags/{version}") or git("tag", "--list", version):
+        problems.append(f"the tag {version} already exists")
+    if remote_ref(remote, f"refs/heads/release/{version}"):
+        problems.append(f"the branch release/{version} already exists")
+    if problems:
+        return problems
+
+    set_version.MANIFEST_PATH = Path(MANIFEST)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("set_version.py")), version, "--release-type", release_type], check=True)
+    if not git("status", "--porcelain", "--", MANIFEST):
+        return ["setting the version changed nothing"]
+    git("add", MANIFEST)
+    git("commit", "-q", "-m", f"chore(release): {version}")
+    if push:
+        # A new ref only: the push fails if the branch appeared in the meantime.
+        git("push", remote, f"HEAD:refs/heads/release/{version}")
+    print(f"branch=release/{version}")
+    print(f"commit={git('rev-parse', 'HEAD')}")
+    return []
+
+
+def check(version: str, release_type: str, remote: str, expect_sha: str, require_expected: bool) -> list[str]:
+    """Prove that HEAD may be released as this version; return the problems."""
+    invalid = set_version.validate(version, release_type)
+    if invalid:
+        return [invalid]
+    problems = []
+    head = git("rev-parse", "HEAD")
+    tip = remote_ref(remote, BRANCH)
+    if head != tip:
+        problems.append(f"HEAD {head[:7]} is not the tip of main ({tip[:7] or 'unknown'}): main moved or this is not main")
+    if require_expected and not expect_sha:
+        problems.append("the commit to release (expected_sha) was not given")
+    if expect_sha and head != expect_sha:
+        problems.append(f"HEAD {head[:7]} is not the verified commit {expect_sha[:7]}")
+    if manifest_version() != version:
+        problems.append(f"the manifest has version {manifest_version()}, not {version}")
+    subject = git("log", "-1", "--format=%s")
+    if not re.fullmatch(rf"chore\(release\): {re.escape(version)}( \(#\d+\))?", subject):
+        problems.append(f"the commit is not the release commit 'chore(release): {version}' ({subject!r})")
+    if MANIFEST not in git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines():
+        problems.append("the release commit does not change the manifest")
+    if not re.search(rf"^## {re.escape(version)}( |$)", Path(CHANGELOG).read_text(encoding="utf-8"), re.M):
+        problems.append(f"{CHANGELOG} has no section for {version}")
+    if remote_ref(remote, f"refs/tags/{version}") or git("tag", "--list", version):
+        problems.append(f"the tag {version} already exists")
+    if not problems:
+        print(f"sha={head}")
+        print(f"tree={git('rev-parse', 'HEAD^{tree}')}")
+        print(f"manifest_version={version}")
+    return problems
+
+
+def tag_check(version: str, remote: str, sha: str) -> list[str]:
+    """Prove that the tag points to the released commit."""
+    target = remote_ref(remote, f"refs/tags/{version}")
+    if not target:
+        return [f"the tag {version} does not exist on {remote}"]
+    if target != sha:
+        return [f"the tag {version} points to {target[:7]}, not to the released commit {sha[:7]}"]
+    print(f"tag_sha={target}")
+    return []
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one guard; print the problems and fail if there are any."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("prepare", "check", "tag-check"):
+        command = sub.add_parser(name)
+        command.add_argument("--version", required=True)
+        command.add_argument("--remote", default="origin")
+        if name != "tag-check":
+            command.add_argument("--release-type", choices=("draft", "prerelease", "release"), default="draft")
+    sub.choices["prepare"].add_argument("--push", action="store_true")
+    sub.choices["check"].add_argument("--expect-sha", default="")
+    sub.choices["check"].add_argument("--require-expected", action="store_true")
+    sub.choices["tag-check"].add_argument("--sha", required=True)
+    args = parser.parse_args(argv)
+
+    if args.command == "prepare":
+        problems = prepare(args.version, args.release_type, args.remote, args.push)
+    elif args.command == "check":
+        problems = check(args.version, args.release_type, args.remote, args.expect_sha, args.require_expected)
+    else:
+        problems = tag_check(args.version, args.remote, args.sha)
+    for problem in problems:
+        print(f"PROBLEM: {problem}")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
