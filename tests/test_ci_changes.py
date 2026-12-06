@@ -166,17 +166,9 @@ def test_integration_change_requires_the_graphify_snapshot_check() -> None:
     assert decide(CC + "translations/en.json")["graphify"] is True
 
 
-def test_release_commit_with_only_the_manifest_version_is_not_retested() -> None:
-    """The release workflow verified the same state before bumping the version."""
-    result = decide(CC + "manifest.json", subject="chore(release): 1.7.0")
-    assert result["release_bump"] is True and result["integration"] is False
-    assert decide(CC + "manifest.json", subject="fix: x")["integration"] is True
-    assert (
-        decide(CC + "manifest.json", CC + "const.py", subject="chore(release): 1.7.0")[
-            "integration"
-        ]
-        is True
-    )
+def test_manifest_only_change_has_no_exemption() -> None:
+    """A version bump is product code: it needs the suite like any other change."""
+    assert decide(CC + "manifest.json")["suite"] is True
 
 
 def test_full_request_requires_everything_but_the_bookkeeping_flags() -> None:
@@ -187,7 +179,6 @@ def test_full_request_requires_everything_but_the_bookkeeping_flags() -> None:
         and result["docs"] is True
         and result["graphify"] is True
     )
-    assert result["release_bump"] is False
 
 
 def test_empty_change_requires_no_extra_check() -> None:

@@ -47,7 +47,6 @@ jobs:
       tools: ${{ steps.decide.outputs.tools }}
       tests_standalone: ${{ steps.decide.outputs.tests_standalone }}
       tests_ha: ${{ steps.decide.outputs.tests_ha }}
-      release_bump: ${{ steps.decide.outputs.release_bump }}
       full: ${{ steps.decide.outputs.full }}
     steps:
       - name: "Checkout the repository"

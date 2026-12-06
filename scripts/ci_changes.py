@@ -27,7 +27,6 @@ import sys
 
 INTEGRATION = "custom_components/"
 INTEGRATION_FRONTEND = "/frontend/"
-MANIFEST = "custom_components/adaptive_areas/manifest.json"
 
 GRAPHIFY_PATHS = (
     "graphify-out/",
@@ -66,7 +65,6 @@ FLAGS = (
     "tools",  # developer tools and their tests
     "tests_standalone",  # changed test files that need no Home Assistant
     "tests_ha",  # changed test files that need the harness (run only those files)
-    "release_bump",  # nothing but the manifest version of a release commit
 )
 
 
@@ -122,7 +120,6 @@ def classify(
     files: list[str],
     *,
     full: bool = False,
-    subject: str = "",
     read=lambda path: Path(path).read_text(encoding="utf-8"),
     central: set[str] | None = None,
 ) -> dict[str, object]:
@@ -137,16 +134,11 @@ def classify(
     if full:
         for name in FLAGS:
             if isinstance(result[name], bool):
-                result[name] = name != "release_bump"
+                result[name] = True
         result["full"] = True
         result["reasons"] = ["full run requested"]
         return result
     result["full"] = False
-
-    if files == [MANIFEST] and subject.startswith("chore(release):"):
-        # The release workflow verified the same state before it bumps the version.
-        result["release_bump"] = True
-        return result
 
     reasons: list[str] = result["reasons"]  # type: ignore[assignment]
     for path in files:
