@@ -1,52 +1,54 @@
 ---
-description: Check release readiness for Adaptive Areas (version, changelog, tests, CI, approvals). Prepares and reports; never releases without explicit approval.
+description: Phase 1 of an agent-controlled release - prepare a version (branch, pull request, checks, verification) and deliver the approval report. Never publishes.
 ---
 
-# Prepare release
+# Prepare release (phase 1)
 
-Rules: `CONTRIBUTING.md` ("Releases") and `AGENTS.md`. This command **inspects and reports**.
+Rules: `CONTRIBUTING.md` ("Releases") and `AGENTS.md`. Argument: the version, for example
+`1.7.0-rc.20`. Without a version, propose the next release candidate and stop.
 
-**Approval boundary:** without an explicit order from the maintainer to publish this release, do not
-commit, push, open or merge a pull request, tag, change the version, or run the "Create Release"
-workflow. Invoking this command is not such an order.
+**Approval boundary:** a preparation order never authorises publication. Do not create a tag or a
+release, do not run `release.yml` without `verify_only`, never bypass the branch protection, never
+disable a required check, never merge an untested change, never force-push. Merge the release pull
+request only if the order explicitly includes the merge ("... und merge den PR"); otherwise leave
+it open and stop after the report.
 
 ## 1. Preconditions
 
-- `git status --short --branch`, `git worktree list`: correct branch and worktree, no unrelated
-  changes. Stop and report a deviation.
-- `main` is contained in the branch, or the missing merge is reported.
-- The previous pre-release has passed its practical acceptance, or the open points were explicitly
-  taken over.
 - `gh repo view --json nameWithOwner -q .nameWithOwner` prints `frandle82/adaptive-areas`.
+- `git status --short --branch`, `git worktree list`, `git fetch origin`; local `main` equals
+  `origin/main`, no unrelated changes. Stop and report a deviation.
+- Version check: `python3 scripts/set_version.py` rules (SemVer without `v`, suffix = pre-release),
+  not equal to the manifest version, no tag (`git tag --list`, `git ls-remote --tags origin`), no
+  release (`gh release list`), no branch `release/<version>`, no open release pull request.
+- The previous pre-release has passed its acceptance, or the open points were explicitly taken over.
 
-## 2. Version
+## 2. Release branch and pull request
 
-- Current version: `custom_components/adaptive_areas/manifest.json`; minimum Home Assistant:
-  `hacs.json`.
-- Compare with existing tags and releases (`git tag --sort=-creatordate`, `gh release list`).
-- The proposed next version is the next release candidate. The version is set by the "Create
-  Release" workflow (`scripts/set_version.py`), not by hand.
+1. Run the workflow from `main`:
+   `gh workflow run release-prepare.yml --ref main -f version=<v> -f release_type=<prerelease|release>`;
+   wait for it (`gh run watch`). It pushes `release/<v>` with the manifest commit and nothing else.
+2. In a worktree on that branch add the `CHANGELOG.md` entry (`## <v> - <date>`, English, changes,
+   migration, known limits) and any documentation the release needs. Nothing else changes.
+   Commit with `scripts/commit "docs(changelog): ..."`. Push normally (no force).
+3. Open the pull request with `gh pr create` (title `chore(release): <v>`, body ending with the
+   Claude Code line). The agent opens it, not the workflow, so the required checks start.
+4. Wait for the required checks `CI result` and `Validate commits and PR title`. A failing check
+   blocks the release; report it.
+5. Only if the order includes the merge: `gh pr merge --squash` with the title `chore(release): <v>`
+   (the guard needs this subject), then check the push run on `main`, and remove the merged branch
+   and worktree after a merge-status check.
 
-## 3. Changelog
+## 3. Verification without publication
 
-- `CHANGELOG.md` has an entry for this version, in English, including migration and known limits.
-- Documentation and README match the change.
+After the merge, run
+`gh workflow run release.yml --ref main -f version=<v> -f release_type=<t> -f verify_only=true`
+and wait. It checks the commit (tip of `main`, version, release commit, changelog, no tag) and runs
+the complete CI fresh. It creates nothing.
 
-## 4. Tests
+## 4. Approval report
 
-Required, with results (see the `quality-assurance` skill):
-
-- `scripts/test stable`, `scripts/lint`;
-- `node tests/frontend/run.mjs`, `node tests/frontend/cold-start.mjs`;
-- required CI checks on the pull request head. A beta job failure is reported as it is; an
-  exception needs its own approval for this release.
-
-## 5. Report
-
-Version proposal, branch and commit, check results (run and skipped), CI state, changelog state,
-known limits, open decisions, and the exact next actions that need approval. Then stop.
-
-## After an explicit publish order
-
-Follow `CONTRIBUTING.md` ("Releases"). Report version, release commit, CI result, release URL and
-known limits. A stable release always needs its own approval.
+Version; current `main` commit; manifest version; release PR and merge SHA; stable integration test
+result; coverage; HACS and Hassfest; Graphify consistency (`python3 scripts/graphify_snapshot.py --check`);
+open relevant errors; release notes; verdict "ready for approval" or the blocking points. Then stop
+and wait for the order "Veröffentliche Version <v>." (`/publish-release`).

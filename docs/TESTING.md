@@ -92,7 +92,9 @@ A status alone is never trusted, because anybody with write access can create on
 
 ### Releases
 
-`release.yml` first runs the complete `ci.yml` on the commit it was started on (`verify`): full stable suite, coverage, Lint (Ruff and Black), HACS, Hassfest, frontend harness, Graphify snapshot and docs check. Nothing from an earlier run is reused, and the release checks out that same commit, so a moved `main` cannot be released with the result of another state. With `verify_only` the workflow stops after the verification and creates nothing.
+Preparation and publication are separate workflows (`CONTRIBUTING.md`, "Releases"). `scripts/release_guard.py` holds their checks; `tests/test_release_guard.py` tests them offline against temporary repositories and a bare remote, so no real tag or release is needed. A new workflow file can only be started after it exists on `main`; the first real runs of `release-prepare.yml` and of the guard step of `release.yml` therefore follow the merge, and `verify_only` is the safe first run.
+
+`release.yml` first runs the guard (tip of `main`, version, release commit, changelog, no tag) and then the complete `ci.yml` on the commit it was started on (`verify`): full stable suite, coverage, Lint (Ruff and Black), HACS, Hassfest, frontend harness, Graphify snapshot and docs check. Nothing from an earlier run is reused, and the release checks out that same commit, so a moved `main` cannot be released with the result of another state. With `verify_only` the workflow stops after the verification and creates nothing.
 
 ### Known limits
 

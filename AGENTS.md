@@ -80,7 +80,7 @@ Check which of these functional areas a change touches. Behaviour is documented 
 ## Commits, tests and documentation
 
 - Commits follow Conventional Commits (`type(scope): description`) and are validated by `scripts/validate_commit.py` in CI. Write commit messages in English. Stage the files first and commit with `scripts/commit "type(scope): description"`. Do not use raw `git commit` for this repository. Details: `CONTRIBUTING.md`.
-- A pre-release or release requires a changelog entry in `CHANGELOG.md` and follows `CONTRIBUTING.md` ("Releases"). Without an explicit order, nothing is released.
+- A pre-release or release requires a changelog entry in `CHANGELOG.md` and follows `CONTRIBUTING.md` ("Releases"). Without an explicit order, nothing is released. A preparation order never authorises publication; tag and release need an explicit publish order for that version. Never bypass the branch protection, overwrite a tag or publish a commit that is not the verified tip of `main`.
 - New or changed domain logic (presence, states, meta areas, control) needs tests, especially for edge cases: timeouts, several sensor sources, doors and Wasp in a Box, missing data.
 - Run `pre-commit` (see `.pre-commit-config.yaml`) and the tox environments before a commit. Tests live in `tests/`.
 - Document new or changed features in `docs/source/` (concepts, features, how-to). Keep `CHANGELOG.md` and the README feature list consistent.

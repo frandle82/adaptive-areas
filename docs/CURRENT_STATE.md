@@ -405,3 +405,5 @@ Commit `76bd329` enthält die Änderungen. Der Pre-Release `1.7.0-rc.1` ist vorb
 - Policy-only: removed in Phase 2 (Variante B). Open architecture point: the context simplification (Phase 3).
 
 - Brightness classification (final decision): see `docs/DECISIONS.md`, section "Brightness classification (final)". No default limits exist; without configured limits the state is UNKNOWN.
+
+- Releases are agent-controlled in two phases (`CONTRIBUTING.md`, "Releases"): `release-prepare.yml` creates only `release/<version>`; `release.yml` publishes only a verified commit that is the tip of `main`, guarded by `scripts/release_guard.py`. The first real runs of both follow the merge of the PR that introduced them; no release was made by it.
