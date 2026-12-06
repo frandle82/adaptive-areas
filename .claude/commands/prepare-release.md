@@ -13,6 +13,12 @@ disable a required check, never merge an untested change, never force-push. Merg
 request only if the order explicitly includes the merge ("... und merge den PR"); otherwise leave
 it open and stop after the report.
 
+**Dry run:** for "Prüfe die Vorbereitung von Version X im Dry-Run." run only
+`gh workflow run release-prepare.yml --ref main -f version=<v> -f release_type=<t> -f dry_run=true`
+(or `python3 scripts/release_guard.py prepare --version <v> --release-type <t> --dry-run` in a clean
+checkout of `main`), report its output and stop. A dry run authorises neither the preparation nor
+the publication; do not continue with section 2.
+
 ## 1. Preconditions
 
 - `gh repo view --json nameWithOwner -q .nameWithOwner` prints `frandle82/adaptive-areas`.
@@ -25,7 +31,7 @@ it open and stop after the report.
 
 ## 2. Release branch and pull request
 
-1. Run the workflow from `main`:
+1. Optionally run the dry run first (above). Run the workflow from `main`:
    `gh workflow run release-prepare.yml --ref main -f version=<v> -f release_type=<prerelease|release>`;
    wait for it (`gh run watch`). It pushes `release/<v>` with the manifest commit and nothing else.
 2. In a worktree on that branch add the `CHANGELOG.md` entry (`## <v> - <date>`, English, changes,

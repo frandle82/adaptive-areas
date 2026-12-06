@@ -21,7 +21,7 @@ questions. Reading its `SKILL.md` as a file does not count.
 | Panel, dashboard texts and DTOs, visual checks | `dashboard` |
 | Tests, lint, review, CI failures | `quality-assurance` |
 
-Releases are agent-controlled in two phases: `/prepare-release <version>` (prepares and reports, never publishes) and `/publish-release <version>` (only after an explicit publish order). See `CONTRIBUTING.md`, "Releases".
+Releases are agent-controlled in two phases: `/prepare-release <version>` (prepares and reports, never publishes) and `/publish-release <version>` (only after an explicit publish order for that version); a dry run (`dry_run=true`) only reports and authorises nothing. See `CONTRIBUTING.md`, "Releases".
 
 CI: the full integration suite runs for changes inside `custom_components/`, central test infrastructure and test environment files; everything else gets targeted checks; see `docs/TESTING.md`, "CI". `main` is protected by a ruleset; do not bypass it. After a merge, remove the development branch, its local branch and its worktree (check the merge status first).
 
