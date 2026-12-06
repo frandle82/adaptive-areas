@@ -11,8 +11,8 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
-from custom_components.adaptive_areas.const import DATA_AREA_OBJECT, MODULE_DATA
 from custom_components.adaptive_areas.dashboard import _trace_entry
+from tests.runtime_helpers import runtime_area
 
 # Entity identifiers in any Home Assistant domain, e.g. "binary_sensor.kitchen".
 ENTITY_ID_PATTERN = re.compile(
@@ -50,7 +50,7 @@ async def _call(
 
 
 def _area(hass: HomeAssistant, entry):
-    return hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    return runtime_area(hass, entry)
 
 
 async def test_non_admin_overview_has_no_entity_identifiers(

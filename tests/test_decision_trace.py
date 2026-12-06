@@ -6,13 +6,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.adaptive_areas.const import DATA_AREA_OBJECT, MODULE_DATA
 
 from custom_components.adaptive_areas.helpers.decision_trace import (
     DEFAULT_TRACE_LENGTH,
     DecisionTrace,
     safe_record,
 )
+from tests.runtime_helpers import runtime_area
 
 
 def test_trace_is_bounded_and_oldest_first() -> None:
@@ -86,7 +86,7 @@ async def test_unload_clears_area_trace(
     hass: HomeAssistant, basic_config_entry: MockConfigEntry, _setup_integration_basic
 ) -> None:
     """The existing config-entry unload lifecycle discards trace history."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     area.trace_decision(
         feature="test",
         trigger="test",

@@ -50,10 +50,8 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_GLOBAL_ENTRY,
     CONF_WASP_IN_A_BOX_DELAY,
-    DATA_AREA_OBJECT,
     DOMAIN,
     GLOBAL_ENTRY_UNIQUE_ID,
-    MODULE_DATA,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveConfigEntryVersion,
 )
@@ -64,6 +62,7 @@ from custom_components.adaptive_areas.helpers.aggregate_catalog import (
 from custom_components.adaptive_areas.helpers.entity_identity import generated_ids
 from custom_components.adaptive_areas.sensor import discover_aggregate_source_groups
 
+from tests.runtime_helpers import runtime_area, runtime_area_by_id
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -106,7 +105,7 @@ def _binary(name: str, device_class: str) -> MockBinarySensor:
 
 
 def _area(hass: HomeAssistant, entry: MockConfigEntry):
-    return hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    return runtime_area(hass, entry)
 
 
 async def test_migration_keeps_every_former_default_aggregate(
@@ -586,11 +585,7 @@ async def test_meta_area_aggregates_only_child_aggregates(
             _aggregate_id(SENSOR_DOMAIN, "carbon_dioxide", "living_room"),
         }
         for meta in (MockAreaIds.FIRST_FLOOR, MockAreaIds.INTERIOR, MockAreaIds.GLOBAL):
-            area = next(
-                runtime[DATA_AREA_OBJECT]
-                for runtime in hass.data[MODULE_DATA].values()
-                if runtime[DATA_AREA_OBJECT].id == meta
-            )
+            area = runtime_area_by_id(hass, meta)
             groups = {
                 group.device_class: group.entity_ids
                 for group in discover_aggregate_source_groups(area)

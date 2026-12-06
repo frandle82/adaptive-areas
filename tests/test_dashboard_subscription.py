@@ -7,9 +7,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.adaptive_areas.const import DATA_AREA_OBJECT, MODULE_DATA
 from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
+from tests.runtime_helpers import runtime_area
 from tests.helpers import init_integration, shutdown_integration
 from tests.test_dashboard_permissions import ENTITY_ID_PATTERN
 
@@ -58,7 +58,7 @@ async def test_subscription_follows_added_and_removed_areas(
 
     await init_integration(hass, [basic_config_entry])
     assert {"areas_changed": True} in connection.events
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
 
     connection.events.clear()
     hass.states.async_set(_presence_entity(area), "on")
@@ -134,7 +134,7 @@ async def test_subscription_reads_the_role_for_every_event(
     """
     async_register_websocket_commands(hass)
     await init_integration(hass, [basic_config_entry])
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     connection = _Connection(is_admin=True)
     await _subscribe(hass, connection)
 

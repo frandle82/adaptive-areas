@@ -29,14 +29,13 @@ from custom_components.adaptive_areas.const import (
     CONF_KEEP_ONLY_ENTITIES,
     CONF_SECONDARY_STATES,
     CONF_SLEEP_ENTITY,
-    DATA_AREA_OBJECT,
     DOMAIN,
     EVENT_ADAPTIVE_AREAS_AREA,
-    MODULE_DATA,
     AdaptiveAreasEvents,
     AreaStates,
 )
 
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     assert_in_attribute,
@@ -181,7 +180,7 @@ async def test_area_primary_state_change(
     assert_state(motion_sensor, STATE_ON)
     assert_state(area_binary_sensor, STATE_ON)
     assert_in_attribute(area_binary_sensor, ATTR_STATES, AreaStates.OCCUPIED)
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     assert any(
         entry["feature"] == "presence"
         and entry["to"] == AreaStates.OCCUPIED
@@ -459,7 +458,7 @@ async def test_presence_explanation_timing_counts_and_events(
     await hass.async_block_till_done()
     assert len(activities) == 3
 
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     area.config[CONF_CLEAR_TIMEOUT] = 1
     hass.states.async_set(source_id, STATE_OFF)
     await hass.async_block_till_done()
@@ -528,7 +527,7 @@ async def test_extended_semantic_events(
     _setup_integration_basic,
 ) -> None:
     """Extended state start and end are exposed without an event entity."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     area.config.setdefault(CONF_SECONDARY_STATES, {})[CONF_EXTENDED_TIME] = 0
     events = []
     hass.bus.async_listen(EVENT_ADAPTIVE_AREAS_AREA, events.append)
