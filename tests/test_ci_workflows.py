@@ -62,9 +62,11 @@ def test_integration_suite_runs_only_for_integration_changes() -> None:
     """The full suite depends on the integration flag, never on the event alone."""
     jobs = load("ci.yml")["jobs"]
     condition = jobs["integration-tests"]["if"]
-    assert "needs.changes.outputs.integration == 'true'" in condition
-    for name in ("targeted-tests", "environment-check"):
-        assert "integration != 'true'" in jobs[name]["if"]
+    assert "outputs.suite == 'true'" in condition
+    assert "outputs.suite != 'true'" in jobs["targeted-tests"]["if"]
+    assert (
+        "environment-check" not in jobs
+    ), "dependency changes run the suite, not only a collection"
     for name in ("docs", "graphify", "frontend-tests", "hassfest", "hacs"):
         assert "needs.changes.outputs" in jobs[name]["if"]
 
@@ -80,6 +82,30 @@ def test_tested_tree_status_needs_the_write_permission_only_on_the_gate() -> Non
     assert writers == ["result"]
 
 
+def test_push_path_trusts_only_verified_evidence() -> None:
+    """The push job verifies the evidence with the script and reads, never writes."""
+    job = load("ci.yml")["jobs"]["tested-state"]
+    assert "push" in job["if"] and "outputs.suite" in job["if"]
+    assert (
+        job["permissions"].get("statuses") == "read"
+        and "write" not in job["permissions"].values()
+    )
+    assert "scripts/ci_tested_tree.py" in str(job["steps"])
+
+
+def test_the_recorded_status_links_to_its_run() -> None:
+    """The status carries the run URL that the verification follows."""
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "target_url" in text and "ci/tested-tree" in text
+
+
+def test_graphify_failure_explains_the_repair_and_ci_does_not_repair() -> None:
+    """A stale snapshot fails with instructions; nothing is regenerated or committed in CI."""
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "graphify_snapshot.py --check" in text and "CI never repairs it" in text
+    assert "git push" not in text and "git commit" not in text
+
+
 def test_beta_is_separate_and_never_hides_failures() -> None:
     """Beta compatibility runs on a schedule or by hand, not on pull requests, without continue-on-error."""
     path = ROOT / ".github" / "workflows" / "beta.yml"
@@ -87,7 +113,7 @@ def test_beta_is_separate_and_never_hides_failures() -> None:
     triggers = load("beta.yml")["triggers"]
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert "continue-on-error" not in text
-    assert "NOT TESTED" in text and "TEST FAILURE" in text
+    assert "NOT TESTED" in text and "TEST FAILURE" in text and "PASSED" in text
     assert "beta" not in (ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     ).lower().replace("beta.yml", "")
@@ -99,6 +125,13 @@ def test_release_is_gated_by_the_full_validation_and_never_automatic() -> None:
     assert set(data["triggers"]) == {"workflow_dispatch"}
     assert data["jobs"]["verify"]["uses"] == "./.github/workflows/ci.yml"
     assert data["jobs"]["release"]["needs"] == "verify"
+    assert "verify_only" in data["triggers"]["workflow_dispatch"]["inputs"]
+    assert "inputs.verify_only" in data["jobs"]["release"]["if"]
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert (
+        "ref: ${{ github.sha }}" in text
+    ), "release the commit that was verified, not a moving main"
+    assert "ref: main" not in text
 
 
 def test_old_duplicate_workflows_are_gone() -> None:

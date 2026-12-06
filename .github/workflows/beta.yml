@@ -59,7 +59,7 @@ jobs:
               echo "**NOT TESTED.** The dependencies could not be installed, so no test ran. This is an infrastructure incompatibility between the beta and the test harness, not a test result. Beta compatibility is not claimed."
               echo "::error title=Beta not tested::Installation failed (dependency conflict); 0 tests ran."
             elif [ "$TESTS" = "success" ]; then
-              echo "Tests passed against the beta."
+              echo "**PASSED.** The suite ran against the beta and all tests passed. This is one run on one date, not a compatibility promise."
             else
               echo "**TEST FAILURE.** The environment installed and the tests ran; at least one test failed."
               echo "::error title=Beta test failure::The suite ran and failed."

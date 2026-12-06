@@ -36,6 +36,7 @@ jobs:
     name: "Detect changes"
     runs-on: ubuntu-latest
     outputs:
+      suite: ${{ steps.decide.outputs.suite }}
       integration: ${{ steps.decide.outputs.integration }}
       frontend: ${{ steps.decide.outputs.frontend }}
       hacs: ${{ steps.decide.outputs.hacs }}
@@ -44,10 +45,8 @@ jobs:
       graphify: ${{ steps.decide.outputs.graphify }}
       workflows: ${{ steps.decide.outputs.workflows }}
       tools: ${{ steps.decide.outputs.tools }}
-      environment: ${{ steps.decide.outputs.environment }}
       tests_standalone: ${{ steps.decide.outputs.tests_standalone }}
       tests_ha: ${{ steps.decide.outputs.tests_ha }}
-      shared_test_helper: ${{ steps.decide.outputs.shared_test_helper }}
       release_bump: ${{ steps.decide.outputs.release_bump }}
       full: ${{ steps.decide.outputs.full }}
     steps:
@@ -75,22 +74,25 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # A push to main needs the full suite only when the integrated state was not already tested by
-  # the pull request: same tree as the merge commit that passed "CI result" there.
+  # A push to main needs the full suite unless the evidence proves that this exact tree was tested
+  # by its pull request. scripts/ci_tested_tree.py checks the evidence against the workflow run,
+  # its jobs and the check runs; a missing, stale or contradictory proof means "not tested".
   tested-state:
     name: "Check state tested by the pull request"
     needs: changes
-    if: github.event_name == 'push' && needs.changes.outputs.integration == 'true'
+    if: github.event_name == 'push' && needs.changes.outputs.suite == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
       statuses: read
+      actions: read
+      checks: read
     outputs:
       already_tested: ${{ steps.lookup.outputs.already_tested }}
     steps:
       - uses: actions/checkout@v7
-      - name: "Look for a tested identical tree"
+      - name: "Verify the evidence for this tree"
         id: lookup
         env:
           GH_TOKEN: ${{ github.token }}
@@ -98,14 +100,17 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           tree=$(git rev-parse "HEAD^{tree}")
-          tested=false
-          for head in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].head.sha'); do
-            found=$(gh api "repos/$REPO/commits/$head/statuses" \
-              --jq "[.[] | select(.context == \"ci/tested-tree\" and .state == \"success\" and .description == \"tree:$tree\")] | length")
-            if [ "${found:-0}" -gt 0 ]; then tested=true; fi
-          done
-          echo "already_tested=$tested" >> "$GITHUB_OUTPUT"
-          echo "Tree $tree: tested by a pull request = $tested" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci_tested_tree.py --repo "$REPO" --sha "$SHA" --tree "$tree" | tee evidence.txt
+          grep '^already_tested=' evidence.txt >> "$GITHUB_OUTPUT"
+          {
+            echo "### Tested-tree evidence"
+            echo
+            echo "Tree \`$tree\`"
+            echo
+            echo '```'
+            cat evidence.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   lint:
     name: "Lint"
@@ -127,7 +132,7 @@ jobs:
     needs: [changes, tested-state]
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success'
-      && needs.changes.outputs.integration == 'true'
+      && needs.changes.outputs.suite == 'true'
       && needs.tested-state.outputs.already_tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -153,7 +158,7 @@ jobs:
     name: "Targeted tests (changed test files)"
     needs: changes
     if: >-
-      ${{ needs.changes.outputs.integration != 'true' && needs.changes.outputs.tests_ha != '' }}
+      ${{ needs.changes.outputs.suite != 'true' && needs.changes.outputs.tests_ha != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -173,33 +178,6 @@ jobs:
           FILES: ${{ needs.changes.outputs.tests_ha }}
         run: |
           tox -e ha-stable -- -q $FILES
-          if [ "${{ needs.changes.outputs.shared_test_helper }}" = "true" ]; then
-            echo "::warning::A shared test helper changed. Only the changed test files ran; run the workflow manually for a full run."
-          fi
-
-  environment-check:
-    name: "Test environment check (install and collect)"
-    needs: changes
-    if: >-
-      ${{ needs.changes.outputs.integration != 'true' && needs.changes.outputs.environment == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: |
-            requirements-test.txt
-            tox.ini
-      - name: "Install tox"
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-test.txt
-      - name: "Resolve the environment and collect all tests (no test is run)"
-        run: |
-          tox -e ha-stable --notest
-          .tox/ha-stable/bin/pytest --collect-only -q | tail -3
 
   frontend-tests:
     name: "Frontend tests (browser harness)"
@@ -263,7 +241,11 @@ jobs:
         with:
           node-version: "24"
       - name: "Snapshot is consistent with graph.json, graph.html and the sources"
-        run: python3 scripts/graphify_snapshot.py --check
+        run: |
+          python3 scripts/graphify_snapshot.py --check || {
+            echo "::error title=Graphify snapshot is stale::Commit the changed sources first, then rebuild with the official Graphify (0.9.115): \"\$(uv tool dir)/graphifyy/bin/python\" scripts/graphify_snapshot.py, and commit graphify-out/ separately. CI never repairs it."
+            exit 1
+          }
       - name: "Graphify tests (no Home Assistant needed)"
         env:
           CHROME_BIN: /usr/bin/google-chrome
@@ -297,7 +279,6 @@ jobs:
       - lint
       - integration-tests
       - targeted-tests
-      - environment-check
       - frontend-tests
       - hassfest
       - hacs
@@ -311,13 +292,13 @@ jobs:
     env:
       CHANGES: ${{ needs.changes.result }}
       TESTED_BY_PR: ${{ needs.tested-state.outputs.already_tested }}
+      SUITE: ${{ needs.changes.outputs.suite }}
       INTEGRATION: ${{ needs.changes.outputs.integration }}
       FRONTEND: ${{ needs.changes.outputs.frontend }}
       HASSFEST: ${{ needs.changes.outputs.hassfest }}
       HACS: ${{ needs.changes.outputs.hacs }}
       DOCS: ${{ needs.changes.outputs.docs }}
       GRAPHIFY: ${{ needs.changes.outputs.graphify }}
-      ENVIRONMENT: ${{ needs.changes.outputs.environment }}
       TESTS_HA: ${{ needs.changes.outputs.tests_ha }}
       TOOLS: ${{ needs.changes.outputs.tools }}
       TESTS_STANDALONE: ${{ needs.changes.outputs.tests_standalone }}
@@ -325,7 +306,6 @@ jobs:
       R_LINT: ${{ needs.lint.result }}
       R_INTEGRATION: ${{ needs.integration-tests.result }}
       R_TARGETED: ${{ needs.targeted-tests.result }}
-      R_ENVIRONMENT: ${{ needs.environment-check.result }}
       R_FRONTEND: ${{ needs.frontend-tests.result }}
       R_HASSFEST: ${{ needs.hassfest.result }}
       R_HACS: ${{ needs.hacs.result }}
@@ -361,13 +341,12 @@ jobs:
             echo "Change detection did not succeed ($CHANGES)." >> "$GITHUB_STEP_SUMMARY"; exit 1
           fi
           judge "Lint" yes "$R_LINT"
-          if [ "$INTEGRATION" = "true" ] && [ "$TESTED_BY_PR" = "true" ]; then
+          if [ "$SUITE" = "true" ] && [ "$TESTED_BY_PR" = "true" ]; then
             echo "| Integration tests | satisfied | the pull request tested this identical tree (ci/tested-tree) |" >> "$GITHUB_STEP_SUMMARY"
           else
-            judge "Integration tests (stable) with coverage" "$(yes_if "$INTEGRATION")" "$R_INTEGRATION"
+            judge "Integration tests (stable) with coverage" "$(yes_if "$SUITE")" "$R_INTEGRATION"
           fi
-          judge "Targeted tests" "$([ "$INTEGRATION" != "true" ] && nonempty "$TESTS_HA" || echo no)" "$R_TARGETED"
-          judge "Test environment check" "$([ "$INTEGRATION" != "true" ] && yes_if "$ENVIRONMENT" || echo no)" "$R_ENVIRONMENT"
+          judge "Targeted tests" "$([ "$SUITE" != "true" ] && nonempty "$TESTS_HA" || echo no)" "$R_TARGETED"
           judge "Frontend tests" "$(yes_if "$FRONTEND")" "$R_FRONTEND"
           judge "Hassfest" "$(yes_if "$HASSFEST")" "$R_HASSFEST"
           judge "HACS" "$(yes_if "$HACS")" "$R_HACS"
@@ -383,13 +362,14 @@ jobs:
       # (a squash merge of an up-to-date pull request) does not run the suite a second time.
       - name: "Record the tested tree"
         if: >-
-          ${{ github.event_name == 'pull_request' && needs.changes.outputs.integration == 'true'
+          ${{ github.event_name == 'pull_request' && needs.changes.outputs.suite == 'true'
           && github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           tree=$(git rev-parse "HEAD^{tree}")
           gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context=ci/tested-tree \
-            -f description="tree:$tree"
+            -f description="tree:$tree" -f target_url="$RUN_URL"
