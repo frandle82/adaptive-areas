@@ -64,7 +64,7 @@ at `config_entries.py:1138-1139`; HA's later delete is guarded by `hasattr`, so 
 ## 3a. Setup failure matrix (decision A)
 
 Binding rule: a failed setup leaves no orphaned Area object, no live listener, no background task and no `runtime_data`.
-Home Assistant does not help: after a failed setup it clears nothing, and its unload of a non-`LOADED` entry returns True
+Home Assistant helps only partly: after a failed setup it runs the `async_on_unload` callbacks of the entry (`config_entries.py:1003-1005`) but leaves `runtime_data` in place, and its unload of a non-`LOADED` entry returns True
 without calling `async_unload_entry` (`config_entries.py:1113-1116`). The setup code is therefore the only owner of cleanup.
 
 **Ownership.** The runtime is created once, at the early assignment, and owns the resource lists from then on: `areas`, and
@@ -75,12 +75,14 @@ One function owns cleanup: `_async_rollback_setup`, extended so that it also cov
 
 **Order (reverse of acquisition), every step runs even if an earlier one failed:**
 1. platforms (`async_unload_platforms`, only when a forward was attempted),
-2. room usage of each Area, 3. `area.unload()` for every Area that was created for the runtime (idempotent; also the Area whose `initialize` failed midway),
-4. every tracked listener, 5. clear `runtime_data` (last, `object.__delattr__` guarded by `hasattr`).
+2. room usage of each Area (only from P5 on: `room_usage.async_unload` saves its store on every call, `room_usage.py:325-331`, so P1-P4 must not call it and a failed setup before the forward writes no storage), 3. `area.unload()` for every Area that was created for the runtime (idempotent; also the Area whose `initialize` failed midway),
+4. every tracked listener exactly once, then empty the list (the update-listener remover raises `ValueError` on a second call, `config_entries.py:1301`, and a second bus removal is logged as an exception, `core.py:1840-1844`; nothing may register these removers with `async_on_unload`), 5. clear `runtime_data` (last, `object.__delattr__` guarded by `hasattr`).
 
 **Failure of a cleanup step:** logged with the entry title and the step name, added as a note to the original error
 (`error.add_note`), and the next step still runs. The original setup error is always the one that is re-raised; cleanup never
-replaces it and never swallows it silently. `BaseException` (cancellation) triggers the same cleanup and is re-raised.
+replaces it and never swallows it silently. `BaseException` (cancellation) triggers the same cleanup and is re-raised; the current `except Exception` around `initialize` (`__init__.py:679`) must become `except BaseException`.
+
+**Change signal:** a rollback sends `SIGNAL_AREAS_CHANGED` after clearing the runtime (today it is sent only at `:816` and `:880`). Otherwise the cached `child_areas` of Meta Areas of other entries (`binary_sensor/__init__.py:105`, `light.py:455`, `dashboard.py:356`) keep stale slugs and the panel is not refreshed (`websocket.py:432`).
 
 **Home Assistant state afterwards:** an exception from `async_setup_entry` gives `SETUP_ERROR` (`return False` before the early
 assignment gives `SETUP_ERROR` as well and acquired nothing). The entry has no `runtime_data`, so the iterator no longer lists
@@ -95,19 +97,21 @@ its Areas. A later reload or a restart sets it up from scratch. Nothing in the c
 | P4 `available_platforms()` raises (`:753-759`) | Areas, all listeners | same as P3 |
 | P5 `async_forward_entry_setups` raises (`:761-773`) | P4 plus a partial platform forward | platforms, room usage, Areas, listeners, runtime (existing rollback) |
 | P6 post-forward loop raises (`:775-796`: presence sync, environment activation, Meta `load_entities`) | P5 complete | existing rollback |
-| P7 `_assign_generated_entities_to_areas`, `_remove_orphaned_area_devices`, `async_evaluate_config_entry` raise (`:797-804`) | everything | **now rolled back too** (the `try` of P6 is extended over these calls); a failure here is not allowed to leave a loaded-looking runtime behind a failed entry |
+| P7 `_assign_generated_entities_to_areas`, `_remove_orphaned_area_devices`, `async_evaluate_config_entry` raise (`:797-804`) | everything | **now rolled back too** (the `try` of P6 is extended over these calls); a failure here is not allowed to leave a loaded-looking runtime behind a failed entry. Documented exception to "a failed setup removes nothing from registries": `_assign_generated_entities_to_areas` and `_remove_orphaned_area_devices` have already run when `async_evaluate_config_entry` raises, so orphaned Area devices are already removed; they were orphans, and a retry rebuilds everything else. Reordering the evaluation before the orphan removal was rejected because it changes what the evaluation sees |
 | P8 after `return True` | n/a | HA state machine; normal unload |
 
 Cleanup failures to cover: a failing platform unload (continue, then Areas), a raising `area.unload()` (continue with the next Area),
 a raising listener remove (continue), and a second `area.unload()` on an already unloaded Area (must be a no-op; pinned by a test
 before the guard is added, because the rollback of P2 and the normal unload would otherwise both call it).
 
+**Known gap, pinned by a test:** the Repair evaluation task started by `_evaluate` (`__init__.py:552-555`) is not tracked; cancelling its timer does not stop a task that already started. It only evaluates Repairs and must tolerate a missing runtime; a test asserts that a late evaluation after rollback does not raise or recreate state. Not verified: whether `assign_area_slugs` (`:662`) writes anything before P1.
+
 **Do not rely on a retry of the failed state.** A failed *unload* is a different case (section 4, point 3): HA refuses to unload a
 `FAILED_UNLOAD` entry again, so no rollback or recovery step may call unload a second time.
 
 ## 3b. Deterministic Area order (decision B)
 
-- **Sort key: the Area id, ascending** (string order of `area.id`), applied in `get_child_areas()` (`base/adaptive.py:764-784`).
+- **Sort key: the Area id ascending, then the config entry id** (tie-break for the same Area id under a GlobalEntry and a legacy entry during migration; string order), applied in `get_child_areas()` (`base/adaptive.py:764-784`).
   The method returns slugs; the list is built from `iter_runtime_areas` in iteration order today, so it must collect
   `(area.id, area.slug)` pairs, sort by id, and then return the slugs. The accessors `iter_runtime_areas` and
   `get_runtime_areas_for_entry` keep their order contract (entry registry order, then the Area dict order of that entry);
@@ -136,12 +140,10 @@ Today `async_step_init` calls `require_legacy_area`, which raises `KeyError` for
    values (Area id and name, enabled features, from `entry.data` / `entry.options`; no defaults filled in). Submitting it ends the
    flow with `async_abort(reason="entry_not_loaded")`. Nothing is written: no `async_create_entry`, no `async_update_entry`.
 3. Nothing in this path may call code that creates, normalises or saves options; a missing runtime is never read as "empty Area".
-4. New user-facing text (`config.abort.entry_not_loaded`, `options.step.not_loaded` title and description) is added to
-   `strings.json`, `en.json` and `de.json`; the placeholder text contains stored values only.
-5. Every option step that needs the runtime afterwards re-reads it through `require_legacy_area` inside a guard that maps a
-   late `KeyError` to the same abort (the entry may unload between steps), so no step can raise an unhandled exception.
+4. New user-facing text is `options.abort.entry_not_loaded` and `options.step.not_loaded` (title, description). An options-flow abort belongs under `options.abort`, not `config.abort`; `strings.json` has only `step` and `error` there today, so the `abort` block is new. The keys are added to `strings.json`, `en.json` and `de.json` (the six other languages fall back to English); the placeholder text contains stored values only. This is the only string change allowed in the step 3 PR.
+5. Later steps do not re-read the runtime: they use `self.area`, cached at `config_flow.py:557`. A flow opened while the entry was loaded would keep a stale Area and still save options (`_update_options`, `:552`) after the entry unloaded. Decision: `_update_options` checks `get_legacy_area(hass, entry) is self.area` and otherwise aborts with `entry_not_loaded` without writing. No options are ever written from a flow whose runtime is gone, and nothing is ever written by the read-only step.
 
-Tests: unloaded legacy entry shows the read-only step and aborts with the translated reason; `entry.options` / `entry.data` are
+Tests: an entry that unloads between two flow steps aborts at the save and writes nothing; unloaded legacy entry shows the read-only step and aborts with the translated reason; `entry.options` / `entry.data` are
 identical before and after; no repair issue or registry change happens; an entry that unloads between two flow steps aborts instead
 of raising; a loaded entry's flow is unchanged (existing tests); the GlobalEntry flow is unaffected (it has no options flow).
 
@@ -226,10 +228,17 @@ Tests to add before or with the switch (all use executed service calls or state,
 | T26 | Meta `areas` attribute across two legacy entries, set up in both orders | identical and sorted by Area id (section 3b) |
 | T27 | stored settings of an unloaded legacy entry | identical before and after opening the options flow (section 3c) |
 | T28 | FCFS lamp claim and reload carry after a failed setup of one entry | the failed entry holds no claim; a lamp shared with another entry keeps that entry's priority; carries of other entries are untouched (check the executed service calls) |
+| T29 | each tracked listener is called exactly once during rollback and the list is emptied afterwards | no `ValueError`, no logged exception |
+| T30 | rollback sends `SIGNAL_AREAS_CHANGED`; a second entry's Meta `child_areas` and the panel refresh | stale slugs gone (needed for T25) |
+| T31 | cancellation (`CancelledError`) during `initialize` | same cleanup as an exception, error re-raised |
+| T32 | failure at P1-P4 | no room-usage store write (`hass_storage` unchanged) |
+| T33 | the same Area id under a GlobalEntry and a legacy entry (migration) | stable order by (Area id, entry id) |
+| T34 | P7: orphan device removal raises halfway | rollback runs, runtime cleared, original error raised |
+| T35 | reload mark and carry after a failed setup, once the setup lock is released | both dropped (`light.py:188-221`); a late Repair evaluation task does not raise |
 
 ## 8. Implementation order (step 3 PR, one topic)
 
-1. Test additions T1-T17 first, written against the accessors so they pass on the current backend (T1 and the leak cases of T5 are marked expected-fail until the commit that fixes or switches them).
+1. Test additions T1-T35 first, written against the accessors so they pass on the current backend (T1 and the leak cases of T5 are marked expected-fail until the commit that fixes or switches them).
 2. Add the cleanup guard over `:664-762` and `:797-804` (decision A), still on `hass.data`: unload Areas, cancel listeners, pop the entry data. This is an observable fix (failed entries disappear), separate commit.
 3. Switch the writers in `__init__.py` and `tests/runtime_helpers.py` (`install_runtime` creates `entry.runtime_data`; key-only installs need a MockConfigEntry): one commit.
 4. Switch the accessor bodies in `runtime_data.py`, remove `MODULE_DATA` bookkeeping and the constants `DATA_AREAS`, `DATA_TRACKED_LISTENERS`, `DATA_AREA_OBJECT` if unused: one commit.
@@ -247,8 +256,8 @@ If a regression appears after a release candidate, the revert restores the previ
 
 - `grep -rn MODULE_DATA custom_components tests` finds nothing (except removed constants' history).
 - Full suite green, combined coverage not below the current level (96.1 %), `tests/test_setup_rollback.py` unchanged.
-- T1-T17 present and passing; T14 produces identical executed calls on both backends.
-- `git diff --stat` shows no change in `light.py`, `helpers/light_priority.py`, `binary_sensor/presence.py` carry code or any `strings`/storage file.
+- T1-T35 present and passing; T14 produces identical executed calls on both backends.
+- `git diff --stat` shows no change in `light.py`, `helpers/light_priority.py`, `binary_sensor/presence.py` carry code or any storage file; `strings.json`, `en.json` and `de.json` change only by the `entry_not_loaded` keys of section 3c.
 - Graphify `affected --depth 3` on `iter_runtime_areas` before and after lists the same dependents.
 - `runtime-data` row in `ASSESSMENT.md` moves to PASS with evidence; Bronze count is then 14 PASS, 5 N/A.
 
@@ -276,3 +285,23 @@ Verdicts against source, and what changed in this document:
 | Optional safety net: iterate only `LOADED`, `SETUP_IN_PROGRESS`, `UNLOAD_IN_PROGRESS`, `FAILED_UNLOAD` | not adopted: a second behaviour change; the guard fixes the cause | open for the PR if a cleanup gap is found |
 
 The reviewer ran no Graphify commands (the brief carried none); all verdicts come from source and the pinned Home Assistant. Not checked: Home Assistant 2026.8.
+
+### Second review (same agent, after sections 3a-3c)
+
+| Question | Verdict | Change made |
+| --- | --- | --- |
+| Area unload idempotent (`base/adaptive.py:204-225`, `room_usage.py:312-317`) | confirmed | none |
+| `room_usage.async_unload` side effects | it saves its store on every call | P1-P4 never call it; T32 |
+| Tracked listeners idempotent | refuted: second call raises or logs | call once, empty the list; T29 |
+| HA cleans nothing after a failed setup | refuted: it runs `async_on_unload` callbacks, only `runtime_data` stays | text in 3a corrected |
+| Change signal on rollback | missing; T25 would fail | rollback sends `SIGNAL_AREAS_CHANGED`; T30 |
+| P2 catches only `Exception` | confirmed | `BaseException`; T31 |
+| P7 and registry rule | rollback itself touches no registry; orphan removal already ran | documented exception, no reorder |
+| Ownership of the listener list | confirmed workable (no closure holds it) | none |
+| HA lifecycle (`SETUP_ERROR` recoverable, reload, double cleanup) | confirmed | none |
+| Area sorting | safe; tie on migration | tie-break by entry id; T33 |
+| Options flow | partly refuted: key under `options.abort`; later steps use cached `self.area`; section 10 forbade string changes | 3c items 4, 5 and section 10 corrected |
+| Rollback strategy vs `FAILED_UNLOAD` | confirmed | none |
+| FCFS and reload carry after a failed setup | open, leaning refuted (claim released at `light.py:924-926`, carry and mark dropped after the lock, `:188-221`) | T35 |
+
+Remaining objections (open, not blocking the design): whether `assign_area_slugs` writes before P1 is not verified; the `ALL` category path of FCFS and `_async_drop_occupancy` in `presence.py` were not verified; the Repair evaluation task is untracked (known gap, pinned by T35); Home Assistant 2026.8 was not checked.
