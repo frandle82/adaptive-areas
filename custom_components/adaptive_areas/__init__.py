@@ -60,13 +60,9 @@ from custom_components.adaptive_areas.const import (
     CONF_PRESENCE_SECONDS_TO_DUE,
     CONF_TRACK_ROOM_USAGE,
     CONF_TYPE,
-    DATA_AREA_OBJECT,
-    DATA_AREAS,
-    DATA_TRACKED_LISTENERS,
     DEFAULT_ROOM_CATEGORY,
     DEFAULT_PRESENCE_MINUTES_TO_DUE,
     DOMAIN,
-    MODULE_DATA,
     SIGNAL_AREAS_CHANGED,
     AdaptiveConfigEntryVersion,
 )
@@ -80,6 +76,10 @@ from custom_components.adaptive_areas.helpers.area import (
     get_adaptive_areas_for_config_entry,
     invalid_area_config_ids,
     get_runtime_areas_for_entry,
+)
+from custom_components.adaptive_areas.runtime_data import (
+    AdaptiveAreasRuntime,
+    clear_runtime,
 )
 from custom_components.adaptive_areas.helpers.entity_identity import (
     area_id_from_device_identifiers,
@@ -414,18 +414,21 @@ def _migrate_room_usage_feature(
 async def _async_rollback_setup(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
-    areas: list[Any],
+    runtime: AdaptiveAreasRuntime,
     *,
-    platforms: list[str],
-    tracked_listeners: list[Callable],
+    platforms: list[str] | None,
     error: BaseException,
 ) -> None:
     """Undo what a failed setup created, each resource exactly once.
 
-    Only resources that exist are touched: the platforms (attempted), the Areas and the
-    tracked listeners of this entry. Every step runs even if an earlier step fails.
-    A cleanup error is logged and added as a note to ``error``; the caller re-raises
-    the original setup error, so it is never replaced or hidden.
+    ``runtime`` is the live object owned by the entry, not a snapshot. ``platforms`` is
+    ``None`` while no platform forward was attempted (then there is nothing to unload and
+    the room usage, which saves its store on every unload, is left alone). Order is the
+    reverse of acquisition: platforms, room usage and Areas, tracked listeners, runtime.
+    Every step runs even if an earlier step fails. A cleanup error is logged and added as
+    a note to ``error``; the caller re-raises the original setup error, so it is never
+    replaced or hidden. The runtime is cleared last (also on cancellation) and the change
+    signal is sent after that, so Meta Areas of other entries drop the stale slugs.
     """
     title = config_entry.title
 
@@ -443,19 +446,28 @@ async def _async_rollback_setup(
             )
             error.add_note(f"Cleanup of {name} failed: {cleanup_error!r}")
 
+    try:
+        if platforms is not None:
+            await _run(
+                "platforms",
+                partial(
+                    hass.config_entries.async_unload_platforms, config_entry, platforms
+                ),
+            )
+        for area in list(runtime.areas.values()):
+            if platforms is not None and area.room_usage is not None:
+                await _run(
+                    f"room usage of area {area.id}", area.room_usage.async_unload
+                )
+            await _run(f"area {area.id}", area.unload)
+        # A remover must run once: the update listener raises on a second call.
+        pending, runtime.tracked_listeners[:] = list(runtime.tracked_listeners), []
+        for listener in pending:
+            await _run("tracked listener", listener)
+    finally:
+        clear_runtime(config_entry)
     await _run(
-        "platforms",
-        partial(hass.config_entries.async_unload_platforms, config_entry, platforms),
-    )
-    for area in areas:
-        if area.room_usage is not None:
-            await _run(f"room usage of area {area.id}", area.room_usage.async_unload)
-        await _run(f"area {area.id}", area.unload)
-    for listener in tracked_listeners:
-        await _run("tracked listener", listener)
-    await _run(
-        "entry data",
-        partial(hass.data.get(MODULE_DATA, {}).pop, config_entry.entry_id, None),
+        "area change signal", partial(async_dispatcher_send, hass, SIGNAL_AREAS_CHANGED)
     )
 
 
@@ -661,118 +673,97 @@ async def async_setup_entry(  # noqa: C901
         # Stable, entry-unique slugs before children and entities are derived from them.
         assign_area_slugs(hass, config_entry, adaptive_areas)
 
-        hass.data[MODULE_DATA][config_entry.entry_id] = {
-            DATA_AREAS: {area.id: area for area in adaptive_areas},
-        }
-        # Meta Areas derive their children from the active runtime.  A container
-        # creates every Area before this runtime map exists, so resolve children
-        # only after all regular Areas are visible.
-        for adaptive_area in adaptive_areas:
-            if adaptive_area.is_meta():
-                adaptive_area.child_areas = adaptive_area.get_child_areas()
-        initialized_areas: list[AdaptiveArea] = []
+        runtime = AdaptiveAreasRuntime(areas={area.id: area for area in adaptive_areas})
+        config_entry.runtime_data = runtime
+        platforms: list[str] | None = None
+        step_start = monotonic()
         try:
+            # Meta Areas derive their children from the active runtime.  A container
+            # creates every Area before its runtime is assigned, so resolve children
+            # only after all regular Areas are visible.
+            for adaptive_area in adaptive_areas:
+                if adaptive_area.is_meta():
+                    adaptive_area.child_areas = adaptive_area.get_child_areas()
             for adaptive_area in adaptive_areas:
                 _LOGGER.debug("Setting up Area %s", adaptive_area.id)
                 await adaptive_area.initialize()
-                initialized_areas.append(adaptive_area)
-        except Exception:
-            for adaptive_area in initialized_areas:
-                adaptive_area.unload()
-            hass.data[MODULE_DATA].pop(config_entry.entry_id, None)
-            raise
 
-        # Setup config uptate listener
-        tracked_listeners: list[Callable] = []
-        tracked_listeners.append(config_entry.add_update_listener(async_update_options))
-        tracked_listeners.append(_cancel_scheduled_reload)
-        tracked_listeners.append(_cancel_scheduled_repair_evaluation)
-        for event_type in (
-            EVENT_ENTITY_REGISTRY_UPDATED,
-            EVENT_DEVICE_REGISTRY_UPDATED,
-            EVENT_AREA_REGISTRY_UPDATED,
-            EVENT_FLOOR_REGISTRY_UPDATED,
-        ):
+            # Setup config uptate listener
+            tracked_listeners = runtime.tracked_listeners
             tracked_listeners.append(
-                hass.bus.async_listen(event_type, _async_schedule_repair_evaluation)
+                config_entry.add_update_listener(async_update_options)
             )
-
-        @callback
-        def _async_backing_registry_updated(event: Event) -> None:
-            """Reload when the backing Area or floor changes."""
-            _async_schedule_repair_evaluation()
-            target_id = event.data.get("area_id") or event.data.get("floor_id")
-            if any(
-                area.id == target_id
-                for area in get_runtime_areas_for_entry(hass, config_entry)
+            tracked_listeners.append(_cancel_scheduled_reload)
+            tracked_listeners.append(_cancel_scheduled_repair_evaluation)
+            for event_type in (
+                EVENT_ENTITY_REGISTRY_UPDATED,
+                EVENT_DEVICE_REGISTRY_UPDATED,
+                EVENT_AREA_REGISTRY_UPDATED,
+                EVENT_FLOOR_REGISTRY_UPDATED,
             ):
-                _async_reload_entry()
+                tracked_listeners.append(
+                    hass.bus.async_listen(event_type, _async_schedule_repair_evaluation)
+                )
 
-        # Watch for area changes.
-        for adaptive_area in adaptive_areas:
-            if not adaptive_area.is_meta():
-                tracked_listeners.append(
-                    hass.bus.async_listen(
-                        EVENT_AREA_REGISTRY_UPDATED, _async_backing_registry_updated
-                    )
-                )
-                tracked_listeners.append(
-                    hass.bus.async_listen(
-                        EVENT_ENTITY_REGISTRY_UPDATED,
-                        _async_registry_updated,
-                        adaptive_area.make_entity_registry_filter(),
-                    )
-                )
-                tracked_listeners.append(
-                    hass.bus.async_listen(
-                        EVENT_DEVICE_REGISTRY_UPDATED,
-                        _async_registry_updated,
-                        adaptive_area.make_device_registry_filter(),
-                    )
-                )
-            elif adaptive_area.floor_id:
-                tracked_listeners.append(
-                    hass.bus.async_listen(
-                        EVENT_FLOOR_REGISTRY_UPDATED, _async_backing_registry_updated
-                    )
-                )
-        hass.data[MODULE_DATA][config_entry.entry_id] = {
-            DATA_AREAS: {area.id: area for area in adaptive_areas},
-            DATA_TRACKED_LISTENERS: tracked_listeners,
-        }
-        if (
-            len(adaptive_areas) == 1
-            and CONF_AREAS not in config_entry.options
-            and CONF_AREAS not in config_entry.data
-        ):
-            hass.data[MODULE_DATA][config_entry.entry_id][DATA_AREA_OBJECT] = (
-                adaptive_areas[0]
-            )
+            @callback
+            def _async_backing_registry_updated(event: Event) -> None:
+                """Reload when the backing Area or floor changes."""
+                _async_schedule_repair_evaluation()
+                target_id = event.data.get("area_id") or event.data.get("floor_id")
+                if any(
+                    area.id == target_id
+                    for area in get_runtime_areas_for_entry(hass, config_entry)
+                ):
+                    _async_reload_entry()
 
-        # Setup each platform exactly once for this container.
-        platforms = list(
-            dict.fromkeys(
-                platform
-                for area in adaptive_areas
-                for platform in area.available_platforms()
+            # Watch for area changes.
+            for adaptive_area in adaptive_areas:
+                if not adaptive_area.is_meta():
+                    tracked_listeners.append(
+                        hass.bus.async_listen(
+                            EVENT_AREA_REGISTRY_UPDATED, _async_backing_registry_updated
+                        )
+                    )
+                    tracked_listeners.append(
+                        hass.bus.async_listen(
+                            EVENT_ENTITY_REGISTRY_UPDATED,
+                            _async_registry_updated,
+                            adaptive_area.make_entity_registry_filter(),
+                        )
+                    )
+                    tracked_listeners.append(
+                        hass.bus.async_listen(
+                            EVENT_DEVICE_REGISTRY_UPDATED,
+                            _async_registry_updated,
+                            adaptive_area.make_device_registry_filter(),
+                        )
+                    )
+                elif adaptive_area.floor_id:
+                    tracked_listeners.append(
+                        hass.bus.async_listen(
+                            EVENT_FLOOR_REGISTRY_UPDATED,
+                            _async_backing_registry_updated,
+                        )
+                    )
+            if (
+                len(adaptive_areas) == 1
+                and CONF_AREAS not in config_entry.options
+                and CONF_AREAS not in config_entry.data
+            ):
+                runtime.legacy_area = adaptive_areas[0]
+
+            # Setup each platform exactly once for this container.
+            wanted_platforms = list(
+                dict.fromkeys(
+                    platform
+                    for area in adaptive_areas
+                    for platform in area.available_platforms()
+                )
             )
-        )
-        step_start = monotonic()
-        try:
+            platforms = wanted_platforms
             await hass.config_entries.async_forward_entry_setups(
                 config_entry, platforms
             )
-        except BaseException as err:
-            await _async_rollback_setup(
-                hass,
-                config_entry,
-                adaptive_areas,
-                platforms=platforms,
-                tracked_listeners=tracked_listeners,
-                error=err,
-            )
-            raise
-        try:
             for adaptive_area in adaptive_areas:
                 if adaptive_area.room_usage is not None and adaptive_area.states:
                     await adaptive_area.room_usage.async_sync_presence_state(
@@ -784,24 +775,20 @@ async def async_setup_entry(  # noqa: C901
                     # Child aggregate entities are registered with the platforms above.
                     # Refresh the Meta source list after that registration boundary.
                     await adaptive_area.load_entities()
+            _assign_generated_entities_to_areas(hass, adaptive_areas)
+            # Final registry cleanup only at the successful end of setup: a failed setup
+            # (or a failed unload before it) never removes anything.
+            _remove_orphaned_area_devices(hass, config_entry)
+            if is_container:
+                # Like a single-Area entry (evaluated at the start of setup), a container is
+                # evaluated once per setup, here with its Areas loaded.
+                await async_evaluate_config_entry(hass, config_entry)
         except BaseException as err:
+            # Also cancellation: the same cleanup runs, then the error is re-raised.
             await _async_rollback_setup(
-                hass,
-                config_entry,
-                adaptive_areas,
-                platforms=platforms,
-                tracked_listeners=tracked_listeners,
-                error=err,
+                hass, config_entry, runtime, platforms=platforms, error=err
             )
             raise
-        _assign_generated_entities_to_areas(hass, adaptive_areas)
-        # Final registry cleanup only at the successful end of setup: a failed setup
-        # (or a failed unload before it) never removes anything.
-        _remove_orphaned_area_devices(hass, config_entry)
-        if is_container:
-            # Like a single-Area entry (evaluated at the start of setup), a container is
-            # evaluated once per setup, here with its Areas loaded.
-            await async_evaluate_config_entry(hass, config_entry)
         _LOGGER.debug(
             "Adaptive Areas [%s]: platform setup: %.0f ms",
             config_entry.title,
@@ -815,8 +802,6 @@ async def async_setup_entry(  # noqa: C901
         )
         async_dispatcher_send(hass, SIGNAL_AREAS_CHANGED)
         return True
-
-    hass.data.setdefault(MODULE_DATA, {})
 
     return await _async_setup_integration()
 
@@ -832,23 +817,19 @@ async def async_update_options(hass: HomeAssistant, config_entry: ConfigEntry) -
 async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Unload a config entry."""
 
-    if MODULE_DATA not in hass.data:
-        # An inert migration container intentionally has no runtime data yet.
-        return True
-
-    data = hass.data[MODULE_DATA]
-
-    if config_entry.entry_id not in data:
+    runtime = getattr(config_entry, "runtime_data", None)
+    if runtime is None:
+        # An inert migration container intentionally has no runtime data, and an entry
+        # that was already unloaded or rolled back has none any more.
         _LOGGER.debug(
-            "Config entry '%s' not on data dictionary, probably already unloaded. Skipping.",
+            "Config entry '%s' has no runtime data, probably already unloaded. Skipping.",
             config_entry.entry_id,
         )
         return True
 
-    area_data = data[config_entry.entry_id]
-    areas = list(area_data.get(DATA_AREAS, {}).values())
-    if not areas and (area := area_data.get(DATA_AREA_OBJECT)) is not None:
-        areas = [area]
+    areas = list(runtime.areas.values())
+    if not areas and runtime.legacy_area is not None:
+        areas = [runtime.legacy_area]
 
     all_unloaded = await hass.config_entries.async_unload_platforms(
         config_entry,
@@ -859,8 +840,10 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
         ),
     )
     if not all_unloaded:
-        # Home Assistant marks the entry FAILED_UNLOAD. Entities that are still loaded
-        # keep their Areas and listeners; nothing is reported as unloaded.
+        # Home Assistant marks the entry FAILED_UNLOAD and keeps its runtime_data.
+        # Entities that are still loaded keep their Areas and listeners; nothing is
+        # reported as unloaded, and nothing here may run again (HA refuses a second
+        # unload of a FAILED_UNLOAD entry).
         _LOGGER.error("Adaptive Areas [%s]: platform unload failed", config_entry.title)
         return False
 
@@ -869,14 +852,14 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
             await area.room_usage.async_unload()
         area.unload()
 
-    for tracked_listener in area_data[DATA_TRACKED_LISTENERS]:
+    # Each remover runs once: the update listener raises on a second call.
+    pending, runtime.tracked_listeners[:] = list(runtime.tracked_listeners), []
+    for tracked_listener in pending:
         tracked_listener()
 
-    data.pop(config_entry.entry_id)
-
-    if not data:
-        hass.data.pop(MODULE_DATA)
-
+    # Home Assistant deletes runtime_data only after this function returns; the signal
+    # handlers must not see the Areas that have just been unloaded.
+    clear_runtime(config_entry)
     async_dispatcher_send(hass, SIGNAL_AREAS_CHANGED)
     return True
 

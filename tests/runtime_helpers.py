@@ -1,10 +1,11 @@
 """Central helpers for the per-entry runtime state of Adaptive Areas in tests.
 
 Tests read and prepare the runtime through these helpers instead of indexing
-``hass.data[MODULE_DATA]`` themselves. The storage layout is therefore known in two
-places only: the production accessors (``runtime_data.py``) and ``install_runtime`` and
-``clear_runtimes`` below, which write fake runtimes. When the runtime moves to
-``ConfigEntry.runtime_data`` only those writers change.
+``entry.runtime_data`` themselves. The storage layout is therefore known in two places
+only: the production accessors (``runtime_data.py``) and ``install_runtime`` and
+``clear_runtimes`` below, which write fake runtimes. A runtime lives on a config entry
+that Home Assistant knows, because the production iterator walks
+``hass.config_entries``.
 
 Helpers never create runtime data when reading and have no hidden side effects.
 Tests that verify the storage layout or the accessors themselves
@@ -21,13 +22,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from custom_components.adaptive_areas.const import (
-    DATA_AREA_OBJECT,
-    DATA_AREAS,
-    DATA_TRACKED_LISTENERS,
-    MODULE_DATA,
-)
+from custom_components.adaptive_areas.const import DOMAIN
 from custom_components.adaptive_areas.runtime_data import (
+    AdaptiveAreasRuntime,
+    clear_runtime,
     get_runtime,
     iter_runtime_areas,
     require_legacy_area,
@@ -76,29 +74,32 @@ def install_runtime(
     legacy_area: Any = None,
     areas: dict[str, Any] | None = None,
     tracked_listeners: list[Callable[[], None]] | None = None,
-    in_progress: bool = False,
-) -> str:
-    """Write a fake runtime for an entry (or a plain key) and return the key.
+) -> ConfigEntry:
+    """Write a fake runtime to an entry and return that entry.
 
     ``legacy_area`` is the single Area of a legacy entry, ``areas`` the Areas of a
-    container. ``in_progress=True`` reproduces the early map a setup writes before the
-    listeners exist (Areas only, no listener list). Nothing else is created.
+    container. A string is the entry id of an entry that is created and added to ``hass``
+    when it does not exist yet (only the entries of ``hass`` are iterated). The entry is
+    not set up; nothing else is created.
     """
-    key = entry if isinstance(entry, str) else entry.entry_id
-    runtime: dict[str, Any] = {}
-    if areas is not None:
-        runtime[DATA_AREAS] = dict(areas)
-    if legacy_area is not None:
-        runtime[DATA_AREA_OBJECT] = legacy_area
-    if not in_progress:
-        runtime[DATA_TRACKED_LISTENERS] = list(tracked_listeners or [])
-    hass.data.setdefault(MODULE_DATA, {})[key] = runtime
-    return key
+    if isinstance(entry, str):
+        existing = hass.config_entries.async_get_entry(entry)
+        if existing is None:
+            existing = MockConfigEntry(domain=DOMAIN, entry_id=entry, data={})
+            existing.add_to_hass(hass)
+        entry = existing
+    entry.runtime_data = AdaptiveAreasRuntime(
+        areas=dict(areas or {}),
+        tracked_listeners=list(tracked_listeners or []),
+        legacy_area=legacy_area,
+    )
+    return entry
 
 
 def clear_runtimes(hass: HomeAssistant) -> None:
     """Remove every runtime so no Area is loaded (the empty state after a full unload)."""
-    hass.data[MODULE_DATA] = {}
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        clear_runtime(entry)
 
 
 def mark_failed_unload(hass: HomeAssistant, entry: MockConfigEntry) -> None:

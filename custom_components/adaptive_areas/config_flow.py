@@ -209,7 +209,7 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
 )
 from custom_components.adaptive_areas.runtime_data import (
     iter_legacy_areas,
-    require_legacy_area,
+    get_legacy_area,
 )
 from custom_components.adaptive_areas.helpers.light_groups import (
     migrate_light_groups_in_config,
@@ -548,13 +548,38 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         return filtered_configurable_features
 
     async def _update_options(self):
-        """Update config entry options."""
+        """Update config entry options, but never from a flow whose runtime is gone."""
+        if get_legacy_area(self.hass, self.config_entry) is not self.area:
+            # The entry was unloaded or reloaded while this flow was open: self.area is
+            # stale. Nothing is written.
+            return self.async_abort(reason="entry_not_loaded")
         return self.async_create_entry(title="", data=dict(self.area_options))
+
+    async def async_step_not_loaded(self, user_input=None):
+        """Show the stored settings read-only; submitting ends the flow without a write."""
+        if user_input is not None:
+            return self.async_abort(reason="entry_not_loaded")
+        features = {
+            **self.config_entry.data.get(CONF_ENABLED_FEATURES, {}),
+            **self.config_entry.options.get(CONF_ENABLED_FEATURES, {}),
+        }
+        stored = ", ".join(
+            [str(self.config_entry.title)] + sorted(str(key) for key in features)
+        )
+        return self.async_show_form(
+            step_id="not_loaded",
+            data_schema=vol.Schema({}),
+            description_placeholders={"stored": stored},
+        )
 
     async def async_step_init(self, user_input=None):
         """Initialize the options flow."""
 
-        self.area = require_legacy_area(self.hass, self.config_entry)
+        area = get_legacy_area(self.hass, self.config_entry)
+        if area is None:
+            # No runtime (not loaded): never read this as an empty Area.
+            return await self.async_step_not_loaded()
+        self.area = area
 
         _LOGGER.debug(
             "OptionsFlow: Initializing options flow for area %s", self.area.name

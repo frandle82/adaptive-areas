@@ -49,7 +49,6 @@ ONE_MINUTE = 60  # seconds, for conversion
 EMPTY_STRING = ""
 
 DOMAIN = "adaptive_areas"
-MODULE_DATA = f"{DOMAIN}_data"
 # Internal dispatcher signal: the set of loaded Areas changed (entry set up or unloaded).
 SIGNAL_AREAS_CHANGED = f"{DOMAIN}_areas_changed"
 # Sent by an Area's light control switch when it is added, switched on or switched off.
@@ -584,11 +583,6 @@ class SelectorTranslationKeys(StrEnum):
 
 ALL_BINARY_SENSOR_DEVICE_CLASSES = [cls.value for cls in BinarySensorDeviceClass]
 ALL_SENSOR_DEVICE_CLASSES = [cls.value for cls in SensorDeviceClass]
-
-# Data Items
-DATA_AREA_OBJECT = "area_object"
-DATA_AREAS = "areas"
-DATA_TRACKED_LISTENERS = "tracked_listeners"
 
 # Attributes
 ATTR_STATES = "states"

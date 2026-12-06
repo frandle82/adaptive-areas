@@ -417,7 +417,14 @@
           "keep_only_entities": "Select presence-tracking entities that will only be considered when the room is already occupied. This is useful for preventing over-sensitive sensors such as mmWave sensors and BLE trackers false-triggering an area's presence.",
           "clear_timeout": "How long since last presence event should it wait before clearing the area"
         }
+      },
+      "not_loaded": {
+        "title": "Not loaded",
+        "description": "This Area is not loaded, so its options cannot be edited now. Nothing is changed. Stored settings: {stored}. Reload the entry and open the options again."
       }
+    },
+    "abort": {
+      "entry_not_loaded": "The Area is not loaded. Reload the entry and try again."
     },
     "error": {
       "option_error": "Invalid option",
