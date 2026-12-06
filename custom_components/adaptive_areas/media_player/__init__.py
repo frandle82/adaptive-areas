@@ -5,6 +5,9 @@ import logging
 from homeassistant.components.group.media_player import MediaPlayerGroup
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
@@ -22,6 +25,7 @@ from custom_components.adaptive_areas.helpers.area import (
 from custom_components.adaptive_areas.media_player.area_aware_media_player import (
     AreaAwareMediaPlayer,
 )
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasConfigEntry
 from custom_components.adaptive_areas.util import cleanup_removed_entries
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,13 +37,21 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass, config_entry, async_add_entities):
+async def async_setup_entry(
+    hass: HomeAssistant,
+    config_entry: AdaptiveAreasConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up the area media player config entry."""
     for area in get_runtime_areas_for_entry(hass, config_entry):
         await _async_setup_area(hass, area, async_add_entities)
 
 
-async def _async_setup_area(hass, area: AdaptiveArea, async_add_entities):
+async def _async_setup_area(
+    hass: HomeAssistant,
+    area: AdaptiveArea,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up media players for one runtime Area."""
 
     entities_to_add: list[AreaAwareMediaPlayer | AreaMediaPlayerGroup] = []

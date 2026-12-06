@@ -9,11 +9,10 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_ENTITY_ID
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import (
     EVENT_ENTITY_REGISTRY_UPDATED,
@@ -69,6 +68,7 @@ from custom_components.adaptive_areas.helpers.area import (
 from custom_components.adaptive_areas.helpers.sources import area_entity_ids
 from custom_components.adaptive_areas.threshold import create_illuminance_threshold
 from custom_components.adaptive_areas.util import cleanup_removed_entries
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -196,7 +196,7 @@ class AreaAggregateBinarySensorManager:
         self.area = area
         self._aggregates: dict[str, AreaAggregateBinarySensor] = {}
         self._remove_refresh: Callable[[], None] | None = None
-        self._pending_add_entities: AddEntitiesCallback | None = None
+        self._pending_add_entities: AddConfigEntryEntitiesCallback | None = None
 
     def create_sensors(self) -> list[AreaAggregateBinarySensor]:
         """Create initially discoverable aggregates."""
@@ -210,7 +210,7 @@ class AreaAggregateBinarySensorManager:
         return entities
 
     @callback
-    def async_start(self, async_add_entities: AddEntitiesCallback) -> None:
+    def async_start(self, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
         """Start registry and source metadata tracking."""
         self._pending_add_entities = async_add_entities
         self.area.hass_config.async_on_unload(self._cleanup)
@@ -339,8 +339,8 @@ class CleaningDueBinarySensor(BinaryAdaptiveEntity, BinarySensorEntity):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    config_entry: AdaptiveAreasConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the area binary sensor config entry."""
     for area in get_runtime_areas_for_entry(hass, config_entry):
@@ -350,7 +350,7 @@ async def async_setup_entry(
 async def _async_setup_area(
     hass: HomeAssistant,
     area: AdaptiveArea | AdaptiveMetaArea,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up binary sensors for one runtime Area."""
 

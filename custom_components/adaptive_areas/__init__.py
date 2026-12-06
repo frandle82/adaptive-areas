@@ -78,6 +78,7 @@ from custom_components.adaptive_areas.helpers.area import (
     get_runtime_areas_for_entry,
 )
 from custom_components.adaptive_areas.runtime_data import (
+    AdaptiveAreasConfigEntry,
     AdaptiveAreasRuntime,
     clear_runtime,
 )
@@ -489,8 +490,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(  # noqa: C901
-    hass: HomeAssistant, config_entry: ConfigEntry
-):
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
+) -> bool:
     """Set up the component."""
 
     # Detection is read-only: only the explicit Repair fix may migrate entries.
@@ -822,7 +823,9 @@ async def async_update_options(hass: HomeAssistant, config_entry: ConfigEntry) -
     await hass.config_entries.async_reload(config_entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+async def async_unload_entry(
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
+) -> bool:
     """Unload a config entry."""
 
     runtime = getattr(config_entry, "runtime_data", None)
@@ -872,7 +875,9 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     return True
 
 
-async def async_remove_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+async def async_remove_entry(
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
+) -> None:
     """Release what a removed entry still runs and remove its Repair issues.
 
     Home Assistant unloads a recoverable entry, deletes it from its registry and only

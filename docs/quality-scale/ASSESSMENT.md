@@ -76,7 +76,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `stale-devices` | Gold | PARTIAL | `_remove_orphaned_area_devices` (__init__.py:239) removes devices. | Verify against the rule and test device removal for deleted Areas. | Mittel |
 | `async-dependency` | Platinum | N/A | No external library (`requirements` empty). | - | - |
 | `inject-websession` | Platinum | N/A | No HTTP client used. | - | - |
-| `strict-typing` | Platinum | FAIL | mypy `ignore_errors = true` (pyproject.toml); not listed in `.strict-typing`; no typed `ConfigEntry`; no `py.typed` (not required for core). | Run mypy without `ignore_errors`, record the error count, fix module by module. Depends on runtime-data. | Mittel |
+| `strict-typing` | Platinum | FAIL | mypy `ignore_errors = true` (pyproject.toml); not listed in `.strict-typing`; the entry points and the eight platforms now use `AdaptiveAreasConfigEntry` and `AddConfigEntryEntitiesCallback` (step 4), but the rest of the package still passes untyped `ConfigEntry`; no `py.typed` (not required for core). | Run mypy without `ignore_errors` (measured on the ten step 4 modules with mypy 2.4.1, `--python-version 3.14`, empty config, `follow_imports=silent`: 39 errors, identical set before and after step 4, none about the entry types), fix module by module. Depends on runtime-data. | Mittel |
 
 ## Main technical risks
 

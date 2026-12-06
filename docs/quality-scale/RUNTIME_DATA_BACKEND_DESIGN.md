@@ -13,7 +13,7 @@ without a new fundamental discussion.
 - Not changed: FCFS lamp priority, reload carry, occupancy carry, logbook texts, panel and websocket
   flags, migration lock (all stay in `hass.data`, see section 5). Stored config entries, options,
   unique IDs and registry data. No schema or version change, no Area behaviour change.
-- Step 4 (typing the platform signatures with `AdaptiveAreasConfigEntry`, docs) follows separately.
+- Step 4 (typing the platform signatures with `AdaptiveAreasConfigEntry`) is done in its own PR: `async_setup_entry`, `async_unload_entry`, `async_remove_entry`, the eight platform `async_setup_entry` functions (light, switch, fan, cover, media_player, sensor, binary_sensor, number; there is no climate platform module) and the runtime accessors take `AdaptiveAreasConfigEntry`; platforms use `AddConfigEntryEntitiesCallback`. `pyproject.toml` keeps `[tool.mypy] ignore_errors = true`, so mypy does not enforce this yet.
 
 ## 2. Verified starting point
 
