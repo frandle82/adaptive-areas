@@ -99,7 +99,8 @@ Check which of these functional areas a change touches. Behaviour is documented 
   the diff before selecting tests. Verify every conclusion in source; stale analysis is never
   reported as current.
 - `graphify-out/` holds a versioned, code-only snapshot (`graphify-out/README.md`). Commit it
-  only as a deliberate refresh built with `scripts/graphify_snapshot.py`; never commit the local
+  only as a deliberate refresh built with `scripts/graphify_snapshot.py` (it also regenerates the offline viewer
+  `graph.html`; `python3 scripts/graphify_html.py --check` verifies it); never commit the local
   working graph, its caches or machine paths. After local updates restore it before committing
   other work.
 - A fresh clone and contributors without Graphify remain supported. In that case, perform the same

@@ -75,7 +75,7 @@ tests or source review.
 - A missing edge does not prove there is no dependency. Treat `INFERRED` edges as hypotheses.
 - `graphify-out/` holds a versioned snapshot (see `graphify-out/README.md`). Working files stay ignored. `graphify update` rewrites
   `graph.json`: restore it before committing unrelated work, and refresh it only with
-  `scripts/graphify_snapshot.py`. Do not install Graphify, add hooks or change global Claude
+  `scripts/graphify_snapshot.py`, which also regenerates `graphify-out/graph.html` (offline viewer, see the README). Do not install Graphify, add hooks or change global Claude
   files automatically.
 
 The general skill is intentionally not copied into this repository. On another computer it may
