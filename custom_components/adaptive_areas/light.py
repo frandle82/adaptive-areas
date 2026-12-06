@@ -102,6 +102,12 @@ _ACTIVE_GROUPS = f"{DOMAIN}_active_light_groups"
 _LAMP_PRIORITY = f"{DOMAIN}_lamp_priority"
 
 
+# Entities of this platform are event driven (no polling, no coordinator) and own no
+# device or service connection. Limiting concurrent actions would only queue unrelated
+# Areas and could deadlock a group that forwards to another Adaptive Areas entity.
+PARALLEL_UPDATES = 0
+
+
 def _active_groups(hass) -> set:
     return hass.data.setdefault(_ACTIVE_GROUPS, set())
 
