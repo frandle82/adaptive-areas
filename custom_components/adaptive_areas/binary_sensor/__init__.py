@@ -10,6 +10,8 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_ENTITY_ID
+from typing import Any
+
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -96,7 +98,7 @@ def binary_aggregate_source_candidates(
     this too.
     """
     registry = async_get_entity_registry(area.hass)
-    if area.is_meta():
+    if area.is_meta() and isinstance(area, AdaptiveMetaArea):
         # Meta Areas aggregate generated entities of their children, not entities
         # assigned to the Meta Area's own (non-physical) registry Area.
         entity_ids = {
@@ -200,7 +202,7 @@ class AreaAggregateBinarySensorManager:
 
     def create_sensors(self) -> list[AreaAggregateBinarySensor]:
         """Create initially discoverable aggregates."""
-        entities = []
+        entities: list[AreaAggregateBinarySensor] = []
         for group in discover_binary_aggregate_source_groups(self.area):
             aggregate = AreaAggregateBinarySensor(
                 self.area, group.device_class, group.entity_ids
@@ -227,7 +229,7 @@ class AreaAggregateBinarySensorManager:
         self._schedule_refresh()
 
     @callback
-    def _registry_changed(self, _event: Event) -> None:
+    def _registry_changed(self, _event: Event[Any]) -> None:
         """Refresh after entities enter or leave the area registry."""
         self._schedule_refresh()
 
@@ -354,7 +356,7 @@ async def _async_setup_area(
 ) -> None:
     """Set up binary sensors for one runtime Area."""
 
-    entities = []
+    entities: list[Entity] = []
     aggregate_manager = None
 
     # Create main presence sensor

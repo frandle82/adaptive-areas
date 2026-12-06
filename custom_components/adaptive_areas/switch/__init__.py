@@ -12,6 +12,7 @@ from homeassistant.const import (
     STATE_ON,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -87,7 +88,7 @@ async def _async_setup_area(
 ) -> None:
     """Set up switches for one runtime Area."""
 
-    switch_entities = []
+    switch_entities: list[Entity] = []
 
     if area.has_feature(AdaptiveAreasFeatures.PRESENCE_HOLD) and not area.is_meta():
         try:

@@ -46,7 +46,7 @@ async def _async_setup_area(
 
     # Check feature availability
     if not area.has_feature(CONF_FEATURE_FAN_GROUPS):
-        return []
+        return
 
     # Check if there are any fan entities
     if not area.has_entities(FAN_DOMAIN):
