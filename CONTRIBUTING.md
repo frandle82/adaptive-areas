@@ -20,6 +20,16 @@ Pull requests are the best way to propose changes to the codebase.
 4. Test your contribution (using `scripts/test`). Contributions that don't provide tests may take longer to be incorporated.
 5. Issue that pull request!
 
+## Branches and pull requests
+
+- A pull request belongs to one temporary development branch. After the squash merge the branch is removed: GitHub deletes the remote branch automatically (repository setting), and the local branch and its worktree are removed afterwards with `git worktree remove` and `git branch -d` (a squash merge needs `-D` after comparing the diff with `main`).
+- Check the merge status before removing anything. Never delete a branch with unmerged work, a backup branch, a Dependabot branch or a branch that a worktree still uses.
+- A long-lived branch needs a recorded reason. Backups are not deleted automatically.
+
+## Continuous integration
+
+The full Home Assistant integration suite runs on pull requests only when a file inside `custom_components/` changed. Other changes get the checks that fit them (see `docs/TESTING.md`, "CI"). Beta compatibility is checked separately by `beta.yml`.
+
 ## Commit messages
 
 This repository uses [Conventional Commits](https://www.conventionalcommits.org/). Stage the files that belong to the commit and use the helper to validate the message and run all configured hooks:

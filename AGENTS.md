@@ -72,6 +72,11 @@ Check which of these functional areas a change touches. Behaviour is documented 
 - Tests with a shared light check the executed service calls: what is switched and what is
   left alone.
 
+## Branches and CI
+
+- A pull request belongs to a temporary development branch. After the squash merge, remove the remote branch (automatic), the local branch and its worktree; check the merge status first (a squash merge needs a diff comparison with `main`). Never remove backup branches, Dependabot branches, branches with unmerged work or worktrees that are in use without approval.
+- The full Home Assistant integration suite runs on a pull request only when a file inside `custom_components/` changed. Other changes run the checks that fit them (`docs/TESTING.md`, "CI"). Beta compatibility is a separate scheduled check (`beta.yml`) and is never claimed without a test run.
+
 ## Commits, tests and documentation
 
 - Commits follow Conventional Commits (`type(scope): description`) and are validated by `scripts/validate_commit.py` in CI. Write commit messages in English. Stage the files first and commit with `scripts/commit "type(scope): description"`. Do not use raw `git commit` for this repository. Details: `CONTRIBUTING.md`.

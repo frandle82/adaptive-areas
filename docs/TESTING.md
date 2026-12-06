@@ -15,14 +15,14 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 
 ## Home Assistant compatibility
 
-- The supported stable target is Home Assistant 2026.10.4. It is the default of `HA_STABLE_VERSION` in `tox.ini` (`ha-stable`) and is pinned in the `test-stable` CI job. `pytest-homeassistant-custom-component` 0.13.375 pins that version exactly and resolves through it.
+- The supported stable target is Home Assistant 2026.10.4. It is the default of `HA_STABLE_VERSION` in `tox.ini` (`ha-stable`) and is used by the stable CI job (`ci.yml`; no second pin). `pytest-homeassistant-custom-component` 0.13.375 pins that version exactly and resolves through it.
 - Home Assistant 2026.12.0 is released and has no automated test coverage (as of 2026-12-04): the newest harness release 0.13.375 pins 2026.10.4. Do not pin a newer release until a harness supports it.
 - Override the default only for experiments, for example `HA_STABLE_VERSION=2026.8.1 tox -e ha-stable`.
 - Verified 2026-11-20 on the working tree (HEAD 3b1bd6a plus uncommitted Phase 5 changes): full suite with Home Assistant 2026.10.4 and harness 0.13.375 reports 594 passed. The 563 figure is the pre-change baseline; the new tests in `tests/test_dashboard_permissions.py`, `tests/test_frontend_fixtures.py` and `tests/test_dashboard_subscription.py` account for the difference. Earlier figures for 2026.8.1 (532 passed, 1 skipped) were not re-run.
 
 ## Beta test job status
 
-- Job `test-beta` in `.github/workflows/pytest.yml` is blocking. `continue-on-error` was removed so a failure is reported as a failure.
+- The beta check is the separate workflow `.github/workflows/beta.yml` (weekly and `workflow_dispatch`), not part of the pull request checks. It has no `continue-on-error`. Installation and test run are separate steps: when the dependencies cannot be resolved, the test step is skipped (never passed) and the summary says `NOT TESTED`; a real test failure says `TEST FAILURE`.
 - **BLOCKED – TEST INFRASTRUCTURE INCOMPATIBILITY.** Not passed.
 - Current (2026-12-04, releases 1.7.0-rc.14 to rc.17): the job fails at installation (`ResolutionImpossible`, beta `homeassistant` 2026.12 against harness 0.13.375), 0 tests run. Release exceptions are one-time (see `CONTRIBUTING.md`). Changing the test infrastructure or CI needs its own order.
 - History, verified 2026-11-22 from the CI log of commit `15ec8f4`:
@@ -34,6 +34,37 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 - The job was not green before. Run `1bad0d0` reported success only because `continue-on-error` hid the failure (`ha-beta: exit 1`, no tests collected).
 - Not allowed: a stable Home Assistant version as beta, an old pytest pin, test shims, skipping the job, or marking it non-blocking.
 - Exit condition: a `pytest-homeassistant-custom-component` release that supports the beta version. Then the job must run tests and pass.
+
+## CI (path-aware validation)
+
+Central rule: **the full Home Assistant integration suite runs on a pull request only when at least one file inside `custom_components/` changed** (Python, manifest, translations, configuration, frontend). The changed files are those of the whole pull request against its base (the merge commit's first parent), never only the last commit. `scripts/ci_changes.py` makes the decision; `python3 scripts/ci_changes.py --files <list>` shows it for any file list. Unknown changes fail safe: every check is required.
+
+| Change | Checks (besides Lint, always) |
+| --- | --- |
+| any file in `custom_components/` | full stable suite with coverage (threshold 95 %), Hassfest, HACS; frontend harness if a `frontend/` file changed |
+| Markdown, `docs/` | Markdown and link check (`scripts/check_docs.py`) |
+| `graphify-out/`, Graphify script and tests | snapshot check (`graphify_snapshot.py --check`) and Graphify tests |
+| `.github/` | workflow syntax, trigger and safety tests (`tests/test_ci_workflows.py`) and all standalone tests |
+| `scripts/`, tool tests | all tests that need no Home Assistant (`--noconftest`) |
+| test file needing Home Assistant | only the changed test files |
+| test file needing nothing | all standalone tests |
+| `conftest.py` or helper in `tests/` | changed test files only; the run warns that a shared helper changed, so start a manual full run when it matters |
+| `tox.ini`, requirements, `setup.cfg`, `pyproject.toml` | install the environment and collect all tests; no test runs |
+| browser harness `tests/frontend/` | frontend harness |
+
+Events:
+
+- `pull_request`: the table above. `CI result` is the single job to require: it always reports. Required checks that did not run count as **failed**; not-required checks are shown as "not required, not run" and never as passed.
+- `push` to `main` (after a merge): light checks only. The integration suite runs again only if the pushed state was not tested: after a pull request passed with integration tests, `CI result` records the tested tree as the commit status `ci/tested-tree` on the head commit. A squash merge of an up-to-date pull request has an identical tree and is not tested twice; if `main` moved or a conflict was resolved the tree differs and the full suite runs on `main`. A release-version commit (only the manifest, `chore(release):`) is not retested because the release workflow verified the same state.
+- `schedule` (weekly, Monday), `workflow_dispatch` and the release workflow: full run of every check.
+- `merge_group` is handled like a pull request.
+- Beta: `beta.yml`, see above.
+
+Required checks to set in branch protection (not enabled yet, `main` has no protection): `CI result` and `Validate commits and PR title`. Both always report, so a skipped job never waits forever.
+
+Known limits: a retargeted pull request (changed base) is re-evaluated on its next push or when it is closed and reopened. A pull request that deletes or weakens tests outside `custom_components/` does not run the full suite; coverage is guarded by the weekly full run and the release gate. Coverage is enforced as a total of at least 95 %; some modules are individually below 95 % (see the report), so the per-module wording of the Home Assistant rule is not enforced by CI.
+
+Home Assistant Quality Scale: the rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI with coverage on pull requests as the check; the scale sets no run frequency. The 95 % threshold stays in force for every change to the integration, and no test was removed or deselected.
 
 ## Meta Area reloads in tests (2026-11-30)
 

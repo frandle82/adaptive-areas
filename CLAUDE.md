@@ -23,6 +23,8 @@ questions. Reading its `SKILL.md` as a file does not count.
 
 Release readiness: `/prepare-release`.
 
+CI: the full integration suite runs only for changes inside `custom_components/`; see `docs/TESTING.md`, "CI". After a merge, remove the development branch, its local branch and its worktree (check the merge status first).
+
 ## Graphify coding workflow
 
 Mandatory before every functional code change, bug fix and refactoring. Activating the skill alone
