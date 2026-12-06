@@ -57,7 +57,9 @@ def test_cdn_library_is_pinned_by_integrity_hash() -> None:
 def test_page_describes_the_communities_of_graph_json() -> None:
     """The aggregated view has one node per community of graph.json."""
     communities = {node["community"] for node in _graph()["nodes"]}
-    match = re.search(r"(\d+) nodes · (\d+) edges · (\d+) communities", _page())
+    match = re.search(
+        r"(\d+) nodes &middot; (\d+) edges &middot; (\d+) communities", _page()
+    )
     assert match, "statistics line missing"
     nodes, _edges, count = map(int, match.groups())
     if len(_graph()["nodes"]) > 5000:
