@@ -15,7 +15,7 @@ Evidence for claims in ASSESSMENT.md. Update after each phase.
 
 ## Verified rules
 
-PASS: `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
+PASS: `parallel-updates` (phase C2, see below), `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
 
 ## Open risks
 
@@ -31,3 +31,11 @@ See ASSESSMENT.md, "Main technical risks".
 - Full suite: 1591 passed (baseline 1583). Coverage 92 % (services.py 95 %), unchanged overall.
 - Not run locally: hassfest, HACS validation (run in CI); browser harness (no frontend change).
 - Graphify: `affected`/`explain` on `async_setup_services` and `async_unload_services` showed only `async_setup_entry` and `async_unload_entry` as callers; confirmed by text search.
+
+## Phase C2: parallel-updates
+
+- Platform analysis (source and `grep`): none of the eight platforms uses a coordinator, `should_poll`, `SCAN_INTERVAL` or an `update`/`async_update` method; entities are event driven. Actions: `light`, `cover`, `fan` groups forward to member entities through `hass.services.async_call(..., blocking=True)` (`light.py:654`); the `switch` entities toggle local state or enable a feature; `number` and `media_player` act locally or forward the same way.
+- Home Assistant sets the default to 1 only for entities with a synchronous `update` (`helpers/entity_platform.py:356-362`); none exists here, so the explicit 0 does not change today's behaviour.
+- Why 0, not 1: a limit of 1 serialises all actions of one platform across all Areas, and a nested group (an Adaptive Areas light group containing another) would wait on a semaphore it already holds. Home Assistant's own group platforms use 0 as well (`group/light.py`, `group/cover.py`, `group/fan.py`, `group/switch.py`).
+- Tests: `tests/test_parallel_updates.py` (constant per platform; loaded platforms get no semaphore). `tests/test_entity_identity_guard.py` is new evidence for `entity-unique-id` and `has-entity-name` (both stay PARTIAL: only `binary_sensor` and `switch` entities are reached).
+- Full suite: 1601 passed (1591 on `main`). Coverage on this branch: lines 93.91 %, branches 87.46 %, combined 92.25 %.
