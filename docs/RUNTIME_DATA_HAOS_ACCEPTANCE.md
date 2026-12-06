@@ -1,0 +1,55 @@
+# Runtime Data and lifecycle: practical acceptance checklist (real Home Assistant OS)
+
+Status: prepared, **not executed**. No check below counts as passed. Fill the *Actual*, *Result*
+(PASS or FAIL) and *Notes and log lines* columns during the test.
+
+Scope: the move of the per-entry state to `ConfigEntry.runtime_data`, the setup rollback, the release
+of an entry whose unload failed, and the behaviour that must stay unchanged (shared lamps, overrides,
+panel, stores). Further checks: [RC19_PRACTICAL_TEST_PLAN.md](RC19_PRACTICAL_TEST_PLAN.md),
+[PR18_PRACTICAL_TEST_PLAN.md](PR18_PRACTICAL_TEST_PLAN.md) and
+[AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md](AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md).
+
+## Preparation
+
+1. Use a **separate test instance** with at least: two interior Areas (A: kitchen, B: living room) that share one
+   lamp, one motion sensor per Area, a floor with both Areas, a media player, a switch for a switch group.
+2. Full backup. Record Home Assistant version, installed Adaptive Areas version, tester and date.
+3. Before the update: diagnostics export, a note of every Area configuration and the stored energy values.
+4. Enable debug logging for `custom_components.adaptive_areas` for the whole session.
+5. Never edit `.storage` by hand. If a fault occurs, first save diagnostics, the Area configuration and the logbook.
+
+Log lines to look for in every scenario (Settings, System, Logs): `Traceback`, `cleanup of`, `after setup error`,
+`platform unload failed`, `Lingering`, `already unloaded`, `runtime data`.
+
+## Checks
+
+| ID | Initial state | Steps | Expected | Actual | Result | Notes and log lines |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Previous version installed, Areas working | Update through HACS, restart Home Assistant | Entry loads once; all entities of A and B present with the same entity IDs; no repair issue appears | | not executed | |
+| 2 | Version installed | Restart Home Assistant (Settings, System, Restart) | Every Area is back within a minute; no `Traceback`; no duplicate entities | | not executed | |
+| 3 | At least one legacy (single-Area) entry | Restart, open its entities and the options flow | Entry loads; options flow shows the Area's settings | | not executed | |
+| 4 | Legacy entries for A and B | Start the migration to the GlobalEntry from the repair (or the panel) | One container entry with both Areas; entity and unique IDs unchanged; stored settings unchanged | | not executed | |
+| 5 | GlobalEntry loaded | Create a new Area C in the panel; save | C loads once without reloading A or B twice; its entities appear | | not executed | |
+| 6 | Area A has a motion sensor in its HA area | Change the HA area of the sensor to B; wait for the reload | Only B becomes occupied by that sensor; one reload, no second one | | not executed | |
+| 7 | A device with entities in A | Move the device to B (Settings, Devices) | Its entities belong to B after the reload; HA area assignment unchanged apart from the move | | not executed | |
+| 8 | C exists | Remove C in the panel | C and its entities disappear; A and B keep running; Meta Areas no longer list C | | not executed | |
+| 9 | A occupied, lamp on | Reload A (Settings, Devices and services, Reload) | Lamp does not flicker; no extra switch command; the state returns | | not executed | |
+| 10 | Legacy entry for a test Area | Delete the entry (Delete) | Its Areas, timers and listeners are gone; repair issues of the entry are gone; other Areas unaffected; no `Traceback` | | not executed | |
+| 11 | GlobalEntry loaded | Provoke a failed setup (for example rename the backing HA area during a reload, or disable a source integration) and reload | Entry shows setup error; no half-loaded Areas, no leftover light groups or timers; the next reload after the cause is fixed loads normally | | not executed | |
+| 12 | Entry whose platform unload can fail (rare; skip if it cannot be provoked) | Unload the entry with a platform that raises | Entry in *failed to unload*; Home Assistant asks for a restart; removing the entry releases its Areas once; no second unload attempt | | not executed | |
+| 13 | Meta Areas (interior, global, floor) | Occupy A, then B; reload A; remove C | Aggregated presence and the `areas` attribute follow the changes; no stale Area in the list; stable order | | not executed | |
+| 14 | A and B share one lamp in light groups | Occupy A then B | A switches the lamp on; B causes no command | | not executed | |
+| 15 | As 14 with the ALL condition configured | Free A, then B | The lamp stays on until the last Area leaves; then it goes off once | | not executed | |
+| 16 | Lamp on by automation | Switch it off by hand, then on by hand | Each manual on/off starts an override for the Areas that use the lamp; automation does not undo it | | not executed | |
+| 17 | Lamp on by automation | Change only brightness and colour by hand | No override starts | | not executed | |
+| 18 | Switch group configured and its control switch on | Occupy and clear the Area; reload | The switch follows the group once; nothing switches during the reload | | not executed | |
+| 19 | Wasp in a Box configured with a door sensor | Enter, close the door, stay still | Presence stays while the door is closed; ends after the door opens and the delay | | not executed | |
+| 20 | Panel open in a browser | Reload an Area, add and remove an Area, remove an entry | The panel refreshes by itself after each change; no console error; no stale Area | | not executed | |
+| 21 | Area Climate or energy aggregation with stored values | Note the stored energy values; reload; restart Home Assistant | Values return; nothing is reset; no store is deleted | | not executed | |
+| 22 | Cleaning Tracker enabled | Let it score, reload, restart | Score and due state return; the tracker switches no device | | not executed | |
+| 23 | After scenarios 1 to 22 | Restart Home Assistant once more; leave it 10 minutes | Same entities and states as before; no repeated reload; no new repair issue; no `Traceback` | | not executed | |
+
+## After the test
+
+Record the overall result here: **not executed**. A single FAIL blocks the claim "accepted on Home Assistant OS"; save
+the diagnostics and the log excerpt with the scenario ID before changing anything.

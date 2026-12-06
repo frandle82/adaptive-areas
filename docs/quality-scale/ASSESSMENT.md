@@ -76,14 +76,14 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `stale-devices` | Gold | PARTIAL | `_remove_orphaned_area_devices` (__init__.py:239) removes devices. | Verify against the rule and test device removal for deleted Areas. | Mittel |
 | `async-dependency` | Platinum | N/A | No external library (`requirements` empty). | - | - |
 | `inject-websession` | Platinum | N/A | No HTTP client used. | - | - |
-| `strict-typing` | Platinum | FAIL | mypy `ignore_errors = true` (pyproject.toml); not listed in `.strict-typing`; the entry points and the eight platforms now use `AdaptiveAreasConfigEntry` and `AddConfigEntryEntitiesCallback` (step 4), but the rest of the package still passes untyped `ConfigEntry`; no `py.typed` (not required for core). | Run mypy without `ignore_errors` (measured on the ten step 4 modules with mypy 2.4.1, `--python-version 3.14`, empty config, `follow_imports=silent`: 39 errors, identical set before and after step 4, none about the entry types), fix module by module. Depends on runtime-data. | Mittel |
+| `strict-typing` | Platinum | FAIL | mypy is enforced for the package entry points, `runtime_data` and the eight platforms (`pyproject.toml` overrides, CI job `Type checks (mypy)`); the other modules still have `ignore_errors = true` (113 errors in 21 modules, measured with mypy 2.4.1; 149 in 28 before this step); not listed in `.strict-typing`; the entry points and the eight platforms now use `AdaptiveAreasConfigEntry` and `AddConfigEntryEntitiesCallback` (step 4), but the rest of the package still passes untyped `ConfigEntry`; no `py.typed` (not required for core). | Run mypy without `ignore_errors` (measured on the ten step 4 modules with mypy 2.4.1, `--python-version 3.14`, empty config, `follow_imports=silent`: 39 errors, identical set before and after step 4, none about the entry types), fix module by module. Depends on runtime-data. | Mittel |
 
 ## Main technical risks
 
 1. `runtime-data` migration (done, step 3): it touched the GlobalEntry lifecycle in `__init__.py`; reload and legacy migration are covered by the existing suites and `tests/test_runtime_data_lifecycle.py`.
 2. (Resolved in phase B1) `action-setup`: services moved to `async_setup`; `async_unload_services` removed.
 3. Coverage above 95 % needs behaviour tests in `config_flow.py` (82 %), `base/adaptive.py` (88 %), `binary_sensor/__init__.py`, `switch/media_player_control.py` (57 %), `diagnostics.py` (85 %), `helpers/sources.py` (82 %).
-4. `strict-typing` has an unknown error count because mypy ignores all errors.
+4. `strict-typing`: the whole package was measured without `ignore_errors` (mypy 2.4.1, Python 3.14, Home Assistant 2026.10.4 types): 149 errors in 28 modules, mostly `arg-type` (53), `dict-item` (29), `assignment` (14), `union-attr` (11), `var-annotated` (10) and `attr-defined` (10). The step fixed the 36 in the enforced modules; 113 in 21 modules remain (largest: `websocket.py` 26, `base/adaptive.py` 12, `dashboard.py` 10, `binary_sensor/presence.py` 9). Causes: Home Assistant event types (`Event[...]` handlers), list element types of entity collections, optional values, untyped dict literals. No error needed a behaviour change.
 5. The beta test job fails at dependency resolution (documented in docs/TESTING.md); no beta compatibility is claimed.
 
 ## Not applicable rules
