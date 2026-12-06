@@ -57,7 +57,7 @@ Known limit (not investigated): under parallel execution (`pytest -n auto`) a li
 
 ## Graphify snapshot
 
-`python3 scripts/graphify_snapshot.py --check` compares the versioned snapshot with the source files and verifies `graph.html` (no Graphify needed). The viewer has Python tests (`tests/test_graphify_html.py`) and browser checks (`node tests/frontend/graph-viewer.mjs`, headless Chrome, file URL, offline). See `graphify-out/README.md`.
+`python3 scripts/graphify_snapshot.py --check` compares the versioned snapshot with the source files and verifies `graph.html` (no Graphify needed). `graph.html` is the native output of `graphify export html`; its tests are `tests/test_graphify_html.py` (checksum, native markers, pinned CDN script, statistics against graph.json, reproduction when Graphify is importable) and the browser checks `node tests/frontend/graph-html.mjs` (headless Chrome; exit code 3 = skipped without access to the CDN, never counted as passed). See `graphify-out/README.md`.
 
 ## Frontend browser harness
 

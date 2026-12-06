@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build or check the versioned Graphify snapshot in `graphify-out/`.
 
-`graph.html`, the offline viewer, is generated from `graph.json` by `graphify_html.py` as part
-of the build, and `--check` also verifies it.
+`graph.html` is the native output of `graphify export html` for the committed `graph.json`.
+The build runs that command; `--check` verifies the recorded SHA-256 of the page.
 
 The snapshot is a code-only dependency graph (AST extraction, no model calls) of the
 git-tracked Python and JavaScript files. It is bound to the file contents, not to a
@@ -22,9 +22,6 @@ import re
 import subprocess
 import sys
 import tempfile
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import graphify_html  # noqa: E402 (needs the path line above)
 
 GRAPHIFY_VERSION = "0.9.115"
 SOURCE_PATTERNS = ("*.py", "*.js", "*.mjs", "*.cjs")
@@ -79,8 +76,9 @@ def check() -> int:
     ]
     if digest(GRAPH) != snapshot["graph_sha256"]:
         problems.append("graph.json differs from the recorded snapshot")
-    problems += graphify_html.check(GRAPH, HTML)
-    if HTML.is_file() and digest(HTML) != snapshot.get("graph_html_sha256"):
+    if not HTML.is_file():
+        problems.append("graph.html is missing")
+    elif digest(HTML) != snapshot.get("graph_html_sha256"):
         problems.append("graph.html differs from the recorded snapshot")
     for problem in problems:
         print(problem)
@@ -89,6 +87,20 @@ def check() -> int:
         return 1
     print(f"Snapshot matches {len(current)} source files.")
     return 0
+
+
+def native_html(graph_text: str) -> bytes:
+    """Return the page that Graphify's own `export html` writes for this graph.json."""
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = Path(temporary)
+        (folder / "graph.json").write_text(graph_text, encoding="utf-8")
+        subprocess.run(
+            [sys.executable, "-m", "graphify", "export", "html", "--graph", "graph.json"],
+            cwd=folder,
+            check=True,
+            capture_output=True,
+        )
+        return (folder / "graph.html").read_bytes()
 
 
 def serialise(graph: dict) -> str:
@@ -145,15 +157,22 @@ def build() -> int:
         print(f"Refusing to write the snapshot: it contains {', '.join(found)}.")
         return 1
 
-    page = graphify_html.render_text(text.encode("utf-8"))
-    found = [name for name, pattern in FORBIDDEN.items() if re.search(pattern, page)]
+    page = native_html(text)
+    if page != native_html(text):
+        print("Graphify's html export is not reproducible; refusing to write it.")
+        return 1
+    found = [
+        name
+        for name, pattern in FORBIDDEN.items()
+        if re.search(pattern, page.decode("utf-8", "replace"))
+    ]
     if found:
         print(f"Refusing to write graph.html: it contains {', '.join(found)}.")
         return 1
 
     OUTPUT.mkdir(exist_ok=True)
     GRAPH.write_text(text, encoding="utf-8")
-    graphify_html.write(GRAPH, HTML)
+    HTML.write_bytes(page)
     snapshot = {
         "graphify_version": GRAPHIFY_VERSION,
         "source_commit": git("log", "-1", "--format=%H", "--", *names).strip(),

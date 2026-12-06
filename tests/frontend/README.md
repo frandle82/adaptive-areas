@@ -27,7 +27,7 @@ The runner sets the markup of `harness/index.html` directly with `Page.setDocume
 - `harness/harness.js` – simulated `hass` object: `callWS`, `connection.subscribeMessage`, `user.is_admin`, `language`, failure and latency injection, connection loss.
 - `harness/index.html` – empty stage page.
 - `fixtures/*.json` – backend responses written by `tests/test_frontend_fixtures.py`. Not hand-written.
-- `graph-viewer.mjs` – browser checks for `graphify-out/graph.html` (file URL, network trace, search, filters, neighbour expansion, click, wheel, drag, reset, performance on the full graph, hostile graph text); `node tests/frontend/graph-viewer.mjs [--verbose] [--html=<path>]`.
+- `graph-html.mjs` – browser checks for the native Graphify page `graphify-out/graph.html` (canvas, statistics against graph.json, search, info panel, JavaScript errors, offline behaviour as information); needs access to the vis-network CDN, otherwise it exits with code 3 (skipped, not passed); `node tests/frontend/graph-html.mjs [--verbose] [--html=<path>]`.
 - `run.mjs` – runner: regression checks (all check groups, no JavaScript errors), `--measure`, `--verbose`, `--cdp-timeout=<ms>`. Exit codes and diagnostics: `docs/TESTING.md`, "Browser harness diagnostics".
 - `cdp.mjs` – Chrome DevTools Protocol session and Chromium lifecycle: time limit per command, rejection on lost connection or Chromium exit, unexpected dialogs, dynamic DevTools port, cleanup of process and temporary profile.
 - `runner-selftest.mjs` – negative tests of the runner infrastructure: `node tests/frontend/runner-selftest.mjs`.
