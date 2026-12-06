@@ -921,3 +921,24 @@ async def test_removing_a_failed_unload_entry_keeps_other_entries_and_meta_slugs
     assert "kitchen" not in _meta_child_slugs(hass, meta)
     assert living.state is ConfigEntryState.LOADED
     assert meta_area is meta.runtime_data.legacy_area
+
+
+async def test_removal_hook_still_clears_and_signals_when_an_area_unload_raises(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failing room usage save must not keep the runtime, listeners or the signal."""
+    entry = _legacy(MockAreaIds.KITCHEN)
+    await init_integration(hass, [entry])
+    runtime = entry.runtime_data
+    area = runtime.legacy_area
+    await _fail_unload(hass, entry, monkeypatch)
+    seen = _record_signals(hass)
+    area.room_usage = SimpleNamespace(async_unload=AsyncMock(side_effect=OSError("x")))
+
+    with pytest.raises(OSError):
+        await integration.async_remove_entry(hass, entry)
+
+    assert not hasattr(entry, "runtime_data") and runtime.tracked_listeners == []
+    assert seen == [[]]
+    area.room_usage = None
+    area.unload()

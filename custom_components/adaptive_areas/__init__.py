@@ -875,12 +875,15 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
 async def async_remove_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
     """Release what a removed entry still runs and remove its Repair issues.
 
-    Home Assistant deletes the entry from its registry first, then unloads it, and only
+    Home Assistant unloads a recoverable entry, deletes it from its registry and only
     then calls this hook. After a regular unload the runtime is already gone and this
-    does nothing but remove the issues. An entry in ``FAILED_UNLOAD`` is never unloaded
-    again by Home Assistant; its runtime is still attached here, so this is the one
-    place where its Areas, timers and listeners can still be released. The entry is
-    already out of the registry, so no reader sees the Areas while the signal runs.
+    does nothing but remove the issues. An entry in ``FAILED_UNLOAD`` is not unloaded
+    again; its runtime is still attached here, so this is the one place where its
+    Areas, timers and listeners can still be released. The entry is already out of the
+    registry, so no reader sees the Areas while the signal runs. The only subscriber
+    of the signal is the panel's websocket push, which reads through the accessors.
+    A repair evaluation needs no ownership: ``async_evaluate_config_entry`` never
+    awaits, so the eagerly started task finishes inside its timer callback.
     """
     try:
         runtime = getattr(config_entry, "runtime_data", None)
