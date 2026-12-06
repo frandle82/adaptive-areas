@@ -15,7 +15,7 @@ Evidence for claims in ASSESSMENT.md. Update after each phase.
 
 ## Verified rules
 
-PASS: `parallel-updates` (phase C2, see below), `config-flow-test-coverage` (phase C1, see below), `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
+PASS: `parallel-updates` (phase C2, see below), `config-flow-test-coverage` (phase C1, see below), `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`, and from the Bronze verification below `brands`, `docs-high-level-description`, `docs-installation-instructions`, `entity-event-setup`, plus `test-coverage` (phase C3). Not applicable rules and their reasons are in ASSESSMENT.md.
 
 ## Open risks
 
@@ -48,3 +48,45 @@ See ASSESSMENT.md, "Main technical risks".
 - Why 0, not 1: a limit of 1 serialises all actions of one platform across all Areas, and a nested group (an Adaptive Areas light group containing another) would wait on a semaphore it already holds. Home Assistant's own group platforms use 0 as well (`group/light.py`, `group/cover.py`, `group/fan.py`, `group/switch.py`).
 - Tests: `tests/test_parallel_updates.py` (constant per platform; loaded platforms get no semaphore). `tests/test_entity_identity_guard.py` is new evidence for `entity-unique-id` and `has-entity-name` (both stay PARTIAL: only `binary_sensor` and `switch` entities are reached).
 - Full suite: 1601 passed (1591 on `main`). Coverage on this branch: lines 93.91 %, branches 87.46 %, combined 92.25 %.
+
+## Phase C3: test-coverage
+
+- Metric: `coverage run --branch --source=custom_components/adaptive_areas`. Reported separately as lines, branches and combined, where combined = (covered statements + covered branches) / (statements + branches). The rule says "over 95 %" without naming a metric; the combined value is the stricter and the one used here.
+
+| | Statements | Branches | Combined |
+|---|---|---|---|
+| `main` @ f1a39f2 (before) | 94.70 % | 88.81 % | 93.19 % |
+| This branch (after) | 97.22 % | 92.85 % | 96.09 % |
+
+- Totals after: 10019 statements, 3468 branches, 527 statements/branches uncovered. Full suite: 1810 passed (1631 before; 179 new tests in 22 test files, no product code changed).
+- Covered by new tests: `media_player_control` (service calls and error paths with mocked services), binary sensor factories (`AreaWaspInABox`, BLE, health, aggregate), `helpers/sources` (automatic member activation, numeric state values), switch platform setup (one failing constructor never blocks the others), switch group failed action and trigger normalisation, migration guards (precheck rejections, factory errors, unload failure, removal preconditions), environment engine (invalid room category, idempotent activation, listener refresh, pollutant values, decision context in English and German, cooling, ventilation strategy, air exchange), Meta Area secondary state calculation modes (ANY, ALL, MAJORITY), Repairs helpers, energy aggregate normalisation, aggregate discovery, dashboard helper functions, Wasp in a Box handlers, setup rollback with failing cleanup, entry unload without runtime data and a version downgrade.
+- Untested relevant paths that remain (largest first, missing statements plus branches): `helpers/environment.py` (about 60: pollutant discovery of exterior Areas, rolling NO2 windows, manual reference), `light.py` (46: lifecycle carry and handover paths; risky to cover with mocks, so left to scenario tests), `binary_sensor/presence.py` (42), `__init__.py` (35), `base/adaptive.py` (34), `migration.py` (32), `sensor/__init__.py` (about 25: German and English notice texts), `repairs.py`, `area_config.py`.
+- Dead code found, not changed here (follow-up): `AdaptiveArea.has_configured_state` unpacks a tuple from `CONFIGURABLE_AREA_STATE_MAP`, but the map values are plain entity-key strings, so any state in the map would raise; no product code calls it.
+- Limits: environment decision tests use synthetic assessments, so they prove the decision table and not the sensor discovery feeding it. Event handlers of Wasp in a Box are called directly with fake events, because the end-to-end path needs a full Area setup that existing tests already cover.
+
+## Bronze verification (remaining rules)
+
+Each rule was read in full from the official text (`docs/core/integration-quality-scale/rules/<rule>.md`, upstream commit `50b5188989`) and checked against source, documentation or assets. A file that merely exists was not accepted as proof.
+
+| Rule | Result | What was checked |
+|---|---|---|
+| `brands` | PASS | Brands repository README (image specification): format, 1:1, 256 and 512 px, no Home Assistant branding. Dimensions read with `file`, the icon looked at. |
+| `common-modules` | PARTIAL | The rule names `coordinator.py` and `entity.py`. No coordinator exists (no data fetching). The base entity is `base/entities.py`, not `entity.py`. |
+| `config-flow` | PARTIAL | `data_description` counted per step in `strings.json`: 1 of 1 config fields and 37 of 119 options fields lack one. Configuration is stored in `options`, which fits a flow without connection settings. |
+| `docs-actions` | PARTIAL (unchanged) | `docs/source/features/environment-monitoring.md` lists the three actions with one sentence each; fields (`area_id`, `score`), required or optional, and an example are not documented. The manifest `documentation` URL points to the wiki. |
+| `docs-high-level-description` | PASS | `docs/source/index.md`, `README.md`. No external brand or service exists to link. |
+| `docs-installation-instructions` | PASS | `docs/source/how-to/installation.md`: HACS and manual steps, UI setup. |
+| `docs-removal-instructions` | FAIL | No removal text in `README.md` or `docs/source`. |
+| `entity-event-setup` | PASS | Syntax-tree audit of 32 subscription calls in entity modules; each is created in `async_added_to_hass` (or a helper it calls) and released on removal. One constructor registration noted (`switch/base.py:66`). |
+
+Matrix after: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0.
+
+Follow-up tasks (none implemented here; F4, F5, F7 and F8 change product code or user text):
+
+- F4 `common-modules`: decide on an `entity.py` re-export of the base entity.
+- F5 `config-flow`: add `data_description` for the 38 fields in `strings.json` and the translations.
+- F6 `docs-removal-instructions`: add a removal section to `docs/source/how-to/installation.md`.
+- F7 Removal: `sensor/base.py` keeps the energy aggregate store after the entry is removed; decide whether `async_remove_entry` should delete it (storage change, needs its own review).
+- F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
+- F9 `docs-actions`: document action fields, optional or required, and an example; point `documentation` in `manifest.json` at the real documentation.
+- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3) and the unused `ma_data` loop in `config_flow.py` (user step, risk R8).

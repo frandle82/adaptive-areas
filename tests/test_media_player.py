@@ -234,3 +234,57 @@ async def test_area_aware_media_player(
     # Ensure area MP is NOT playing
 
     # Turn off AAMP
+
+
+def _aamp(hass: HomeAssistant):
+    return next(
+        e
+        for e in hass.data[MEDIA_PLAYER_DOMAIN].entities
+        if e.entity_id.endswith("area_aware_media_player_global")
+    )
+
+
+async def test_active_areas_respect_sleep_and_notification_states(
+    hass: HomeAssistant,
+    entities_media_player_single: list[MockMediaPlayer],
+    entities_binary_sensor_motion_one: list[MockBinarySensor],
+    _setup_integration_area_aware_media_player: AsyncGenerator[Any],
+) -> None:
+    """A sleeping Area is skipped unless sleep is a notify state; missing sensors are skipped."""
+    entity = _aamp(hass)
+    area = next(a for a in entity.areas if a.id == DEFAULT_MOCK_AREA)
+    area_sensor = area.area_state_entity_id()
+
+    hass.states.async_set(area_sensor, STATE_ON)
+    area.states = [AreaStates.OCCUPIED]
+    assert entity.get_active_areas() == [area]
+
+    area.states = [AreaStates.OCCUPIED, AreaStates.SLEEP]
+    assert entity.get_active_areas() == []  # sleep is not a notification state
+
+    area.states = ["unrelated_state"]
+    assert entity.get_active_areas() == []
+
+    hass.states.async_remove(area_sensor)
+    assert entity.get_active_areas() == []
+
+
+async def test_failed_play_media_is_raised_and_attributes_list_areas(
+    hass: HomeAssistant,
+    entities_media_player_single: list[MockMediaPlayer],
+    entities_binary_sensor_motion_one: list[MockBinarySensor],
+    _setup_integration_area_aware_media_player: AsyncGenerator[Any],
+) -> None:
+    """A play command that cannot be sent is not swallowed."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    entity = _aamp(hass)
+    area = next(a for a in entity.areas if a.id == DEFAULT_MOCK_AREA)
+    hass.states.async_set(area.area_state_entity_id(), STATE_ON)
+    area.states = [AreaStates.OCCUPIED]
+    entity.update_attributes()
+    assert entity.extra_state_attributes["areas"]
+
+    hass.services.async_remove(MEDIA_PLAYER_DOMAIN, SERVICE_PLAY_MEDIA)
+    with pytest.raises(HomeAssistantError):
+        await entity.async_play_media(MediaType.MUSIC, "42")
