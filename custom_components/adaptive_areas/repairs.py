@@ -61,12 +61,10 @@ from custom_components.adaptive_areas.const import (
     CONF_TASK_LIGHTS,
     CONF_TASK_SWITCHES,
     CONF_TYPE,
-    DATA_AREA_OBJECT,
-    DATA_AREAS,
     DOMAIN,
-    MODULE_DATA,
     MetaAreaType,
 )
+from custom_components.adaptive_areas.runtime_data import get_runtime_area
 from custom_components.adaptive_areas.helpers.brightness import (
     light_policy_config_from_feature,
 )
@@ -275,10 +273,7 @@ def _reference_scopes(config_entry: ConfigEntry) -> list[dict[str, Any]]:
 
 def _runtime_area(hass: HomeAssistant, config_entry: ConfigEntry, config: dict):
     """Return the loaded Area object of one Area configuration, or None."""
-    runtime = hass.data.get(MODULE_DATA, {}).get(config_entry.entry_id, {})
-    if (area := runtime.get(DATA_AREA_OBJECT)) is not None:
-        return area
-    return (runtime.get(DATA_AREAS) or {}).get(config.get(CONF_ID))
+    return get_runtime_area(hass, config_entry, config)
 
 
 def _iter_entity_references(

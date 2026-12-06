@@ -38,9 +38,6 @@ from custom_components.adaptive_areas.const import (
     CONF_TYPE,
     AREA_TYPE_META,
     DOMAIN,
-    DATA_AREAS,
-    DATA_AREA_OBJECT,
-    MODULE_DATA,
     AdaptiveAreasFeatureInfoBLETrackers,
     AdaptiveAreasFeatureInfoClimateControl,
     AdaptiveAreasFeatureInfoEnvironment,
@@ -60,6 +57,16 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
     generated_entities_for_area_id,
     generated_entity_area_id,
     generated_ids,
+)
+from custom_components.adaptive_areas.runtime_data import (  # noqa: F401
+    AdaptiveAreasRuntime,
+    get_legacy_area,
+    get_runtime,
+    get_runtime_area,
+    get_runtime_areas_for_entry,
+    iter_legacy_areas,
+    iter_runtime_areas,
+    require_legacy_area,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -239,27 +246,6 @@ def invalid_area_config_ids(areas: dict) -> list[str]:
         or config.get(ATTR_ID) != area_id
         or not config.get(ATTR_NAME)
     )
-
-
-def get_runtime_areas_for_entry(
-    hass: HomeAssistant, config_entry: ConfigEntry
-) -> list[AdaptiveArea]:
-    """Return loaded Areas for an entry, including legacy single-Area entries."""
-    runtime = hass.data.get(MODULE_DATA, {}).get(config_entry.entry_id, {})
-    if areas := runtime.get(DATA_AREAS):
-        return list(areas.values())
-    if area := runtime.get(DATA_AREA_OBJECT):
-        return [area]
-    return []
-
-
-def iter_runtime_areas(hass: HomeAssistant):
-    """Yield every loaded Adaptive Area across legacy and container runtimes."""
-    for runtime in hass.data.get(MODULE_DATA, {}).values():
-        if areas := runtime.get(DATA_AREAS):
-            yield from areas.values()
-        elif area := runtime.get(DATA_AREA_OBJECT):
-            yield area
 
 
 def refresh_meta_area_sources(hass: HomeAssistant) -> None:
