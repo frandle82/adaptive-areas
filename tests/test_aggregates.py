@@ -36,12 +36,11 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
 )
 from custom_components.adaptive_areas.sensor import AreaAggregateSensor
 
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     assert_state,
@@ -460,9 +459,7 @@ async def test_aggregate_member_update_before_add_does_not_register_listener(
     """Dynamic members may change before add without state writes."""
     await init_integration(hass, [aggregates_config_entry])
     try:
-        area = hass.data[MODULE_DATA][aggregates_config_entry.entry_id][
-            DATA_AREA_OBJECT
-        ]
+        area = runtime_area(hass, aggregates_config_entry)
         listener_calls: list[list[str]] = []
         writes: list[None] = []
         monkeypatch.setattr(
@@ -495,9 +492,7 @@ async def test_aggregate_listener_uses_latest_members_after_add(
     """The listener registered after add uses members updated before add."""
     await init_integration(hass, [aggregates_config_entry])
     try:
-        area = hass.data[MODULE_DATA][aggregates_config_entry.entry_id][
-            DATA_AREA_OBJECT
-        ]
+        area = runtime_area(hass, aggregates_config_entry)
         listener_entity_ids: list[list[str]] = []
 
         def _track(_hass, entity_ids, _callback):
@@ -531,9 +526,7 @@ async def test_aggregate_member_update_after_add_replaces_listener(
     """Dynamic member refresh removes the old listener and registers one new listener."""
     await init_integration(hass, [aggregates_config_entry])
     try:
-        area = hass.data[MODULE_DATA][aggregates_config_entry.entry_id][
-            DATA_AREA_OBJECT
-        ]
+        area = runtime_area(hass, aggregates_config_entry)
         listeners: list[dict] = []
         writes: list[None] = []
 
@@ -583,9 +576,7 @@ async def test_aggregate_listener_removed_before_entity_removal(
     """Source changes after removal do not write aggregate state."""
     await init_integration(hass, [aggregates_config_entry])
     try:
-        area = hass.data[MODULE_DATA][aggregates_config_entry.entry_id][
-            DATA_AREA_OBJECT
-        ]
+        area = runtime_area(hass, aggregates_config_entry)
         listeners: list[dict] = []
         writes: list[None] = []
 

@@ -48,9 +48,7 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_WASP_IN_A_BOX_DELAY,
     CONF_WASP_IN_A_BOX_WASP_TIMEOUT,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
     AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
@@ -59,6 +57,7 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
     configured_minimum_sources,
     minimum_source_count,
 )
+from tests.runtime_helpers import runtime_area_by_id
 from tests.aggregate_rules import apply_dto_minimum
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
@@ -402,11 +401,7 @@ async def test_meta_area_required_aggregate_uses_one_child_aggregate(
     await init_integration(hass, entries, regular)
     try:
         await hass.async_block_till_done()
-        interior = next(
-            runtime[DATA_AREA_OBJECT]
-            for runtime in hass.data[MODULE_DATA].values()
-            if runtime[DATA_AREA_OBJECT].id == MockAreaIds.INTERIOR
-        )
+        interior = runtime_area_by_id(hass, MockAreaIds.INTERIOR)
         assert (
             minimum_source_count(
                 interior.config.get(CONF_ENABLED_FEATURES), "sensor", "illuminance"

@@ -12,8 +12,8 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.core import HomeAssistant
 import pytest
 
-from custom_components.adaptive_areas.const import DATA_AREA_OBJECT, MODULE_DATA
 from tests import test_light_coordination_regression as regression
+from tests.runtime_helpers import has_runtime, runtime_area
 from tests.test_light import setup_entities_light_one  # noqa: F401
 from tests.test_light_coordination_regression import (  # noqa: F401
     CALLS,
@@ -70,7 +70,7 @@ async def test_failed_platform_setup_releases_listeners_and_areas_then_retry_wor
     await hass.async_block_till_done()
 
     assert _own_listeners(hass) == baseline
-    assert entry.entry_id not in hass.data.get(MODULE_DATA, {})
+    assert not has_runtime(hass, entry)
 
     monkeypatch.setattr(hass.config_entries, "async_forward_entry_setups", real_forward)
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -80,7 +80,7 @@ async def test_failed_platform_setup_releases_listeners_and_areas_then_retry_wor
     hass.states.async_set(regression.MOTION, STATE_ON)
     await hass.async_block_till_done()
     assert len(_group_on_calls()) == 1
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     assert area is not None
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

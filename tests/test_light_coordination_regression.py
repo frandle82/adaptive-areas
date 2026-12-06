@@ -32,13 +32,12 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS_STATES,
     CONF_SECONDARY_STATES,
     CONF_SLEEP_ENTITY,
-    DATA_AREA_OBJECT,
     DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
-    MODULE_DATA,
     AreaStates,
 )
 from custom_components.adaptive_areas.helpers.brightness import area_brightness
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -198,7 +197,7 @@ async def run_probe(hass: HomeAssistant, entry: MockConfigEntry, steps) -> list[
     await init_integration(hass, [entry])
     await _enable_group_control(hass)
     results = []
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     try:
         for step in steps:
             CALLS.clear()

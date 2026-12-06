@@ -15,15 +15,14 @@ from custom_components.adaptive_areas.const import (
     CONF_INCLUDE_ENTITIES,
     CONF_NOTIFICATION_DEVICES,
     CONF_PRESENCE_CONTROL_ENTITIES,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
 )
 from custom_components.adaptive_areas.diagnostics import (
     async_get_config_entry_diagnostics,
     async_get_device_diagnostics,
 )
 
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import get_basic_config_entry_data, init_integration
 
@@ -58,7 +57,7 @@ async def test_config_entry_diagnostics_sections_and_trace(
         "no_presence_sources"
     )
 
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     area.trace_decision(
         feature="light_groups",
         trigger="area_state_changed",

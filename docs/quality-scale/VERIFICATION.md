@@ -91,6 +91,28 @@ Follow-up tasks (state after the Bronze documentation PR):
 - F9 `docs-actions`: documented; only the manifest `documentation` URL (wiki) is open.
 - F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3), the unused `ma_data` loop in `config_flow.py`, and everything after the `return` in `async_step_user`, which never runs because the user step creates the GlobalEntry without a form.
 
+## Runtime Data PR 1: typed accessors
+
+Step 1 of the four-step plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. `runtime-data` stays FAIL: `ConfigEntry.runtime_data` is not set, and no runtime object moves.
+
+- Definitions (`runtime_data.py`): `AdaptiveAreasRuntime` (`areas`, `tracked_listeners`, `legacy_area`) and `type AdaptiveAreasConfigEntry = ConfigEntry[AdaptiveAreasRuntime]`. The module imports only Home Assistant and `const`, because `base/adaptive.py` imports `repairs.py`; an accessor in `helpers/area.py` created an import cycle. `helpers/area.py` re-exports the accessors, so existing imports keep working.
+- Accessors: `get_runtime`, `get_legacy_area`, `require_legacy_area`, `get_runtime_area`, `get_runtime_areas_for_entry`, `iter_runtime_areas`, `iter_legacy_areas`. The last two replaced the old bodies of `iter_runtime_areas` and `get_runtime_areas_for_entry`, with the same result.
+- API behaviour: reading never creates, registers or removes anything (`MODULE_DATA` is not created when absent). `get_runtime` returns a snapshot (copied dict and list); changing it does not change the stored runtime. No filter on the config entry state, so `SETUP_IN_PROGRESS` and `FAILED_UNLOAD` entries stay visible, as before. A runtime that is still being built (Areas known, no listeners yet) reads as `tracked_listeners == []`. `require_legacy_area` raises `KeyError(entry_id)` for an entry without a loaded legacy Area, as the direct lookup did. The iterator tolerates an entry removed during iteration.
+- Readers routed through the accessors: `repairs.py` (`_runtime_area`), `config_flow.py` options flow start (`async_step_init`) and the exterior-sensor scan. `OptionsFlowHandler.data` was only written there and never read, so it was removed.
+- Not changed: setup, rollback and unload in `__init__.py` still write `hass.data[MODULE_DATA]`; process-wide FCFS, carry, logbook and panel state stays in `hass.data`; the dead block in `config_flow.py` (`ma_data` loop in the user step) is left for its own commit (risk R8).
+- Tests: `tests/test_runtime_accessors.py` (13 tests: missing entry, uninitialised, setup in progress, container, legacy, container wins over legacy, several entries, failed unload, snapshot and no side effect, removal during iteration, a loaded legacy entry and a loaded GlobalEntry including unload). The full suite is otherwise unchanged.
+- Graphify: `explain` on `get_runtime_areas_for_entry` (73 connections) and `affected --depth 3` on `iter_runtime_areas` list `refresh_meta_area_sources`, `AdaptiveMetaArea` loading, `presence._meta_children`, environment outdoor lookups, `meta_summary`, `light._meta_member_lights`, `media_player`, `services._trackers_for_call`, `system_health`, `dashboard._areas`. Their results are unchanged; the full suite confirms it.
+
+## Runtime Data PR 2: test helpers
+
+Step 2 of the plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. Only tests and documentation change; production code, setup, unload, rollback, FCFS and reload carry are untouched. `runtime-data` stays FAIL.
+
+- Before: 92 lines in 27 test files mentioned `MODULE_DATA` (not counting imports), 16 of them in `tests/test_runtime_accessors.py`. The rest were reads of a legacy Area, iterations over all runtimes, writes of a fake runtime (`test_environment.py`, `test_area_reload.py`, `test_integration_init_edges.py`) and absence checks after unload.
+- Helpers (`tests/runtime_helpers.py`): `runtime_area`, `runtime_areas`, `areas_by_id`, `runtime_area_by_id`, `has_runtime`, `install_runtime` (legacy Area, container Areas, `in_progress` early map), `clear_runtimes`, `mark_failed_unload`. Readers create nothing; writers are the only test code that knows the layout.
+- Converted: every direct access outside the two exceptions below (`grep MODULE_DATA tests` finds only those two files and the helpers).
+- Kept direct on purpose: `tests/test_runtime_accessors.py` and `tests/test_runtime_helpers.py`, which check the accessors and helpers against the storage layout.
+- Tests: `tests/test_runtime_helpers.py` (6 tests: missing runtime without side effects, legacy round trip with identity, container and several entries, in-progress map, failed unload, deterministic install and clear). Suite 1835 passed; coverage unchanged or higher (combined 96.1 %).
+
 ## Bronze documentation PR
 
 - `docs-removal-instructions` PASS: removal section in `installation.md`, facts checked in source (no store removal on entry removal).

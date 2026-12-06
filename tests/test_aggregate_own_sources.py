@@ -31,11 +31,10 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_WASP_IN_A_BOX_DELAY,
     CONF_WASP_IN_A_BOX_WASP_TIMEOUT,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
     AdaptiveConfigEntryVersion,
 )
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -116,7 +115,7 @@ async def test_own_presence_entities_are_not_aggregate_sources(
     """Area state and Wasp in a Box never feed the Area's own aggregates."""
     entry, _motion, _door = await _setup(hass, scenario)
     try:
-        area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+        area = runtime_area(hass, entry)
         sources = {
             group.device_class: group.entity_ids
             for group in discover_binary_aggregate_source_groups(area)

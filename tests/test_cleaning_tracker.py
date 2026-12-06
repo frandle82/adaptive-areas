@@ -18,15 +18,14 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_ROOM_USAGE,
     CONF_PRESENCE_MINUTES_TO_DUE,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
     SERVICE_MARK_CLEANED,
     SERVICE_RESET,
     SERVICE_SET_SCORE,
     AdaptiveAreasEvents,
 )
 
+from tests.runtime_helpers import runtime_area
 from tests.const import MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -61,8 +60,8 @@ async def test_two_areas_accumulate_independently_and_services_support_multiple(
         entries,
         areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM],
     )
-    kitchen = hass.data[MODULE_DATA][kitchen_entry.entry_id][DATA_AREA_OBJECT]
-    living = hass.data[MODULE_DATA][living_entry.entry_id][DATA_AREA_OBJECT]
+    kitchen = runtime_area(hass, kitchen_entry)
+    living = runtime_area(hass, living_entry)
     assert kitchen.room_usage is not None
     assert living.room_usage is not None
 
@@ -145,7 +144,7 @@ async def test_persistence_and_clean_unload_reload(
     """A reload restores state and retires the old engine's callbacks."""
     entry = _entry(MockAreaIds.KITCHEN, 10)
     await init_integration(hass, [entry])
-    old_area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    old_area = runtime_area(hass, entry)
     old_engine = old_area.room_usage
     assert old_engine is not None
 
@@ -160,7 +159,7 @@ async def test_persistence_and_clean_unload_reload(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    new_area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    new_area = runtime_area(hass, entry)
     assert new_area is not old_area
     assert new_area.room_usage is not old_engine
     assert old_engine._remove_listener is None
@@ -198,7 +197,7 @@ async def test_cleaning_states_remaining_overdue_and_single_entity(
     """Cleaning detail stays on the single due binary sensor with a capped score."""
     entry = _entry(MockAreaIds.KITCHEN, 100)
     await init_integration(hass, [entry])
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     engine = area.room_usage
     assert engine is not None
 
@@ -256,7 +255,7 @@ async def test_presence_sync_without_guessing_and_deadline(
     """Unknown presence stops the session without a guess; the deadline publishes once."""
     entry = _entry(MockAreaIds.KITCHEN, 2)
     await init_integration(hass, [entry])
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     engine = area.room_usage
     entity_id = _due_entity(MockAreaIds.KITCHEN)
 
@@ -300,7 +299,7 @@ async def test_persisted_state_is_validated_when_loaded(hass: HomeAssistant) -> 
     """Corrupt stored values fall back to zero; a valid timestamp is restored."""
     entry = _entry(MockAreaIds.KITCHEN, 10)
     await init_integration(hass, [entry])
-    engine = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT].room_usage
+    engine = runtime_area(hass, entry).room_usage
 
     await engine._store.async_save(
         {

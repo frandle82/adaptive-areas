@@ -12,9 +12,7 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DATA_AREAS,
     DOMAIN,
-    MODULE_DATA,
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.migration import (
@@ -25,6 +23,7 @@ from custom_components.adaptive_areas.repairs import (
     SingleGlobalEntryMigrationRepairFlow,
     async_evaluate_single_global_entry_migration,
 )
+from tests.runtime_helpers import areas_by_id
 from tests.const import MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -44,11 +43,7 @@ GLOBAL_META = MockAreaIds.GLOBAL
 
 def _runtime_areas(hass) -> dict[str, object]:
     """Return every runtime Area keyed by its stable logical Area id."""
-    return {
-        area.id: area
-        for runtime in hass.data[MODULE_DATA].values()
-        for area in runtime[DATA_AREAS].values()
-    }
+    return areas_by_id(hass)
 
 
 def _source_ids(area) -> dict[str, tuple[str, ...]]:

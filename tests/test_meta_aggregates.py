@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.adaptive_areas.binary_sensor import (
     discover_binary_aggregate_source_groups,
 )
-from custom_components.adaptive_areas.const import DATA_AREA_OBJECT, MODULE_DATA
+from tests.runtime_helpers import runtime_area_by_id
 from tests.const import MockAreaIds
 from tests.helpers import assert_state
 from tests.mocks import MockBinarySensor
@@ -27,11 +27,7 @@ async def test_meta_binary_aggregate_discovers_child_entry_sources(
 ) -> None:
     """Meta discovery includes generated entities from child config entries."""
     _ = entities_binary_sensor_motion_all_areas_with_meta
-    interior = next(
-        runtime[DATA_AREA_OBJECT]
-        for runtime in hass.data[MODULE_DATA].values()
-        if runtime[DATA_AREA_OBJECT].id == MockAreaIds.INTERIOR
-    )
+    interior = runtime_area_by_id(hass, MockAreaIds.INTERIOR)
 
     groups = discover_binary_aggregate_source_groups(interior)
 

@@ -9,7 +9,7 @@ version change or stored-data migration without a proven need.
 |---|---|---|---|
 | A | Audit, rule matrix, baseline coverage | all | first pass done (this PR) |
 | B1 | Register actions in `async_setup`, `CONFIG_SCHEMA`; adjust unload | `action-setup` | done (#26) |
-| B2 | `runtime_data` decision. Architecture review first (GlobalEntry lifecycle); implement only if safe | `runtime-data` | review done (#27); step 1 (typed accessors) in this PR; steps 2-4 open |
+| B2 | `runtime_data` decision. Architecture review first (GlobalEntry lifecycle); implement only if safe | `runtime-data` | review done (#27); step 1 (typed accessors) done (#31); step 2 (test helpers) in this PR; steps 3-4 open |
 | B3 | Verify has-entity-name, unique IDs, event-subscription cleanup with guard tests | `has-entity-name`, `entity-unique-id`, `entity-event-setup` | planned |
 | C1 | Config flow tests to 100 % | `config-flow-test-coverage` | done (#28) |
 | C2 | `PARALLEL_UPDATES` per platform | `parallel-updates` | done (#29) |

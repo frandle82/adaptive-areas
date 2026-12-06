@@ -8,12 +8,11 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 
 from custom_components.adaptive_areas.const import (
-    DATA_AREA_OBJECT,
-    MODULE_DATA,
     AreaStates,
 )
 from custom_components.adaptive_areas.helpers.meta_summary import meta_cleaning_summary
 
+from tests.runtime_helpers import areas_by_id
 from tests.const import MockAreaIds
 from tests.helpers import assert_state
 from tests.mocks import MockBinarySensor
@@ -197,10 +196,7 @@ async def test_meta_cleaning_summary_scopes_and_most_due_are_deterministic(
     _setup_integration_all_areas_with_meta,
 ) -> None:
     """Meta cleaning summaries reuse child trackers and respect hierarchy scope."""
-    areas = {
-        runtime[DATA_AREA_OBJECT].id: runtime[DATA_AREA_OBJECT]
-        for runtime in hass.data[MODULE_DATA].values()
-    }
+    areas = areas_by_id(hass)
     assessments = {
         MockAreaIds.KITCHEN: {
             "due": False,
