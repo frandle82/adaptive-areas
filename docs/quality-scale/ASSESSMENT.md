@@ -12,8 +12,8 @@ This is a self-assessment. It is not an official tier and none is claimed.
 
 | Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
 |---|---|---|---|---|---|---|
-| Bronze | 4 | 2 | 1 | 5 | 8 | 20 |
-| Silver | 1 | 1 | 2 | 2 | 4 | 10 |
+| Bronze | 4 | 3 | 1 | 5 | 7 | 20 |
+| Silver | 2 | 1 | 1 | 2 | 4 | 10 |
 | Gold | 0 | 6 | 3 | 3 | 9 | 21 |
 | Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
 
@@ -37,8 +37,8 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `docs-installation-instructions` | Bronze | UNVERIFIED | README.md, docs/source. | Check for step-by-step HACS and manual instructions. | Niedrig |
 | `docs-removal-instructions` | Bronze | UNVERIFIED | Not located yet. | Search docs; add a removal page if missing. | Mittel |
 | `entity-event-setup` | Bronze | UNVERIFIED | 32 `async_added_to_hass` and 30 `async_on_remove` occurrences; one-to-one pairing per subscription is not proven. | Audit each subscription for matching cleanup. | Mittel |
-| `entity-unique-id` | Bronze | UNVERIFIED | Entities derive unique IDs in base/entities.py; `tests/test_entity_area_resolution.py` and lifecycle tests exist. | Verify every platform entity sets a unique ID. | Mittel |
-| `has-entity-name` | Bronze | PARTIAL | `_attr_has_entity_name` is set in base/entities.py (only one file). Other entity classes must inherit it. | Confirm inheritance for every entity class; add a guard test over all registered entities. | Mittel |
+| `entity-unique-id` | Bronze | PARTIAL | `AdaptiveEntity` assigns `_attr_unique_id` (`base/entities.py:77`). Guard test `tests/test_entity_identity_guard.py` checks that every registered entity of a Kitchen Area with five features has a unique ID, without duplicates. It reaches only the `binary_sensor` and `switch` platforms. | Light, fan, cover, number, media player and sensor entities are not covered by the guard test. | Extend the guard test to the remaining platforms | Mittel |
+| `has-entity-name` | Bronze | PARTIAL | `_attr_has_entity_name = True` in `base/entities.py:29`; guard test `tests/test_entity_identity_guard.py` asserts `has_entity_name` for every registered entity of the `binary_sensor` and `switch` platforms. | Other platforms are not covered by the guard test. | Extend the guard test to the remaining platforms | Mittel |
 | `runtime-data` | Bronze | FAIL | No `runtime_data`; state lives in `hass.data[MODULE_DATA]` (__init__.py:654, 729, 810-870). | Architecture review done: see RUNTIME_DATA_ARCHITECTURE_REVIEW.md (recommended: per-entry state to typed `runtime_data` in four small PRs; process-wide FCFS and carry state stays in `hass.data`). Not implemented. | Hoch |
 | `test-before-configure` | Bronze | N/A | No connection to a device or service during configuration. | - | - |
 | `test-before-setup` | Bronze | N/A | No connection to a device or service; setup does not depend on an external endpoint. `ConfigEntryNotReady` is not needed. | - | - |
@@ -50,7 +50,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `entity-unavailable` | Silver | UNVERIFIED | Needs a review of every entity for `unknown`/`unavailable` handling. | Review per entity class; tests exist for several modules. | Hoch |
 | `integration-owner` | Silver | PASS | `manifest.json` `codeowners: ["@frandle82"]`. | - | - |
 | `log-when-unavailable` | Silver | N/A | No external device or service whose availability changes. | Justify in VERIFICATION.md. | - |
-| `parallel-updates` | Silver | FAIL | No `PARALLEL_UPDATES` in any platform module. | Set `PARALLEL_UPDATES` per platform (0 for platforms without I/O, 1 for switch/light control if needed). | Hoch |
+| `parallel-updates` | Silver | PASS | All eight platform modules (`binary_sensor`, `cover`, `fan`, `light`, `media_player`, `number`, `sensor`, `switch`) set `PARALLEL_UPDATES = 0` with the reason in a comment. No coordinator, no polling, no `update` method; entity actions only change local state or forward through the Home Assistant service layer. 0 is the value Home Assistant's own `group` platforms use. Limiting to 1 would queue unrelated Areas and could deadlock a light group that forwards to another Adaptive Areas entity. Tests: `tests/test_parallel_updates.py`. | The explicit 0 changes nothing today (no sync `update`); it prevents the implicit default of 1 if one is added. | - |
 | `reauthentication-flow` | Silver | N/A | No authentication. | - | - |
 | `test-coverage` | Silver | FAIL | Baseline 92 % statements plus branches (10009 statements, 610 missed; branch count 3474); rule requires over 95 %. 1583 tests passed. | Raise to over 95 % with behaviour tests (see IMPLEMENTATION_PLAN.md). | Kritisch |
 | `devices` | Gold | PARTIAL | `DeviceInfo` in base/entities.py:99; device model for Areas exists. | Verify every entity belongs to the right device and device info is complete. | Mittel |

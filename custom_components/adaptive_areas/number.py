@@ -24,6 +24,12 @@ from custom_components.adaptive_areas.util import cleanup_removed_entries
 DEFAULT_MANUAL_REFERENCE_TEMPERATURE = 20.0
 
 
+# Entities of this platform are event driven (no polling, no coordinator) and own no
+# device or service connection. Limiting concurrent actions would only queue unrelated
+# Areas and could deadlock a group that forwards to another Adaptive Areas entity.
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,

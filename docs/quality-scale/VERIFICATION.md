@@ -15,7 +15,7 @@ Evidence for claims in ASSESSMENT.md. Update after each phase.
 
 ## Verified rules
 
-PASS: `config-flow-test-coverage` (phase C1, see below), `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
+PASS: `parallel-updates` (phase C2, see below), `config-flow-test-coverage` (phase C1, see below), `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
 
 ## Open risks
 
@@ -40,3 +40,11 @@ See ASSESSMENT.md, "Main technical risks".
 - Tests: 1621 passed (1591 before; 30 new in `tests/test_config_flow_paths.py`).
 - Code change: one redundant `if not errors:` in the climate evaluation step was removed. `errors` is always empty at that point, so behaviour is unchanged.
 - Limits: schema-failure and crash paths are driven by patching the validation callable, since Home Assistant rejects malformed input before a step runs. Two guard branches (entity vanishes while the flow starts, non-configurable Meta feature names) are exercised with patches as well.
+
+## Phase C2: parallel-updates
+
+- Platform analysis (source and `grep`): none of the eight platforms uses a coordinator, `should_poll`, `SCAN_INTERVAL` or an `update`/`async_update` method; entities are event driven. Actions: `light`, `cover`, `fan` groups forward to member entities through `hass.services.async_call(..., blocking=True)` (`light.py:654`); the `switch` entities toggle local state or enable a feature; `number` and `media_player` act locally or forward the same way.
+- Home Assistant sets the default to 1 only for entities with a synchronous `update` (`helpers/entity_platform.py:356-362`); none exists here, so the explicit 0 does not change today's behaviour.
+- Why 0, not 1: a limit of 1 serialises all actions of one platform across all Areas, and a nested group (an Adaptive Areas light group containing another) would wait on a semaphore it already holds. Home Assistant's own group platforms use 0 as well (`group/light.py`, `group/cover.py`, `group/fan.py`, `group/switch.py`).
+- Tests: `tests/test_parallel_updates.py` (constant per platform; loaded platforms get no semaphore). `tests/test_entity_identity_guard.py` is new evidence for `entity-unique-id` and `has-entity-name` (both stay PARTIAL: only `binary_sensor` and `switch` entities are reached).
+- Full suite: 1601 passed (1591 on `main`). Coverage on this branch: lines 93.91 %, branches 87.46 %, combined 92.25 %.
