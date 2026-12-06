@@ -86,7 +86,7 @@ Follow-up tasks (state after the Bronze documentation PR):
 - F4 `common-modules`: `entity.py` re-export added; moving the hierarchy is not planned.
 - F5 `config-flow`: done, all 38 descriptions added (English and German).
 - F6 `docs-removal-instructions`: done.
-- F7 Removal: neither store (`energy_aggregate.<area_id>`, `adaptive_areas.cleaning_tracker.<area_id>`) is removed with the entry; see the energy storage investigation.
+- F7 Removal: both area-keyed stores stay after the entry is removed. Investigated in `ENERGY_STORAGE_LIFECYCLE_INVESTIGATION.md` with characterization tests; no fix without a product decision on data retention.
 - F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
 - F9 `docs-actions`: documented; only the manifest `documentation` URL (wiki) is open.
 - F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3), the unused `ma_data` loop in `config_flow.py`, and everything after the `return` in `async_step_user`, which never runs because the user step creates the GlobalEntry without a form.

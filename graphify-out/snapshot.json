@@ -1,9 +1,9 @@
 {
   "graphify_version": "0.9.115",
-  "source_commit": "0c8fd5b8b32f75ab08c2b704b3b252837b38d0a5",
-  "graph_sha256": "0a75fceeb20e0b4ab0f22604799f57755da98c07f5449e9056ec043fcdf91071",
-  "nodes": 7708,
-  "links": 21873,
+  "source_commit": "685e1f37d14a3aff0cf3eeaec479bff987f32921",
+  "graph_sha256": "5d48b41c113e5d77c00c5abe4b2c3e046f132af27a62061911b544e4d13ccd7e",
+  "nodes": 7721,
+  "links": 21916,
   "sources": {
     "custom_components/adaptive_areas/__init__.py": "94a606f5a207d1d2ae4ba37bbebb5e869cc2030f55e8765e179ec1ddbf3090bb",
     "custom_components/adaptive_areas/aggregate_sources.py": "c02b9f46848b1b8fb777edb69cb28e628e4b50d89fee02ff11d88df1a362b330",
@@ -130,6 +130,7 @@
     "tests/test_dynamic_required_aggregates.py": "baae55d742b54af94fccd016cdc02e8cf2defd022aa616b762403e77166c2f0a",
     "tests/test_energy_aggregate_edges.py": "728b9d563e0d4b6ab0630ceb54313476c0c7f6ac143df5a2d593d5561eaf450c",
     "tests/test_energy_aggregate_unit.py": "39e8ef254b550d74ea9481983e88e1baf7af882737334f84c316cacf006d7d0e",
+    "tests/test_energy_storage_lifecycle.py": "1749d91b5b1895002634603f4da0c6e2c301b2be20d4d380484026b029e8339b",
     "tests/test_entity_area_resolution.py": "f0bbb524235c616feea8855623a069c8c7f5500835816a05f4cad9c1e5df2958",
     "tests/test_entity_identity_guard.py": "600e9c6eeabfef06d303581c0e128e7da1010468f85c66622de3a1557eaf27a0",
     "tests/test_entity_module.py": "363fd29be3b21312f959777c7945706c3faf6418a8ba09267a4e5041fd59bb9a",
