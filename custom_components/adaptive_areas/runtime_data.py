@@ -53,8 +53,12 @@ def get_runtime(
 ) -> AdaptiveAreasRuntime | None:
     """Return the runtime state of one config entry, or None when it has none.
 
-    The result is a snapshot: changing it does not change the stored runtime. Reading
-    has no side effect: nothing is created, registered or cleaned up. A runtime that is
+    The result is a snapshot of the containers only: the ``areas`` dict and the
+    ``tracked_listeners`` list are copies, so adding, removing or clearing entries does
+    not change the stored runtime. The Area objects and listener callables inside are
+    the same instances as in the stored runtime; changing an Area object is visible
+    everywhere, which is intended. Reading has no side effect: nothing is created,
+    registered or cleaned up (``MODULE_DATA`` is not created either). A runtime that is
     still being built (Areas known, listeners not yet registered) yields what exists.
     """
     stored = hass.data.get(MODULE_DATA, {}).get(config_entry.entry_id)

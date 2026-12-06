@@ -264,3 +264,43 @@ async def test_loaded_global_entry_matches_the_runtime_map(
     )
     for area in runtime.areas.values():
         assert get_runtime_area(hass, entry, {CONF_ID: area.id}) is area
+
+
+def test_snapshot_shares_area_objects_but_not_containers(hass: HomeAssistant) -> None:
+    """Containers are copies; the Area objects inside are the very same instances."""
+    entry = _entry(hass)
+    kitchen = _area("kitchen")
+    stored_areas = {"kitchen": kitchen}
+    hass.data[MODULE_DATA] = {entry.entry_id: {DATA_AREAS: stored_areas}}
+
+    runtime = get_runtime(hass, entry)
+
+    assert runtime.areas is not stored_areas
+    assert runtime.areas["kitchen"] is kitchen
+    assert get_runtime_areas_for_entry(hass, entry)[0] is kitchen
+    kitchen.marker = "changed"
+    assert get_runtime(hass, entry).areas["kitchen"].marker == "changed"
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "custom_components.adaptive_areas.runtime_data",
+        "custom_components.adaptive_areas.helpers.area",
+        "custom_components.adaptive_areas.repairs",
+        "custom_components.adaptive_areas.config_flow",
+        "custom_components.adaptive_areas.base.adaptive",
+    ],
+)
+def test_modules_import_first_without_a_cycle(module: str) -> None:
+    """Each module imports on its own in a fresh interpreter, in any order."""
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-c", f"import {module}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-600:]
