@@ -431,8 +431,10 @@ async def _async_rollback_setup(
     signal is sent after that, so Meta Areas of other entries drop the stale slugs.
     """
     title = config_entry.title
+    interrupted: BaseException | None = None
 
     async def _run(name: str, step: Callable[[], Any]) -> None:
+        nonlocal interrupted
         try:
             result = step()
             if inspect.isawaitable(result):
@@ -445,6 +447,10 @@ async def _async_rollback_setup(
                 exc_info=cleanup_error,
             )
             error.add_note(f"Cleanup of {name} failed: {cleanup_error!r}")
+        except BaseException as signal:  # noqa: BLE001
+            # Cancellation inside the cleanup must not skip the remaining steps (the
+            # resources would leak). It is remembered and re-raised after the last step.
+            interrupted = interrupted or signal
 
     try:
         if platforms is not None:
@@ -469,6 +475,8 @@ async def _async_rollback_setup(
     await _run(
         "area change signal", partial(async_dispatcher_send, hass, SIGNAL_AREAS_CHANGED)
     )
+    if interrupted is not None:
+        raise interrupted
 
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)

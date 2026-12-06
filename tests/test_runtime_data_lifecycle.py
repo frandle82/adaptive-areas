@@ -415,25 +415,35 @@ async def test_room_usage_is_only_saved_when_a_forward_was_attempted(
         assert usage.async_unload.await_count == expected
 
 
-async def test_rollback_cancellation_still_clears_the_runtime(
+async def test_cancellation_inside_the_rollback_does_not_skip_the_other_steps(
     hass: HomeAssistant,
 ) -> None:
-    """T31: a cancellation inside the cleanup still clears the runtime (last step)."""
+    """T31: a cancelled cleanup step is re-raised last; every other step still ran."""
     entry = MockConfigEntry(domain=DOMAIN, title="Home", data={})
     entry.add_to_hass(hass)
+    log: list[str] = []
+    seen = _record_signals(hass)
 
     def cancelled() -> None:
+        log.append("a")
         raise asyncio.CancelledError
 
+    removed: list[str] = []
     runtime = AdaptiveAreasRuntime(
-        areas={"a": SimpleNamespace(id="a", room_usage=None, unload=cancelled)}
+        areas={
+            "a": SimpleNamespace(id="a", room_usage=None, unload=cancelled),
+            "b": _fake_area("b", log),
+        },
+        tracked_listeners=[lambda: removed.append("listener")],
     )
     entry.runtime_data = runtime
     with pytest.raises(asyncio.CancelledError):
         await integration._async_rollback_setup(
             hass, entry, runtime, platforms=None, error=RuntimeError("x")
         )
+    assert log == ["a", "b"] and removed == ["listener"]
     assert not hasattr(entry, "runtime_data")
+    assert seen == [[]], "the change signal is still sent"
 
 
 async def test_area_unload_twice_is_a_no_op(hass: HomeAssistant) -> None:
@@ -768,3 +778,75 @@ async def test_failed_setup_holds_no_lamp_claim_and_no_active_group(
 
     assert not _active_groups(hass)
     assert lamp_priority(hass).claim("light.any_lamp") is None
+
+
+async def test_final_step_failure_of_a_container_entry_is_rolled_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P7: the evaluation after the orphan removal fails for a GlobalEntry."""
+    area_ids = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
+    _register(hass, *area_ids)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Global",
+        data=get_basic_config_entry_data(MockAreaIds.GLOBAL),
+        options={
+            CONF_AREAS: {a.value: get_basic_config_entry_data(a) for a in area_ids}
+        },
+        version=2,
+        minor_version=11,
+    )
+    entry.add_to_hass(hass)
+    baseline = _listeners(hass)
+    seen = _record_signals(hass)
+
+    async def failing(*args, **kwargs):
+        raise ValueError("injected evaluation failure")
+
+    monkeypatch.setattr(integration, "async_evaluate_config_entry", failing)
+    await _failed_setup(hass, entry)
+
+    assert not hasattr(entry, "runtime_data")
+    assert list(iter_runtime_areas(hass)) == []
+    assert _listeners(hass) == baseline
+    assert seen and seen[-1] == []
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+async def test_active_areas_of_a_meta_area_are_stable_across_setup_orders(
+    hass: HomeAssistant, order: tuple[int, int]
+) -> None:
+    """get_active_areas follows the Meta child order, so it is stable too."""
+    entries = [_legacy(MockAreaIds.LIVING_ROOM), _legacy(MockAreaIds.KITCHEN)]
+    meta = _legacy(MockAreaIds.INTERIOR)
+    await init_integration(
+        hass,
+        [entries[i] for i in order] + [meta],
+        areas=[MockAreaIds.LIVING_ROOM, MockAreaIds.KITCHEN, MockAreaIds.INTERIOR],
+    )
+    area = meta.runtime_data.legacy_area
+    id_of = {a.slug: a.id for a in iter_runtime_areas(hass) if not a.is_meta()}
+    assert [id_of[slug] for slug in area.child_areas] == ["kitchen", "living_room"]
+    assert area.child_areas == _meta_child_slugs(hass, meta)
+
+
+async def test_removing_an_entry_in_failed_unload_drops_its_areas_without_a_signal(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Documented difference (review L2): Home Assistant removes such an entry unloaded."""
+    entry = _legacy(MockAreaIds.KITCHEN)
+    await init_integration(hass, [entry])
+    runtime = entry.runtime_data
+    monkeypatch.setattr(
+        hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)
+    )
+    assert not await hass.config_entries.async_unload(entry.entry_id)
+    assert [a.id for a in iter_runtime_areas(hass)] == ["kitchen"]
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert list(iter_runtime_areas(hass)) == []
+    # Its listeners are still registered: nothing could unload them (pre-existing).
+    for remove in list(runtime.tracked_listeners):
+        remove()
+    for area in runtime.areas.values():
+        area.unload()
