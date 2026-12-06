@@ -29,9 +29,16 @@ def _is_type_checking(node: ast.AST) -> bool:
 def _imports(tree: ast.AST) -> set[tuple[str, str | None]]:
     found: set[tuple[str, str | None]] = set()
 
+    def visit_node(node: ast.AST) -> None:
+        wrapper = ast.Module(body=[node], type_ignores=[])
+        visit(wrapper)
+
     def visit(node: ast.AST) -> None:
         for child in ast.iter_child_nodes(node):
             if _is_type_checking(child):
+                # The body is annotation-only; an `else:` branch is a runtime import.
+                for orelse in child.orelse:  # type: ignore[attr-defined]
+                    visit_node(orelse)
                 continue
             if (
                 isinstance(child, ast.ImportFrom)
@@ -52,10 +59,12 @@ def _imports(tree: ast.AST) -> set[tuple[str, str | None]]:
     return found
 
 
-def home_assistant_imports() -> set[tuple[str, str | None]]:
+def home_assistant_imports(
+    root: Path = INTEGRATION,
+) -> set[tuple[str, str | None]]:
     """Return every (module, name) the integration imports from Home Assistant."""
     found: set[tuple[str, str | None]] = set()
-    for path in sorted(INTEGRATION.rglob("*.py")):
+    for path in sorted(root.rglob("*.py")):
         found |= _imports(ast.parse(path.read_text(encoding="utf-8")))
     return found
 
@@ -84,6 +93,8 @@ def main() -> int:
 
     imports = home_assistant_imports()
     problems = unresolved()
+    if not imports:
+        problems.append("no Home Assistant import found: the scan is empty")
     print(f"Home Assistant {ha_const.__version__}: {len(imports)} imports checked")
     for problem in problems:
         print(f"  UNRESOLVED {problem}")
