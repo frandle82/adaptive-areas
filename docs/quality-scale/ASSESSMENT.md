@@ -13,11 +13,11 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
 |---|---|---|---|---|---|---|
 | Bronze | 4 | 3 | 1 | 5 | 7 | 20 |
-| Silver | 2 | 1 | 1 | 2 | 4 | 10 |
+| Silver | 3 | 1 | 0 | 2 | 4 | 10 |
 | Gold | 0 | 6 | 3 | 3 | 9 | 21 |
 | Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
 
-**Proven level: none.** Bronze is not yet reached: `runtime-data` fails, and several rules are unverified. Silver also fails `test-coverage` (92 %, rule: over 95 %) and `parallel-updates`.
+**Proven level: none.** Bronze is not yet reached: `runtime-data` fails, and several rules are unverified. `test-coverage` and `parallel-updates` now pass; Silver still has unverified rules.
 
 ## Rule matrix
 
@@ -52,7 +52,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `log-when-unavailable` | Silver | N/A | No external device or service whose availability changes. | Justify in VERIFICATION.md. | - |
 | `parallel-updates` | Silver | PASS | All eight platform modules (`binary_sensor`, `cover`, `fan`, `light`, `media_player`, `number`, `sensor`, `switch`) set `PARALLEL_UPDATES = 0` with the reason in a comment. No coordinator, no polling, no `update` method; entity actions only change local state or forward through the Home Assistant service layer. 0 is the value Home Assistant's own `group` platforms use. Limiting to 1 would queue unrelated Areas and could deadlock a light group that forwards to another Adaptive Areas entity. Tests: `tests/test_parallel_updates.py`. | The explicit 0 changes nothing today (no sync `update`); it prevents the implicit default of 1 if one is added. | - |
 | `reauthentication-flow` | Silver | N/A | No authentication. | - | - |
-| `test-coverage` | Silver | FAIL | Baseline 92 % statements plus branches (10009 statements, 610 missed; branch count 3474); rule requires over 95 %. 1583 tests passed. | Raise to over 95 % with behaviour tests (see IMPLEMENTATION_PLAN.md). | Kritisch |
+| `test-coverage` | Silver | PASS | Full suite on `quality/coverage-96`: 1810 tests, 10019 statements, 3468 branches. Lines 97.22 %, branches 92.85 %, combined (statements plus branches) 96.09 %; baseline 92 %. The rule asks for over 95 % without naming the metric; the stricter combined value is used, and lines and branches are reported separately. New tests cover `media_player_control`, binary sensor factories, source discovery, switch platform setup, migration guards, the environment engine decisions, Meta Area secondary state modes, Repairs helpers, aggregate discovery, Wasp in a Box handlers and setup rollback. | Remaining low-coverage modules (`helpers/environment.py`, `light.py`, `binary_sensor/presence.py`, `migration.py`) are listed in VERIFICATION.md, phase C3. | - |
 | `devices` | Gold | PARTIAL | `DeviceInfo` in base/entities.py:99; device model for Areas exists. | Verify every entity belongs to the right device and device info is complete. | Mittel |
 | `diagnostics` | Gold | PARTIAL | diagnostics.py exists (85 % coverage; missed lines 61-63, 78, 96, 100, 269-271, 296-300, 358-360). | Check redaction, cover error paths, test with incomplete setup. | Hoch |
 | `discovery-update-info` | Gold | N/A | No network device is discovered. | - | - |

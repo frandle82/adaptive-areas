@@ -48,3 +48,18 @@ See ASSESSMENT.md, "Main technical risks".
 - Why 0, not 1: a limit of 1 serialises all actions of one platform across all Areas, and a nested group (an Adaptive Areas light group containing another) would wait on a semaphore it already holds. Home Assistant's own group platforms use 0 as well (`group/light.py`, `group/cover.py`, `group/fan.py`, `group/switch.py`).
 - Tests: `tests/test_parallel_updates.py` (constant per platform; loaded platforms get no semaphore). `tests/test_entity_identity_guard.py` is new evidence for `entity-unique-id` and `has-entity-name` (both stay PARTIAL: only `binary_sensor` and `switch` entities are reached).
 - Full suite: 1601 passed (1591 on `main`). Coverage on this branch: lines 93.91 %, branches 87.46 %, combined 92.25 %.
+
+## Phase C3: test-coverage
+
+- Metric: `coverage run --branch --source=custom_components/adaptive_areas`. Reported separately as lines, branches and combined, where combined = (covered statements + covered branches) / (statements + branches). The rule says "over 95 %" without naming a metric; the combined value is the stricter and the one used here.
+
+| | Statements | Branches | Combined |
+|---|---|---|---|
+| `main` @ f1a39f2 (before) | 94.70 % | 88.81 % | 93.19 % |
+| This branch (after) | 97.22 % | 92.85 % | 96.09 % |
+
+- Totals after: 10019 statements, 3468 branches, 527 statements/branches uncovered. Full suite: 1810 passed (1631 before; 179 new tests in 22 test files, no product code changed).
+- Covered by new tests: `media_player_control` (service calls and error paths with mocked services), binary sensor factories (`AreaWaspInABox`, BLE, health, aggregate), `helpers/sources` (automatic member activation, numeric state values), switch platform setup (one failing constructor never blocks the others), switch group failed action and trigger normalisation, migration guards (precheck rejections, factory errors, unload failure, removal preconditions), environment engine (invalid room category, idempotent activation, listener refresh, pollutant values, decision context in English and German, cooling, ventilation strategy, air exchange), Meta Area secondary state calculation modes (ANY, ALL, MAJORITY), Repairs helpers, energy aggregate normalisation, aggregate discovery, dashboard helper functions, Wasp in a Box handlers, setup rollback with failing cleanup, entry unload without runtime data and a version downgrade.
+- Untested relevant paths that remain (largest first, missing statements plus branches): `helpers/environment.py` (about 60: pollutant discovery of exterior Areas, rolling NO2 windows, manual reference), `light.py` (46: lifecycle carry and handover paths; risky to cover with mocks, so left to scenario tests), `binary_sensor/presence.py` (42), `__init__.py` (35), `base/adaptive.py` (34), `migration.py` (32), `sensor/__init__.py` (about 25: German and English notice texts), `repairs.py`, `area_config.py`.
+- Dead code found, not changed here (follow-up): `AdaptiveArea.has_configured_state` unpacks a tuple from `CONFIGURABLE_AREA_STATE_MAP`, but the map values are plain entity-key strings, so any state in the map would raise; no product code calls it.
+- Limits: environment decision tests use synthetic assessments, so they prove the decision table and not the sensor discovery feeding it. Event handlers of Wasp in a Box are called directly with fake events, because the end-to-end path needs a full Area setup that existing tests already cover.
