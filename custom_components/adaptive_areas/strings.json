@@ -1105,5 +1105,13 @@
     "exterior": {
       "name": "Exterior"
     }
+  },
+  "exceptions": {
+    "area_not_loaded": {
+      "message": "The Adaptive Areas entry for {areas} is not loaded."
+    },
+    "cleaning_tracker_unavailable": {
+      "message": "The Cleaning Tracker is not enabled for, or the Area is unknown: {areas}."
+    }
   }
 }

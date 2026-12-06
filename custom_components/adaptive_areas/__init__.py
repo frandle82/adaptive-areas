@@ -11,6 +11,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_NAME
 from homeassistant.core import Event, HomeAssistant, callback
+import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.device_registry import (
     EVENT_DEVICE_REGISTRY_UPDATED,
     EventDeviceRegistryUpdatedData,
@@ -94,7 +96,6 @@ from custom_components.adaptive_areas.repairs import (
 )
 from custom_components.adaptive_areas.services import (
     async_setup_services,
-    async_unload_services,
 )
 from custom_components.adaptive_areas.panel import async_setup_panel
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
@@ -458,6 +459,15 @@ async def _async_rollback_setup(
     )
 
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register integration actions once; they do not depend on a config entry."""
+    async_setup_services(hass)
+    return True
+
+
 async def async_setup_entry(  # noqa: C901
     hass: HomeAssistant, config_entry: ConfigEntry
 ):
@@ -797,7 +807,6 @@ async def async_setup_entry(  # noqa: C901
             config_entry.title,
             (monotonic() - step_start) * 1000,
         )
-        async_setup_services(hass)
         reloading = False
         _LOGGER.debug(
             "Adaptive Areas [%s]: total setup: %.0f ms",
@@ -866,7 +875,6 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     data.pop(config_entry.entry_id)
 
     if not data:
-        async_unload_services(hass)
         hass.data.pop(MODULE_DATA)
 
     async_dispatcher_send(hass, SIGNAL_AREAS_CHANGED)

@@ -5,6 +5,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_AREA_ID
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
@@ -12,6 +13,7 @@ import homeassistant.helpers.config_validation as cv
 
 from custom_components.adaptive_areas.const import (
     ATTR_SCORE,
+    CONF_ID,
     DOMAIN,
     SERVICE_MARK_CLEANED,
     SERVICE_RESET,
@@ -38,6 +40,15 @@ SET_SCORE_SERVICE_SCHEMA = AREA_SERVICE_SCHEMA.extend(
 )
 
 
+def _entry_not_loaded(hass: HomeAssistant, area_id: str) -> bool:
+    """Return whether a config entry for the Area exists but is not loaded."""
+    return any(
+        entry.state is not ConfigEntryState.LOADED
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if area_id in (entry.unique_id, entry.data.get(CONF_ID))
+    )
+
+
 def _trackers_for_call(hass: HomeAssistant, call: ServiceCall) -> list[Any]:
     """Resolve all requested Area trackers before mutating any of them."""
     requested_ids = list(dict.fromkeys(call.data[ATTR_AREA_ID]))
@@ -48,8 +59,15 @@ def _trackers_for_call(hass: HomeAssistant, call: ServiceCall) -> list[Any]:
     }
     missing = [area_id for area_id in requested_ids if area_id not in trackers_by_area]
     if missing:
+        not_loaded = [
+            area_id for area_id in missing if _entry_not_loaded(hass, area_id)
+        ]
         raise ServiceValidationError(
-            "Cleaning Tracker is not enabled for Area(s): " + ", ".join(missing)
+            translation_domain=DOMAIN,
+            translation_key=(
+                "area_not_loaded" if not_loaded else "cleaning_tracker_unavailable"
+            ),
+            translation_placeholders={"areas": ", ".join(not_loaded or missing)},
         )
     return [trackers_by_area[area_id] for area_id in requested_ids]
 
@@ -66,7 +84,7 @@ async def _async_apply(
 
 
 def async_setup_services(hass: HomeAssistant) -> None:
-    """Register Cleaning Tracker services once."""
+    """Register Cleaning Tracker services once, from the integration's async_setup."""
     if hass.services.has_service(DOMAIN, SERVICE_MARK_CLEANED):
         return
 
@@ -102,10 +120,3 @@ def async_setup_services(hass: HomeAssistant) -> None:
         async_set_score,
         schema=SET_SCORE_SERVICE_SCHEMA,
     )
-
-
-def async_unload_services(hass: HomeAssistant) -> None:
-    """Remove Cleaning Tracker services when the integration is fully unloaded."""
-    for service in (SERVICE_MARK_CLEANED, SERVICE_RESET, SERVICE_SET_SCORE):
-        if hass.services.has_service(DOMAIN, service):
-            hass.services.async_remove(DOMAIN, service)
