@@ -12,12 +12,12 @@ This is a self-assessment. It is not an official tier and none is claimed.
 
 | Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
 |---|---|---|---|---|---|---|
-| Bronze | 3 | 2 | 2 | 5 | 8 | 20 |
+| Bronze | 4 | 2 | 1 | 5 | 8 | 20 |
 | Silver | 1 | 1 | 2 | 2 | 4 | 10 |
 | Gold | 0 | 6 | 3 | 3 | 9 | 21 |
 | Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
 
-**Proven level: none.** Bronze is not yet reached: `runtime-data` and `config-flow-test-coverage` fail, and several rules are unverified. Silver also fails `test-coverage` (92 %, rule: over 95 %) and `parallel-updates`.
+**Proven level: none.** Bronze is not yet reached: `runtime-data` fails, and several rules are unverified. Silver also fails `test-coverage` (92 %, rule: over 95 %) and `parallel-updates`.
 
 ## Rule matrix
 
@@ -27,7 +27,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `appropriate-polling` | Bronze | PASS | No polling: `should_poll` is False (base/entities.py:94, switch/base.py:25); no `SCAN_INTERVAL`, no time-interval updates found by text search. `iot_class` is `calculated`. | - | - |
 | `brands` | Bronze | UNVERIFIED | `custom_components/adaptive_areas/brand/` holds icon.png, icon@2x.png, dark_icon.png, dark_icon@2x.png. | Check file sizes and formats against the rule; no logo.png present (optional). | Niedrig |
 | `common-modules` | Bronze | UNVERIFIED | Shared bases in `base/` and `helpers/`. No data coordinator (calculated integration, no external data). | Review whether base entity and event-subscription helpers meet the rule; document the coordinator exception. | Niedrig |
-| `config-flow-test-coverage` | Bronze | FAIL | `config_flow.py` coverage 82 % (79 statements missed, 37 partial branches) in the baseline run; the rule requires 100 % and tests of every path. | Add tests for all flow paths (aborts, errors, options steps) until config_flow.py is 100 %. | Hoch |
+| `config-flow-test-coverage` | Bronze | PASS | `config_flow.py` is at 100 % line and 100 % branch coverage (524/524 statements, 190/190 branches; full suite, `coverage run --branch`). Tests: `tests/test_config_flow.py` (setup flows: unique ID asserted in `test_user_flow_creates_empty_global_entry`, duplicate rejected in `test_user_flow_aborts_when_global_entry_exists`, legacy import) and `tests/test_config_flow_paths.py` (options flow: every step shows its form, reports rejected and unexpected input and recovers, Meta/Global Areas, secondary states, climate control, stored legacy values). Adaptive Areas has no discovery, reauth or reconfigure flow. | The rule also names error recovery for flows that talk to a device; none exists here. Some tests patch a validation schema to raise, because Home Assistant validates real input before a step runs. | - |
 | `config-flow` | Bronze | UNVERIFIED | Config flow exists (`config_flow: true`; unique IDs at config_flow.py:409, 455, 484, 581). `data_description` coverage in strings.json and the data/options split are not yet checked. | Verify `data_description` for every field and correct use of `data` vs. `options`. | Mittel |
 | `dependency-transparency` | Bronze | N/A | `manifest.json` `requirements` is empty. No PyPI package is used, so there is no library to publish or verify. | - | - |
 | `docs-actions` | Bronze | PARTIAL | `services.yaml` and docs/source/features exist for the Cleaning Tracker actions; completeness against the rule is not yet checked. Documentation URL in the manifest points to the GitHub wiki, not docs/source. | Check action documentation (fields, examples) and point `documentation` at the real docs. | Mittel |

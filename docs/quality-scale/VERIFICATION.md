@@ -15,7 +15,7 @@ Evidence for claims in ASSESSMENT.md. Update after each phase.
 
 ## Verified rules
 
-PASS: `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
+PASS: `config-flow-test-coverage` (phase C1, see below), `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
 
 ## Open risks
 
@@ -31,3 +31,12 @@ See ASSESSMENT.md, "Main technical risks".
 - Full suite: 1591 passed (baseline 1583). Coverage 92 % (services.py 95 %), unchanged overall.
 - Not run locally: hassfest, HACS validation (run in CI); browser harness (no frontend change).
 - Graphify: `affected`/`explain` on `async_setup_services` and `async_unload_services` showed only `async_setup_entry` and `async_unload_entry` as callers; confirmed by text search.
+
+## Phase C1: config-flow-test-coverage
+
+- Metric: the rule asks for 100 % coverage of the config flow, including options flows. Measured here with `coverage run --branch`, reported separately.
+- `config_flow.py` before: 82 % (79 statements missed, 37 partial branches). After: lines 524/524 (100 %), branches 190/190 (100 %).
+- Whole integration after (C1 only): lines 94.70 %, branches 88.81 %, combined 93.18 % (baseline 92 %). `test-coverage` (over 95 %) is still FAIL.
+- Tests: 1621 passed (1591 before; 30 new in `tests/test_config_flow_paths.py`).
+- Code change: one redundant `if not errors:` in the climate evaluation step was removed. `errors` is always empty at that point, so behaviour is unchanged.
+- Limits: schema-failure and crash paths are driven by patching the validation callable, since Home Assistant rejects malformed input before a step runs. Two guard branches (entity vanishes while the flow starts, non-configurable Meta feature names) are exercised with patches as well.
