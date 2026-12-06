@@ -275,3 +275,4 @@ setup, rollback and unload lifecycle. The lifecycle file injects failures at the
 the design (listener registration, platform discovery, initialisation, forward, final steps),
 cancellation, failed cleanup steps and `FAILED_UNLOAD`, and asserts the results that can be seen:
 the runtime, the Areas the iterators list, bus listeners, entities, stores and the change signal.
+`tests/test_runtime_registry_during_setup.py` changes the entity, device and Area registry at three points of a running setup (before the first Area initialises, before and after the platform forward), once with a successful and once with a failing setup, and covers a partial platform forward. `tests/test_light_all_group_fcfs.py` pins the first-come-first-served behaviour of two Areas that share a lamp, including the ALL group.

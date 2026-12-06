@@ -13,6 +13,7 @@ No migration; entity IDs and the stored configuration are unchanged.
 ### Fixed
 
 - A setup that fails halfway now releases everything it created (listeners, Areas, platforms) and tells other Areas to refresh, so a failed entry no longer keeps its Areas listed.
+- Removing an entry whose unload had failed now releases its Areas, timers and listeners and tells other Areas to refresh, instead of leaving them running until a restart.
 
 ## 1.7.0-rc.19 - 2026-12-05
 
