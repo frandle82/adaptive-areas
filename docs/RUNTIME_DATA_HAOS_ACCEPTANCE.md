@@ -26,7 +26,7 @@ record its tag and commit. Where the type-only changes need a specific look on a
 Use a second Home Assistant OS installation (a virtual machine or a spare device), never the production
 instance. Install Home Assistant OS from the official image, create a user, restore nothing from production, add
 the test devices as helpers or template entities if no hardware is at hand, install HACS, then install the
-pre-release under test through HACS (Redownload with the version, no branch install). Take a full backup before
+state under test as described in "Installing and verifying the exact code". Take a full backup before
 the first scenario. This guide does not replace the checklist below.
 
 ## Prerequisites still needed (status 2026-12-06: none of them met)
@@ -56,6 +56,77 @@ critical fix stays possible and is then added to the acceptance. Record the pre-
 really installed before scenario 1. Known risks that the scenarios should look at: entities running briefly after a
 failed unload (12), FCFS and reload-carry state kept in `hass.data` (9, 14, 15), Home Assistant releases between
 2026.8.0 and 2026.10.4 not tested one by one, no beta compatibility claimed.
+
+## Installing and verifying the exact code
+
+The published `1.7.0-rc.19` does **not** contain the runtime-data and strict-typing work (48 files of
+`custom_components/` differ from it), and `manifest.json` still says `1.7.0-rc.19` on `main`. A shown version string
+therefore proves nothing; the code is identified by its commit and by a file digest.
+
+Reference commit: `1344085c59fdabfc29976bf222be278cc9c01477`. Product code identical since `60e631a`; tree
+`custom_components/adaptive_areas` = `4f7c985c120336b2e1ec059227a00c50f4eef127`.
+Expected digest (82 files, command below): `017a61d62ddbaa18932cba6807fdf64573566410391fc02ffb80274af6e36186`.
+
+Ways to get that code onto the test instance (verified against the HACS source, 2026-12-07):
+
+| Way | Status |
+| --- | --- |
+| HACS, a commit SHA as the version | **Not supported.** HACS treats every version except the default branch as a release tag (`tags/<value>`, then a fallback to branch heads); a SHA is not resolved. |
+| HACS, default branch (`main`) | Downloads the head of `main` at download time, not a pinned commit. Whether the Redownload dialog of the installed HACS offers it was not verified; use it only if it does and the digest below matches. |
+| HACS, the latest pre-release | Policy-conforming, but it is the old code until a new pre-release (the next RC) is prepared and published; that needs a separate, explicit release order. |
+| Copy the files of the commit onto the **test instance** | Works without publishing anything. On the development machine: `git archive --format=zip -o aa-test.zip 1344085c59fdabfc29976bf222be278cc9c01477 custom_components/adaptive_areas`. Keep the archive local (do not commit, upload or attach it). On the test instance: stop nothing, remove `/config/custom_components/adaptive_areas` completely (no stale files), unzip into `/config`, restart Home Assistant. |
+
+Recommended: the copy method for a first practical check of this commit; the next RC pre-release through HACS for
+the final acceptance that precedes a publication (project rule: acceptance states are pre-releases). Do not install
+a development branch by hand on any instance but the test instance.
+
+Integrity check on the test instance (Terminal & SSH, busybox is enough) before scenario 1 and after every restore:
+
+```
+cd /config/custom_components/adaptive_areas && find . -type f ! -name '*.pyc' ! -path '*/__pycache__/*' | LC_ALL=C sort | xargs sha256sum | sha256sum
+```
+
+The first field must equal the digest above; `find . -type f ! -name '*.pyc' ! -path '*/__pycache__/*' | wc -l` must
+be 82. Any other result: the code is not the reference; do not start. Also record the Home Assistant version (at
+least 2026.8.0) and write the digest, file count and date into the result section.
+
+## Test entities (all can be virtual)
+
+No physical device is required except where noted. Use helpers, template entities or the `demo` integration on the
+test instance only.
+
+| Entity | Use | Scenarios |
+| --- | --- | --- |
+| Areas A (kitchen), B (living room), later C; floor "Test floor" with A and B | membership, floor and Meta Areas | 1-5, 8, 13 |
+| One template light (e.g. backed by an `input_boolean`) in the HA area of A, used by light groups of A and B | shared lamp, FCFS, ALL, manual override | 9, 14-17 |
+| Two motion sensors (`input_boolean` + template `binary_sensor`, device class motion), one per Area | presence | every presence scenario, e.g. 5, 6, 9, 13-15, 19, 23 |
+| One door sensor (template `binary_sensor`, device class door) | Wasp in a Box | 19 |
+| One media player (`demo` or template) | optional presence source; no scenario depends on it | none |
+| One switch (template switch) as control switch of a switch group | switch group | 18 |
+| A sensor with energy device class and stored values (`input_number` behind a template sensor), Area Climate or energy aggregation enabled | energy values | 21 |
+| Cleaning Tracker enabled on one Area, driven by the motion sensors | cleaning store | 22 |
+| A second sensor in a second HA area (move it in the Settings) | registry changes | 6, 7 |
+| A legacy (single-Area) entry for A and B, created **before** the update, and one extra legacy entry D | legacy, migration, delete | 3, 4, 10 |
+| A platform that raises on unload | failed unload; probably only by a patched test copy, else BLOCKED with that reason | 12 |
+
+Physical hardware is needed for none of the scenarios; scenario 12 is the only one that may be BLOCKED.
+
+## Order and dependencies
+
+1. Set up the entities and the legacy entries on the **previous** release (`1.7.0-rc.19`), take backup 1.
+2. Install the code under test (update path), verify the digest: scenarios 1, 2, 3.
+3. Scenario 10 on the extra legacy entry D, **before** the migration.
+4. Backup 2, then scenario 4 (migration; one-way). Scenarios 5, 8 need the GlobalEntry (after 4); 8 after 5.
+5. Scenarios 6, 7, 9, 11, 13 to 22 in table order (each returns to its initial state before the next).
+6. Scenario 12 (may be BLOCKED), then 23 last (final restart, 10 minutes).
+After a critical FAIL stop destructive scenarios; restore backup 2 (or 1) and note which scenarios were not run.
+
+## Backup and restore
+
+Backup 1 before the update, backup 2 before the migration, both full backups of the **test instance**, taken and
+**restored once to prove the path** before scenario 1 (a backup alone is no proof). After the last scenario restore
+backup 1, run the integrity check, start Home Assistant and confirm that the log has no Adaptive Areas error. Save
+diagnostics, the Area configuration and the log excerpt before any restore.
 
 ## Preparation
 
