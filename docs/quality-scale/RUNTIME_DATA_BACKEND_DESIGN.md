@@ -52,8 +52,7 @@ Accessors keep their public signatures; only their bodies change (they are the s
 | Early map (`:664`) | `hass.data[MODULE_DATA][id] = {areas}` | `config_entry.runtime_data = AdaptiveAreasRuntime(areas={...})` |
 | After `initialize` (`:739`) | second dict replaces the first | **mutate the same object**: `runtime.tracked_listeners = tracked_listeners`; `runtime.legacy_area = ...` for a single-Area legacy entry. Never assign a new object: the early runtime may already have been read |
 | `initialize` fails (`:674-682`) | pop | `_clear_runtime(entry)` then raise |
-| Any failure between the early assignment (`:664`) and the platform forward (`:762`): `get_child_areas()` (`:670-672`), listener registration (`:687-738`), `available_platforms()` (`:753-759`) | early map and initialised Areas stay, registered listeners stay live (pre-existing leak; the Areas of a `SETUP_ERROR` entry stay listed and served) | one guard over the whole range that unloads the initialised Areas, cancels the registered listeners and clears the runtime, then re-raises. HA does not clear `runtime_data` after a failed setup, and its unload of a non-`LOADED` entry returns True without calling `async_unload_entry` (`config_entries.py:1113-1116`), so nothing else would. This is an intended, observable fix: the Areas of a failed entry disappear |
-| Failure after the platform forward (`:797-804`: `_assign_generated_entities_to_areas`, `_remove_orphaned_area_devices`, `async_evaluate_config_entry`) | unguarded, same leak | extend the existing post-forward `try` of `_async_rollback_setup` over these calls (decision for the PR, recommended); if it is left out, record it as a known gap and pin it with a test |
+| Any failure after the early assignment | stale map, Areas and listeners (pre-existing leak) | covered completely by the setup failure matrix in section 3a |
 | Rollback (`_async_rollback_setup`) | last step pops the entry data | last step `_clear_runtime(entry)` (still the last step, still runs even if an earlier step failed) |
 | Unload success | `data.pop`, drop `MODULE_DATA` when empty, then `SIGNAL_AREAS_CHANGED` | call `_clear_runtime(entry)` **before** `async_dispatcher_send`, because HA deletes `runtime_data` only after `async_unload_entry` returns, and the signal handlers must not see unloaded Areas |
 | Unload without runtime (inert container, second unload) | `MODULE_DATA` missing or entry missing: return True | `getattr(entry, "runtime_data", None) is None`: return True |
@@ -62,13 +61,97 @@ Accessors keep their public signatures; only their bodies change (they are the s
 `_clear_runtime(entry)`: `if hasattr(entry, "runtime_data"): object.__delattr__(entry, "runtime_data")` (idempotent, exactly what HA does
 at `config_entries.py:1138-1139`; HA's later delete is guarded by `hasattr`, so the double delete is harmless).
 
+## 3a. Setup failure matrix (decision A)
+
+Binding rule: a failed setup leaves no orphaned Area object, no live listener, no background task and no `runtime_data`.
+Home Assistant does not help: after a failed setup it clears nothing, and its unload of a non-`LOADED` entry returns True
+without calling `async_unload_entry` (`config_entries.py:1113-1116`). The setup code is therefore the only owner of cleanup.
+
+**Ownership.** The runtime is created once, at the early assignment, and owns the resource lists from then on: `areas`, and
+`tracked_listeners` (an empty list from the start, appended to as each listener is registered; there is no second assignment at
+`:739`). Rollback must act on the live `entry.runtime_data` object, not on an accessor snapshot (`get_runtime` returns copies).
+One function owns cleanup: `_async_rollback_setup`, extended so that it also covers the range before the platform forward
+(`platforms=[]` means "no platform forward was attempted").
+
+**Order (reverse of acquisition), every step runs even if an earlier one failed:**
+1. platforms (`async_unload_platforms`, only when a forward was attempted),
+2. room usage of each Area, 3. `area.unload()` for every Area that was created for the runtime (idempotent; also the Area whose `initialize` failed midway),
+4. every tracked listener, 5. clear `runtime_data` (last, `object.__delattr__` guarded by `hasattr`).
+
+**Failure of a cleanup step:** logged with the entry title and the step name, added as a note to the original error
+(`error.add_note`), and the next step still runs. The original setup error is always the one that is re-raised; cleanup never
+replaces it and never swallows it silently. `BaseException` (cancellation) triggers the same cleanup and is re-raised.
+
+**Home Assistant state afterwards:** an exception from `async_setup_entry` gives `SETUP_ERROR` (`return False` before the early
+assignment gives `SETUP_ERROR` as well and acquired nothing). The entry has no `runtime_data`, so the iterator no longer lists
+its Areas. A later reload or a restart sets it up from scratch. Nothing in the cleanup depends on HA calling unload.
+
+| Point | Acquired so far | Cleanup (in order) |
+| --- | --- | --- |
+| P0 `return False` / raise before `:664` (missing Area, invalid config, area creation failed) | nothing | none |
+| P1 early assignment done, `get_child_areas()` raises (`:670-672`) | runtime with Areas (not initialised) | clear runtime |
+| P2 `initialize()` raises for Area k (`:674-683`) | runtime; Areas 0..k-1 initialised; Area k partly initialised | `area.unload()` for Areas 0..k (the current code skips k), clear runtime |
+| P3 listener registration raises (`:687-738`) | all Areas initialised; some listeners appended to `runtime.tracked_listeners` | Areas unload, cancel the listeners that were appended, clear runtime |
+| P4 `available_platforms()` raises (`:753-759`) | Areas, all listeners | same as P3 |
+| P5 `async_forward_entry_setups` raises (`:761-773`) | P4 plus a partial platform forward | platforms, room usage, Areas, listeners, runtime (existing rollback) |
+| P6 post-forward loop raises (`:775-796`: presence sync, environment activation, Meta `load_entities`) | P5 complete | existing rollback |
+| P7 `_assign_generated_entities_to_areas`, `_remove_orphaned_area_devices`, `async_evaluate_config_entry` raise (`:797-804`) | everything | **now rolled back too** (the `try` of P6 is extended over these calls); a failure here is not allowed to leave a loaded-looking runtime behind a failed entry |
+| P8 after `return True` | n/a | HA state machine; normal unload |
+
+Cleanup failures to cover: a failing platform unload (continue, then Areas), a raising `area.unload()` (continue with the next Area),
+a raising listener remove (continue), and a second `area.unload()` on an already unloaded Area (must be a no-op; pinned by a test
+before the guard is added, because the rollback of P2 and the normal unload would otherwise both call it).
+
+**Do not rely on a retry of the failed state.** A failed *unload* is a different case (section 4, point 3): HA refuses to unload a
+`FAILED_UNLOAD` entry again, so no rollback or recovery step may call unload a second time.
+
+## 3b. Deterministic Area order (decision B)
+
+- **Sort key: the Area id, ascending** (string order of `area.id`), applied in `get_child_areas()` (`base/adaptive.py:764-784`).
+  The method returns slugs; the list is built from `iter_runtime_areas` in iteration order today, so it must collect
+  `(area.id, area.slug)` pairs, sort by id, and then return the slugs. The accessors `iter_runtime_areas` and
+  `get_runtime_areas_for_entry` keep their order contract (entry registry order, then the Area dict order of that entry);
+  only the observable list is sorted, so no consumer of the iterators changes behaviour.
+- **Visible change:** the `areas` attribute of Meta presence sensors (`binary_sensor/presence.py:1238`) and `child_areas` of the
+  Meta Area. Both are lists of slugs; the content is unchanged, only the order is now stable. For a single GlobalEntry the order
+  already follows its dict order; for several legacy entries it used to follow setup order.
+- **Not affected:** Area assignment, membership, `dashboard.py:1170` and `meta_summary.py:27` (already sorted), services, environment.
+  Sorting never decides which Area an entity or Meta Area belongs to; that stays with `floor_id` / `type`.
+- **Tests:** two legacy entries set up in both orders give the same attribute; the order stays the same after a reload of either
+  entry; GlobalEntry with the same Areas gives the same list; a Meta Area with no children gives `[]`; membership is identical to
+  the unsorted result (set equality); a slug that sorts differently from its id keeps the id order.
+
+## 3c. Options flow without a runtime (decision C)
+
+Separation: **stored configuration** is `entry.data` / `entry.options`; it exists whether or not the entry is loaded and is never
+derived from, or rewritten by, the runtime. **Runtime state** is the `AdaptiveArea` objects (live entity lists, states, candidates).
+The legacy options flow needs the runtime for everything except the stored values (`self.area`, entity candidate lists,
+the exterior-sensor scan).
+
+Today `async_step_init` calls `require_legacy_area`, which raises `KeyError` for an entry without a loaded Area (an unhandled
+500 in the flow). Required behaviour after step 3:
+
+1. `async_step_init` checks `get_legacy_area(...)` first. With a runtime it behaves exactly as now.
+2. Without a runtime it shows a **read-only step** `not_loaded`: a form without input fields whose description lists the stored
+   values (Area id and name, enabled features, from `entry.data` / `entry.options`; no defaults filled in). Submitting it ends the
+   flow with `async_abort(reason="entry_not_loaded")`. Nothing is written: no `async_create_entry`, no `async_update_entry`.
+3. Nothing in this path may call code that creates, normalises or saves options; a missing runtime is never read as "empty Area".
+4. New user-facing text (`config.abort.entry_not_loaded`, `options.step.not_loaded` title and description) is added to
+   `strings.json`, `en.json` and `de.json`; the placeholder text contains stored values only.
+5. Every option step that needs the runtime afterwards re-reads it through `require_legacy_area` inside a guard that maps a
+   late `KeyError` to the same abort (the entry may unload between steps), so no step can raise an unhandled exception.
+
+Tests: unloaded legacy entry shows the read-only step and aborts with the translated reason; `entry.options` / `entry.data` are
+identical before and after; no repair issue or registry change happens; an entry that unloads between two flow steps aborts instead
+of raising; a loaded entry's flow is unchanged (existing tests); the GlobalEntry flow is unaffected (it has no options flow).
+
 ## 4. Behaviours that must not change
 
 1. Meta Areas see the regular Areas of the same and of other entries during their own `SETUP_IN_PROGRESS`.
 2. A failed setup leaves nothing behind: no runtime, no listener, no registry entry created by cleanup.
 3. A failed unload keeps Areas, listeners and entities readable and usable. A second unload of a `FAILED_UNLOAD` entry is refused by Home Assistant (`config_entries.py:164,1110-1111`) and never reaches `async_unload_entry`; only a restart recovers it.
 4. `SIGNAL_AREAS_CHANGED` listeners never read the Areas of the entry that has just been unloaded.
-5. Iteration order. Today it is the order in which each entry reached the early assignment (`:664`; the second assignment keeps the position; a reloaded entry moves to the end). It becomes the registry order of the entries. Reviewed consumers: the Meta presence sensor attribute `areas` (`binary_sensor/presence.py:1238`, built from `get_child_areas()`, `base/adaptive.py:784`) changes its order across legacy entries (a single GlobalEntry is unaffected); `dashboard.py:1170` and `meta_summary.py:27` sort; the media player order (`media_player/__init__.py:121`) only reaches a debug log; services and environment consumers aggregate. Decision to record in the PR: sort `get_child_areas()` by Area id (recommended, deterministic) and document the attribute order change.
+5. Iteration order (decision B in section 3b). Today it is the order in which each entry reached the early assignment (`:664`; the second assignment keeps the position; a reloaded entry moves to the end). It becomes the registry order of the entries. Reviewed consumers: the Meta presence sensor attribute `areas` (`binary_sensor/presence.py:1238`, built from `get_child_areas()`, `base/adaptive.py:784`) changes its order across legacy entries (a single GlobalEntry is unaffected); `dashboard.py:1170` and `meta_summary.py:27` sort; the media player order (`media_player/__init__.py:121`) only reaches a debug log; services and environment consumers aggregate. Decided: sort `get_child_areas()` by Area id, see section 3b.
 6. Services resolve Areas at call time and keep raising `area_not_loaded` for entries that exist but are not `LOADED`.
 7. No change to `entry.data`, `entry.options`, unique IDs or device identifiers.
 
@@ -119,7 +202,7 @@ Tests to add before or with the switch (all use executed service calls or state,
 | T3 | reload | new runtime object, same Area ids; carry and FCFS state survive (existing light reload tests plus one executed-call check) |
 | T4 | `initialize` raises | no runtime, retry succeeds |
 | T5 | injected failure at `get_child_areas`, at a listener registration and at `available_platforms` (new guard) | no runtime, initialised Areas unloaded, no live listener, the Areas are no longer listed or served, retry succeeds |
-| T5b | failure at `:797-804` after the forward | pinned according to the decision in section 3 (rolled back, or documented gap) |
+| T5b | failure at `:797-804` after the forward | rolled back as in section 3a, P7 (decided, no longer an open gap) |
 | T6 | platform forward fails; post-forward step fails | rollback clears the runtime last, even if an earlier cleanup step raises |
 | T7 | rollback cleanup raises | original error is raised, runtime still cleared |
 | T8 | failed platform unload | `FAILED_UNLOAD`, runtime kept and iterated; a second unload returns False without calling `async_unload_entry` |
@@ -131,12 +214,23 @@ Tests to add before or with the switch (all use executed service calls or state,
 | T14 | FCFS with several light groups, manual on/off override, switch groups with shared members | executed calls identical before and after (run on both backends) |
 | T15 | `entry.data` and `entry.options` identical before and after setup, reload and unload | equality |
 | T16 | order of the Meta `areas` attribute across two legacy entries and after a reload | stable and documented (sorted by Area id if the recommended decision is taken) |
-| T17 | options flow on a legacy entry that is not loaded | same error type as before |
+| T17 | options flow on a legacy entry that is not loaded | read-only step, translated abort, no write (section 3c) |
+| T18 | failure immediately before the forward (P3, P4) | runtime cleared, initialised Areas unloaded, partial listeners cancelled, retry succeeds |
+| T19 | failure during the forward (P5) | existing rollback order, runtime cleared last |
+| T20 | failure after a successful forward (P6, P7) | platforms unloaded, entities gone from the state machine, runtime cleared |
+| T21 | a cleanup step raises during a failed setup (platform unload, `area.unload`, listener) | the remaining steps still ran, original error raised with a note per failed step, nothing swallowed silently |
+| T22 | partial cleanup (first Area's unload raises, second Area's succeeds) | second Area unloaded, runtime cleared |
+| T23 | `area.unload()` called twice (rollback then HA) | no error, no double listener removal |
+| T24 | FAILED_UNLOAD | runtime kept and iterated; HA's state machine refuses another unload; no code path in the integration calls unload a second time |
+| T25 | two legacy entries present at once, one fails setup | the other keeps its runtime and entities; Meta Areas stop listing the failed entry's Areas |
+| T26 | Meta `areas` attribute across two legacy entries, set up in both orders | identical and sorted by Area id (section 3b) |
+| T27 | stored settings of an unloaded legacy entry | identical before and after opening the options flow (section 3c) |
+| T28 | FCFS lamp claim and reload carry after a failed setup of one entry | the failed entry holds no claim; a lamp shared with another entry keeps that entry's priority; carries of other entries are untouched (check the executed service calls) |
 
 ## 8. Implementation order (step 3 PR, one topic)
 
 1. Test additions T1-T17 first, written against the accessors so they pass on the current backend (T1 and the leak cases of T5 are marked expected-fail until the commit that fixes or switches them).
-2. Add the cleanup guard over `:664-762` (and, if decided, `:797-804`), still on `hass.data`: unload Areas, cancel listeners, pop the entry data. This is an observable fix (failed entries disappear), separate commit.
+2. Add the cleanup guard over `:664-762` and `:797-804` (decision A), still on `hass.data`: unload Areas, cancel listeners, pop the entry data. This is an observable fix (failed entries disappear), separate commit.
 3. Switch the writers in `__init__.py` and `tests/runtime_helpers.py` (`install_runtime` creates `entry.runtime_data`; key-only installs need a MockConfigEntry): one commit.
 4. Switch the accessor bodies in `runtime_data.py`, remove `MODULE_DATA` bookkeeping and the constants `DATA_AREAS`, `DATA_TRACKED_LISTENERS`, `DATA_AREA_OBJECT` if unused: one commit.
 5. Step 4 (typing, docs, `DECISIONS.md`) in its own PR.
@@ -160,7 +254,7 @@ If a regression appears after a release candidate, the revert restores the previ
 
 ## 11. Open points for the implementer (not decisions)
 
-- **R9:** the options flow on an unloaded legacy entry raises today; keep the equivalent.
+- **R9:** closed by decision C (section 3c).
 - **R10:** closed by the review (section 4, point 5); only the Meta `areas` attribute order needs the recorded decision.
 - **R13:** the exterior-sensor scan reads only legacy runtimes; preserve.
 - HA minimum version 2026.8 was not checked separately for the `hasattr` guarded delete; verify by running the step 3 PR on HA 2026.8 as well.
