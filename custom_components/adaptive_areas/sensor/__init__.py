@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 from collections.abc import Callable
 import logging
+from typing import Any
 
 from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
@@ -81,7 +82,7 @@ async def _async_setup_area(
 ) -> None:
     """Set up sensors for one runtime Area."""
 
-    entities_to_add = []
+    entities_to_add: list[Entity] = []
 
     aggregate_manager: AreaAggregateSensorManager | None = None
     if area.has_feature(CONF_FEATURE_AGGREGATION):
@@ -219,7 +220,7 @@ def discover_aggregate_source_groups(area: AdaptiveArea) -> list[AggregateSource
 
 def create_aggregate_sensors(area: AdaptiveArea) -> list[Entity]:
     """Create the aggregate sensors for the area."""
-    aggregates = []
+    aggregates: list[Entity] = []
     for group in discover_aggregate_source_groups(area):
         aggregates.append(_create_aggregate_sensor(area, group))
     return aggregates
@@ -324,7 +325,7 @@ class AreaAggregateSensorManager:
             self._remove_refresh_timer = None
 
     @callback
-    def _state_changed(self, event: Event) -> None:
+    def _state_changed(self, event: Event[Any]) -> None:
         """Refresh discovery when a known candidate gains useful metadata."""
         entity_id = event.data.get(ATTR_ENTITY_ID)
         if entity_id not in self._known_source_ids:
@@ -345,7 +346,7 @@ class AreaAggregateSensorManager:
         self._schedule_refresh(prune_missing=False)
 
     @callback
-    def _registry_changed(self, _event: Event) -> None:
+    def _registry_changed(self, _event: Event[Any]) -> None:
         """Refresh discovery after registry membership may have changed."""
         self._refresh_known_source_ids()
         self._schedule_refresh(prune_missing=True)
@@ -800,6 +801,7 @@ class EnvironmentSensor(AdaptiveEntity, SensorEntity):
                 attributes[key] = value
         if notices:
             attributes["notices"] = notices
+        assert self.area.environment is not None
         used_sensors = self.area.environment.public_used_sensors()
         if used_sensors:
             attributes["used_sensors"] = used_sensors

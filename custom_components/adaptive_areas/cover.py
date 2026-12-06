@@ -92,7 +92,7 @@ class AreaCoverGroup(AdaptiveEntity, CoverGroup):
 
     feature_info = AdaptiveAreasFeatureInfoCoverGroups()
 
-    def __init__(self, area: AdaptiveArea, device_class: str) -> None:
+    def __init__(self, area: AdaptiveArea, device_class: str | None) -> None:
         """Initialize the cover group."""
         AdaptiveEntity.__init__(
             self, area, domain=COVER_DOMAIN, translation_key=device_class

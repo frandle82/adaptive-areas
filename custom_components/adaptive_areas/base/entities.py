@@ -133,7 +133,7 @@ class AdaptiveEntity(RestoreEntity):
 class BinaryAdaptiveEntity(AdaptiveEntity):
     """Class for binary-state Adaptive Areas entities."""
 
-    _attr_is_on: bool
+    _attr_is_on: bool | None
 
     async def restore_state(self) -> None:
         """Restore the state of the entity."""

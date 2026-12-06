@@ -30,7 +30,10 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.floor_registry import EVENT_FLOOR_REGISTRY_UPDATED
 
-from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.base.adaptive import (
+    AdaptiveArea,
+    AdaptiveMetaArea,
+)
 from custom_components.adaptive_areas.const import (
     AREA_TYPE_META,
     AREA_TYPE_INTERIOR,
@@ -251,7 +254,7 @@ def _eligible_primary_sources(
     }
     entity_ids.update(config.get(CONF_INCLUDE_ENTITIES, []))
     excluded = set(config.get(CONF_EXCLUDE_ENTITIES, []))
-    result = {
+    result: dict[SensorDeviceClass, list[str]] = {
         SensorDeviceClass.TEMPERATURE: [],
         SensorDeviceClass.HUMIDITY: [],
     }
@@ -522,7 +525,7 @@ async def async_setup_entry(  # noqa: C901
     reloading = False
 
     @callback
-    def _async_reload_entry(*args, **kwargs) -> None:
+    def _async_reload_entry(*args: Any, **kwargs: Any) -> None:
         """Debounce registry events into one config entry reload."""
         nonlocal remove_reload_timer
 
@@ -555,7 +558,7 @@ async def async_setup_entry(  # noqa: C901
             remove_reload_timer = None
 
     @callback
-    def _async_schedule_repair_evaluation(*args, **kwargs) -> None:
+    def _async_schedule_repair_evaluation(_event: Event[Any] | None = None) -> None:
         """Debounce registry events into one Repair evaluation."""
         nonlocal remove_repair_timer
         if not hass.is_running:
@@ -647,7 +650,7 @@ async def async_setup_entry(  # noqa: C901
         )
         backing_missing = (
             set(missing_configured_area_ids(hass, configured_areas))
-            if unresolved
+            if unresolved and isinstance(configured_areas, dict)
             else set()
         )
         # A structurally invalid stored Area is never treated as a missing Home
@@ -691,7 +694,7 @@ async def async_setup_entry(  # noqa: C901
             # creates every Area before its runtime is assigned, so resolve children
             # only after all regular Areas are visible.
             for adaptive_area in adaptive_areas:
-                if adaptive_area.is_meta():
+                if isinstance(adaptive_area, AdaptiveMetaArea):
                     adaptive_area.child_areas = adaptive_area.get_child_areas()
             for adaptive_area in adaptive_areas:
                 _LOGGER.debug("Setting up Area %s", adaptive_area.id)
@@ -715,7 +718,7 @@ async def async_setup_entry(  # noqa: C901
                 )
 
             @callback
-            def _async_backing_registry_updated(event: Event) -> None:
+            def _async_backing_registry_updated(event: Event[Any]) -> None:
                 """Reload when the backing Area or floor changes."""
                 _async_schedule_repair_evaluation()
                 target_id = event.data.get("area_id") or event.data.get("floor_id")
@@ -1026,7 +1029,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         data_changed |= aggregate_data_changed
         options_changed |= aggregate_options_changed
 
-    update: dict[str, Any] = {
+    update = {
         "minor_version": AdaptiveConfigEntryVersion.MINOR,
         "version": AdaptiveConfigEntryVersion.MAJOR,
     }

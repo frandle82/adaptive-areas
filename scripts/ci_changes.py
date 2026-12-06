@@ -56,6 +56,7 @@ HA_MARKERS = ("homeassistant", "pytest_homeassistant", "custom_components", "fro
 FLAGS = (
     "suite",  # full stable suite with coverage (integration, central test infrastructure, suite config)
     "integration",  # a file inside custom_components/ changed
+    "typing",  # mypy on the enforced modules (integration code, mypy configuration, dependencies)
     "frontend",  # browser harness for the panel
     "hacs",
     "hassfest",
@@ -144,6 +145,7 @@ def classify(
     for path in files:
         if path.startswith(INTEGRATION):
             result["integration"] = True
+            result["typing"] = True
             result["suite"] = True
             reasons.append(f"{path}: file inside {INTEGRATION}")
             if INTEGRATION_FRONTEND in path:
@@ -154,6 +156,7 @@ def classify(
             result["graphify"] = True
         elif path in SUITE_CONFIG_FILES:
             result["suite"] = True
+            result["typing"] = True
             reasons.append(f"{path}: test environment or coverage configuration")
         elif path.endswith(".md") or path.startswith("docs/"):
             result["docs"] = True
