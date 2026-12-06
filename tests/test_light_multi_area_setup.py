@@ -24,13 +24,12 @@ from custom_components.adaptive_areas.const import (
     CONF_GLOBAL_LIGHT_SENSOR,
     CONF_GLOBAL_OPTIONS,
     CONF_INCLUDE_ENTITIES,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
     LightGroupCategory,
 )
 from custom_components.adaptive_areas.light import AreaLightGroup
 from tests import test_light_coordination_regression as regression
+from tests.runtime_helpers import runtime_area
 from tests.const import MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -95,7 +94,7 @@ def _group(hass: HomeAssistant) -> AreaLightGroup:
 
 
 def _area(hass: HomeAssistant, entry: MockConfigEntry):
-    return hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    return runtime_area(hass, entry)
 
 
 def _evaluations(area, decision: str) -> int:

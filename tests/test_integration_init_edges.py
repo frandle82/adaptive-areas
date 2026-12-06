@@ -15,9 +15,9 @@ from custom_components.adaptive_areas import (
 )
 from custom_components.adaptive_areas.const import (
     DOMAIN,
-    MODULE_DATA,
     AdaptiveConfigEntryVersion,
 )
+from tests.runtime_helpers import clear_runtimes
 
 
 async def test_rollback_continues_after_failing_cleanup_and_keeps_original_error(
@@ -64,7 +64,7 @@ async def test_unload_of_entry_without_runtime_data_succeeds(
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
     assert await async_unload_entry(hass, entry) is True
-    hass.data[MODULE_DATA] = {}
+    clear_runtimes(hass)
     assert await async_unload_entry(hass, entry) is True
 
 

@@ -102,3 +102,13 @@ Step 1 of the four-step plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. `runtime-da
 - Not changed: setup, rollback and unload in `__init__.py` still write `hass.data[MODULE_DATA]`; process-wide FCFS, carry, logbook and panel state stays in `hass.data`; the dead block in `config_flow.py` (`ma_data` loop in the user step) is left for its own commit (risk R8).
 - Tests: `tests/test_runtime_accessors.py` (13 tests: missing entry, uninitialised, setup in progress, container, legacy, container wins over legacy, several entries, failed unload, snapshot and no side effect, removal during iteration, a loaded legacy entry and a loaded GlobalEntry including unload). The full suite is otherwise unchanged.
 - Graphify: `explain` on `get_runtime_areas_for_entry` (73 connections) and `affected --depth 3` on `iter_runtime_areas` list `refresh_meta_area_sources`, `AdaptiveMetaArea` loading, `presence._meta_children`, environment outdoor lookups, `meta_summary`, `light._meta_member_lights`, `media_player`, `services._trackers_for_call`, `system_health`, `dashboard._areas`. Their results are unchanged; the full suite confirms it.
+
+## Runtime Data PR 2: test helpers
+
+Step 2 of the plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. Only tests and documentation change; production code, setup, unload, rollback, FCFS and reload carry are untouched. `runtime-data` stays FAIL.
+
+- Before: 92 lines in 27 test files mentioned `MODULE_DATA` (not counting imports), 16 of them in `tests/test_runtime_accessors.py`. The rest were reads of a legacy Area, iterations over all runtimes, writes of a fake runtime (`test_environment.py`, `test_area_reload.py`, `test_integration_init_edges.py`) and absence checks after unload.
+- Helpers (`tests/runtime_helpers.py`): `runtime_area`, `runtime_areas`, `areas_by_id`, `runtime_area_by_id`, `has_runtime`, `install_runtime` (legacy Area, container Areas, `in_progress` early map), `clear_runtimes`, `mark_failed_unload`. Readers create nothing; writers are the only test code that knows the layout.
+- Converted: every direct access outside the two exceptions below (`grep MODULE_DATA tests` finds only those two files and the helpers).
+- Kept direct on purpose: `tests/test_runtime_accessors.py` and `tests/test_runtime_helpers.py`, which check the accessors and helpers against the storage layout.
+- Tests: `tests/test_runtime_helpers.py` (6 tests: missing runtime without side effects, legacy round trip with identity, container and several entries, in-progress map, failed unload, deterministic install and clear). Suite 1835 passed; coverage unchanged or higher (combined 96.1 %).

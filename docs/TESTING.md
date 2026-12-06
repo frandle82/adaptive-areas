@@ -188,3 +188,15 @@ Phase J.3 (2026-11-28): `tests/test_light_lifecycle.py` covers L01–L36 with th
 Phase J.2 (2026-11-27): `tests/test_light_template_helper.py` runs the exact HAOS test light: a template light helper created through the real template config flow (and the YAML equivalent) on a storage `input_boolean`, with a cold-started GlobalEntry ("Arbeitszimmer", Meta "global"). No mock or push light. By default the `binary_sensor` component is set up first, as on a real instance. On RC.4 (`7f9593f`) every switching test passes; 6 tests fail there only on diagnostics (origin classes, `group_unavailable`, per-group DTO) and on the event-loop check of the listeners.
 
 Phase J (2026-11-27): `tests/test_light_manual_override_lifecycle.py` runs the real integration with `PushLight`, a push device that reports its state after the call (the Context is assigned by Home Assistant, never by the test). It covers J01–J28 where a deterministic test is possible, including a cold-started GlobalEntry with a Meta Area and a real nested native light group. On unchanged RC.4 code 3 of its 18 tests fail (panel trace reasons and the two override origin traces); every light switching test passes on RC.4. The restart cases "occupied before the restart" are not in the suite: their outcome depends on a thread race (about 1 in 5 runs keeps the stored override), see [DECISIONS.md](DECISIONS.md). Do not run that file with `-p no:logging`; other files then fail on `caplog`.
+
+## Runtime state in tests
+
+Tests read and prepare the per-entry runtime through `tests/runtime_helpers.py` (`runtime_area`,
+`runtime_areas`, `areas_by_id`, `runtime_area_by_id`, `has_runtime`, `install_runtime`,
+`clear_runtimes`, `mark_failed_unload`) and do not index `hass.data[MODULE_DATA]` themselves.
+Only the helpers' writers (`install_runtime`, `clear_runtimes`) and the production accessors in
+`runtime_data.py` know the storage layout, so a later move to `ConfigEntry.runtime_data` changes
+those places only.
+
+Direct access stays on purpose in `tests/test_runtime_accessors.py` and `tests/test_runtime_helpers.py`,
+because they verify the accessors and helpers against the storage layout.
