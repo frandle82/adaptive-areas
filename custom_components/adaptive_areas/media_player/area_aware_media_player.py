@@ -1,6 +1,7 @@
 """Area aware media player, media player component."""
 
 import logging
+from typing import Any
 
 from homeassistant.components.media_player import MediaPlayerEntity
 from homeassistant.components.media_player.const import (
@@ -12,6 +13,7 @@ from homeassistant.components.media_player.const import (
 )
 from homeassistant.const import ATTR_ENTITY_ID, STATE_IDLE, STATE_ON
 
+from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.const import (
     CONF_NOTIFICATION_DEVICES,
@@ -34,17 +36,17 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
 
     feature_info = AdaptiveAreasFeatureInfoAreaAwareMediaPlayer()
 
-    def __init__(self, area, areas):
+    def __init__(self, area: AdaptiveArea, areas: list[AdaptiveArea]) -> None:
         """Initialize area-aware media player."""
         AdaptiveEntity.__init__(self, area, domain=MEDIA_PLAYER_DOMAIN)
         MediaPlayerEntity.__init__(self)
 
-        self._attr_extra_state_attributes = {}
+        self._attr_extra_state_attributes: dict[str, Any] = {}
         self._state = STATE_IDLE
 
         self.areas = areas
         self.area = area
-        self._tracked_entities = []
+        self._tracked_entities: list[str] = []
 
         for area_obj in self.areas:
             entity_list = self.get_media_players_for_area(area_obj)
@@ -53,7 +55,7 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
 
         _LOGGER.debug("AreaAwareMediaPlayer loaded.")
 
-    def update_attributes(self):
+    def update_attributes(self) -> None:
         """Update entity attributes."""
         self._attr_extra_state_attributes["areas"] = [
             entity_id
@@ -62,9 +64,9 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
         ]
         self._attr_extra_state_attributes["entity_id"] = self._tracked_entities
 
-    def get_media_players_for_area(self, area):
+    def get_media_players_for_area(self, area: AdaptiveArea) -> set[str]:
         """Return media players for a given area."""
-        entity_ids = []
+        entity_ids: list[str] = []
 
         notification_devices = area.feature_config(
             AdaptiveAreasFeatures.AREA_AWARE_MEDIA_PLAYER
@@ -80,7 +82,7 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
 
         return set(entity_ids)
 
-    async def async_added_to_hass(self):
+    async def async_added_to_hass(self) -> None:
         """Call when entity about to be added to hass."""
 
         last_state = await self.async_get_last_state()
@@ -96,21 +98,22 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
         self.set_state()
 
     @property
-    def state(self):
+    # The state is the restored or set text; Home Assistant's enum type cannot hold it.
+    def state(self) -> str:  # type: ignore[override]
         """Return the state of the media player."""
         return self._state
 
     @property
-    def supported_features(self):
+    def supported_features(self) -> MediaPlayerEntityFeature:
         """Flag media player features that are supported."""
         return (
             MediaPlayerEntityFeature.PLAY_MEDIA
             | MediaPlayerEntityFeature.MEDIA_ANNOUNCE
         )
 
-    def get_active_areas(self):
+    def get_active_areas(self) -> list[AdaptiveArea]:
         """Return areas that are occupied."""
-        active_areas = []
+        active_areas: list[AdaptiveArea] = []
 
         for area in self.areas:
             area_binary_sensor_name = area.area_state_entity_id()
@@ -151,18 +154,20 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
 
         return active_areas
 
-    def update_state(self):
+    def update_state(self) -> None:
         """Update entity state and attributes."""
         self.update_attributes()
         self.schedule_update_ha_state()
 
-    def set_state(self, state=None):
+    def set_state(self, state: str | None = None) -> None:
         """Set the entity state."""
         if state:
             self._state = state
         self.update_state()
 
-    async def async_play_media(self, media_type, media_id, **kwargs) -> None:
+    async def async_play_media(
+        self, media_type: str, media_id: str, **kwargs: Any
+    ) -> None:
         """Forward a piece of media to media players in active areas."""
 
         # Read active areas
@@ -181,7 +186,7 @@ class AreaAwareMediaPlayer(AdaptiveEntity, MediaPlayerEntity):
             return
 
         # Gather media_player entities
-        media_players = []
+        media_players: list[str] = []
         for area in active_areas:
             media_players.extend(self.get_media_players_for_area(area))
 

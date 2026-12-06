@@ -1,8 +1,8 @@
 """Persistent Cleaning Tracker driven by Adaptive Area presence events."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import (
@@ -23,6 +23,8 @@ from custom_components.adaptive_areas.const import (
     CleaningState,
 )
 
+if TYPE_CHECKING:
+    from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 STORAGE_VERSION = 1
 STORAGE_KEY_PREFIX = f"{DOMAIN}.cleaning_tracker"
 
@@ -30,7 +32,7 @@ STORAGE_KEY_PREFIX = f"{DOMAIN}.cleaning_tracker"
 class RoomUsageEngine:
     """Track cumulative presence since an Area was last cleaned."""
 
-    def __init__(self, area) -> None:
+    def __init__(self, area: AdaptiveArea) -> None:
         """Initialize an unloaded tracker."""
         self.area = area
         self._store: Store[dict[str, Any]] = Store(
@@ -69,7 +71,7 @@ class RoomUsageEngine:
         self.assessment = self._evaluate(now)
 
     @classmethod
-    async def async_create(cls, area) -> Self:
+    async def async_create(cls, area: AdaptiveArea) -> Self:
         """Load persisted state and start tracking an Area."""
         engine = cls(area)
         await engine._async_load()
@@ -190,7 +192,9 @@ class RoomUsageEngine:
         )
 
     @callback
-    def _area_state_changed(self, area_id: str, _states_tuple) -> None:
+    def _area_state_changed(
+        self, area_id: str, _states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> None:
         """Account for transitions reported by the existing Presence engine."""
         if area_id != self.area.id:
             return

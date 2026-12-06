@@ -1,16 +1,27 @@
 """Read-only WebSocket commands for the Adaptive Areas dashboard."""
 
+from collections.abc import Callable
+from typing import Any
+
 import voluptuous as vol
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.decorators import (
+    async_response,
+    require_admin,
+    websocket_command,
+)
 from homeassistant.components.climate.const import ClimateEntityFeature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.loader import async_get_integration
 
+from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.dashboard import (
     _areas,
     _area_sources,
@@ -51,7 +62,9 @@ from custom_components.adaptive_areas.dashboard_texts import load_dashboard_text
 from custom_components.adaptive_areas.migration import get_global_entries
 
 
-def _validate_global_options(hass: HomeAssistant, updates: dict) -> dict[str, str]:
+def _validate_global_options(
+    hass: HomeAssistant, updates: dict[str, Any]
+) -> dict[str, str]:
     """Validate only global-option fields explicitly supplied by the client."""
     errors = {}
     weather = updates.get(CONF_WEATHER_ENTITY)
@@ -72,12 +85,12 @@ def _validate_global_options(hass: HomeAssistant, updates: dict) -> dict[str, st
     return errors
 
 
-def _is_admin(connection) -> bool:
+def _is_admin(connection: ActiveConnection) -> bool:
     """Fail closed: only an explicit administrator receives entity-level detail."""
     return bool(getattr(getattr(connection, "user", None), "is_admin", False))
 
 
-def _entity_reader(connection):
+def _entity_reader(connection: ActiveConnection) -> Callable[[str], bool]:
     """Return the native read check of the user (the same one HA applies to states)."""
     if _is_admin(connection):
         return lambda _entity_id: True
@@ -94,14 +107,14 @@ def _entity_reader(connection):
     return can_read
 
 
-def _get_area(hass: HomeAssistant, area_id: str):
+def _get_area(hass: HomeAssistant, area_id: str) -> AdaptiveArea:
     for area in _areas(hass):
         if str(area.id) == area_id:
             return area
     raise HomeAssistantError("Adaptive Area not found")
 
 
-def _get_entry(hass: HomeAssistant, entry_id: str):
+def _get_entry(hass: HomeAssistant, entry_id: str) -> ConfigEntry[Any]:
     """Return an Adaptive Areas ConfigEntry or reject foreign IDs."""
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None or entry.domain != DOMAIN:
@@ -109,9 +122,11 @@ def _get_entry(hass: HomeAssistant, entry_id: str):
     return entry
 
 
-@websocket_api.websocket_command({vol.Required("type"): "adaptive_areas/get_overview"})
-@websocket_api.async_response
-async def websocket_get_overview(hass, connection, msg):
+@websocket_command({vol.Required("type"): "adaptive_areas/get_overview"})
+@async_response
+async def websocket_get_overview(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return the compact dashboard overview; entity detail only for administrators."""
     connection.send_result(
         msg["id"],
@@ -123,11 +138,13 @@ async def websocket_get_overview(hass, connection, msg):
     )
 
 
-@websocket_api.websocket_command(
+@websocket_command(
     {vol.Required("type"): "adaptive_areas/get_area", vol.Required("area_id"): str}
 )
-@websocket_api.async_response
-async def websocket_get_area(hass, connection, msg):
+@async_response
+async def websocket_get_area(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return one detailed read-only area snapshot."""
     connection.send_result(
         msg["id"],
@@ -139,8 +156,8 @@ async def websocket_get_area(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/get_decision_trace",
         vol.Required("area_id"): str,
@@ -149,8 +166,10 @@ async def websocket_get_area(hass, connection, msg):
         ),
     }
 )
-@websocket_api.async_response
-async def websocket_get_decision_trace(hass, connection, msg):
+@async_response
+async def websocket_get_decision_trace(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return the in-memory decision trace of one area (administrators only)."""
     connection.send_result(
         msg["id"],
@@ -158,23 +177,23 @@ async def websocket_get_decision_trace(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {vol.Required("type"): "adaptive_areas/get_diagnostics"}
-)
-@websocket_api.async_response
-async def websocket_get_diagnostics(hass, connection, msg):
+@require_admin
+@websocket_command({vol.Required("type"): "adaptive_areas/get_diagnostics"})
+@async_response
+async def websocket_get_diagnostics(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return compact dashboard diagnostics."""
     integration = await async_get_integration(hass, "adaptive_areas")
     connection.send_result(msg["id"], build_diagnostics(hass, integration.version))
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {vol.Required("type"): "adaptive_areas/get_area_configuration"}
-)
-@websocket_api.async_response
-async def websocket_get_area_configuration(hass, connection, msg):
+@require_admin
+@websocket_command({vol.Required("type"): "adaptive_areas/get_area_configuration"})
+@async_response
+async def websocket_get_area_configuration(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return persisted Area configurations and unused HA Areas for admin editing."""
     connection.send_result(
         msg["id"],
@@ -202,42 +221,46 @@ async def websocket_get_area_configuration(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/get_light_runtime_status",
         vol.Required("area_id"): str,
     }
 )
-@websocket_api.async_response
-async def websocket_get_light_runtime_status(hass, connection, msg):
+@async_response
+async def websocket_get_light_runtime_status(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return the current, non-mutating Light runtime snapshot for one Area."""
     connection.send_result(
         msg["id"], build_light_runtime_status(hass, _get_area(hass, msg["area_id"]))
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/get_climate_runtime_status",
         vol.Required("area_id"): str,
     }
 )
-@websocket_api.async_response
-async def websocket_get_climate_runtime_status(hass, connection, msg):
+@async_response
+async def websocket_get_climate_runtime_status(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return the current, non-mutating Climate runtime snapshot for one Area."""
     connection.send_result(
         msg["id"], build_climate_runtime_status(hass, _get_area(hass, msg["area_id"]))
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {vol.Required("type"): "adaptive_areas/get_global_configuration"}
-)
-@websocket_api.async_response
-async def websocket_get_global_configuration(hass, connection, msg):
+@require_admin
+@websocket_command({vol.Required("type"): "adaptive_areas/get_global_configuration"})
+@async_response
+async def websocket_get_global_configuration(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return global options without mutating or reloading the container."""
     entries = get_global_entries(hass)
     if len(entries) != 1:
@@ -260,15 +283,17 @@ async def websocket_get_global_configuration(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/update_global_configuration",
         vol.Required("options"): dict,
     }
 )
-@websocket_api.async_response
-async def websocket_update_global_configuration(hass, connection, msg):
+@async_response
+async def websocket_update_global_configuration(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Persist partial global options and reload only for a real mutation."""
     updates = msg["options"]
     allowed = {CONF_WEATHER_ENTITY, CONF_GLOBAL_LIGHT_SENSOR}
@@ -306,16 +331,18 @@ async def websocket_update_global_configuration(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/create_area",
         vol.Required("area_id"): str,
         vol.Optional("options", default={}): dict,
     }
 )
-@websocket_api.async_response
-async def websocket_create_area(hass, connection, msg):
+@async_response
+async def websocket_create_area(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Create a ConfigEntry-backed regular Area after schema validation."""
     details: dict[str, dict[str, str]] = {}
     entry, errors = await async_create_area(
@@ -336,16 +363,18 @@ async def websocket_create_area(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/update_area",
         vol.Required("area_id"): str,
         vol.Required("options"): dict,
     }
 )
-@websocket_api.async_response
-async def websocket_update_area(hass, connection, msg):
+@async_response
+async def websocket_update_area(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Persist a complete logical Area snapshot and reload the container once."""
     details: dict[str, dict[str, str]] = {}
     errors = await async_update_area(hass, msg["area_id"], msg["options"], details)
@@ -354,22 +383,24 @@ async def websocket_update_area(hass, connection, msg):
     )
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
+@require_admin
+@websocket_command(
     {vol.Required("type"): "adaptive_areas/delete_area", vol.Required("area_id"): str}
 )
-@websocket_api.async_response
-async def websocket_delete_area(hass, connection, msg):
+@async_response
+async def websocket_delete_area(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Delete one logical Area without deleting the GlobalEntry."""
     errors = await async_delete_area(hass, msg["area_id"])
     connection.send_result(msg["id"], {"ok": not errors, "errors": errors})
 
 
-@websocket_api.websocket_command(
-    {vol.Required("type"): "adaptive_areas/subscribe_updates"}
-)
-@websocket_api.async_response
-async def websocket_subscribe_updates(hass, connection, msg):
+@websocket_command({vol.Required("type"): "adaptive_areas/subscribe_updates"})
+@async_response
+async def websocket_subscribe_updates(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Send changed area summaries for tracked runtime entities only.
 
     The entity index is rebuilt whenever the set of loaded Areas changes, and the
@@ -381,12 +412,12 @@ async def websocket_subscribe_updates(hass, connection, msg):
     in place when a user's groups change and keeps the connection open, so a
     role captured at subscription time could go stale.
     """
-    last_summaries: dict[str, dict] = {}
-    entity_to_areas: dict[str, list] = {}
-    remove_state_listener = lambda: None
+    last_summaries: dict[str, dict[str, Any]] = {}
+    entity_to_areas: dict[str, list[AdaptiveArea]] = {}
+    remove_state_listener: Callable[[], None] = lambda: None
 
-    def _index() -> dict[str, list]:
-        index: dict[str, list] = {}
+    def _index() -> dict[str, list[AdaptiveArea]]:
+        index: dict[str, list[AdaptiveArea]] = {}
         for area in _areas(hass):
             for entity_id in {
                 *_area_sources(area),
@@ -402,7 +433,7 @@ async def websocket_subscribe_updates(hass, connection, msg):
         return index
 
     @callback
-    def _state_changed(event) -> None:
+    def _state_changed(event: Event[Any]) -> None:
         for area in entity_to_areas.get(event.data["entity_id"], ()):
             summary = build_area_summary(
                 hass, area, _is_admin(connection), _entity_reader(connection)
@@ -441,14 +472,16 @@ async def websocket_subscribe_updates(hass, connection, msg):
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command(
+@websocket_command(
     {
         vol.Required("type"): "adaptive_areas/get_dashboard_texts",
         vol.Required("language"): str,
     }
 )
-@websocket_api.async_response
-async def websocket_get_dashboard_texts(hass, connection, msg):
+@async_response
+async def websocket_get_dashboard_texts(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Return the dashboard texts for the panel; available to every signed-in user."""
     try:
         resources = await hass.async_add_executor_job(

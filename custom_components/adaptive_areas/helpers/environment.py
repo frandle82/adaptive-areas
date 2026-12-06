@@ -1,15 +1,15 @@
 """Capability-aware, deterministic Area Environment evaluation."""
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import math
 from statistics import mean
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -82,6 +82,8 @@ from custom_components.adaptive_areas.helpers.sources import (
     entity_device_class,
 )
 
+if TYPE_CHECKING:
+    from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 MICROGRAMS_PER_CUBIC_METER = UnitOfDensity.MICROGRAMS_PER_CUBIC_METER
 MILLIGRAMS_PER_CUBIC_METER = UnitOfDensity.MILLIGRAMS_PER_CUBIC_METER
 PARTS_PER_MILLION = "ppm"
@@ -585,7 +587,7 @@ def environment_recommendation(assessment: dict[str, Any]) -> dict[str, Any]:
 class AreaEnvironmentEngine:
     """Evaluate Area Climate without controlling devices."""
 
-    def __init__(self, area, *, activate: bool = True) -> None:
+    def __init__(self, area: AdaptiveArea, *, activate: bool = True) -> None:
         """Initialize capability discovery, histories, and listeners."""
         self.area = area
         self.is_exterior = area.is_exterior()
@@ -827,7 +829,7 @@ class AreaEnvironmentEngine:
             )
 
     @callback
-    def _schedule_evaluation(self, _event=None) -> None:
+    def _schedule_evaluation(self, _event: Event[Any] | None = None) -> None:
         """Coalesce bursts of runtime input changes into one evaluation."""
         if not self._debounce_runtime:
             self.evaluate()
@@ -836,7 +838,7 @@ class AreaEnvironmentEngine:
             self._remove_evaluation_timer()
 
         @callback
-        def _evaluate(_now=None) -> None:
+        def _evaluate(_now: datetime | None = None) -> None:
             self._remove_evaluation_timer = None
             self.evaluate()
 
@@ -1060,7 +1062,9 @@ class AreaEnvironmentEngine:
         self._schedule_evaluation()
 
     @callback
-    def _area_state_changed(self, area_id: str, _states_tuple) -> None:
+    def _area_state_changed(
+        self, area_id: str, _states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> None:
         if area_id != self.area.id:
             return
         self._schedule_evaluation()

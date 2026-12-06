@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ID, ATTR_NAME
-from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
-from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
+from homeassistant.components.binary_sensor.const import DOMAIN as BINARY_SENSOR_DOMAIN
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
-from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
+from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.util import slugify
 from homeassistant.helpers.area_registry import (
@@ -62,7 +62,7 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
     generated_entity_area_id,
     generated_ids,
 )
-from custom_components.adaptive_areas.runtime_data import (  # noqa: F401
+from custom_components.adaptive_areas.runtime_data import (
     AdaptiveAreasRuntime,
     get_legacy_area,
     get_runtime,
@@ -72,6 +72,18 @@ from custom_components.adaptive_areas.runtime_data import (  # noqa: F401
     iter_runtime_areas,
     require_legacy_area,
 )
+
+# Names other modules (and tests) import from here; listed so that they stay exported.
+__all__ = [
+    "AdaptiveAreasRuntime",
+    "get_legacy_area",
+    "get_runtime",
+    "get_runtime_area",
+    "get_runtime_areas_for_entry",
+    "iter_legacy_areas",
+    "iter_runtime_areas",
+    "require_legacy_area",
+]
 
 _LOGGER = logging.getLogger(__name__)
 HAS_FLOOR_REGISTRY = (
@@ -131,7 +143,9 @@ def basic_area_from_floor(floor: Any) -> BasicArea:
 
 
 def get_adaptive_area_for_config_entry(
-    hass: HomeAssistant, config_entry: ConfigEntry, area_config: dict | None = None
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    area_config: dict[str, Any] | None = None,
 ) -> AdaptiveArea | None:
     """Return adaptive area object for given config entry."""
 
@@ -238,7 +252,7 @@ def get_adaptive_areas_for_config_entry(
     ]
 
 
-def invalid_area_config_ids(areas: dict) -> list[str]:
+def invalid_area_config_ids(areas: dict[str, Any]) -> list[str]:
     """Return the keys of stored Area configurations that are structurally invalid.
 
     A valid entry is a non-empty mapping with a name and an `id` equal to its key.
@@ -260,7 +274,7 @@ def refresh_meta_area_sources(hass: HomeAssistant) -> None:
     refreshes all Meta Areas. The refresh is idempotent and does not reload entries.
     """
     for area in iter_runtime_areas(hass):
-        if area.is_meta():
+        if isinstance(area, AdaptiveMetaArea):
             area.async_refresh_sources()
 
 

@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+    from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+
 
 # Lux limits of the Light feature: the persisted threshold model (validated, read only).
 CONF_TURN_ON_BELOW = "turn_on_below"
@@ -154,7 +156,7 @@ class BrightnessTracker:
     def __init__(self) -> None:
         """Start without a remembered state."""
         self._last_known: BrightnessState | None = None
-        self._key: tuple | None = None
+        self._key: tuple[Any, ...] | None = None
         self.last_result: BrightnessResult | None = None
 
     @property
@@ -189,7 +191,7 @@ class BrightnessTracker:
         return result
 
 
-def _brightness_limits_config(area) -> dict:
+def _brightness_limits_config(area: AdaptiveArea) -> dict[str, Any]:
     """Return the Light limits used for the Area brightness (dark and bright).
 
     The limits are an Area brightness input, so they also apply while the Light feature is
@@ -208,7 +210,7 @@ def _brightness_limits_config(area) -> dict:
     return dict(retained) if isinstance(retained, dict) else {}
 
 
-def area_brightness(hass: HomeAssistant, area) -> BrightnessResult:
+def area_brightness(hass: HomeAssistant, area: AdaptiveArea) -> BrightnessResult:
     """Evaluate the Area brightness from the global sensor and the light Lux limits."""
     # Local imports keep this module free of Home Assistant state access at import time.
     from custom_components.adaptive_areas.helpers.sources import _numeric_state_value

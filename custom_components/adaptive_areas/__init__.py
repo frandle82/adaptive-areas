@@ -1,6 +1,7 @@
 """Adaptive Areas component for Home Assistant."""
 
 from collections.abc import Callable
+from datetime import datetime
 import inspect
 import logging
 from functools import partial
@@ -536,7 +537,7 @@ async def async_setup_entry(  # noqa: C901
             remove_reload_timer = None
 
         @callback
-        def _reload(_now=None) -> None:
+        def _reload(_now: datetime | None = None) -> None:
             nonlocal remove_reload_timer, reloading
             remove_reload_timer = None
             if not hass.is_running:
@@ -568,7 +569,7 @@ async def async_setup_entry(  # noqa: C901
             remove_repair_timer = None
 
         @callback
-        def _evaluate(_now=None) -> None:
+        def _evaluate(_now: datetime | None = None) -> None:
             nonlocal remove_repair_timer
             remove_repair_timer = None
             if not hass.is_running:
@@ -611,7 +612,7 @@ async def async_setup_entry(  # noqa: C901
 
         _async_reload_entry()
 
-    async def _async_setup_integration(*args, **kwargs) -> bool:  # noqa: C901
+    async def _async_setup_integration(*args: Any, **kwargs: Any) -> bool:  # noqa: C901
         """Load integration when Hass has finished starting."""
         nonlocal reloading
         total_start = monotonic()
@@ -937,7 +938,9 @@ def _migrate_aggregate_selection_in_areas(areas: Any) -> tuple[Any, bool]:
 
 
 # Update config version
-async def async_migrate_entry(hass, config_entry: ConfigEntry):
+async def async_migrate_entry(
+    hass: HomeAssistant, config_entry: ConfigEntry[Any]
+) -> bool:
     """Migrate old entry."""
     if config_entry.data.get(CONF_GLOBAL_ENTRY):
         # The container intentionally has no legacy Area name or feature schema. Its

@@ -30,7 +30,7 @@ class OwnRequest:
     group: str | None = None
 
 
-def _registry(area: Any) -> OrderedDict:
+def _registry(area: Any) -> OrderedDict[str, OwnRequest]:
     registry = getattr(area, _REGISTRY, None)
     if not isinstance(registry, OrderedDict):
         registry = OrderedDict()

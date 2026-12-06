@@ -5,9 +5,9 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 import logging
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
+from homeassistant.components.binary_sensor.const import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -90,6 +90,9 @@ from custom_components.adaptive_areas.helpers.sources import (
 )
 from custom_components.adaptive_areas.repairs import configured_entity_references
 
+if TYPE_CHECKING:
+    from custom_components.adaptive_areas.helpers.brightness import BrightnessTracker
+
 # Classes
 
 META_AREA_INITIAL_LOAD_DEBOUNCE = 2
@@ -120,6 +123,8 @@ class AdaptiveArea:
     # Set only while the Climate control switch of this Area is added (and deleted when it
     # is removed), so it is declared here without a value: `getattr(..., None)` reads it.
     climate_control_switch: Any
+    # Created lazily by the brightness evaluation; read with `getattr(..., None)`.
+    brightness_tracker: BrightnessTracker
 
     def __init__(
         self,
@@ -177,7 +182,7 @@ class AdaptiveArea:
 
         self.logger.debug("%s: Primed for initialization.", self.name)
 
-    def finalize_init(self):
+    def finalize_init(self) -> None:
         """Finalize initialization of the area."""
         self.initialized = True
         self.logger.debug(
@@ -204,7 +209,7 @@ class AdaptiveArea:
         else:
 
             @callback
-            def _home_assistant_started(_event) -> None:
+            def _home_assistant_started(_event: Event[Any]) -> None:
                 _notify_load(True)
 
             self._remove_load_listener = self.hass.bus.async_listen_once(
@@ -234,7 +239,7 @@ class AdaptiveArea:
             self.room_usage = None
         self.decision_trace.clear()
 
-    def trace_decision(self, **kwargs) -> None:
+    def trace_decision(self, **kwargs: Any) -> None:
         """Safely add an entry to this area's in-memory decision trace."""
         safe_record(self.decision_trace, area_state=self.states, **kwargs)
 
@@ -242,11 +247,11 @@ class AdaptiveArea:
         """Return if area is occupied."""
         return self.has_state(AREA_STATE_OCCUPIED)
 
-    def has_state(self, state) -> bool:
+    def has_state(self, state: str) -> bool:
         """Check if area has a given state."""
         return state in self.states
 
-    def has_feature(self, feature) -> bool:
+    def has_feature(self, feature: str) -> bool:
         """Check if area has a given feature."""
         enabled_features = self.config.get(CONF_ENABLED_FEATURES)
 
@@ -263,7 +268,7 @@ class AdaptiveArea:
 
         return feature in enabled_features
 
-    def feature_config(self, feature) -> dict:
+    def feature_config(self, feature: str) -> dict[str, Any]:
         """Return configuration for a given feature."""
         if not self.has_feature(feature):
             self.logger.debug("%s: Feature '%s' not enabled.", self.name, feature)
@@ -274,9 +279,10 @@ class AdaptiveArea:
         if not options:
             self.logger.debug("%s: No feature config found for %s", self.name, feature)
 
-        return options.get(feature, {})
+        result: dict[str, Any] = options.get(feature, {})
+        return result
 
-    def available_platforms(self):
+    def available_platforms(self) -> list[str]:
         """Return available platforms to area type."""
         available_platforms = []
 
@@ -292,21 +298,21 @@ class AdaptiveArea:
         return available_platforms
 
     @property
-    def area_type(self):
+    def area_type(self) -> str | None:
         """Return the area type."""
         return self.config.get(CONF_TYPE)
 
     def is_meta(self) -> bool:
         """Return if area is Meta or not."""
-        return self.area_type == AREA_TYPE_META
+        return bool(self.area_type == AREA_TYPE_META)
 
-    def is_interior(self):
+    def is_interior(self) -> bool:
         """Return if area type is interior or not."""
-        return self.area_type == AREA_TYPE_INTERIOR
+        return bool(self.area_type == AREA_TYPE_INTERIOR)
 
-    def is_exterior(self):
+    def is_exterior(self) -> bool:
         """Return if area type is exterior or not."""
-        return self.area_type == AREA_TYPE_EXTERIOR
+        return bool(self.area_type == AREA_TYPE_EXTERIOR)
 
     def _is_adaptive_area_entity(self, entity: RegistryEntry) -> bool:
         """Return if entity belongs to this integration instance."""
@@ -381,7 +387,7 @@ class AdaptiveArea:
             str(self.entities),
         )
 
-    def load_adaptive_entities(self):
+    def load_adaptive_entities(self) -> None:
         """Load adaptive areas-generated entities."""
         from custom_components.adaptive_areas.helpers.area import (
             generated_entities_for_area,
@@ -407,7 +413,7 @@ class AdaptiveArea:
             str(self.adaptive_entities),
         )
 
-    def get_entity_dict(self, entity_id) -> dict[str, str]:
+    def get_entity_dict(self, entity_id: str) -> dict[str, str]:
         """Return entity_id in a dictionary with attributes (if available)."""
 
         # Get latest state and create object
@@ -532,7 +538,7 @@ class AdaptiveArea:
             self.slug,
         )
 
-    async def initialize(self, _=None) -> None:
+    async def initialize(self, _: Any = None) -> None:
         """Initialize area."""
         total_start = monotonic()
         self.logger.debug("%s: Initializing area...", self.name)
@@ -579,11 +585,13 @@ class AdaptiveArea:
             (monotonic() - total_start) * 1000,
         )
 
-    def has_entities(self, domain):
+    def has_entities(self, domain: str) -> bool:
         """Check if area has entities."""
         return domain in self.entities
 
-    def make_entity_registry_filter(self):
+    def make_entity_registry_filter(
+        self,
+    ) -> Callable[[EventEntityRegistryUpdatedData], bool]:
         """Create entity register filter for this area."""
 
         @callback
@@ -665,7 +673,9 @@ class AdaptiveArea:
             )
         )
 
-    def make_device_registry_filter(self):
+    def make_device_registry_filter(
+        self,
+    ) -> Callable[[EventDeviceRegistryUpdatedData], bool]:
         """Create device register filter for this area."""
 
         @callback
@@ -742,10 +752,10 @@ class AdaptiveMetaArea(AdaptiveArea):
             )
         return [sensor for sensor in sensors if sensor]
 
-    def get_active_areas(self):
+    def get_active_areas(self) -> list[str]:
         """Return areas that are occupied."""
 
-        active_areas = []
+        active_areas: list[str] = []
 
         for area in self.child_areas:
             try:
@@ -768,7 +778,7 @@ class AdaptiveMetaArea(AdaptiveArea):
 
         return active_areas
 
-    def get_child_areas(self):
+    def get_child_areas(self) -> list[str]:
         """Return the slugs of the areas that a Meta area is watching.
 
         The order is deterministic: by Area id, then by config entry id (the same Area id
@@ -795,7 +805,7 @@ class AdaptiveMetaArea(AdaptiveArea):
 
         return [slug for _, _, slug in sorted(children)]
 
-    async def initialize(self, _=None) -> None:
+    async def initialize(self, _: Any = None) -> None:
         """Initialize Meta area."""
         if self.initialized:
             self.logger.debug("%s: Already initialized, ignoring.", self.name)
@@ -910,7 +920,7 @@ class AdaptiveMetaArea(AdaptiveArea):
     def _handle_loaded_area(
         self,
         area_type: str,
-        floor_id: int | None,
+        floor_id: str | None,
         area_id: str,
         initial_load: bool = False,
     ) -> None:
@@ -986,7 +996,7 @@ class AdaptiveMetaArea(AdaptiveArea):
         self.reloading = True
 
         @callback
-        def _reload(_now=None) -> None:
+        def _reload(_now: datetime | None = None) -> None:
             self._remove_reload_timer = None
             self.logger.debug("%s: Reloading entry.", self.name)
             self.hass.config_entries.async_schedule_reload(self.hass_config.entry_id)

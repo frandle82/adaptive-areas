@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import dataclass
 from collections.abc import Callable
+from datetime import datetime
 import logging
 from typing import Any
 
@@ -366,7 +367,7 @@ class AreaAggregateSensorManager:
             return
 
         @callback
-        def _run(_now=None) -> None:
+        def _run(_now: datetime | None = None) -> None:
             self._remove_refresh_timer = None
             # Kept for the lifetime of the platform (like the binary sensor manager):
             # an aggregate discovered later, for example the first source of a type
@@ -439,7 +440,7 @@ class EnvironmentSensor(AdaptiveEntity, SensorEntity):
         self._assessment_changed()
 
     def _build_public_environment_state(  # noqa: C901
-        self, assessment: dict
+        self, assessment: dict[str, Any]
     ) -> tuple[str, dict[str, object]]:
         """Map the internal assessment to a small qualitative public state."""
         german = str(self.hass.config.language).startswith("de")

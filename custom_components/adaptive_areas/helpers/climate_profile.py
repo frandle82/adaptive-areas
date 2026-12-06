@@ -277,7 +277,7 @@ def pending_settings(
         if mode_changes:
             return False
         if key == "preset":
-            return attributes.get("preset_mode") == value
+            return bool(attributes.get("preset_mode") == value)
         if key == "temperature":
             return _same(attributes.get("temperature"), value)
         if key == "target_temp_range":
@@ -286,7 +286,7 @@ def pending_settings(
             )
         if key == "humidity":
             return _same(attributes.get("humidity"), value)
-        return attributes.get(key) == value
+        return bool(attributes.get(key) == value)
 
     return [
         (key, wanted[key])

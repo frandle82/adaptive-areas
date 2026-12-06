@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
@@ -110,6 +110,10 @@ REPAIR_ISSUE_TRANSLATION_KEYS = (
     ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION,
     *BRIGHTNESS_ISSUE_TRANSLATION_KEYS,
 )
+
+
+if TYPE_CHECKING:
+    from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 
 
 def _migration_issue_id() -> str:
@@ -271,7 +275,9 @@ def _reference_scopes(config_entry: ConfigEntry) -> list[dict[str, Any]]:
     return [*_area_configs(config_entry), entry_level]
 
 
-def _runtime_area(hass: HomeAssistant, config_entry: ConfigEntry, config: dict):
+def _runtime_area(
+    hass: HomeAssistant, config_entry: ConfigEntry, config: dict[str, Any]
+) -> AdaptiveArea | None:
     """Return the loaded Area object of one Area configuration, or None."""
     return get_runtime_area(hass, config_entry, config)
 
@@ -581,7 +587,9 @@ def config_entry_area_exists(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     return _backing_area_exists(hass, config_entry.data.get(CONF_ID))
 
 
-def missing_configured_area_ids(hass: HomeAssistant, areas: dict) -> list[str]:
+def missing_configured_area_ids(
+    hass: HomeAssistant, areas: dict[str, Any]
+) -> list[str]:
     """Return the configured Area IDs whose Home Assistant Area or floor is gone."""
     return sorted(
         str(area_id) for area_id in areas if not _backing_area_exists(hass, area_id)

@@ -1,14 +1,15 @@
 """Base classes for binary sensor component."""
 
 from collections.abc import Callable
+from typing import Any
 
-from homeassistant.components.binary_sensor import (
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
 from homeassistant.components.group.binary_sensor import BinarySensorGroup
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import callback
+from homeassistant.core import Event, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
@@ -80,13 +81,13 @@ class AreaSensorGroupBinarySensor(AdaptiveEntity, BinarySensorGroup):
         await super().async_will_remove_from_hass()
 
     @callback
-    def _async_group_state_changed(self, event) -> None:
+    def _async_group_state_changed(self, event: Event[Any]) -> None:
         """Recalculate and publish the group after a source added later changes."""
         self.async_update_group_state()
         self.async_write_ha_state()
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         """Return group attributes plus source availability counts."""
         attributes = dict(super().extra_state_attributes or {})
         available = sum(

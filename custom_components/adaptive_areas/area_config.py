@@ -121,7 +121,7 @@ def update_global_options(
     )
 
 
-def _schema_for(config: Mapping[str, Any]):
+def _schema_for(config: Mapping[str, Any]) -> vol.Schema:
     """Select the existing ConfigFlow schema for the requested Area type."""
     return (
         META_AREA_SCHEMA

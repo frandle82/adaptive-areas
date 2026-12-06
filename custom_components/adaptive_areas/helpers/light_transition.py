@@ -18,7 +18,7 @@ Rules of the shared group decision path (transitions only):
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -263,7 +263,10 @@ def initial_decision(
     return TransitionDecision(action, reason or TransitionReason.INITIAL, "initial")
 
 
-async def execute_once(decision: TransitionDecision, service_call) -> str:
+async def execute_once(
+    decision: TransitionDecision,
+    service_call: Callable[[TransitionAction], Awaitable[bool]],
+) -> str:
     """Issue the decided command at most once. A failure is reported, never retried.
 
     `service_call` is an injected asynchronous callable taking the action. Without an

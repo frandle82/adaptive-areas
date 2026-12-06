@@ -1,5 +1,6 @@
 """Media player control feature switch."""
 
+from collections.abc import Collection
 import logging
 
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
@@ -52,7 +53,9 @@ class MediaPlayerControlSwitch(SwitchBase):
             )
         )
 
-    async def area_state_changed(self, area_id, states_tuple):
+    async def area_state_changed(
+        self, area_id: str, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> None:
         """Handle area state change event."""
 
         if not self.is_on:

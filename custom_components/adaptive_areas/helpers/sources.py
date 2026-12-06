@@ -1,6 +1,6 @@
 """Shared entity-source discovery for Adaptive Areas features."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from math import isfinite
 from typing import TYPE_CHECKING, Any
@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import LIGHT_LUX
-from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
+from homeassistant.components.binary_sensor.const import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.device_tracker.const import (
     DOMAIN as DEVICE_TRACKER_DOMAIN,
 )
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
-from homeassistant.components.remote import DOMAIN as REMOTE_DOMAIN
-from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
+from homeassistant.components.remote.const import DOMAIN as REMOTE_DOMAIN
+from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
     STATE_ON,
@@ -301,7 +301,7 @@ _AUTOMATIC_GROUPS = (
 )
 
 
-def automatic_member_activations(groups) -> list[str]:
+def automatic_member_activations(groups: Mapping[str, Any]) -> list[str]:
     """Return the configured members of the active (not disabled) automatic groups of one Area.
 
     `groups` is the light group feature mapping of one Area. Used by the Area and by the
@@ -335,7 +335,7 @@ def automatic_group_lights(area: AdaptiveArea) -> frozenset[str]:
     states = area.hass.states
     registry = async_get_entity_registry(area.hass)
 
-    def attributes_of(entity_id: str):
+    def attributes_of(entity_id: str) -> Mapping[str, Any] | None:
         state = states.get(entity_id)
         return None if state is None else state.attributes
 
@@ -351,10 +351,10 @@ def automatic_group_lights(area: AdaptiveArea) -> frozenset[str]:
     )
 
 
-def is_illuminance_state(state) -> bool:
+def is_illuminance_state(state: State) -> bool:
     """Accept illuminance device class or the exact lx unit; never convert others."""
     attributes = state.attributes
-    return (
+    return bool(
         attributes.get("device_class") == SensorDeviceClass.ILLUMINANCE
         or attributes.get("unit_of_measurement") == LIGHT_LUX
     )
