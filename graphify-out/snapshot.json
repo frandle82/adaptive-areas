@@ -1,7 +1,7 @@
 {
   "graphify_version": "0.9.115",
-  "source_commit": "ea7e69b737726e30358efcbe426ead2dfaa1a7d1",
-  "graph_sha256": "6b018e2e894cb39846ee1bcfe0b63689f80fbd9a553aef898e8204b756e80166",
+  "source_commit": "266af18325d6793b4fc665d518ef9a1831cc2eea",
+  "graph_sha256": "22085ce3b2ecc71017037329ea80bd69f1d6c0ecb38ca6a6fa17ba3f7fba2a21",
   "graph_html_sha256": "f50f366f0480be8f614d56f0606358a0a2b3a94b105ab505863338b70660f658",
   "nodes": 7980,
   "links": 22436,
@@ -118,7 +118,7 @@
     "tests/test_check_docs.py": "90d60835aeb7ed8953eae88132375395c24ca5a25d7996def64a43a56273669d",
     "tests/test_ci_changes.py": "8e6a7e8ecc28f94db9063abfe62fcb52b4318ce3a261e8d861bb9868306e4174",
     "tests/test_ci_tested_tree.py": "07462b816a5efc129241db9c763abefb727b5f8872df344f3f081710f2fb247b",
-    "tests/test_ci_workflows.py": "b8d90f22c1eac233e3d59e337638959002023219cedc9b29a23edaf388db6039",
+    "tests/test_ci_workflows.py": "fae4c26a9cd4261532204393786746c299f80660985758fbe1e7c7171b94a572",
     "tests/test_cleaning_tracker.py": "0c02d58db98d3a225f879f367afa5602cb7764faba65c2d0ffb14d1a33b4905f",
     "tests/test_climate_configuration_validation.py": "aead7d3a9aac18ef68174184382ecabd773f73d252116c132fd1b6ef27a710e8",
     "tests/test_climate_control.py": "e36f08112695dcfd9051246ddddcab8f9ce4f4a47537681d69b08e38f1047841",
