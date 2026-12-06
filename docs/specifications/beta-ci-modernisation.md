@@ -4,7 +4,7 @@ Status: Vorschlag, nicht umgesetzt. Keine großflächige Umstellung der Testarch
 
 ## Ausgangslage (belegt)
 
-- Job `test-beta` in `.github/workflows/pytest.yml` ist blockierend. Vorher war er über `continue-on-error: true` verdeckt (seit `5e781c6`).
+- Job `test-beta` (damals in `pytest.yml`, jetzt `.github/workflows/beta.yml`, nur Zeitplan und manueller Start) ist blockierend. Vorher war er über `continue-on-error: true` verdeckt (seit `5e781c6`).
 - Der Job installiert `homeassistant==<neueste Beta>` und `pytest-homeassistant-custom-component` ohne Version.
 - Für Home Assistant `2026.11.0b6` existiert kein passendes Harness. Die neueste Harness-Version `0.13.375` pinnt `homeassistant==2026.10.4`. pip fällt deshalb auf `0.2.1` zurück, das `pytest==6.2.2` festlegt. Diese pytest-Version bricht unter Python 3.14 beim Assertion-Rewriting ab.
 - Das Harness `0.13.375` selbst ist gegen die Beta inkompatibel: `respx` lädt `httpx` vor der Aliasierung durch Home Assistant (`httpx2`), und das Harness importiert die private Funktion `_clear_logger_overwrites` aus `homeassistant.components.logger`, die in der Beta fehlt.

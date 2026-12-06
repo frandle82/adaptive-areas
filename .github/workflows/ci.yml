@@ -1,0 +1,374 @@
+name: "CI"
+
+# Path-aware validation. The full Home Assistant integration suite runs only when a file inside
+# custom_components/ changed (or on the weekly run, a manual run and before a release). Every
+# other change gets the checks that fit it. The final job "CI result" is the single check to
+# require for merging: it is always reported and distinguishes passed, failed, not required and
+# required-but-not-run. See docs/TESTING.md, "CI".
+
+on:
+  pull_request:
+    branches:
+      - "main"
+  merge_group:
+    types:
+      - checks_requested
+  push:
+    branches:
+      - "main"
+  schedule:
+    - cron: "17 3 * * 1" # weekly full run (Monday)
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  changes:
+    name: "Detect changes"
+    runs-on: ubuntu-latest
+    outputs:
+      suite: ${{ steps.decide.outputs.suite }}
+      integration: ${{ steps.decide.outputs.integration }}
+      frontend: ${{ steps.decide.outputs.frontend }}
+      hacs: ${{ steps.decide.outputs.hacs }}
+      hassfest: ${{ steps.decide.outputs.hassfest }}
+      docs: ${{ steps.decide.outputs.docs }}
+      graphify: ${{ steps.decide.outputs.graphify }}
+      workflows: ${{ steps.decide.outputs.workflows }}
+      tools: ${{ steps.decide.outputs.tools }}
+      tests_standalone: ${{ steps.decide.outputs.tests_standalone }}
+      tests_ha: ${{ steps.decide.outputs.tests_ha }}
+      full: ${{ steps.decide.outputs.full }}
+    steps:
+      - name: "Checkout the repository"
+        uses: actions/checkout@v7
+        with:
+          # pull_request checks out the merge commit; its first parent is the base tip.
+          # A push can contain several commits, so it needs more history (unknown range = full run).
+          fetch-depth: ${{ github.event_name == 'push' && 100 || 2 }}
+
+      - name: "Decide which checks are required"
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 scripts/ci_changes.py --event "$EVENT" --before "$BEFORE" | tee decision.txt >> "$GITHUB_OUTPUT"
+          {
+            echo "### Change detection"
+            echo
+            echo "Event: \`$EVENT\`"
+            echo
+            echo '```'
+            cat decision.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # A push to main needs the full suite unless the evidence proves that this exact tree was tested
+  # by its pull request. scripts/ci_tested_tree.py checks the evidence against the workflow run,
+  # its jobs and the check runs; a missing, stale or contradictory proof means "not tested".
+  tested-state:
+    name: "Check state tested by the pull request"
+    needs: changes
+    if: github.event_name == 'push' && needs.changes.outputs.suite == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+      actions: read
+      checks: read
+    outputs:
+      already_tested: ${{ steps.lookup.outputs.already_tested }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: "Verify the evidence for this tree"
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tree=$(git rev-parse "HEAD^{tree}")
+          python3 scripts/ci_tested_tree.py --repo "$REPO" --sha "$SHA" --tree "$tree" | tee evidence.txt
+          grep '^already_tested=' evidence.txt >> "$GITHUB_OUTPUT"
+          {
+            echo "### Tested-tree evidence"
+            echo
+            echo "Tree \`$tree\`"
+            echo
+            echo '```'
+            cat evidence.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: "Lint"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - name: "Install tox and pre-commit"
+        run: python3 -m pip install tox "pre-commit~=4.6"
+      - name: "Run"
+        run: tox -e lint
+
+  integration-tests:
+    name: "Integration tests (stable) with coverage"
+    needs: [changes, tested-state]
+    if: >-
+      ${{ !cancelled() && needs.changes.result == 'success'
+      && needs.changes.outputs.suite == 'true'
+      && needs.tested-state.outputs.already_tested != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-test.txt
+            tox.ini
+      - name: "Install tox"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-test.txt
+      # The Home Assistant version is the default of ha-stable in tox.ini (single source).
+      - name: "Run the full suite with coverage"
+        run: tox -e ha-stable
+      - name: "Enforce the coverage threshold (95 %)"
+        run: .tox/ha-stable/bin/coverage report --fail-under=95
+
+  targeted-tests:
+    name: "Targeted tests (changed test files)"
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.suite != 'true' && needs.changes.outputs.tests_ha != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-test.txt
+            tox.ini
+      - name: "Install tox"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-test.txt
+      - name: "Run only the changed test files"
+        env:
+          FILES: ${{ needs.changes.outputs.tests_ha }}
+        run: |
+          tox -e ha-stable -- -q $FILES
+
+  frontend-tests:
+    name: "Frontend tests (browser harness)"
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: "Run the harness"
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: |
+          node tests/frontend/runner-selftest.mjs
+          node tests/frontend/run.mjs
+          node tests/frontend/cold-start.mjs
+
+  hassfest:
+    name: "Hassfest Validation"
+    needs: changes
+    if: ${{ needs.changes.outputs.hassfest == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: "HACS Validation"
+    needs: changes
+    if: ${{ needs.changes.outputs.hacs == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hacs/action@main
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          category: integration
+
+  docs:
+    name: "Markdown and link check"
+    needs: changes
+    if: ${{ needs.changes.outputs.docs == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/check_docs.py
+
+  graphify:
+    name: "Graphify snapshot and tests"
+    needs: changes
+    if: ${{ needs.changes.outputs.graphify == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: "Snapshot is consistent with graph.json, graph.html and the sources"
+        run: |
+          python3 scripts/graphify_snapshot.py --check || {
+            echo "::error title=Graphify snapshot is stale::Commit the changed sources first, then rebuild with the official Graphify (0.9.115): \"\$(uv tool dir)/graphifyy/bin/python\" scripts/graphify_snapshot.py, and commit graphify-out/ separately. CI never repairs it."
+            exit 1
+          }
+      - name: "Graphify tests (no Home Assistant needed)"
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest --noconftest -q -rs tests/test_graphify_html.py
+
+  tools:
+    name: "Developer tools and standalone tests"
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.tools == 'true' || needs.changes.outputs.tests_standalone != ''
+      || needs.changes.outputs.workflows == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: "Run every test that needs no Home Assistant"
+        run: |
+          python3 -m pip install pytest pyyaml
+          python3 -m pytest --noconftest -q -rs $(python3 scripts/ci_changes.py --standalone-tests | tr ' ' '\n' | grep -v test_graphify_html | tr '\n' ' ')
+
+  result:
+    name: "CI result"
+    if: ${{ always() }}
+    needs:
+      - changes
+      - tested-state
+      - lint
+      - integration-tests
+      - targeted-tests
+      - frontend-tests
+      - hassfest
+      - hacs
+      - docs
+      - graphify
+      - tools
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      TESTED_BY_PR: ${{ needs.tested-state.outputs.already_tested }}
+      SUITE: ${{ needs.changes.outputs.suite }}
+      INTEGRATION: ${{ needs.changes.outputs.integration }}
+      FRONTEND: ${{ needs.changes.outputs.frontend }}
+      HASSFEST: ${{ needs.changes.outputs.hassfest }}
+      HACS: ${{ needs.changes.outputs.hacs }}
+      DOCS: ${{ needs.changes.outputs.docs }}
+      GRAPHIFY: ${{ needs.changes.outputs.graphify }}
+      TESTS_HA: ${{ needs.changes.outputs.tests_ha }}
+      TOOLS: ${{ needs.changes.outputs.tools }}
+      TESTS_STANDALONE: ${{ needs.changes.outputs.tests_standalone }}
+      WORKFLOWS: ${{ needs.changes.outputs.workflows }}
+      R_LINT: ${{ needs.lint.result }}
+      R_INTEGRATION: ${{ needs.integration-tests.result }}
+      R_TARGETED: ${{ needs.targeted-tests.result }}
+      R_FRONTEND: ${{ needs.frontend-tests.result }}
+      R_HASSFEST: ${{ needs.hassfest.result }}
+      R_HACS: ${{ needs.hacs.result }}
+      R_DOCS: ${{ needs.docs.result }}
+      R_GRAPHIFY: ${{ needs.graphify.result }}
+      R_TOOLS: ${{ needs.tools.result }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: "Judge the results"
+        run: |
+          failed=0
+          {
+            echo "### CI result"
+            echo
+            echo "| Check | Required | Result |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          judge() { # name required result
+            local name="$1" required="$2" result="$3" verdict
+            case "$required/$result" in
+              yes/success) verdict="passed" ;;
+              yes/skipped) verdict="FAILED: required but not run"; failed=1 ;;
+              */failure|*/cancelled) verdict="FAILED ($result)"; failed=1 ;;
+              no/skipped) verdict="not required, not run" ;;
+              no/success) verdict="passed (not required)" ;;
+              *) verdict="FAILED (unexpected: $result)"; failed=1 ;;
+            esac
+            echo "| $name | $required | $verdict |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          yes_if() { [ "$1" = "true" ] && echo yes || echo no; }
+          nonempty() { [ -n "$1" ] && echo yes || echo no; }
+          if [ "$CHANGES" != "success" ]; then
+            echo "Change detection did not succeed ($CHANGES)." >> "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+          judge "Lint" yes "$R_LINT"
+          if [ "$SUITE" = "true" ] && [ "$TESTED_BY_PR" = "true" ]; then
+            echo "| Integration tests | satisfied | the pull request tested this identical tree (ci/tested-tree) |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            judge "Integration tests (stable) with coverage" "$(yes_if "$SUITE")" "$R_INTEGRATION"
+          fi
+          judge "Targeted tests" "$([ "$SUITE" != "true" ] && nonempty "$TESTS_HA" || echo no)" "$R_TARGETED"
+          judge "Frontend tests" "$(yes_if "$FRONTEND")" "$R_FRONTEND"
+          judge "Hassfest" "$(yes_if "$HASSFEST")" "$R_HASSFEST"
+          judge "HACS" "$(yes_if "$HACS")" "$R_HACS"
+          judge "Markdown and link check" "$(yes_if "$DOCS")" "$R_DOCS"
+          judge "Graphify" "$(yes_if "$GRAPHIFY")" "$R_GRAPHIFY"
+          tools=no
+          if [ "$TOOLS" = "true" ] || [ "$WORKFLOWS" = "true" ] || [ -n "$TESTS_STANDALONE" ]; then tools=yes; fi
+          judge "Developer tools and standalone tests" "$tools" "$R_TOOLS"
+          if [ "$failed" = 1 ]; then echo "CI failed: see the summary."; exit 1; fi
+          echo "CI passed. Checks that were not required did not run and are not reported as passed." >> "$GITHUB_STEP_SUMMARY"
+
+      # Record which tree passed the integration tests, so that a push to main with the same tree
+      # (a squash merge of an up-to-date pull request) does not run the suite a second time.
+      - name: "Record the tested tree"
+        if: >-
+          ${{ github.event_name == 'pull_request' && needs.changes.outputs.suite == 'true'
+          && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tree=$(git rev-parse "HEAD^{tree}")
+          gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context=ci/tested-tree \
+            -f description="tree:$tree" -f target_url="$RUN_URL"

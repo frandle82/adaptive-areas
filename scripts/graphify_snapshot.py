@@ -84,6 +84,11 @@ def check() -> int:
         print(problem)
     if problems:
         print(f"Snapshot is stale: {len(problems)} difference(s).")
+        print(
+            "Commit the changed sources first, then rebuild with the official Graphify "
+            f"{GRAPHIFY_VERSION}: \"$(uv tool dir)/graphifyy/bin/python\" "
+            "scripts/graphify_snapshot.py, and commit graphify-out/ separately."
+        )
         return 1
     print(f"Snapshot matches {len(current)} source files.")
     return 0

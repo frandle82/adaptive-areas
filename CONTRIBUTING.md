@@ -20,6 +20,20 @@ Pull requests are the best way to propose changes to the codebase.
 4. Test your contribution (using `scripts/test`). Contributions that don't provide tests may take longer to be incorporated.
 5. Issue that pull request!
 
+## Branches and pull requests
+
+- A pull request belongs to one temporary development branch. After the squash merge the branch is removed: GitHub deletes the remote branch automatically (repository setting), and the local branch and its worktree are removed afterwards with `git worktree remove` and `git branch -d` (a squash merge needs `-D` after comparing the diff with `main`).
+- Check the merge status before removing anything. Never delete a branch with unmerged work, a backup branch, a Dependabot branch or a branch that a worktree still uses.
+- A long-lived branch needs a recorded reason. Backups are not deleted automatically.
+
+## Continuous integration
+
+The full Home Assistant integration suite runs on pull requests when a file inside `custom_components/` changed, when central test infrastructure (`tests/conftest.py`, helpers that many tests import) changed, or when the test environment or coverage configuration changed. Other changes get the checks that fit them (see `docs/TESTING.md`, "CI"). Beta compatibility is checked separately by `beta.yml`.
+
+### Branch protection
+
+`main` is protected by the ruleset "Protect main": pull requests only, squash merge only, no force push, no deletion, no administrator bypass, branch must be up to date, required checks `CI result` and `Validate commits and PR title` from GitHub Actions. There is no bypass actor: not for administrators and not for automation (GitHub does not allow the Actions app as a bypass actor in a personal repository). Direct pushes to `main` are impossible; the **Create Release** workflow therefore uses its own `release/<version>` branch.
+
 ## Commit messages
 
 This repository uses [Conventional Commits](https://www.conventionalcommits.org/). Stage the files that belong to the commit and use the helper to validate the message and run all configured hooks:
@@ -39,7 +53,7 @@ Every push to `main` updates a release draft from merged pull requests. To creat
 - Pre-release: a suffixed version such as `1.2.3-beta.1` or `1.2.3-rc.1`
 - Release: a stable version such as `1.2.3`
 
-The workflow validates the version, updates the integration manifest, creates a `chore(release)` commit, and creates or publishes the matching GitHub release.
+The workflow first verifies the commit it was started on with the complete CI, then validates the version, updates the integration manifest in a `chore(release)` commit and pushes that commit to the branch `release/<version>` (`main` is protected and is not changed by the workflow). The GitHub release and its tag point to that commit. A published release deletes the branch again; a draft keeps it. The version in `main`'s manifest is therefore not changed by a release; change it in a normal pull request when needed. The input `verify_only` runs the verification and stops.
 
 ### Release strategy
 
