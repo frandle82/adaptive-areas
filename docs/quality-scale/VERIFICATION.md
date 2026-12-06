@@ -15,8 +15,19 @@ Evidence for claims in ASSESSMENT.md. Update after each phase.
 
 ## Verified rules
 
-PASS: `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
+PASS: `action-setup` (phase B1, see below), `appropriate-polling`, `unique-config-entry`, `integration-owner`. Not applicable rules and their reasons are in ASSESSMENT.md.
 
 ## Open risks
 
 See ASSESSMENT.md, "Main technical risks".
+
+## Phase B1: action-setup
+
+- Change: `async_setup` registers the Cleaning Tracker actions (`mark_cleaned`, `reset`, `set_score`); `async_setup_entry` no longer registers them and `async_unload_entry` no longer removes them. `async_unload_services` was removed. Action names, field schemas and `services.yaml` are unchanged.
+- Callers before the change: registered in `async_setup_entry` (via `_async_setup_integration`), removed in `async_unload_entry` when the last entry left; called by `tests/test_cleaning_tracker.py` and the Cleaning Tracker feature only. No light or switch code uses the services.
+- Errors: an Area that is unknown, has no Cleaning Tracker, or whose entry is not loaded raises `ServiceValidationError` (`exceptions.area_not_loaded`, `exceptions.cleaning_tracker_unavailable` in `strings.json`, `translations/en.json`, `translations/de.json`) before any tracker is changed. Other translation files do not have the `exceptions` section yet and fall back to English.
+- `CONFIG_SCHEMA`: the integration has no YAML configuration. Because `async_setup` now exists, hassfest requires a schema; `cv.config_entry_only_config_schema` is the standard declaration and adds no YAML option.
+- New tests: `tests/test_action_setup.py` (8 tests: registration without entries, no loaded entry, unloaded entry, Area without tracker, one Area unloaded while another works, services survive the last unload/reload without new handlers, schemas unchanged, config schema). Changed: `tests/test_cleaning_tracker.py` asserts that the services remain after the last unload.
+- Full suite: 1591 passed (baseline 1583). Coverage 92 % (services.py 95 %), unchanged overall.
+- Not run locally: hassfest, HACS validation (run in CI); browser harness (no frontend change).
+- Graphify: `affected`/`explain` on `async_setup_services` and `async_unload_services` showed only `async_setup_entry` and `async_unload_entry` as callers; confirmed by text search.
