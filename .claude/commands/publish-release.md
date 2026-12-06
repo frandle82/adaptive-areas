@@ -5,7 +5,7 @@ description: Phase 2 of an agent-controlled release - publish a prepared and ver
 # Publish release (phase 2)
 
 Rules: `CONTRIBUTING.md` ("Releases"). Argument: the version. Run this only after the maintainer
-explicitly ordered the publication of this version ("Veröffentliche Version <v>."). A preparation
+explicitly ordered the publication of this exact version ("Veröffentliche Version <v>."). A preparation
 order, a green verification or an earlier approval for another version is not that order.
 
 Never: bypass the branch protection, disable a required check, overwrite or move a tag,

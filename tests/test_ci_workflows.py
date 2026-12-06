@@ -156,11 +156,12 @@ def test_prepare_workflow_only_creates_the_release_branch() -> None:
     """Preparing never publishes: no tag, no release, no push to main."""
     data = load("release-prepare.yml")
     assert set(data["triggers"]) == {"workflow_dispatch"}
-    assert set(data["triggers"]["workflow_dispatch"]["inputs"]) == {
-        "version",
-        "release_type",
-    }
-    assert data["permissions"] == {"contents": "write"}
+    inputs = data["triggers"]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"version", "release_type", "dry_run"}
+    assert (
+        inputs["dry_run"]["type"] == "boolean" and inputs["dry_run"]["default"] is False
+    )
+    assert data["permissions"] == {"contents": "read"}
     text = (ROOT / ".github" / "workflows" / "release-prepare.yml").read_text(
         encoding="utf-8"
     )
@@ -174,6 +175,28 @@ def test_prepare_workflow_only_creates_the_release_branch() -> None:
         "pull_request",
     ):
         assert forbidden not in text, f"the prepare workflow must not use {forbidden}"
+
+
+def test_dry_run_job_cannot_write_and_uses_the_same_script() -> None:
+    """The dry run reads only, is exclusive with the real job and calls the shared guard."""
+    jobs = load("release-prepare.yml")["jobs"]
+    assert jobs["dry-run"]["permissions"] == {"contents": "read"}
+    assert jobs["prepare"]["permissions"] == {"contents": "write"}
+    assert (
+        "inputs.dry_run" in jobs["dry-run"]["if"]
+        and "!inputs.dry_run" in jobs["prepare"]["if"]
+    )
+    dry = "\n".join(step.get("run", "") for step in jobs["dry-run"]["steps"])
+    real = "\n".join(step.get("run", "") for step in jobs["prepare"]["steps"])
+    assert (
+        "release_guard.py prepare" in dry and "--dry-run" in dry and "--push" not in dry
+    )
+    assert (
+        "release_guard.py prepare" in real
+        and "--push" in real
+        and "--dry-run" not in real
+    )
+    assert "git push" not in dry and "git commit" not in dry
 
 
 def test_pipes_into_the_output_file_keep_the_exit_code() -> None:

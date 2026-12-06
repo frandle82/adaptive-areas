@@ -3,7 +3,7 @@
 
 Releases are made in two phases that never skip the protected `main`:
 
-1. `prepare` creates the branch `release/<version>` with one commit that only changes the
+1. `prepare` (or `prepare --dry-run`, which only reports) creates the branch `release/<version>` with one commit that only changes the
    manifest version. A pull request (opened by the agent) integrates it into `main` through the
    normal checks and a squash merge. Nothing is published.
 2. `check` runs before and inside the publish workflow. It proves that the commit to release is
@@ -50,28 +50,104 @@ def manifest_version(commit: str = "HEAD") -> str:
     return json.loads(git("show", f"{commit}:{MANIFEST}"))["version"]
 
 
-def prepare(version: str, release_type: str, remote: str, push: bool) -> list[str]:
-    """Create the release branch with the version commit; return the problems."""
-    problems = []
-    invalid = set_version.validate(version, release_type)
-    if invalid:
-        return [invalid]
-    if git("status", "--porcelain"):
-        problems.append("the working tree is not clean")
-    head = git("rev-parse", "HEAD")
-    tip = remote_ref(remote, BRANCH)
-    if head != tip:
-        problems.append(f"HEAD {head[:7]} is not the tip of {remote}/main ({tip[:7] or 'unknown'})")
-    if manifest_version() == version:
-        problems.append(f"the manifest on main already has version {version}")
-    if remote_ref(remote, f"refs/tags/{version}") or git("tag", "--list", version):
-        problems.append(f"the tag {version} already exists")
-    if remote_ref(remote, f"refs/heads/release/{version}"):
-        problems.append(f"the branch release/{version} already exists")
-    if problems:
-        return problems
+def precedence(version: str) -> tuple:
+    """Return a sortable key following SemVer precedence (a prerelease sorts before its release)."""
+    match = set_version.VERSION_PATTERN.fullmatch(version)
+    core = tuple(int(match.group(part)) for part in ("major", "minor", "patch"))
+    suffix = match.group("prerelease")
+    if suffix is None:
+        return (core, 1, ())
+    # Numeric identifiers sort below alphanumeric ones and compare as numbers.
+    parts = tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in suffix.split("."))
+    return (core, 0, parts)
 
-    set_version.MANIFEST_PATH = Path(MANIFEST)
+
+def preflight(version: str, release_type: str, remote: str) -> dict:
+    """Check every precondition of a preparation without changing anything.
+
+    This is the single implementation behind the real preparation and the dry run. The result
+    holds `problems` (what prevents the preparation), `passed` (the checks that succeeded) and
+    the facts for the report.
+    """
+    info = {"version": version, "branch": f"release/{version}", "problems": [], "passed": []}
+    problems, passed = info["problems"], info["passed"]
+
+    def result(ok: bool, passed_text: str, problem: str) -> None:
+        (passed if ok else problems).append(passed_text if ok else problem)
+
+    invalid = set_version.validate(version, release_type)
+    info["valid"] = invalid is None
+    result(invalid is None, "version is valid", invalid or "")
+    info["head"] = git("rev-parse", "HEAD")
+    info["tip"] = remote_ref(remote, BRANCH)
+    info["current"] = manifest_version()
+    info["clean"] = not git("status", "--porcelain")
+    info["head_current"] = info["head"] == info["tip"]
+    info["tag_exists"] = bool(remote_ref(remote, f"refs/tags/{version}") or git("tag", "--list", version))
+    info["branch_exists"] = bool(remote_ref(remote, f"refs/heads/release/{version}"))
+    result(info["clean"], "working tree is clean", "the working tree is not clean")
+    result(
+        info["head_current"],
+        f"HEAD is the tip of {remote}/main",
+        f"HEAD {info['head'][:7]} is not the tip of {remote}/main ({info['tip'][:7] or 'unknown'})",
+    )
+    result(not info["tag_exists"], "no tag exists", f"the tag {version} already exists")
+    result(not info["branch_exists"], "no release branch exists", f"the branch release/{version} already exists")
+    if info["valid"]:
+        if info["current"] == version:
+            problems.append(f"the manifest on main already has version {version}")
+        elif precedence(version) < precedence(info["current"]):
+            problems.append(f"version {version} is lower than the manifest version {info['current']}")
+        else:
+            passed.append(f"version is newer than {info['current']}")
+    info["files"] = [MANIFEST] if info["valid"] and info["current"] != version else []
+    return info
+
+
+def dry_run_report(info: dict) -> str:
+    """Return the human-readable report of a preflight; it describes, it never acts."""
+    yes_no = lambda flag: "YES" if flag else "NO"  # noqa: E731
+    lines = [
+        "Release preparation dry run",
+        "",
+        f"Requested version: {info['version']}",
+        f"Current version: {info['current']}",
+        "Base: main",
+        f"Branch: {info['branch']}",
+        "",
+        f"Version validation: {'PASS' if info['valid'] else 'FAIL'}",
+        f"Existing tag: {yes_no(info['tag_exists'])}",
+        f"Existing branch: {yes_no(info['branch_exists'])}",
+        f"Base HEAD: {'CURRENT' if info['head_current'] else 'STALE'} ({info['head'][:7]})",
+        f"Working tree: {'CLEAN' if info['clean'] else 'DIRTY'}",
+        f"Planned changes: {', '.join(Path(f).name for f in info['files']) or 'none'}",
+        "",
+        "Passed checks:",
+        *[f"  - {text}" for text in info["passed"]],
+        "Blocking problems:",
+        *([f"  - {text}" for text in info["problems"]] or ["  - none"]),
+        "",
+        "Preparation possible: " + ("YES" if not info["problems"] else "NO"),
+        "No branch created.",
+        "No commit created.",
+        "No tag created.",
+        "No release published.",
+    ]
+    return "\n".join(lines)
+
+
+def prepare(version: str, release_type: str, remote: str, push: bool, dry_run: bool = False) -> list[str]:
+    """Create the release branch with the version commit; return the problems.
+
+    With dry_run the same checks run and the report is printed, but nothing is written.
+    """
+    info = preflight(version, release_type, remote)
+    if dry_run:
+        print(dry_run_report(info))
+        return info["problems"]
+    if info["problems"]:
+        return info["problems"]
+
     subprocess.run([sys.executable, str(Path(__file__).with_name("set_version.py")), version, "--release-type", release_type], check=True)
     if not git("status", "--porcelain", "--", MANIFEST):
         return ["setting the version changed nothing"]
@@ -139,19 +215,21 @@ def main(argv: list[str] | None = None) -> int:
         if name != "tag-check":
             command.add_argument("--release-type", choices=("draft", "prerelease", "release"), default="draft")
     sub.choices["prepare"].add_argument("--push", action="store_true")
+    sub.choices["prepare"].add_argument("--dry-run", action="store_true", help="check and report, change nothing")
     sub.choices["check"].add_argument("--expect-sha", default="")
     sub.choices["check"].add_argument("--require-expected", action="store_true")
     sub.choices["tag-check"].add_argument("--sha", required=True)
     args = parser.parse_args(argv)
 
     if args.command == "prepare":
-        problems = prepare(args.version, args.release_type, args.remote, args.push)
+        problems = prepare(args.version, args.release_type, args.remote, args.push, args.dry_run)
     elif args.command == "check":
         problems = check(args.version, args.release_type, args.remote, args.expect_sha, args.require_expected)
     else:
         problems = tag_check(args.version, args.remote, args.sha)
     for problem in problems:
-        print(f"PROBLEM: {problem}")
+        if not (args.command == "prepare" and args.dry_run):  # the dry run report lists them
+            print(f"PROBLEM: {problem}")
     return 1 if problems else 0
 
 
