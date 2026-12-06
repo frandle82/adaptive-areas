@@ -274,7 +274,7 @@ def refresh_meta_area_sources(hass: HomeAssistant) -> None:
     refreshes all Meta Areas. The refresh is idempotent and does not reload entries.
     """
     for area in iter_runtime_areas(hass):
-        if isinstance(area, AdaptiveMetaArea):
+        if area.is_meta() and isinstance(area, AdaptiveMetaArea):
             area.async_refresh_sources()
 
 

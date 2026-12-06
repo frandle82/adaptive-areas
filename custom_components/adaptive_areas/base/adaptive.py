@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 import logging
 from time import monotonic
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from homeassistant.components.binary_sensor.const import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
@@ -88,10 +88,8 @@ from custom_components.adaptive_areas.helpers.sources import (
     entity_area_id,
     physical_presence_source_ids,
 )
+from custom_components.adaptive_areas.helpers.brightness import BrightnessTracker
 from custom_components.adaptive_areas.repairs import configured_entity_references
-
-if TYPE_CHECKING:
-    from custom_components.adaptive_areas.helpers.brightness import BrightnessTracker
 
 # Classes
 
@@ -123,7 +121,8 @@ class AdaptiveArea:
     # Set only while the Climate control switch of this Area is added (and deleted when it
     # is removed), so it is declared here without a value: `getattr(..., None)` reads it.
     climate_control_switch: Any
-    # Created lazily by the brightness evaluation; read with `getattr(..., None)`.
+    # Created lazily by `area_brightness` (the only reader and writer, which uses
+    # `getattr(..., None)`): declared without a value, so a fresh Area has no tracker.
     brightness_tracker: BrightnessTracker
 
     def __init__(

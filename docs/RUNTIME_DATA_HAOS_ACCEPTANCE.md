@@ -10,6 +10,17 @@ API, presence, switch and climate code; scenarios 13, 18, 20 and 23 cover them. 
 [PR18_PRACTICAL_TEST_PLAN.md](PR18_PRACTICAL_TEST_PLAN.md) and
 [AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md](AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md).
 
+## Test environment (2026-12-06)
+
+No Home Assistant OS test instance has been authorised for this task, and no production instance was touched.
+All 23 scenarios are therefore **NOT TESTED**; the automated suites (Python, browser harness, cold start) do not
+replace them. Install exactly the version under test (a GitHub pre-release, never a manual branch install) and
+record its tag and commit. Where the type-only changes need a specific look on a real system:
+
+- scenario 16 and 17 (manual switching; `origin_event` of every light group state event, no `AssertionError` in the log),
+- scenarios 9, 11 and 13 (reload and failed setup; the brightness tracker of an Area starts fresh after a reload),
+- scenarios 13 and 20 (Meta Areas, their children and the panel).
+
 ## Preparation
 
 1. Use a **separate test instance** with at least: two interior Areas (A: kitchen, B: living room) that share one

@@ -695,7 +695,9 @@ async def async_setup_entry(  # noqa: C901
             # creates every Area before its runtime is assigned, so resolve children
             # only after all regular Areas are visible.
             for adaptive_area in adaptive_areas:
-                if isinstance(adaptive_area, AdaptiveMetaArea):
+                if adaptive_area.is_meta() and isinstance(
+                    adaptive_area, AdaptiveMetaArea
+                ):
                     adaptive_area.child_areas = adaptive_area.get_child_areas()
             for adaptive_area in adaptive_areas:
                 _LOGGER.debug("Setting up Area %s", adaptive_area.id)
