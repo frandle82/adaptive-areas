@@ -23,7 +23,7 @@ questions. Reading its `SKILL.md` as a file does not count.
 
 Release readiness: `/prepare-release`.
 
-CI: the full integration suite runs only for changes inside `custom_components/`; see `docs/TESTING.md`, "CI". After a merge, remove the development branch, its local branch and its worktree (check the merge status first).
+CI: the full integration suite runs for changes inside `custom_components/`, central test infrastructure and test environment files; everything else gets targeted checks; see `docs/TESTING.md`, "CI". `main` is protected by a ruleset; do not bypass it. After a merge, remove the development branch, its local branch and its worktree (check the merge status first).
 
 ## Graphify coding workflow
 

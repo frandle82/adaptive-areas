@@ -28,7 +28,11 @@ Pull requests are the best way to propose changes to the codebase.
 
 ## Continuous integration
 
-The full Home Assistant integration suite runs on pull requests only when a file inside `custom_components/` changed. Other changes get the checks that fit them (see `docs/TESTING.md`, "CI"). Beta compatibility is checked separately by `beta.yml`.
+The full Home Assistant integration suite runs on pull requests when a file inside `custom_components/` changed, when central test infrastructure (`tests/conftest.py`, helpers that many tests import) changed, or when the test environment or coverage configuration changed. Other changes get the checks that fit them (see `docs/TESTING.md`, "CI"). Beta compatibility is checked separately by `beta.yml`.
+
+### Branch protection
+
+`main` is protected by the ruleset "Protect main": pull requests only, squash merge only, no force push, no deletion, no administrator bypass, branch must be up to date, required checks `CI result` and `Validate commits and PR title` from GitHub Actions. The only bypass actor is the GitHub Actions app, which the **Create Release** workflow needs to push the version commit; that workflow verifies the commit first (`verify`). Direct pushes by people are not possible.
 
 ## Commit messages
 

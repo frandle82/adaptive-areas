@@ -37,34 +37,70 @@ Tox environments use Python 3.14. `scripts/lint` needs `tox` only. `scripts/test
 
 ## CI (path-aware validation)
 
-Central rule: **the full Home Assistant integration suite runs on a pull request only when at least one file inside `custom_components/` changed** (Python, manifest, translations, configuration, frontend). The changed files are those of the whole pull request against its base (the merge commit's first parent), never only the last commit. `scripts/ci_changes.py` makes the decision; `python3 scripts/ci_changes.py --files <list>` shows it for any file list. Unknown changes fail safe: every check is required.
+### When the full suite runs
+
+The full Home Assistant integration suite (stable, with coverage) runs on a pull request when
+
+1. at least one file inside `custom_components/` changed (Python, manifest, translations, configuration, frontend), or
+2. central test infrastructure changed, or
+3. the test environment or coverage configuration changed.
+
+Central test infrastructure is `tests/conftest.py`, `tests/__init__.py` and every non-test module in `tests/` that at least 10 test files import (today `helpers.py`, `const.py`, `mocks.py`, `runtime_helpers.py`). The list is derived from real imports by `scripts/ci_changes.py` (`central_test_files`), not guessed. A helper with fewer users (for example `service_faults.py`) runs only the tests that import it. Environment and coverage configuration is `tox.ini`, `setup.cfg`, `pyproject.toml`, `pytest.ini`, `requirements.txt` and `requirements-test.txt`: collecting the tests would not prove that the environment works, so the suite runs.
+
+The changed files are those of the whole pull request against its base (the merge commit's first parent), never only the last commit. Unknown changes fail safe: every check is required. `python3 scripts/ci_changes.py --files <list>` shows the decision for any file list.
 
 | Change | Checks (besides Lint, always) |
 | --- | --- |
-| any file in `custom_components/` | full stable suite with coverage (threshold 95 %), Hassfest, HACS; frontend harness if a `frontend/` file changed |
+| file in `custom_components/` | full stable suite with coverage (total 95 % or more), Hassfest, HACS, **Graphify snapshot check**; frontend harness if a `frontend/` file changed |
+| central test infrastructure, test environment, coverage configuration | full stable suite with coverage |
 | Markdown, `docs/` | Markdown and link check (`scripts/check_docs.py`) |
-| `graphify-out/`, Graphify script and tests | snapshot check (`graphify_snapshot.py --check`) and Graphify tests |
-| `.github/` | workflow syntax, trigger and safety tests (`tests/test_ci_workflows.py`) and all standalone tests |
+| `graphify-out/`, Graphify script and tests | Graphify snapshot check and Graphify tests |
+| `.github/` | workflow tests (`tests/test_ci_workflows.py`) and all standalone tests |
 | `scripts/`, tool tests | all tests that need no Home Assistant (`--noconftest`) |
-| test file needing Home Assistant | only the changed test files |
-| test file needing nothing | all standalone tests |
-| `conftest.py` or helper in `tests/` | changed test files only; the run warns that a shared helper changed, so start a manual full run when it matters |
-| `tox.ini`, requirements, `setup.cfg`, `pyproject.toml` | install the environment and collect all tests; no test runs |
+| a single test file needing Home Assistant | only the changed test files |
+| a single test file needing nothing | all standalone tests |
+| a rarely used test helper | the tests that import it |
 | browser harness `tests/frontend/` | frontend harness |
 
-Events:
+### Graphify snapshot
 
-- `pull_request`: the table above. `CI result` is the single job to require: it always reports. Required checks that did not run count as **failed**; not-required checks are shown as "not required, not run" and never as passed.
-- `push` to `main` (after a merge): light checks only. The integration suite runs again only if the pushed state was not tested: after a pull request passed with integration tests, `CI result` records the tested tree as the commit status `ci/tested-tree` on the head commit. A squash merge of an up-to-date pull request has an identical tree and is not tested twice; if `main` moved or a conflict was resolved the tree differs and the full suite runs on `main`. A release-version commit (only the manifest, `chore(release):`) is not retested because the release workflow verified the same state.
-- `schedule` (weekly, Monday), `workflow_dispatch` and the release workflow: full run of every check.
-- `merge_group` is handled like a pull request.
-- Beta: `beta.yml`, see above.
+The snapshot hashes the source files it describes, so a change inside `custom_components/` makes it stale. The check (`python3 scripts/graphify_snapshot.py --check`, standard library only) is therefore required for product code changes and for Graphify changes. A stale snapshot fails with the repair instruction: commit the changed sources first, then rebuild with the official Graphify 0.9.115 (`"$(uv tool dir)/graphifyy/bin/python" scripts/graphify_snapshot.py`) and commit `graphify-out/` separately. CI never repairs or commits it, and the HTML page is only regenerated by that script (Graphify's own `export html`). Changes to scripts and tests outside `custom_components/` are not checked on pull requests; the weekly full run catches a stale snapshot there.
 
-Required checks to set in branch protection (not enabled yet, `main` has no protection): `CI result` and `Validate commits and PR title`. Both always report, so a skipped job never waits forever.
+### Events
 
-Known limits: a retargeted pull request (changed base) is re-evaluated on its next push or when it is closed and reopened. A pull request that deletes or weakens tests outside `custom_components/` does not run the full suite; coverage is guarded by the weekly full run and the release gate. Coverage is enforced as a total of at least 95 %; some modules are individually below 95 % (see the report), so the per-module wording of the Home Assistant rule is not enforced by CI.
+- `pull_request`: the table above. `CI result` always reports. A required check that did not run counts as **failed**; a not-required check is shown as "not required, not run" and never as passed.
+- `merge_group`: judged like a pull request (the merge group commit is a merge onto the base).
+- `push` to `main`: light checks. The full suite runs again unless the evidence below proves that this exact tree was tested.
+- `schedule` (weekly, Monday), `workflow_dispatch` and the release workflow: every check, no change detection.
+- Beta: `beta.yml`, see "Beta test job status".
 
-Home Assistant Quality Scale: the rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI with coverage on pull requests as the check; the scale sets no run frequency. The 95 % threshold stays in force for every change to the integration, and no test was removed or deselected.
+### Evidence for a push to main (`ci/tested-tree`)
+
+After a pull request passed the full suite, the gate job records the commit status `ci/tested-tree` on the pull request head: `description` is `tree:<git tree of the tested merge commit>`, `target_url` is the run. On the push to `main`, `scripts/ci_tested_tree.py` accepts the evidence only if all of this holds, otherwise the full suite runs:
+
+1. the pushed commit is the squash merge of exactly one merged pull request into `main` (a direct push has no evidence);
+2. the newest `ci/tested-tree` status of the head commit is a success created by `github-actions[bot]` and names exactly the tree of the pushed commit;
+3. its link leads to a completed, successful `ci.yml` run of this repository for the event `pull_request` on exactly that head commit;
+4. in that run the integration job and `CI result` succeeded;
+5. the check runs of GitHub Actions on the head commit confirm `CI result` and `Validate commits and PR title`.
+
+A status alone is never trusted, because anybody with write access can create one. The tree comparison covers every later change: a base that moved, a resolved conflict, a commit added after the test, a rebased or retargeted pull request all produce a different tree. Branch protection additionally requires the branch to be up to date with `main` before merging, so a squash merge normally has the tested tree. A merge queue is not used; after a queued merge no status exists and the suite runs once more on `main`.
+
+### Required checks and branch protection
+
+`main` is protected by the ruleset "Protect main" (see `CONTRIBUTING.md`, "Branch protection"): changes only through pull requests with squash merge, no force push, no deletion, no administrator bypass, required checks `CI result` and `Validate commits and PR title` (both from the GitHub Actions app, so a status of another source does not count), and an up-to-date branch. Both checks run on every pull request regardless of the changed paths, so a skipped job never waits forever.
+
+### Releases
+
+`release.yml` first runs the complete `ci.yml` on the commit it was started on (`verify`): full stable suite, coverage, Lint (Ruff and Black), HACS, Hassfest, frontend harness, Graphify snapshot and docs check. Nothing from an earlier run is reused, and the release checks out that same commit, so a moved `main` cannot be released with the result of another state. With `verify_only` the workflow stops after the verification and creates nothing.
+
+### Known limits
+
+A retargeted pull request is re-evaluated on its next push or when it is closed and reopened. A pull request that weakens tests outside `custom_components/` and `tests/` infrastructure does not run the full suite; coverage is guarded by the weekly full run and the release gate. Coverage is enforced as a total of at least 95 %; some modules are individually below 95 %, so the per-module wording of the Home Assistant rule is not enforced by CI. A failing `Draft Release` run of the label workflow (`startup_failure`, existing before this change) is not a required check.
+
+### Home Assistant Quality Scale
+
+The rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI with coverage on pull requests as the check; the scale sets no run frequency. The 95 % threshold stays in force for every change to the integration, and no test was removed or deselected.
 
 ## Meta Area reloads in tests (2026-11-30)
 
