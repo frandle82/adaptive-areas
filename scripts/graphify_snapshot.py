@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Build or check the versioned Graphify snapshot in `graphify-out/`.
 
+`graph.html`, the offline viewer, is generated from `graph.json` by `graphify_html.py` as part
+of the build, and `--check` also verifies it.
+
 The snapshot is a code-only dependency graph (AST extraction, no model calls) of the
 git-tracked Python and JavaScript files. It is bound to the file contents, not to a
 commit: `snapshot.json` lists the SHA-256 of every source file.
@@ -20,6 +23,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import graphify_html  # noqa: E402 (needs the path line above)
+
 GRAPHIFY_VERSION = "0.9.115"
 SOURCE_PATTERNS = ("*.py", "*.js", "*.mjs", "*.cjs")
 
@@ -27,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "graphify-out"
 GRAPH = OUTPUT / "graph.json"
 SNAPSHOT = OUTPUT / "snapshot.json"
+HTML = OUTPUT / "graph.html"
 
 # Nothing machine specific or secret may be published.
 FORBIDDEN = {
@@ -72,6 +79,9 @@ def check() -> int:
     ]
     if digest(GRAPH) != snapshot["graph_sha256"]:
         problems.append("graph.json differs from the recorded snapshot")
+    problems += graphify_html.check(GRAPH, HTML)
+    if HTML.is_file() and digest(HTML) != snapshot.get("graph_html_sha256"):
+        problems.append("graph.html differs from the recorded snapshot")
     for problem in problems:
         print(problem)
     if problems:
@@ -135,12 +145,20 @@ def build() -> int:
         print(f"Refusing to write the snapshot: it contains {', '.join(found)}.")
         return 1
 
+    page = graphify_html.render_text(text.encode("utf-8"))
+    found = [name for name, pattern in FORBIDDEN.items() if re.search(pattern, page)]
+    if found:
+        print(f"Refusing to write graph.html: it contains {', '.join(found)}.")
+        return 1
+
     OUTPUT.mkdir(exist_ok=True)
     GRAPH.write_text(text, encoding="utf-8")
+    graphify_html.write(GRAPH, HTML)
     snapshot = {
         "graphify_version": GRAPHIFY_VERSION,
         "source_commit": git("log", "-1", "--format=%H", "--", *names).strip(),
         "graph_sha256": digest(GRAPH),
+        "graph_html_sha256": digest(HTML),
         "nodes": len(data["nodes"]),
         "links": len(data["links"]),
         "sources": {name: digest(ROOT / name) for name in names},

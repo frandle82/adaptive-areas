@@ -29,4 +29,5 @@ config/*
 graphify-out/*
 !graphify-out/README.md
 !graphify-out/graph.json
+!graphify-out/graph.html
 !graphify-out/snapshot.json
