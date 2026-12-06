@@ -194,3 +194,145 @@ def test_tag_check_binds_the_tag_to_the_released_commit(repo: Path) -> None:
     assert any(
         "points to" in p for p in release_guard.tag_check("1.1.0", "origin", "0" * 40)
     )
+
+
+def snapshot(repo: Path) -> dict[str, str]:
+    """Return everything a preparation could change: refs, HEAD, manifest and status."""
+    return {
+        "local_refs": run(repo, "for-each-ref"),
+        "remote_refs": run(repo, "ls-remote", "origin"),
+        "head": run(repo, "rev-parse", "HEAD"),
+        "status": run(repo, "status", "--porcelain"),
+        "manifest": (repo / MANIFEST).read_text(),
+    }
+
+
+def test_dry_run_changes_nothing_and_reports(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A dry run prints the plan; refs, commits, tags, branches and files stay as they were."""
+    before = snapshot(repo)
+    for _ in range(2):  # repeatable with the same input
+        assert (
+            release_guard.prepare("1.1.0", "release", "origin", push=True, dry_run=True)
+            == []
+        )
+        assert snapshot(repo) == before
+    out = capsys.readouterr().out
+    assert out.count("Release preparation dry run") == 2
+    for text in (
+        "Requested version: 1.1.0",
+        "Current version: 1.0.0",
+        "Branch: release/1.1.0",
+        "Version validation: PASS",
+        "Existing tag: NO",
+        "Existing branch: NO",
+        "Base HEAD: CURRENT",
+        "Planned changes: manifest.json",
+        "Preparation possible: YES",
+        "No branch created.",
+        "No commit created.",
+        "No tag created.",
+        "No release published.",
+    ):
+        assert text in out
+    assert (
+        run(repo, "tag", "--list") == ""
+        and run(repo, "ls-remote", "origin", "refs/heads/release/*") == ""
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "release_type"),
+    [
+        ("v1.1.0", "release"),
+        ("1.0.0", "release"),
+        ("0.9.0", "release"),
+        ("1.1.0-rc.1", "release"),
+    ],
+)
+def test_dry_run_reports_invalid_and_not_newer_versions(
+    repo: Path, version: str, release_type: str
+) -> None:
+    """Invalid, equal and lower versions block the preparation and the dry run says so."""
+    before = snapshot(repo)
+    problems = release_guard.prepare(
+        version, release_type, "origin", push=True, dry_run=True
+    )
+    assert problems
+    assert snapshot(repo) == before
+
+
+def test_dry_run_sees_existing_tag_branch_stale_base_and_dirty_tree(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each blocking precondition shows up in the report without touching anything."""
+    run(repo, "tag", "1.1.0")
+    run(repo, "push", "-q", "origin", "1.1.0")
+    run(repo, "push", "-q", "origin", "HEAD:refs/heads/release/1.1.0")
+    run(repo, "commit", "-q", "--allow-empty", "-m", "feat: local only")
+    (repo / "dirty.txt").write_text("x")
+    before = snapshot(repo)
+    problems = release_guard.prepare(
+        "1.1.0", "release", "origin", push=True, dry_run=True
+    )
+    out = capsys.readouterr().out
+    assert len(problems) == 4
+    for text in (
+        "Existing tag: YES",
+        "Existing branch: YES",
+        "Base HEAD: STALE",
+        "Working tree: DIRTY",
+        "Preparation possible: NO",
+    ):
+        assert text in out
+    assert snapshot(repo) == before
+
+
+@pytest.mark.parametrize(
+    ("setup", "version", "release_type"),
+    [
+        (None, "1.1.0", "release"),
+        (None, "v1.1.0", "release"),
+        (None, "1.0.0", "release"),
+        (None, "0.5.0", "release"),
+        ("tag", "1.1.0", "release"),
+        ("branch", "1.1.0", "release"),
+        ("stale", "1.1.0", "release"),
+        ("dirty", "1.1.0", "release"),
+    ],
+)
+def test_dry_run_and_real_preparation_agree(
+    repo: Path, setup: str | None, version: str, release_type: str
+) -> None:
+    """Both modes use the same checks: the same problems, and the real run acts only without any."""
+    if setup == "tag":
+        run(repo, "tag", version)
+    elif setup == "branch":
+        run(repo, "push", "-q", "origin", f"HEAD:refs/heads/release/{version}")
+    elif setup == "stale":
+        run(repo, "commit", "-q", "--allow-empty", "-m", "feat: local only")
+    elif setup == "dirty":
+        (repo / "dirty.txt").write_text("x")
+    dry = release_guard.prepare(
+        version, release_type, "origin", push=True, dry_run=True
+    )
+    real = release_guard.prepare(version, release_type, "origin", push=True)
+    assert dry == real
+    assert (run(repo, "log", "-1", "--format=%s") == f"chore(release): {version}") == (
+        not dry
+    )
+
+
+def test_version_precedence_follows_semver() -> None:
+    """Prereleases sort before their release, numbers compare as numbers."""
+    order = [
+        "1.7.0-rc.2",
+        "1.7.0-rc.10",
+        "1.7.0-rc.10.a",
+        "1.7.0",
+        "1.7.1-rc.1",
+        "1.8.0",
+    ]
+    assert sorted(order, key=release_guard.precedence) == order
+    assert release_guard.precedence("1.7.0-1") < release_guard.precedence("1.7.0-alpha")

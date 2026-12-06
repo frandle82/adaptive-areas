@@ -22,19 +22,64 @@ on:
           - draft
           - prerelease
           - release
+      dry_run:
+        description: "Only check and report what a preparation would do; create nothing"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-prepare
   cancel-in-progress: false
 
 jobs:
+  # The dry run has no write permission at all: it cannot push, whatever the script does. It runs
+  # the same `release_guard.py prepare` as the real preparation, with --dry-run.
+  dry-run:
+    name: "Dry run ${{ inputs.version }}"
+    if: github.ref == 'refs/heads/main' && inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: "Checkout main"
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: "Report the planned preparation"
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          # Exit code 1 when a precondition prevents the preparation; the report is still shown.
+          status=0
+          python3 scripts/release_guard.py prepare \
+            --version "$VERSION" --release-type "$RELEASE_TYPE" --dry-run \
+            | tee "$RUNNER_TEMP/report.txt" || status=$?
+          {
+            echo '```text'
+            cat "$RUNNER_TEMP/report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   prepare:
     name: "Prepare ${{ inputs.version }}"
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.dry_run
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: "Checkout main"
         uses: actions/checkout@v7
