@@ -5,9 +5,12 @@ repos:
       - id: check-added-large-files
         exclude: ^graphify-out/graph\.(json|html)$
       - id: trailing-whitespace
+        exclude: ^graphify-out/graph\.html$
       - id: end-of-file-fixer
+        exclude: ^graphify-out/graph\.html$
       - id: mixed-line-ending
         args: ["--fix=lf"]
+        exclude: ^graphify-out/graph\.html$
       - id: check-json
         files: ^(custom_components|tests)/.+\.json$
   - repo: https://github.com/astral-sh/ruff-pre-commit
