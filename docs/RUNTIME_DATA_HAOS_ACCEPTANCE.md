@@ -29,6 +29,22 @@ the test devices as helpers or template entities if no hardware is at hand, inst
 pre-release under test through HACS (Redownload with the version, no branch install). Take a full backup before
 the first scenario. This guide does not replace the checklist below.
 
+## Prerequisites still needed (status 2026-12-06: none of them met)
+
+The practical acceptance can start without further planning once all of these exist:
+
+1. An explicitly authorised separate Home Assistant OS test instance (virtual machine or spare device) with
+   permission to install, configure and restart it. Never the production instance.
+2. A full backup of that instance and a way to restore it; its Home Assistant version at or above the declared
+   minimum (`hacs.json`), and one run on the minimum if it can be installed.
+3. The pre-release under test, installed through HACS, with tag and commit recorded.
+4. Test entities that switch no production actuator: two interior Areas sharing one lamp, one motion sensor per
+   Area, a floor, a media player, a switch for a switch group, a door sensor (helpers or template entities are enough).
+5. A person who runs the scenarios and records Actual, Result and log lines for each.
+
+Result values: **PASS**, **FAIL**, **BLOCKED** (cannot be provoked or a prerequisite is missing; say which) and
+**NOT TESTED** (the column text `not executed` means the same).
+
 ## Preparation
 
 1. Use a **separate test instance** with at least: two interior Areas (A: kitchen, B: living room) that share one
@@ -70,6 +86,9 @@ Log lines to look for in every scenario (Settings, System, Logs): `Traceback`, `
 | 23 | After scenarios 1 to 22 | Restart Home Assistant once more; leave it 10 minutes | Same entities and states as before; no repeated reload; no new repair issue; no `Traceback` | | not executed | |
 
 ## After the test
+
+Restore the initial state: restore the backup taken before scenario 1 (or remove the test Areas, entities and the
+installed version), then confirm that the test instance starts without Adaptive Areas errors in the log.
 
 Record the overall result here: **not executed**. A single FAIL blocks the claim "accepted on Home Assistant OS"; save
 the diagnostics and the log excerpt with the scenario ID before changing anything.
