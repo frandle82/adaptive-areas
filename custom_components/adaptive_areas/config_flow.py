@@ -1,6 +1,6 @@
 """Config Flow for Adaptive Area."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 import importlib.util
 import logging
 from typing import Any
@@ -8,7 +8,8 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.components.binary_sensor import (
+from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
@@ -258,7 +259,7 @@ def _remove_legacy_environmental_sensors(config: dict[str, Any]) -> dict[str, An
     return cleaned
 
 
-def _as_list(value) -> list:
+def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
     if isinstance(value, str):
@@ -273,13 +274,16 @@ class ConfigBase:
     config_entry: Any = None
 
     # Selector builder
-    def _build_selector_boolean(self):
+    def _build_selector_boolean(self) -> BooleanSelector:
         """Build a boolean toggle selector."""
         return BooleanSelector(BooleanSelectorConfig())
 
     def _build_selector_select(
-        self, options=None, multiple=False, translation_key=EMPTY_STRING
-    ):
+        self,
+        options: list[Any] | None = None,
+        multiple: bool = False,
+        translation_key: str = EMPTY_STRING,
+    ) -> SelectSelector:
         """Build a <select> selector."""
         if not options:
             options = []
@@ -294,8 +298,11 @@ class ConfigBase:
         )
 
     def _build_selector_entity_simple(
-        self, options=None, multiple=False, force_include=False
-    ):
+        self,
+        options: list[str] | None = None,
+        multiple: bool = False,
+        force_include: bool = False,
+    ) -> NullableEntitySelector:
         """Build a <select> selector with predefined settings."""
         if not options:
             options = []
@@ -311,7 +318,7 @@ class ConfigBase:
         mode: NumberSelectorMode = NumberSelectorMode.BOX,
         step: float = 1,
         unit_of_measurement: str = "seconds",
-    ):
+    ) -> NumberSelector:
         """Build a number selector."""
         return NumberSelector(
             NumberSelectorConfig(
@@ -325,12 +332,12 @@ class ConfigBase:
 
     def _build_options_schema(
         self,
-        options,
+        options: Sequence[tuple[str, Any, Any]],
         *,
-        saved_options: dict | None = None,
-        dynamic_validators=None,
-        selectors=None,
-        keep_omitted=False,
+        saved_options: Mapping[str, Any] | None = None,
+        dynamic_validators: dict[str, Any] | None = None,
+        selectors: dict[str, Any] | None = None,
+        keep_omitted: bool = False,
     ) -> vol.Schema:
         """Build schema for configuration options.
 
@@ -383,7 +390,7 @@ class ConfigBase:
 class NullableEntitySelector(EntitySelector):
     """Entity selector that supports null values."""
 
-    def __call__(self, data):
+    def __call__(self, data: Any) -> Any:
         """Validate the passed selection, if passed."""
 
         if data in (None, ""):
@@ -398,7 +405,9 @@ class ConfigFlow(config_entries.ConfigFlow, ConfigBase, domain=DOMAIN):
     VERSION = AdaptiveConfigEntryVersion.MAJOR
     MINOR_VERSION = AdaptiveConfigEntryVersion.MINOR
 
-    async def async_step_migration(self, user_input=None):
+    async def async_step_migration(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Create the internal Single-GlobalEntry migration container."""
         await self.async_set_unique_id(GLOBAL_ENTRY_UNIQUE_ID)
         self._abort_if_unique_id_configured()
@@ -440,7 +449,7 @@ class ConfigFlow(config_entries.ConfigFlow, ConfigBase, domain=DOMAIN):
 
     async def _async_import_legacy_entry(
         self, legacy_entry: config_entries.ConfigEntry
-    ):
+    ) -> ConfigFlowResult:
         """Create an Adaptive Areas entry from a Magic Areas entry."""
         area_id = legacy_entry.data.get(CONF_ID) or legacy_entry.unique_id
         if not area_id:
@@ -468,7 +477,9 @@ class ConfigFlow(config_entries.ConfigFlow, ConfigBase, domain=DOMAIN):
             options=migrated_options,
         )
 
-    async def async_step_user(self, user_input=None):
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         entries = self.hass.config_entries.async_entries(DOMAIN)
         if any(is_global_entry(entry) for entry in entries):
@@ -485,13 +496,17 @@ class ConfigFlow(config_entries.ConfigFlow, ConfigBase, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry):
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> OptionsFlowHandler:
         """Get the options flow for this handler."""
         return OptionsFlowHandler()
 
     @classmethod
     @callback
-    def async_supports_options_flow(cls, config_entry) -> bool:
+    def async_supports_options_flow(
+        cls, config_entry: config_entries.ConfigEntry
+    ) -> bool:
         """Offer the per-Area options flow for legacy single-Area entries only.
 
         The GlobalEntry holds many Areas and is configured in the Adaptive Areas panel;
@@ -507,16 +522,16 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
     # Placeholders of the last refused light group save (the light).
     _light_save_placeholders: dict[str, str] | None = None
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize options flow."""
-        self.all_entities = []
-        self.area_entities = []
-        self.all_area_entities = []
-        self.all_lights = []
-        self.all_media_players = []
-        self.all_binary_entities = []
-        self.all_light_tracking_entities = []
-        self.area_options = {}
+        self.all_entities: list[str] = []
+        self.area_entities: list[str] = []
+        self.all_area_entities: list[str] = []
+        self.all_lights: list[str] = []
+        self.all_media_players: list[str] = []
+        self.all_binary_entities: list[str] = []
+        self.all_light_tracking_entities: list[str] = []
+        self.area_options: dict[str, Any] = {}
         super().__init__()
 
     def _get_feature_list(self) -> list[str]:
@@ -548,7 +563,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                     filtered_configurable_features.remove(feature)
         return filtered_configurable_features
 
-    async def _update_options(self):
+    async def _update_options(self) -> ConfigFlowResult:
         """Update config entry options, but never from a flow whose runtime is gone."""
         if get_legacy_area(self.hass, self.config_entry) is not self.area:
             # The entry was unloaded or reloaded while this flow was open: self.area is
@@ -556,7 +571,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             return self.async_abort(reason="entry_not_loaded")
         return self.async_create_entry(title="", data=dict(self.area_options))
 
-    async def async_step_not_loaded(self, user_input=None):
+    async def async_step_not_loaded(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Show the stored settings read-only; submitting ends the flow without a write."""
         if user_input is not None:
             return self.async_abort(reason="entry_not_loaded")
@@ -573,7 +590,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             description_placeholders={"stored": stored},
         )
 
-    async def async_step_init(self, user_input=None):
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Initialize the options flow."""
 
         area = get_legacy_area(self.hass, self.config_entry)
@@ -665,11 +684,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
         # Compile all binary sensors of light device class
         eligible_light_tracking_entities = []
-        for entity in self.all_entities:
-            e_component = entity.split(".")[0]
+        for candidate in self.all_entities:
+            e_component = candidate.split(".")[0]
 
             if e_component == BINARY_SENSOR_DOMAIN:
-                entity_object = self.hass.states.get(entity)
+                entity_object = self.hass.states.get(candidate)
                 if not entity_object:
                     continue
                 entity_object_attributes = entity_object.attributes
@@ -678,7 +697,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                     and entity_object_attributes[ATTR_DEVICE_CLASS]
                     == BinarySensorDeviceClass.LIGHT
                 ):
-                    eligible_light_tracking_entities.append(entity)
+                    eligible_light_tracking_entities.append(candidate)
 
         # Add additional entities to eligitible entities
         eligible_light_tracking_entities.extend(ADDITIONAL_LIGHT_TRACKING_ENTITIES)
@@ -696,10 +715,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
         return await self.async_step_show_menu()
 
-    async def async_step_show_menu(self, user_input=None):
+    async def async_step_show_menu(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Show options selection menu."""
         # Show options menu
-        menu_options: list = [
+        menu_options: list[str] = [
             "area_config",
             "presence_tracking",
             "secondary_states",
@@ -730,7 +751,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         )
 
     def _group_member_candidates(
-        self, domain: str, feature: str, categories
+        self, domain: str, feature: str, categories: Iterable[str]
     ) -> list[str]:
         """Entities of every Area for one kind of manually configured group."""
         registry = entityreg_async_get(self.hass)
@@ -751,7 +772,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         return sorted(offered)
 
     @staticmethod
-    def resolve_groups(raw_list):
+    def resolve_groups(raw_list: Iterable[Any]) -> list[str]:
         """Resolve entities from groups."""
         resolved_list = []
         for item in raw_list:
@@ -763,7 +784,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
         return list(dict.fromkeys(resolved_list))
 
-    async def async_step_area_config(self, user_input=None):
+    async def async_step_area_config(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Gather basic settings for the area."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -817,7 +840,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
         return self._show_area_config(errors)
 
-    def _show_area_config(self, errors):
+    def _show_area_config(self, errors: dict[str, str]) -> ConfigFlowResult:
         """Show the basic settings form of the Area."""
         presence_control_entities = [
             entity_id
@@ -844,7 +867,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         }
 
         options = OPTIONS_AREA_META if self.area.is_meta() else OPTIONS_AREA
-        selectors = {}
+        selectors: dict[str, Any] = {}
 
         # Apply options for given area type (regular/meta)
         option_keys = [option[0] for option in options]
@@ -866,7 +889,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             ),
         )
 
-    async def async_step_presence_tracking(self, user_input=None):
+    async def async_step_presence_tracking(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Gather basic settings for the area."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -928,7 +953,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             if self.area.is_meta()
             else OPTIONS_PRESENCE_TRACKING
         )
-        selectors = {}
+        selectors: dict[str, Any] = {}
 
         # Apply options for given area type (regular/meta)
         option_keys = [option[0] for option in options]
@@ -948,7 +973,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             },
         )
 
-    async def async_step_secondary_states(self, user_input=None):
+    async def async_step_secondary_states(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Gather secondary states settings for the area."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -1040,7 +1067,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             errors=errors,
         )
 
-    def _secondary_saved_options(self) -> dict:
+    def _secondary_saved_options(self) -> dict[str, Any]:
         """Return the saved values of the secondary states step, including the Area sensor."""
         saved = dict(self.area_options.get(CONF_SECONDARY_STATES, {}))
         if not self.area.is_meta():
@@ -1057,7 +1084,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             if is_illuminance_state(state)
         )
 
-    def _secondary_dynamic_validators(self) -> dict:
+    def _secondary_dynamic_validators(self) -> dict[str, Any]:
         validators = {
             CONF_SLEEP_ENTITY: vol.In(EMPTY_ENTRY + self.all_binary_entities),
             CONF_ACCENT_ENTITY: vol.In(EMPTY_ENTRY + self.all_binary_entities),
@@ -1069,8 +1096,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             validators[CONF_AREA_ILLUMINANCE_SENSOR] = vol.Any("", cv.entity_id)
         return validators
 
-    def _secondary_selectors(self) -> dict:
-        selectors = {
+    def _secondary_selectors(self) -> dict[str, Any]:
+        selectors: dict[str, Any] = {
             CONF_SLEEP_ENTITY: self._build_selector_entity_simple(
                 self.all_binary_entities
             ),
@@ -1097,7 +1124,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             )
         return selectors
 
-    async def async_step_select_features(self, user_input=None):
+    async def async_step_select_features(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Ask the user to select features to enable for the area."""
 
         feature_list = self._get_feature_list()
@@ -1155,7 +1184,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             ),
         )
 
-    async def async_step_finish(self, user_input=None):
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Save options and exit options flow."""
         _LOGGER.debug(
             "OptionsFlow: All features configured for area %s, saving config: %s",
@@ -1164,7 +1195,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         )
         return await self._update_options()
 
-    async def async_step_feature_conf_light_groups(self, user_input=None):
+    async def async_step_feature_conf_light_groups(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the light groups feature."""
 
         activation_keys = {
@@ -1215,7 +1248,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             },
             **{key: vol.In(LIGHT_GROUP_BRIGHTNESS_OPTIONS) for key in brightness_keys},
         }
-        selectors = {
+        selectors: dict[str, Any] = {
             CONF_OVERHEAD_LIGHTS: self._build_selector_entity_simple(
                 self.all_lights, multiple=True
             ),
@@ -1252,7 +1285,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             },
         }
 
-        def _validate_light_group_config(raw_input):
+        def _validate_light_group_config(raw_input: dict[str, Any]) -> dict[str, Any]:
             """Reject unavailable and self-contradictory room-state rules."""
             for activation_key in activation_keys:
                 if (
@@ -1289,7 +1322,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 key, message = problem
                 raise vol.MultipleInvalid([vol.Invalid(message, path=[key])])
 
-            return LIGHT_GROUP_FEATURE_SCHEMA(raw_input)
+            validated: dict[str, Any] = LIGHT_GROUP_FEATURE_SCHEMA(raw_input)
+            return validated
 
         return await self.do_feature_config(
             name=CONF_FEATURE_LIGHT_GROUPS,
@@ -1300,7 +1334,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             custom_schema=_validate_light_group_config,
         )
 
-    async def async_step_feature_conf_fan_groups(self, user_input=None):
+    async def async_step_feature_conf_fan_groups(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the fan groups feature."""
 
         available_states = [AREA_STATE_OCCUPIED, AREA_STATE_EXTENDED]
@@ -1334,7 +1370,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             {**self.area.config, **self.area_options},
         )
 
-    async def async_step_feature_conf_environment(self, user_input=None):
+    async def async_step_feature_conf_environment(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure Area Climate roles."""
         entity_registry = entityreg_async_get(self.hass)
         area_entity_ids = self._current_area_entity_ids()
@@ -1452,7 +1490,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             }
             options = [option for option in options if option[0] not in exterior_hidden]
         dynamic_validators = {}
-        selectors = {}
+        selectors: dict[str, Any] = {}
         climate_sensor_keys = (
             CONF_AREA_TEMPERATURE_SENSOR,
             CONF_AREA_HUMIDITY_SENSOR,
@@ -1524,7 +1562,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             },
         )
 
-    async def async_step_feature_conf_switch_groups(self, user_input=None):
+    async def async_step_feature_conf_switch_groups(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the switch groups feature."""
 
         available_states = BUILTIN_AREA_STATES.copy()
@@ -1594,7 +1634,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_climate_control(self, user_input=None):
+    async def async_step_feature_conf_climate_control(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the climate control feature."""
 
         all_climate_entities = [
@@ -1626,8 +1668,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         )
 
     async def async_step_feature_conf_climate_control_select_presets(
-        self, user_input=None
-    ):
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the climate control feature."""
 
         climate_entity_id: str | None = None
@@ -1694,7 +1736,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             extra=vol.REMOVE_EXTRA,
         )
 
-        selectors = {
+        selectors: dict[str, Any] = {
             preset_key: self._build_selector_select(
                 EMPTY_ENTRY + available_preset_modes,
                 translation_key=SelectorTranslationKeys.CLIMATE_PRESET_LIST,
@@ -1721,7 +1763,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_health(self, user_input=None):
+    async def async_step_feature_conf_health(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the climate groups feature."""
 
         return await self.do_feature_config(
@@ -1740,7 +1784,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_area_aware_media_player(self, user_input=None):
+    async def async_step_feature_conf_area_aware_media_player(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the area aware media player feature."""
 
         available_states = [AREA_STATE_OCCUPIED, AREA_STATE_EXTENDED, AREA_STATE_SLEEP]
@@ -1772,7 +1818,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_aggregates(self, user_input=None):
+    async def async_step_feature_conf_aggregates(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the sensor aggregates feature."""
 
         # Only the catalog types are offered (helpers/aggregate_catalog.py), in
@@ -1780,7 +1828,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         saved = self.area_options.get(CONF_ENABLED_FEATURES, {}).get(
             CONF_FEATURE_AGGREGATION, {}
         )
-        selectors = {
+        selectors: dict[str, Any] = {
             CONF_AGGREGATES_MIN_ENTITIES: self._build_selector_number(
                 unit_of_measurement="entities"
             ),
@@ -1815,10 +1863,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_presence_hold(self, user_input=None):
+    async def async_step_feature_conf_presence_hold(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the sensor presence_hold feature."""
 
-        selectors = {
+        selectors: dict[str, Any] = {
             CONF_PRESENCE_HOLD_TIMEOUT: self._build_selector_number(
                 min_value=0, unit_of_measurement="minutes"
             )
@@ -1831,9 +1881,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_room_usage(self, user_input=None):
+    async def async_step_feature_conf_room_usage(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the Cleaning Tracker feature."""
-        selectors = {
+        selectors: dict[str, Any] = {
             CONF_PRESENCE_MINUTES_TO_DUE: self._build_selector_number(
                 min_value=1 / 60,
                 step=1 / 60,
@@ -1847,10 +1899,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_ble_trackers(self, user_input=None):
+    async def async_step_feature_conf_ble_trackers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the sensor BLE trackers feature."""
 
-        selectors = {
+        selectors: dict[str, Any] = {
             CONF_BLE_TRACKER_ENTITIES: self._build_selector_entity_simple(
                 [
                     entity_id
@@ -1873,10 +1927,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    async def async_step_feature_conf_wasp_in_a_box(self, user_input=None):
+    async def async_step_feature_conf_wasp_in_a_box(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Configure the sensor Wasp in a Box feature."""
 
-        selectors = {
+        selectors: dict[str, Any] = {
             CONF_WASP_IN_A_BOX_DELAY: self._build_selector_number(
                 min_value=0, unit_of_measurement="seconds"
             ),
@@ -1895,7 +1951,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             user_input=user_input,
         )
 
-    def _light_save_error(self, raw_input):
+    def _light_save_error(self, raw_input: dict[str, Any]) -> tuple[str, str] | None:
         """Return (group key, error key) if these light groups cannot be saved.
 
         Shared checks with the panel save path: a light that does not exist, and a member
@@ -1912,7 +1968,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
         self._light_save_placeholders = details
         return key, error
 
-    def _excluded_lamp_problem(self, raw_input):
+    def _excluded_lamp_problem(
+        self, raw_input: dict[str, Any]
+    ) -> tuple[str, str, dict[str, str]] | None:
         """Return (group key, error key, placeholders) for a new excluded lamp case."""
         features = self.area_options.get(CONF_ENABLED_FEATURES) or {}
         hit = new_excluded_hit(
@@ -1942,17 +2000,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
     async def do_feature_config(
         self,
         *,
-        name,
-        options,
-        dynamic_validators=None,
-        selectors=None,
-        user_input=None,
-        custom_schema=None,
-        return_to=None,
-        merge_options=False,
-        step_name=None,
-        keep_omitted=False,
-    ):
+        name: str,
+        options: Sequence[tuple[str, Any, Any]],
+        dynamic_validators: dict[str, Any] | None = None,
+        selectors: dict[str, Any] | None = None,
+        user_input: dict[str, Any] | None = None,
+        custom_schema: vol.Schema | None = None,
+        return_to: Callable[..., Awaitable[ConfigFlowResult]] | None = None,
+        merge_options: bool = False,
+        step_name: str | None = None,
+        keep_omitted: bool = False,
+    ) -> ConfigFlowResult:
         """Execute step for a generic feature.
 
         With ``keep_omitted`` a field that is not submitted keeps its stored value;

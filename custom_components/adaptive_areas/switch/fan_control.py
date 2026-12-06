@@ -1,8 +1,9 @@
 """Fan Control switch."""
 
+from collections.abc import Collection
 import logging
 
-from homeassistant.components.fan import DOMAIN as FAN_DOMAIN
+from homeassistant.components.fan.const import DOMAIN as FAN_DOMAIN
 from homeassistant.components.sensor.const import DOMAIN as SENSOR_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -107,7 +108,9 @@ class FanControlSwitch(SwitchBase):
 
         await self.run_logic(self.area.states, trigger="aggregate_sensor_changed")
 
-    async def area_state_changed(self, area_id, states_tuple):
+    async def area_state_changed(
+        self, area_id: str, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> None:
         """Handle area state change event."""
 
         if area_id != self.area.id:
@@ -124,7 +127,7 @@ class FanControlSwitch(SwitchBase):
         await self.run_logic(states=new_states)
 
     async def run_logic(
-        self, states: list[str], *, trigger: str = "area_state_changed"
+        self, states: Collection[str], *, trigger: str = "area_state_changed"
     ) -> None:
         """Run fan control logic."""
 

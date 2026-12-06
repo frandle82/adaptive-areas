@@ -1,8 +1,11 @@
 """Base classes for switch."""
 
 from collections.abc import Callable
+from datetime import datetime
+from typing import Any
 
-from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch.const import SwitchDeviceClass
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.helpers.event import async_call_later
@@ -41,13 +44,13 @@ class SwitchBase(AdaptiveEntity, SwitchEntity):
         self.async_write_ha_state()
         self.schedule_update_ha_state()
 
-    async def async_turn_on(self, **kwargs) -> None:
+    async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on presence hold."""
         self._attr_state = STATE_ON
         self._attr_is_on = True
         self.schedule_update_ha_state()
 
-    async def async_turn_off(self, **kwargs) -> None:
+    async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off presence hold."""
         self._attr_state = STATE_OFF
         self._attr_is_on = False
@@ -77,12 +80,12 @@ class ResettableSwitchBase(SwitchBase):
             self._timeout_callback()
             self._timeout_callback = None
 
-    async def _timeout_turn_off(self, next_interval):
+    async def _timeout_turn_off(self, next_interval: datetime) -> None:
         """Turn off the presence hold after the timeout."""
         if self._attr_state == STATE_ON:
             await self.async_turn_off()
 
-    async def async_turn_on(self, **kwargs):
+    async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on presence hold."""
         self._attr_state = STATE_ON
         self._attr_is_on = True
@@ -93,7 +96,7 @@ class ResettableSwitchBase(SwitchBase):
                 self.hass, self.timeout * ONE_MINUTE, self._timeout_turn_off
             )
 
-    async def async_turn_off(self, **kwargs):
+    async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off presence hold."""
         self._attr_state = STATE_OFF
         self._attr_is_on = False

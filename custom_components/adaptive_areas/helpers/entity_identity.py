@@ -9,7 +9,7 @@ Assistant appends a suffix when the default ID is already taken.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import (
@@ -39,7 +39,9 @@ def area_device_identifier(area_id: str) -> tuple[str, str]:
     return (DOMAIN, f"{ADAPTIVE_DEVICE_ID_PREFIX}{area_id}")
 
 
-def area_id_from_device_identifiers(identifiers) -> str | None:
+def area_id_from_device_identifiers(
+    identifiers: Iterable[tuple[str, str]],
+) -> str | None:
     """Return the Area ID of an Adaptive Areas device, or None for any other device."""
     for domain, value in identifiers:
         if domain == DOMAIN and str(value).startswith(ADAPTIVE_DEVICE_ID_PREFIX):

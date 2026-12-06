@@ -210,7 +210,9 @@ async def test_child_area_resolution_failure_clears_the_runtime(
 ) -> None:
     """T5, P1: failing right after the early assignment still clears the runtime."""
     entry = await _prepared(hass)
-    # Meta Areas are always AdaptiveMetaArea objects; let the setup treat this one as such.
+    # Production Meta Areas are AdaptiveMetaArea objects whose type is "meta"; let the
+    # setup treat this plain Area as one.
+    monkeypatch.setattr(AdaptiveArea, "is_meta", lambda self: True)
     monkeypatch.setattr(integration, "AdaptiveMetaArea", AdaptiveArea)
 
     def failing(self):

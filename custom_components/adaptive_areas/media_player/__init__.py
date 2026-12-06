@@ -76,7 +76,7 @@ async def _async_setup_area(
         )
 
 
-def setup_media_player_group(area):
+def setup_media_player_group(area: AdaptiveArea) -> list[AreaMediaPlayerGroup]:
     """Create the media player groups."""
     # Check if there are any media player devices
     if not area.has_entities(MEDIA_PLAYER_DOMAIN):
@@ -88,10 +88,10 @@ def setup_media_player_group(area):
     return [AreaMediaPlayerGroup(area, media_player_entities)]
 
 
-def setup_area_aware_media_player(area):
+def setup_area_aware_media_player(area: AdaptiveArea) -> list[AreaAwareMediaPlayer]:
     """Create Area-aware media player."""
     # Check if we have areas with MEDIA_PLAYER_DOMAIN entities
-    areas_with_media_players = []
+    areas_with_media_players: list[AdaptiveArea] = []
 
     for current_area in iter_runtime_areas(area.hass):
 
@@ -144,7 +144,7 @@ class AreaMediaPlayerGroup(AdaptiveEntity, MediaPlayerGroup):
 
     feature_info = AdaptiveAreasFeatureInfoMediaPlayerGroups()
 
-    def __init__(self, area, entities):
+    def __init__(self, area: AdaptiveArea, entities: list[str]) -> None:
         """Initialize media player group."""
         AdaptiveEntity.__init__(self, area, domain=MEDIA_PLAYER_DOMAIN)
         MediaPlayerGroup.__init__(

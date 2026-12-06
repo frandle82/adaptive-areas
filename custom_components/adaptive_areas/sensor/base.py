@@ -17,7 +17,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
     UnitOfEnergy,
 )
-from homeassistant.core import Event, EventStateChangedData, callback
+from homeassistant.core import Event, EventStateChangedData, State, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
@@ -116,7 +116,9 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
         self._calculated_values: list[float] = []
         calculate = self._state_calc
 
-        def _calculate_and_keep(sensor_values):
+        def _calculate_and_keep(
+            sensor_values: list[tuple[str, float, Any]],
+        ) -> Any:
             finite = [item for item in sensor_values if math.isfinite(item[1])]
             self._calculated_values = [value for _, value, _ in finite]
             if not finite:
@@ -285,7 +287,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             return None
         return value * factor
 
-    def _normalize_state(self, state) -> float | None:
+    def _normalize_state(self, state: State | None) -> float | None:
         """Return a finite source value in kWh."""
         if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             return None

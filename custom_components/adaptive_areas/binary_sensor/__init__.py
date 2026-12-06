@@ -2,12 +2,13 @@
 
 import logging
 from collections.abc import Callable
+from datetime import datetime
 from dataclasses import dataclass
 
-from homeassistant.components.binary_sensor import (
+from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
-    BinarySensorEntity,
 )
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_ENTITY_ID
 from typing import Any
@@ -240,7 +241,7 @@ class AreaAggregateBinarySensorManager:
             return
 
         @callback
-        def _run(_now=None) -> None:
+        def _run(_now: datetime | None = None) -> None:
             self._remove_refresh = None
             self._refresh()
 

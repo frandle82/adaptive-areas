@@ -7,7 +7,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.alarm_control_panel.const import AlarmControlPanelState
-from homeassistant.components.binary_sensor import (
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
@@ -16,12 +16,12 @@ from homeassistant.components.cover.const import DOMAIN as COVER_DOMAIN
 from homeassistant.components.device_tracker.const import (
     DOMAIN as DEVICE_TRACKER_DOMAIN,
 )
-from homeassistant.components.fan import DOMAIN as FAN_DOMAIN
+from homeassistant.components.fan.const import DOMAIN as FAN_DOMAIN
 from homeassistant.components.input_boolean import DOMAIN as INPUT_BOOLEAN_DOMAIN
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
 from homeassistant.components.number.const import DOMAIN as NUMBER_DOMAIN
-from homeassistant.components.remote import DOMAIN as REMOTE_DOMAIN
+from homeassistant.components.remote.const import DOMAIN as REMOTE_DOMAIN
 from homeassistant.components.sensor.const import (
     DOMAIN as SENSOR_DOMAIN,
     SensorDeviceClass,
@@ -1325,17 +1325,17 @@ WASP_IN_A_BOX_FEATURE_SCHEMA = vol.Schema(
 )
 
 
-def _finite_float(value) -> float:
+def _finite_float(value: Any) -> float:
     """Coerce a number, rejecting booleans, NaN and infinity."""
     if isinstance(value, bool):
         raise vol.Invalid("expected a number")
-    number = vol.Coerce(float)(value)
+    number: float = vol.Coerce(float)(value)
     if number != number or abs(number) == float("inf"):
         raise vol.Invalid("expected a finite number")
     return number
 
 
-def _whole_number(value) -> int:
+def _whole_number(value: Any) -> int:
     """Accept whole numbers only; Home Assistant's humidity service takes integers."""
     number = _finite_float(value)
     if not number.is_integer():
@@ -1584,7 +1584,7 @@ AREA_AWARE_MEDIA_PLAYER_FEATURE_SCHEMA = vol.Schema(
 )
 
 
-def _validate_light_policy_feature(value: object) -> dict:
+def _validate_light_policy_feature(value: object) -> dict[str, Any]:
     """Validate persisted Light thresholds through the policy model."""
     if not isinstance(value, dict):
         raise vol.Invalid("Light policy configuration must be an object")

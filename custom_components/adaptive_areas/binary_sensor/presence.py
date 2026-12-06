@@ -8,14 +8,16 @@ from datetime import UTC, datetime, timedelta
 import asyncio
 import logging
 
-from homeassistant.components.binary_sensor import (
+from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
-    BinarySensorEntity,
 )
 from homeassistant.components.sun.const import STATE_ABOVE_HORIZON
 from homeassistant.const import STATE_ON, STATE_OPEN, STATE_PLAYING
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
+    HomeAssistant,
     Event,
     EventStateChangedData,
     EventStateReportedData,
@@ -105,7 +107,12 @@ _LOGGER = logging.getLogger(__name__)
 _OCCUPANCY_CARRY = f"{DOMAIN}_occupancy_carry"
 
 
-async def _async_drop_occupancy(hass, entry, key, since) -> None:
+async def _async_drop_occupancy(
+    hass: HomeAssistant,
+    entry: ConfigEntry[Any],
+    key: tuple[str, str],
+    since: datetime,
+) -> None:
     """Forget the start when the reload, or the plain unload, of the entry is over."""
     async with entry.setup_lock:
         pass
@@ -268,7 +275,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         """Return sensors used for tracking."""
         return self._sensors
 
-    def get_metadata(self) -> dict:
+    def get_metadata(self) -> dict[str, Any]:
         """Return metadata information about the area's occupancy."""
         available_source_count = sum(
             (state := self.hass.states.get(entity_id)) is not None
@@ -574,7 +581,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         self,
         previous_states: set[str],
         current_states: set[str],
-        states_tuple,
+        states_tuple: tuple[Collection[str], Collection[str]],
     ) -> None:
         """Update transition metadata and fire public semantic events."""
         now = datetime.now(UTC)
@@ -588,7 +595,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
             self._last_cleared = now
             self._clear_at = None
 
-        semantic_events = {
+        semantic_events: dict[str, tuple[str, str]] = {
             AreaStates.OCCUPIED: ("occupied", "presence_source_on"),
             AreaStates.CLEAR: ("cleared", "clear_timeout_expired"),
             AreaStates.DARK: ("dark_started", "secondary_state_change"),
@@ -596,7 +603,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
             AreaStates.EXTENDED: ("extended_started", "extended_state_entered"),
             AreaStates.ACCENT: ("accented_started", "secondary_state_change"),
         }
-        ended_events = {
+        ended_events: dict[str, str] = {
             AreaStates.DARK: "dark_ended",
             AreaStates.SLEEP: "sleep_ended",
             AreaStates.EXTENDED: "extended_ended",
@@ -648,7 +655,10 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
             },
         )
 
-    def _report_state_change(self, states_tuple=([], [])):
+    def _report_state_change(
+        self,
+        states_tuple: tuple[Collection[str], Collection[str]] = ([], []),
+    ) -> None:
         """Fire an event reporting area state change."""
         new_states, lost_states = states_tuple
         _LOGGER.debug(
@@ -967,7 +977,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
 
     # Clear timeout
 
-    def _set_clear_timeout(self):
+    def _set_clear_timeout(self) -> bool | None:
         """Set clear timeout."""
         if not self.area.is_occupied():
             return False
@@ -979,28 +989,31 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         self._clear_timeout_callback = async_call_later(
             self.hass, timeout, self._update_state
         )
+        return None
 
     def _get_clear_timeout(self) -> int:
         """Return configured clear timeout value."""
+        seconds: int
         if self.area.has_state(AreaStates.SLEEP):
-            return (
+            seconds = (
                 self.area.config.get(CONF_SECONDARY_STATES, {}).get(
                     CONF_SLEEP_TIMEOUT, DEFAULT_SLEEP_TIMEOUT
                 )
                 * ONE_MINUTE
             )
-
-        if self.area.has_state(AreaStates.EXTENDED):
-            return (
+        elif self.area.has_state(AreaStates.EXTENDED):
+            seconds = (
                 self.area.config.get(CONF_SECONDARY_STATES, {}).get(
                     CONF_EXTENDED_TIMEOUT, DEFAULT_EXTENDED_TIMEOUT
                 )
                 * ONE_MINUTE
             )
-
-        return (
-            self.area.config.get(CONF_CLEAR_TIMEOUT, DEFAULT_CLEAR_TIMEOUT) * ONE_MINUTE
-        )
+        else:
+            seconds = (
+                self.area.config.get(CONF_CLEAR_TIMEOUT, DEFAULT_CLEAR_TIMEOUT)
+                * ONE_MINUTE
+            )
+        return seconds
 
     def _remove_clear_timeout(self) -> None:
         self._clear_at = None
@@ -1246,7 +1259,7 @@ class MetaAreaStateBinarySensor(AreaStateBinarySensor):
             }
         )
 
-    def get_metadata(self) -> dict:
+    def get_metadata(self) -> dict[str, Any]:
         """Return presence metadata plus child status and cleaning summaries."""
         return {**super().get_metadata(), **meta_area_summary(self.area)}
 

@@ -2,12 +2,14 @@
 
 import logging
 
-from homeassistant.components.binary_sensor import (
+from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
-    BinarySensorEntity,
 )
 from homeassistant.const import STATE_OFF, STATE_ON
+from datetime import datetime
+
 from homeassistant.core import Event, EventStateChangedData, State, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -110,7 +112,7 @@ class AreaWaspInABoxBinarySensor(AdaptiveEntity, BinarySensorEntity):
         # Initialize timer if timeout configured
         if self._wasp_timeout > 0:
 
-            async def forget_wasp(now):
+            async def forget_wasp(now: datetime) -> None:
                 self.wasp = False
                 self._attr_extra_state_attributes[ATTR_WASP] = STATE_OFF
                 self._attr_is_on = self.wasp

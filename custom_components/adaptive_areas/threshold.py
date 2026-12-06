@@ -2,7 +2,7 @@
 
 import logging
 
-from homeassistant.components.binary_sensor import (
+from homeassistant.components.binary_sensor.const import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )

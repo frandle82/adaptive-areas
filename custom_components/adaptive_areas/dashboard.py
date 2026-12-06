@@ -16,7 +16,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.components.climate.const import ATTR_PRESET_MODE
-from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.floor_registry import async_get as async_get_floor_registry
 
@@ -897,7 +897,9 @@ def build_decision_trace(area: AdaptiveArea, limit: int = 20) -> dict[str, Any]:
     }
 
 
-def _light_group_entity_id(hass: HomeAssistant, area: AdaptiveArea, category) -> str:
+def _light_group_entity_id(
+    hass: HomeAssistant, area: AdaptiveArea, category: str
+) -> str:
     """Return the registered entity ID of one of the Area's light groups."""
     return resolve_generated_entity_id(
         hass,

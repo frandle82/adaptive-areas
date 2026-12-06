@@ -12,9 +12,9 @@ unload and therefore stay in ``hass.data``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -85,7 +85,9 @@ def require_legacy_area(
 
 
 def get_runtime_area(
-    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry, area_config: dict
+    hass: HomeAssistant,
+    config_entry: AdaptiveAreasConfigEntry,
+    area_config: dict[str, Any],
 ) -> AdaptiveArea | None:
     """Return the loaded Area object that belongs to one Area configuration, or None."""
     runtime = get_runtime(hass, config_entry)
@@ -105,7 +107,7 @@ def get_runtime_areas_for_entry(
     return _areas_of(runtime) if runtime is not None else []
 
 
-def iter_runtime_areas(hass: HomeAssistant):
+def iter_runtime_areas(hass: HomeAssistant) -> Iterator[AdaptiveArea]:
     """Yield every loaded Adaptive Area across legacy and container runtimes.
 
     Order: the entries in registry order, then the Areas of each entry. There is no state
@@ -119,7 +121,7 @@ def iter_runtime_areas(hass: HomeAssistant):
             yield from _areas_of(_snapshot_of(stored))
 
 
-def iter_legacy_areas(hass: HomeAssistant):
+def iter_legacy_areas(hass: HomeAssistant) -> Iterator[AdaptiveArea]:
     """Yield the single Area of every legacy entry that has a runtime."""
     for entry in list(hass.config_entries.async_entries(DOMAIN)):
         stored = getattr(entry, "runtime_data", None)

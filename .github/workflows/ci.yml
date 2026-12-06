@@ -141,7 +141,7 @@ jobs:
           cache-dependency-path: tox.ini
       - name: "Install tox"
         run: python3 -m pip install tox
-      # Checks the modules that pyproject.toml lists as enforced; the Home Assistant version is
+      # Runs mypy with strict = true (pyproject.toml) on the whole integration; the Home Assistant version is
       # the default of the typing environment in tox.ini.
       - name: "Run mypy"
         run: tox -e typing

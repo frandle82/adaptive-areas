@@ -6,7 +6,8 @@ climate entity: no control loop, no retry, no further listener or timer.
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+from datetime import datetime
 import logging
 from time import monotonic
 from types import MappingProxyType
@@ -91,11 +92,11 @@ class ClimateControlSwitch(SwitchBase):
     # Stored ``profile_<state>`` entries; empty for a pure preset configuration.
     profile_config: Mapping[str, Mapping[str, Any]] = MappingProxyType({})
     # Identity of the last action handled in this runtime. Never persisted.
-    handled_identity: tuple | None = None
+    handled_identity: tuple[Any, ...] | None = None
     # Result of the last handled action, for diagnostics.
     last_result: dict[str, Any] | None = None
     # Last failure written to the logbook (action, cause); logging only.
-    _logged_failure: tuple | None = None
+    _logged_failure: tuple[Any, ...] | None = None
     _unloaded = False
     # Number of the newest command sequence; only that one may still send.
     _sequence = 0
@@ -163,13 +164,15 @@ class ClimateControlSwitch(SwitchBase):
             del self.area.climate_control_switch
         await super().async_will_remove_from_hass()
 
-    async def async_turn_on(self, **kwargs) -> None:
+    async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable the automation; the next area state applies its profile again."""
         if not self.is_on:
             self.handled_identity = None
         await super().async_turn_on(**kwargs)
 
-    async def area_state_changed(self, area_id, states_tuple):
+    async def area_state_changed(
+        self, area_id: str, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> None:
         """Handle area state change event."""
 
         if not self.is_on:
@@ -234,10 +237,10 @@ class ClimateControlSwitch(SwitchBase):
             self.profiles(), self.area.has_state, self._occupancy_threshold_met
         )
 
-    def _identity(self, profile: ClimateProfile) -> tuple:
+    def _identity(self, profile: ClimateProfile) -> tuple[Any, ...]:
         return action_identity(profile, self.hass.config.units.temperature_unit)
 
-    def _still_wanted(self, identity: tuple, sequence: int) -> bool:
+    def _still_wanted(self, identity: tuple[Any, ...], sequence: int) -> bool:
         """Return whether a command sequence may still send commands."""
         if sequence != self._sequence or self._unloaded or not self.is_on:
             return False
@@ -252,7 +255,7 @@ class ClimateControlSwitch(SwitchBase):
             return False
 
         occupied_duration = (monotonic() - self._occupied_since) / 60
-        return occupied_duration >= self.occupancy_threshold_minutes
+        return bool(occupied_duration >= self.occupancy_threshold_minutes)
 
     @property
     def occupancy_pending(self) -> bool:
@@ -296,7 +299,7 @@ class ClimateControlSwitch(SwitchBase):
         self._clear_occupancy_threshold_timer()
 
     @callback
-    def _occupancy_threshold_elapsed(self, _now) -> None:
+    def _occupancy_threshold_elapsed(self, _now: datetime) -> None:
         """Re-evaluate climate profiles after a short occupancy delay."""
         self._occupancy_threshold_callback = None
         self.hass.async_create_task(
@@ -442,7 +445,7 @@ class ClimateControlSwitch(SwitchBase):
             CLIMATE_DOMAIN, service, data, blocking=True
         )
 
-    def _forget(self, identity: tuple, sequence: int) -> None:
+    def _forget(self, identity: tuple[Any, ...], sequence: int) -> None:
         """Forget an action that was not completed, unless a newer one replaced it."""
         if sequence == self._sequence and self.handled_identity == identity:
             self.handled_identity = None

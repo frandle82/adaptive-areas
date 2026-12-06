@@ -8,8 +8,10 @@ command in light.py. Nothing here changes stored configuration.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.adaptive_areas.const import (
@@ -38,7 +40,7 @@ _LOGGER = logging.getLogger(__name__)
 LIGHT_SAVE_ERRORS = frozenset({"light_entity_unknown", "light_excluded_member"})
 
 
-def _as_list(value) -> list:
+def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
     if isinstance(value, str):
@@ -46,12 +48,12 @@ def _as_list(value) -> list:
     return list(value)
 
 
-def _light_groups_of(config: Mapping) -> dict:
+def _light_groups_of(config: Mapping[str, Any]) -> dict[str, Any]:
     features = config.get(CONF_ENABLED_FEATURES) or {}
     return features.get(CONF_FEATURE_LIGHT_GROUPS) or {}
 
 
-def light_group_configs_of_entry(entry) -> dict[str, dict]:
+def light_group_configs_of_entry(entry: ConfigEntry[Any]) -> dict[str, dict[str, Any]]:
     """Light group configuration per Area key ("<entry_id>/<area_id>") of one entry.
 
     The GlobalEntry stores its Areas in the same CONF_AREAS mapping, so its Areas are
@@ -76,7 +78,7 @@ def light_group_configs_of_entry(entry) -> dict[str, dict]:
 
 
 def light_group_save_problem(
-    hass: HomeAssistant, own_key: str, own_groups: Mapping
+    hass: HomeAssistant, own_key: str, own_groups: Mapping[str, Any]
 ) -> tuple[str, str, dict[str, str]] | None:
     """Return (field key, error key, placeholders) if saving own_groups must be refused.
 
@@ -85,7 +87,7 @@ def light_group_save_problem(
     with unknown members are the user's choice and are saved. Stored entries are never
     judged again. Nothing is changed here.
     """
-    stored: Mapping = {}
+    stored: Mapping[str, Any] = {}
     for entry in hass.config_entries.async_entries(DOMAIN):
         stored = light_group_configs_of_entry(entry).get(own_key, stored)
     known = set(_listed({own_key: stored}))
@@ -131,7 +133,9 @@ def _declared_members(hass: HomeAssistant, entity_id: str) -> list[str]:
         return []
 
 
-def _attributes_lookup(hass: HomeAssistant):
+def _attributes_lookup(
+    hass: HomeAssistant,
+) -> Callable[[str], Mapping[str, Any] | None]:
     """Return state attributes, completed with the declared members of a group.
 
     One lookup for shared lamps and the excluded lamp check, so they never judge the same
@@ -139,7 +143,7 @@ def _attributes_lookup(hass: HomeAssistant):
     """
     is_group = _group_lookup(hass)
 
-    def attributes_of(entity_id: str):
+    def attributes_of(entity_id: str) -> Mapping[str, Any] | None:
         state = hass.states.get(entity_id)
         if state is not None and ATTR_ENTITY_ID in state.attributes:
             return state.attributes
@@ -150,7 +154,7 @@ def _attributes_lookup(hass: HomeAssistant):
     return attributes_of
 
 
-def _group_lookup(hass: HomeAssistant):
+def _group_lookup(hass: HomeAssistant) -> Callable[[str], bool]:
     """Return a check for light entities that are groups, readable member list or not.
 
     Covers Home Assistant light groups (UI helper and YAML, also without unique_id), the
@@ -179,7 +183,7 @@ def _group_lookup(hass: HomeAssistant):
     return is_group
 
 
-def _listed(areas: Mapping[str, Mapping]) -> list[str]:
+def _listed(areas: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """Every entity configured in any light group of the given Areas."""
     return [
         str(item)
@@ -189,7 +193,9 @@ def _listed(areas: Mapping[str, Mapping]) -> list[str]:
     ]
 
 
-def excluded_group_hits(hass: HomeAssistant, config: Mapping) -> set[tuple[str, str]]:
+def excluded_group_hits(
+    hass: HomeAssistant, config: Mapping[str, Any]
+) -> set[tuple[str, str]]:
     """Return (group member, excluded lamp) pairs of one Area configuration."""
     groups = _light_groups_of(config)
     members = [
@@ -202,7 +208,9 @@ def excluded_group_hits(hass: HomeAssistant, config: Mapping) -> set[tuple[str, 
 
 
 def new_excluded_hit(
-    hass: HomeAssistant, config: Mapping, before: Mapping | None
+    hass: HomeAssistant,
+    config: Mapping[str, Any],
+    before: Mapping[str, Any] | None,
 ) -> tuple[str, list[str]] | None:
     """Return (member, excluded lamps) that a save newly introduces, if any.
 

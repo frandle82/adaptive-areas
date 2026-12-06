@@ -1,6 +1,8 @@
 """Platform file for Adaptive Area's switch entities."""
 
+from collections.abc import Collection
 import logging
+from typing import Any
 
 from homeassistant.components.group.switch import SwitchGroup
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
@@ -11,7 +13,7 @@ from homeassistant.const import (
     SERVICE_TURN_ON,
     STATE_ON,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
@@ -171,14 +173,14 @@ class LightControlSwitch(SwitchBase):
         if getattr(self.area, "light_control_switch", None) is self:
             self.area.light_control_switch = None
 
-    async def async_turn_on(self, **kwargs) -> None:
+    async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable light control; the Area's groups evaluate the current state."""
         was_on = self.is_on
         await super().async_turn_on(**kwargs)
         if not was_on:
             async_dispatcher_send(self.hass, SIGNAL_LIGHT_CONTROL_CHANGED, self.area.id)
 
-    async def async_turn_off(self, **kwargs) -> None:
+    async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable light control."""
         was_on = self.is_on
         await super().async_turn_off(**kwargs)
@@ -239,7 +241,12 @@ class AdaptiveSwitchGroup(AdaptiveEntity, SwitchGroup):
 
     feature_info = AdaptiveAreasFeatureInfoSwitchGroups()
 
-    def __init__(self, area, entities, translation_key: str | None = None):
+    def __init__(
+        self,
+        area: AdaptiveArea,
+        entities: list[str],
+        translation_key: str | None = None,
+    ) -> None:
         """Init base switch group."""
         self._group_entities = entities
         AdaptiveEntity.__init__(
@@ -261,7 +268,13 @@ class AdaptiveSwitchGroup(AdaptiveEntity, SwitchGroup):
 class AreaSwitchGroup(AdaptiveSwitchGroup):
     """Adaptive Area switch group with optional area-state automation."""
 
-    def __init__(self, area, entities, category=None, child_groups=None):
+    def __init__(
+        self,
+        area: AdaptiveArea,
+        entities: list[str],
+        category: str | None = None,
+        child_groups: list[AreaSwitchGroup] | None = None,
+    ) -> None:
         """Initialize switch group."""
         translation_key = (
             "switch_group" if category == SwitchGroupCategory.ALL else category
@@ -305,7 +318,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             self._attr_extra_state_attributes["child_ids"] = []
 
     @property
-    def icon(self):
+    def icon(self) -> str:
         """Return icon."""
         return self._icon
 
@@ -327,7 +340,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             ]
             self.schedule_update_ha_state()
 
-    async def _setup_listeners(self, _=None) -> None:
+    async def _setup_listeners(self, _: Any = None) -> None:
         """Set up listeners for area and entity state changes."""
         # Released on removal: a reload must not leave the former group reacting.
         self.async_on_remove(
@@ -344,7 +357,9 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         )
 
     @callback
-    def area_state_changed(self, area_id, states_tuple):
+    def area_state_changed(
+        self, area_id: str, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> bool:
         """Handle area state changes."""
         if area_id != self.area.id:
             return False
@@ -363,7 +378,9 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
 
         return self._state_change_secondary(states_tuple)
 
-    def _state_change_primary(self, states_tuple):
+    def _state_change_primary(
+        self, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> bool:
         """Primary switch group follows clear-state reset."""
         new_states, _ = states_tuple
         if AreaStates.CLEAR in new_states:
@@ -371,7 +388,9 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             return self._apply_action(False)
         return False
 
-    def _state_change_secondary(self, states_tuple):
+    def _state_change_secondary(
+        self, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> bool:
         """Handle switch automation for category groups."""
         new_states, _ = states_tuple
         if AreaStates.CLEAR in new_states:
@@ -422,7 +441,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         )
         return self._apply_action(False)
 
-    def _apply_action(self, state_active: bool):
+    def _apply_action(self, state_active: bool) -> bool:
         """Apply configured action or inverse action."""
         should_turn_on = (
             self.action == SWITCH_GROUP_ACTION_TURN_ON and state_active
@@ -455,7 +474,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
 
         return list(dict.fromkeys(normalized))
 
-    def _turn_on(self):
+    def _turn_on(self) -> bool:
         """Turn switch group on if controllable."""
         if not self.controlling or self.is_on:
             return False
@@ -464,7 +483,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         self.hass.async_create_task(self._async_apply_service(SERVICE_TURN_ON))
         return True
 
-    def _turn_off(self):
+    def _turn_off(self) -> bool:
         """Turn switch group off if controllable."""
         if not self.controlling or not self.is_on:
             return False
@@ -502,7 +521,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             target_count=len(self._group_entities),
         )
 
-    def is_control_enabled(self):
+    def is_control_enabled(self) -> bool:
         """Check if switch group automation is enabled."""
         entity_id = resolve_generated_entity_id(
             self.hass,
@@ -514,14 +533,14 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         switch_entity = self.hass.states.get(entity_id)
         return bool(switch_entity and switch_entity.state.lower() == STATE_ON)
 
-    def reset_control(self):
+    def reset_control(self) -> None:
         """Reset control status."""
         self.controlling = True
         self._attr_extra_state_attributes["controlling"] = self.controlling
         self.schedule_update_ha_state()
 
     @callback
-    def group_state_changed(self, _):
+    def group_state_changed(self, _: Event[Any]) -> None:
         """Handle manual intervention."""
         if not self.area.is_occupied():
             self.reset_control()
