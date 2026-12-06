@@ -269,7 +269,8 @@ def _as_list(value) -> list:
 class ConfigBase:
     """Base class for config flow."""
 
-    config_entry = None
+    # The Options flow gets its entry from Home Assistant's `OptionsFlow.config_entry`.
+    config_entry: Any = None
 
     # Selector builder
     def _build_selector_boolean(self):
@@ -388,7 +389,7 @@ class NullableEntitySelector(EntitySelector):
         if data in (None, ""):
             return data
 
-        return super().__call__(data)  # type: ignore
+        return super().__call__(data)
 
 
 class ConfigFlow(config_entries.ConfigFlow, ConfigBase, domain=DOMAIN):

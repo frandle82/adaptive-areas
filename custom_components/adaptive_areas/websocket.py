@@ -191,7 +191,8 @@ async def websocket_get_area_configuration(hass, connection, msg):
             "feature_options": feature_form_options(),
             # Feature bits of Home Assistant, so the panel never hard-codes them.
             "climate_feature_flags": {
-                feature.name.lower(): int(feature) for feature in ClimateEntityFeature
+                str(feature.name).lower(): int(feature)
+                for feature in ClimateEntityFeature
             },
             # Catalog and rules for an Area that does not exist yet.
             "aggregate_selection": aggregate_selection_dto({}),

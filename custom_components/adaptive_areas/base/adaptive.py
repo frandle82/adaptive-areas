@@ -1,7 +1,7 @@
 """Classes for Adaptive Areas and Meta Areas."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 import logging
 from time import monotonic
@@ -105,11 +105,21 @@ class BasicArea:
     is_meta: bool = False
 
 
+def _registry_changes(event_data: Mapping[str, object]) -> Mapping[str, Any]:
+    """Return the changed fields of a registry update event, or an empty mapping."""
+    changes = event_data.get("changes", {})
+    return changes if isinstance(changes, Mapping) else {}
+
+
 class AdaptiveArea:
     """Adaptive Area class.
 
     Tracks entities and updates area states and secondary states.
     """
+
+    # Set only while the Climate control switch of this Area is added (and deleted when it
+    # is removed), so it is declared here without a value: `getattr(..., None)` reads it.
+    climate_control_switch: Any
 
     def __init__(
         self,
@@ -601,7 +611,7 @@ class AdaptiveArea:
 
                 return (
                     action == "update"
-                    and "entity_id" in event_data.get("changes", {})
+                    and "entity_id" in _registry_changes(event_data)
                     and entity_belongs_to_area(entity_entry, self)
                 )
 
@@ -616,7 +626,7 @@ class AdaptiveArea:
             if action == "create":
                 return _belongs_to_area()
 
-            changes = event_data.get("changes", {})
+            changes = _registry_changes(event_data)
             if not {
                 "area_id",
                 "device_id",
@@ -679,16 +689,13 @@ class AdaptiveArea:
 
             action = event_data["action"]
 
-            if (
-                action == "update"
-                and "changes" in event_data
-                and "area_id" in event_data["changes"]
-            ):
+            changes = _registry_changes(event_data)
+            if action == "update" and "area_id" in changes:
                 # Removed from our area
-                if event_data["changes"]["area_id"] == self.id:
+                if changes["area_id"] == self.id:
                     return True
 
-            if action == "update" and "area_id" not in event_data.get("changes", {}):
+            if action == "update" and "area_id" not in changes:
                 return False
 
             # Was from our area?

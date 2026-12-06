@@ -510,8 +510,10 @@ def get_brightness_configuration_problems(
     light = _feature_config(config, CONF_FEATURE_LIGHT)
     if not light:
         retained = config.get(CONF_RETAINED_FEATURES) or {}
-        light = retained.get(CONF_FEATURE_LIGHT) if isinstance(retained, dict) else None
-        light = light if isinstance(light, dict) else {}
+        retained_light = (
+            retained.get(CONF_FEATURE_LIGHT) if isinstance(retained, dict) else None
+        )
+        light = retained_light if isinstance(retained_light, dict) else {}
 
     reasons: list[str] = []
     if "turn_on_below" not in light and "turn_off_above" not in light:

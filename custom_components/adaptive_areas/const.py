@@ -2,6 +2,7 @@
 
 from enum import IntEnum, StrEnum, auto
 from itertools import chain
+from typing import Any
 
 import voluptuous as vol
 
@@ -741,10 +742,12 @@ INVALID_STATES = [STATE_UNAVAILABLE, STATE_UNKNOWN]
 CONF_ID = "id"
 CONF_NAME, DEFAULT_NAME = "name", ""  # cv.string
 CONF_TYPE, DEFAULT_TYPE = "type", AREA_TYPE_INTERIOR  # cv.string
-CONF_ENABLED_FEATURES, DEFAULT_ENABLED_FEATURES = "features", {}  # cv.ensure_list
+CONF_ENABLED_FEATURES = "features"
+DEFAULT_ENABLED_FEATURES: dict[str, Any] = {}  # cv.ensure_list
 # Configuration of disabled features, kept (inactive) until the feature is enabled again.
 CONF_RETAINED_FEATURES = "retained_features"
-CONF_SECONDARY_STATES, DEFAULT_AREA_STATES = "secondary_states", {}  # cv.ensure_list
+CONF_SECONDARY_STATES = "secondary_states"
+DEFAULT_AREA_STATES: dict[str, Any] = {}  # cv.ensure_list
 CONF_INCLUDE_ENTITIES = "include_entities"  # cv.entity_ids
 CONF_EXCLUDE_ENTITIES = "exclude_entities"  # cv.entity_ids
 CONF_AREA_TEMPERATURE_SENSOR = "area_temperature_sensor"
@@ -829,10 +832,8 @@ CONF_CLEAR_TIMEOUT, DEFAULT_CLEAR_TIMEOUT, DEFAULT_CLEAR_TIMEOUT_META = (
     1,
     0,
 )  # cv.positive_int
-CONF_NOTIFICATION_DEVICES, DEFAULT_NOTIFICATION_DEVICES = (
-    "notification_devices",
-    [],
-)  # cv.entity_ids
+CONF_NOTIFICATION_DEVICES = "notification_devices"
+DEFAULT_NOTIFICATION_DEVICES: list[str] = []  # cv.entity_ids
 CONF_NOTIFY_STATES, DEFAULT_NOTIFY_STATES = (
     "notification_states",
     [
@@ -851,10 +852,8 @@ CONF_SLEEP_ENTITY = "sleep_entity"
 CONF_EXTENDED_TIME, DEFAULT_EXTENDED_TIME = "extended_time", 5  # cv.positive_int
 CONF_EXTENDED_TIMEOUT, DEFAULT_EXTENDED_TIMEOUT = "extended_timeout", 10  # int
 
-CONF_BLE_TRACKER_ENTITIES, DEFAULT_BLE_TRACKER_ENTITIES = (
-    "ble_tracker_entities",
-    [],
-)  # cv.entity_ids
+CONF_BLE_TRACKER_ENTITIES = "ble_tracker_entities"
+DEFAULT_BLE_TRACKER_ENTITIES: list[str] = []  # cv.entity_ids
 
 CONF_WASP_IN_A_BOX_DELAY, DEFAULT_WASP_IN_A_BOX_DELAY = (
     "delay",
@@ -1630,7 +1629,7 @@ NON_CONFIGURABLE_FEATURES_META = [
     CONF_FEATURE_FAN_GROUPS,
 ]
 
-NON_CONFIGURABLE_FEATURES = {
+NON_CONFIGURABLE_FEATURES: dict[str, dict[str, Any]] = {
     feature: {} for feature in ALL_FEATURES if feature not in CONFIGURABLE_FEATURES
 }
 

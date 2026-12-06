@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
+from typing import Any
 
 from custom_components.adaptive_areas.const import (
     CONF_ACCENT_LIGHTS,
@@ -68,7 +69,7 @@ def expand_members(
 
 def resolve_group_tree(
     entity_ids: Iterable[str],
-    attributes_of: Callable[[str], Mapping[str, object] | None],
+    attributes_of: Callable[[str], Mapping[str, Any] | None],
     is_registry_known: Callable[[str], bool],
 ) -> tuple[dict[str, list[str]], list[str], list[str]]:
     """Walk light groups breadth-first from the given ids, nested groups included.

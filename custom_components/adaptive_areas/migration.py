@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -249,7 +250,7 @@ def prepare_global_options(plan: MigrationPlan) -> dict[str, Any]:
 
 
 def verify_prepared_configuration(
-    plan: MigrationPlan, prepared: dict[str, Any]
+    plan: MigrationPlan, prepared: Mapping[str, Any]
 ) -> bool:
     """Ensure the prepared configuration is exactly the planned one.
 
@@ -638,15 +639,15 @@ def verify_global_entry(
             errors.append(f"entity identity mismatch: {saved['entity_id']}")
     device_registry = async_get_device_registry(hass)
     for saved in snapshot.devices:
-        current = device_registry.async_get(saved["id"])
-        if current is None:
+        current_device = device_registry.async_get(saved["id"])
+        if current_device is None:
             errors.append(f"missing device: {saved['id']}")
         elif (
-            entry.entry_id != current.config_entry_id
-            or current.area_id != saved["area_id"]
+            entry.entry_id != current_device.config_entry_id
+            or current_device.area_id != saved["area_id"]
         ):
             errors.append(f"device ownership mismatch: {saved['id']}")
-        elif set(current.identifiers) != set(saved["identifiers"]):
+        elif set(current_device.identifiers) != set(saved["identifiers"]):
             errors.append(f"device identifiers mismatch: {saved['id']}")
     generated = [
         entity

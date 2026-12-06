@@ -145,28 +145,20 @@ namespace_packages = true
 explicit_package_bases = true
 follow_imports = "silent"
 ignore_missing_imports = true
+check_untyped_defs = true
 warn_incomplete_stub = true
 warn_redundant_casts = true
+warn_unused_ignores = true
 warn_unused_configs = true
-# Modules that are not enforced yet: see docs/TESTING.md ("Type checks").
+
+# The only exception, and it concerns a library, not our code: Home Assistant 2026.10 replaces
+# `voluptuous` by `probatio` at runtime (`install_as_voluptuous()`), and its typed API (for
+# example `websocket_command`) expects probatio markers. mypy would otherwise read the installed
+# voluptuous stubs and report every `vol.Required(...)` as a different type. `follow_imports =
+# "skip"` makes `vol.*` untyped (Any); errors in our own modules stay visible.
 [[tool.mypy.overrides]]
-module = ["custom_components.adaptive_areas.*"]
-ignore_errors = true
-# Enforced: a new error in one of these modules fails `mypy`.
-[[tool.mypy.overrides]]
-module = [
-    "custom_components.adaptive_areas",
-    "custom_components.adaptive_areas.runtime_data",
-    "custom_components.adaptive_areas.light",
-    "custom_components.adaptive_areas.switch",
-    "custom_components.adaptive_areas.fan",
-    "custom_components.adaptive_areas.cover",
-    "custom_components.adaptive_areas.media_player",
-    "custom_components.adaptive_areas.sensor",
-    "custom_components.adaptive_areas.binary_sensor",
-    "custom_components.adaptive_areas.number",
-]
-ignore_errors = false
+module = ["voluptuous", "voluptuous.*"]
+follow_imports = "skip"
 
 [tool.bandit]
 tests = ["B108", "B306", "B307", "B313", "B314", "B315", "B316", "B317", "B318", "B319", "B320", "B602", "B604"]

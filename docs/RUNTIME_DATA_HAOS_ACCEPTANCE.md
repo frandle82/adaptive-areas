@@ -5,7 +5,8 @@ Status: prepared, **not executed**. No check below counts as passed. Fill the *A
 
 Scope: the move of the per-entry state to `ConfigEntry.runtime_data`, the setup rollback, the release
 of an entry whose unload failed, and the behaviour that must stay unchanged (shared lamps, overrides,
-panel, stores). Further checks: [RC19_PRACTICAL_TEST_PLAN.md](RC19_PRACTICAL_TEST_PLAN.md),
+panel, stores). The later type-only changes (strict typing; no intended behaviour change) touch the panel DTOs, the WebSocket
+API, presence, switch and climate code; scenarios 13, 18, 20 and 23 cover them. Further checks: [RC19_PRACTICAL_TEST_PLAN.md](RC19_PRACTICAL_TEST_PLAN.md),
 [PR18_PRACTICAL_TEST_PLAN.md](PR18_PRACTICAL_TEST_PLAN.md) and
 [AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md](AREA_ASSIGNMENT_PRACTICAL_TEST_PLAN.md).
 

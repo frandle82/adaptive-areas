@@ -1,7 +1,8 @@
 """Main presence tracking entity for Adaptive Areas."""
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
+from typing import Any
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 import asyncio
@@ -142,7 +143,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         self._last_reason: str | None = None
         self._last_transition: datetime | None = None
         self._pending_reason: str | None = None
-        self._remove_update_callback: Callable[[], None] | None = None
+        self._remove_update_callback: Callable[[], object] | None = None
         self._pending_activity_reason: str | None = None
 
         self._load_presence_sensors()
@@ -433,10 +434,12 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
             self._sensor_state_change(event)
 
     @callback
-    def _sensor_state_change(
-        self, event: Event[EventStateChangedData | EventStateReportedData]
-    ) -> None:
-        """Actions when the sensor state has changed."""
+    def _sensor_state_change(self, event: Event[Any]) -> None:
+        """Actions when a sensor state changed or was reported unchanged.
+
+        The data is an `EventStateChangedData` or an `EventStateReportedData` (no
+        `old_state` key), which are different TypedDicts, hence `Event[Any]`.
+        """
         if event.data["new_state"] is None:
             return
 
@@ -531,7 +534,9 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         """Update the area's state and report changes."""
 
         previous_states = set(self.area.states)
-        states_tuple = self._update_area_states()
+        states_tuple: tuple[Collection[str], Collection[str]] = (
+            self._update_area_states()
+        )
         new_states, lost_states = states_tuple
         explanation_states = states_tuple
 
@@ -694,7 +699,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         self, new_states: set[str], lost_states: set[str]
     ) -> None:
         """Record privacy-safe state transitions without changing state logic."""
-        transitions = {
+        transitions: dict[str, tuple[str | None, str]] = {
             AreaStates.OCCUPIED: (AreaStates.CLEAR, "presence_detected"),
             AreaStates.CLEAR: (AreaStates.OCCUPIED, "presence_cleared"),
             AreaStates.EXTENDED: (AreaStates.OCCUPIED, "extended_state_entered"),
@@ -739,7 +744,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
 
     def _get_area_states(self) -> list[str]:
         """Return states for the area."""
-        states = []
+        states: list[str] = []
 
         # Get Main occupancy state
         current_state = self._get_occupancy_state()
@@ -1160,6 +1165,8 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
         """Return runtime child objects for listener filtering."""
         from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 
+        if not isinstance(self.area, AdaptiveMetaArea):
+            return []
         child_slugs = set(self.area.get_child_areas())
         return [
             area for area in iter_runtime_areas(self.hass) if area.slug in child_slugs
@@ -1169,7 +1176,7 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
 
     async def _load_attributes(self) -> None:
         # Add common attributes
-        defaults = {
+        defaults: dict[str, Any] = {
             ATTR_STATES: [],
             ATTR_ACTIVE_SENSORS: [],
             ATTR_LAST_ACTIVE_SENSORS: [],

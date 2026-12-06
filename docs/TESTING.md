@@ -108,15 +108,13 @@ The rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI 
 
 ## Type checks
 
-`tox -e typing` runs mypy (2.4.1, Python 3.14, Home Assistant types of the stable release) on
-`custom_components/adaptive_areas`. `[tool.mypy]` in `pyproject.toml` ignores errors for every module of
-the integration and re-enables them for a list of modules: the package `__init__` (entry points and
-setup rollback), `runtime_data`, and the eight platforms (`light`, `switch`, `fan`, `cover`,
-`media_player`, `sensor`, `binary_sensor`, `number`). A new error there fails the job `Type checks (mypy)`
-of CI, which runs when a file inside `custom_components/`, `pyproject.toml`, `tox.ini` or
-`requirements-test.txt` changed (`scripts/ci_changes.py`, flag `typing`). Other modules are not enforced yet;
-to enforce one, fix its errors and add it to the list. Measure the remaining errors with
-`mypy --config-file <file without the ignore override>`; the numbers are in
+`tox -e typing` runs mypy (2.4.1, Python 3.14, Home Assistant types of the stable release) on all of
+`custom_components/adaptive_areas`. `[tool.mypy]` in `pyproject.toml` has `check_untyped_defs`,
+`warn_unused_ignores` and no `ignore_errors`; the only exception is `follow_imports = "skip"` for
+`voluptuous` (Home Assistant installs `probatio` under that name, whose markers its typed API expects).
+A new error anywhere in the integration fails the job `Type checks (mypy)` of CI, which runs when a
+file inside `custom_components/`, `pyproject.toml`, `tox.ini` or `requirements-test.txt` changed
+(`scripts/ci_changes.py`, flag `typing`). `mypy --strict` is not enforced yet; its numbers are in
 [quality-scale/ASSESSMENT.md](quality-scale/ASSESSMENT.md).
 
 ## Meta Area reloads in tests (2026-11-30)

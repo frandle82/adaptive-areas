@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
+from typing import Any
 
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.const import (
@@ -21,7 +22,13 @@ from homeassistant.const import (
     STATE_OFF,
     STATE_ON,
 )
-from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.core import (
+    Context,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.target import (
     TargetSelection,
@@ -36,7 +43,9 @@ from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
 _ACCEPTED_LIMIT = 256
 
 
-def ends_automatic_control(event: Event, is_own: Callable[[Event], bool]) -> bool:
+def ends_automatic_control(
+    event: Event[Any], is_own: Callable[[Event[Any]], bool]
+) -> bool:
     """Whether a state change means the lamp is off or was switched on by somebody."""
     old, new = event.data.get("old_state"), event.data.get("new_state")
     if old is None or new is None or old.state == new.state:
@@ -50,7 +59,7 @@ def ends_automatic_control(event: Event, is_own: Callable[[Event], bool]) -> boo
 
 
 def foreign_light_call(
-    hass: HomeAssistant, event: Event, is_own: Callable[[Context], bool]
+    hass: HomeAssistant, event: Event[Any], is_own: Callable[[Context], bool]
 ) -> frozenset[str] | None:
     """Return the lamps somebody else calls a light service for; None means all."""
     if event.data.get("domain") != LIGHT_DOMAIN or is_own(event.context):
@@ -101,7 +110,7 @@ class OwnReports:
         self._accepted.clear()
         self._watch()
 
-    def is_own(self, event: Event) -> bool:
+    def is_own(self, event: Event[Any]) -> bool:
         """Whether a state change of a lamp is the result of an own call."""
         context = event.context
         report = (event.data["entity_id"], context.id)
@@ -145,7 +154,7 @@ class OwnReports:
             )
 
     @callback
-    def _reported(self, event: Event) -> None:
+    def _reported(self, event: Event[EventStateChangedData]) -> None:
         # Every change settles the expectation, also if no light group is interested.
         self.is_own(event)
 
@@ -188,6 +197,6 @@ class AutomaticLamps:
             )
 
     @callback
-    def _changed(self, event: Event) -> None:
+    def _changed(self, event: Event[EventStateChangedData]) -> None:
         if ends_automatic_control(event, self._is_own):
             self.discard({event.data["entity_id"]})

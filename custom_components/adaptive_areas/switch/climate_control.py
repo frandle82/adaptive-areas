@@ -87,7 +87,7 @@ class ClimateControlSwitch(SwitchBase):
     _attr_entity_category = EntityCategory.CONFIG
 
     preset_map: dict[str, str]
-    climate_entity_id: str | None
+    climate_entity_id: str
     # Stored ``profile_<state>`` entries; empty for a pure preset configuration.
     profile_config: Mapping[str, Mapping[str, Any]] = MappingProxyType({})
     # Identity of the last action handled in this runtime. Never persisted.
@@ -106,12 +106,11 @@ class ClimateControlSwitch(SwitchBase):
         SwitchBase.__init__(self, area)
         feature_config = self.area.feature_config(AdaptiveAreasFeatures.CLIMATE_CONTROL)
 
-        self.climate_entity_id = feature_config.get(
-            CONF_CLIMATE_CONTROL_ENTITY_ID, None
-        )
+        climate_entity_id = feature_config.get(CONF_CLIMATE_CONTROL_ENTITY_ID, None)
 
-        if not self.climate_entity_id:
+        if not climate_entity_id:
             raise ValueError("Climate entity not set")
+        self.climate_entity_id = climate_entity_id
 
         self.preset_map = {
             AreaStates.CLEAR: feature_config.get(
@@ -258,7 +257,7 @@ class ClimateControlSwitch(SwitchBase):
     @property
     def occupancy_pending(self) -> bool:
         """Return whether the occupied profile is still waiting for its threshold."""
-        return (
+        return bool(
             self.is_on
             and self.area.has_state(AreaStates.OCCUPIED)
             and not self._occupancy_threshold_met()
@@ -324,7 +323,7 @@ class ClimateControlSwitch(SwitchBase):
                 return
             wanted = wanted_settings(profile, self.hass.config.units.temperature_unit)
             state = self.hass.states.get(self.climate_entity_id)
-            if not is_available(state):
+            if state is None or not is_available(state):
                 # Nothing was sent, so a later area state may try this profile again.
                 self._forget(identity, sequence)
                 self._set_result(state_name, "skipped", "entity_unavailable")
@@ -369,8 +368,10 @@ class ClimateControlSwitch(SwitchBase):
             if changes_mode and key in _TEMPERATURE_SETTINGS:
                 # The new mode may offer other temperature features and limits.
                 current = self.hass.states.get(self.climate_entity_id)
-                if not is_available(current) or unsupported_settings(
-                    {key: value}, current
+                if (
+                    current is None
+                    or not is_available(current)
+                    or unsupported_settings({key: value}, current)
                 ):
                     self._report_failure(
                         state_name, profile, key, "unsupported_setting", done
@@ -464,16 +465,21 @@ class ClimateControlSwitch(SwitchBase):
             # Logging only: one entry per new failure cause, reset by a success.
             self._logged_failure = failure
             if profile.control_type == PROFILE_PRESET:
-                key, values = "climate_preset_failed", {"preset": profile.preset}
+                async_log_functional(
+                    self.hass,
+                    "climate_preset_failed",
+                    name=self.area.name,
+                    entity_id=self.entity_id,
+                    preset=profile.preset,
+                )
             else:
-                key, values = "climate_profile_failed", {"setting": setting}
-            async_log_functional(
-                self.hass,
-                key,
-                name=self.area.name,
-                entity_id=self.entity_id,
-                **values,
-            )
+                async_log_functional(
+                    self.hass,
+                    "climate_profile_failed",
+                    name=self.area.name,
+                    entity_id=self.entity_id,
+                    setting=setting,
+                )
         reason_codes = ["action_failed" if reason == "service_failed" else reason]
         if done:
             reason_codes.append("action_partial")

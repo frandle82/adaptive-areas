@@ -29,7 +29,7 @@ from homeassistant.helpers.device_registry import (
     async_entries_for_area,
     async_get as async_get_device_registry,
 )
-from homeassistant.helpers.device_registry import DeviceEntry
+from homeassistant.helpers.device_registry import ChildDeviceEntry, DeviceEntry
 from homeassistant.helpers.entity_registry import (
     RegistryEntry,
     async_get as async_get_entity_registry,
@@ -112,7 +112,7 @@ def device_area_id(hass: HomeAssistant, device_id: str | None) -> str | None:
         return None
     device_registry = async_get_device_registry(hass)
     visited: set[str] = set()
-    device: DeviceEntry | None = device_registry.async_get(device_id)
+    device: DeviceEntry | ChildDeviceEntry | None = device_registry.async_get(device_id)
     while device is not None and device.id not in visited:
         visited.add(device.id)
         if device.area_id is not None:
@@ -427,7 +427,7 @@ def _state_available(state: State | None) -> bool:
 
 def _numeric_state_value(state: State | None) -> float | None:
     """Return a finite numeric source value without unit conversion or policy."""
-    if not _state_available(state):
+    if state is None or not _state_available(state):
         return None
     try:
         value = float(state.state)

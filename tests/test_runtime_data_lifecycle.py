@@ -16,7 +16,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState, OperationNotAllowed
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -93,11 +93,13 @@ def _record_unloads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def _record_signals(hass: HomeAssistant) -> list[list[str]]:
     """Record the Area ids that iterators list at the moment of each change signal."""
     seen: list[list[str]] = []
-    async_dispatcher_connect(
-        hass,
-        SIGNAL_AREAS_CHANGED,
-        lambda: seen.append([a.id for a in iter_runtime_areas(hass)]),
-    )
+
+    @callback
+    def _record() -> None:
+        seen.append([a.id for a in iter_runtime_areas(hass)])
+
+    # A plain function would run in the executor and arrive after the assertion.
+    async_dispatcher_connect(hass, SIGNAL_AREAS_CHANGED, _record)
     return seen
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import voluptuous as vol
@@ -143,7 +143,7 @@ def _available_features(config: Mapping[str, Any]) -> list[str]:
 
 # Choices of the panel's feature sections. Same sources as the Options Flow steps
 # `feature_conf_<feature>`, so both offer the same values.
-_FEATURE_FORM_CHOICES: dict[str, dict[str, list[str]]] = {
+_FEATURE_FORM_CHOICES: dict[str, dict[str, Sequence[str]]] = {
     # The aggregate types are chosen in their own panel section (aggregate_selection).
     CONF_FEATURE_AGGREGATION: {},
     CONF_FEATURE_ROOM_USAGE: {},
@@ -353,7 +353,7 @@ def area_configurations(entry: ConfigEntry) -> list[dict[str, Any]]:
 
 def available_areas(hass: HomeAssistant) -> list[dict[str, str]]:
     """List unused Home Assistant Areas available for regular Adaptive Areas."""
-    configured = set()
+    configured: set[str] = set()
     for entry in hass.config_entries.async_entries(DOMAIN):
         areas = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS))
         if isinstance(areas, dict):
@@ -425,8 +425,8 @@ async def async_create_area(
     # A new Area follows the same light rules as a saved one: no excluded lamp through a
     # group and no light entity that does not exist.
     if CONF_FEATURE_LIGHT_GROUPS in (updates.get(CONF_ENABLED_FEATURES) or {}):
-        if errors := _excluded_group_member_error(hass, defaults):
-            return None, errors
+        if group_errors := _excluded_group_member_error(hass, defaults):
+            return None, group_errors
         problem = light_group_save_problem(
             hass,
             f"{entry.entry_id}/{area_id}",
@@ -566,10 +566,10 @@ async def async_update_area(
             return {"base": "Exactly one GlobalEntry is required"}
         entry = entries[0]
         areas = dict(entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {})))
-        current = areas.get(area_id)
-        if not isinstance(current, Mapping):
+        stored_area = areas.get(area_id)
+        if not isinstance(stored_area, Mapping):
             return {"area_id": "Adaptive Area not found"}
-        current = dict(current)
+        current = dict(stored_area)
     if updates.get(CONF_TYPE, current[CONF_TYPE]) != current[CONF_TYPE] and (
         updates.get(CONF_TYPE, current[CONF_TYPE]) == AREA_TYPE_META
         or current[CONF_TYPE] == AREA_TYPE_META
@@ -630,8 +630,8 @@ async def async_update_area(
     # untouched.
     submitted = updates.get(CONF_ENABLED_FEATURES) or {}
     if CONF_FEATURE_LIGHT_GROUPS in submitted or CONF_EXCLUDE_ENTITIES in updates:
-        if errors := _excluded_group_member_error(hass, validated, stored):
-            return errors
+        if group_errors := _excluded_group_member_error(hass, validated, stored):
+            return group_errors
     if CONF_FEATURE_LIGHT_GROUPS in submitted:
         own_groups = (
             validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
