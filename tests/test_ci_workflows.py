@@ -114,6 +114,8 @@ def test_beta_is_separate_and_never_hides_failures() -> None:
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert "continue-on-error" not in text
     assert "NOT TESTED" in text and "TEST FAILURE" in text and "PASSED" in text
+    # The annotation goes to the log (stdout), not into the summary file.
+    assert 'echo "::error title=Beta NOT TESTED' in text and "NOT TESTED::" in text
     assert "beta" not in (ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     ).lower().replace("beta.yml", "")

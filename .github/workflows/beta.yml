@@ -53,15 +53,15 @@ jobs:
           INSTALL: ${{ steps.install.outcome }}
           TESTS: ${{ steps.tests.outcome }}
         run: |
-          {
-            echo "### Beta compatibility: Home Assistant $HA_BETA_VERSION"
-            if [ "$INSTALL" != "success" ]; then
-              echo "**NOT TESTED.** The dependencies could not be installed, so no test ran. This is an infrastructure incompatibility between the beta and the test harness, not a test result. Beta compatibility is not claimed."
-              echo "::error title=Beta not tested::Installation failed (dependency conflict); 0 tests ran."
-            elif [ "$TESTS" = "success" ]; then
-              echo "**PASSED.** The suite ran against the beta and all tests passed. This is one run on one date, not a compatibility promise."
-            else
-              echo "**TEST FAILURE.** The environment installed and the tests ran; at least one test failed."
-              echo "::error title=Beta test failure::The suite ran and failed."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$INSTALL" != "success" ]; then
+            echo "::error title=Beta NOT TESTED::Installation failed (dependency conflict); 0 tests ran. Beta compatibility is not claimed."
+            echo "### Beta compatibility: Home Assistant $HA_BETA_VERSION — NOT TESTED" >> "$GITHUB_STEP_SUMMARY"
+            echo "The dependencies could not be installed, so no test ran. This is an infrastructure incompatibility between the beta and the test harness, not a test result." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$TESTS" = "success" ]; then
+            echo "### Beta compatibility: Home Assistant $HA_BETA_VERSION — PASSED" >> "$GITHUB_STEP_SUMMARY"
+            echo "The suite ran against the beta and all tests passed. This is one run on one date, not a compatibility promise." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=Beta TEST FAILURE::The environment installed and the suite ran; at least one test failed."
+            echo "### Beta compatibility: Home Assistant $HA_BETA_VERSION — TEST FAILURE" >> "$GITHUB_STEP_SUMMARY"
+            echo "The environment installed and the tests ran; at least one test failed." >> "$GITHUB_STEP_SUMMARY"
+          fi
