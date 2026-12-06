@@ -83,13 +83,13 @@ Matrix after the first verification: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 
 
 Follow-up tasks (state after the Bronze documentation PR):
 
-- F4 `common-modules`: `entity.py` re-export added; moving the hierarchy is not planned.
+- F4 `common-modules`: rated PASS in the bronze entity compliance PR (shared module plus standard `entity.py` path; no coordinator pattern exists).
 - F5 `config-flow`: done, all 38 descriptions added (English and German).
 - F6 `docs-removal-instructions`: done.
 - F7 Removal: both area-keyed stores stay after the entry is removed. Investigated in `ENERGY_STORAGE_LIFECYCLE_INVESTIGATION.md` with characterization tests; no fix without a product decision on data retention.
-- F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
-- F9 `docs-actions`: documented; only the manifest `documentation` URL (wiki) is open.
-- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3), the unused `ma_data` loop in `config_flow.py`, and everything after the `return` in `async_step_user`, which never runs because the user step creates the GlobalEntry without a form.
+- F8 `entity-event-setup`: done. The timer cleanup of `ResettableSwitchBase` is registered in `async_added_to_hass`, and the pending timer reference is cleared after cancelling.
+- F9 `docs-actions`: done. The manifest `documentation` URL pointed to the repository wiki, which is empty (GitHub answers with the repository page). It now points to `docs/source/index.md` on `main`; `tests/test_manifest_documentation.py` checks that the target exists.
+- F10 Dead code: removed `AdaptiveArea.has_configured_state` (no caller outside its own test) and the unreachable tail of `ConfigFlow.async_step_user` (about 150 lines after the `return`, including the `ma_data` loop). New F11: `ConfigFlow._async_import_legacy_entry` has no caller left and `_legacy_import_choices` is only called by tests; both were left in place on purpose (out of this PR's scope).
 
 ## Runtime Data PR 1: typed accessors
 
@@ -120,3 +120,13 @@ Step 2 of the plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. Only tests and docume
 - `config-flow` PASS: 38 `data_description` entries added to `strings.json`, `en.json` and `de.json` (text insertion in `strings.json` to keep the diff small); comparison with `HEAD` shows no other change in the three files. `tests/test_translation_descriptions.py` guards completeness and English/German parity.
 - `common-modules` stays PARTIAL: `entity.py` re-export added, definition location unchanged.
 - Counts after: Bronze PASS 11, PARTIAL 3 (`common-modules`, `entity-unique-id`, `has-entity-name`), FAIL 1 (`runtime-data`), N/A 5. No Bronze status is claimed.
+
+## Bronze entity compliance PR
+
+- `entity-unique-id` PASS, `has-entity-name` PASS, `common-modules` PASS (stated reading of the rule). Bronze now has PASS 13, FAIL 1 (`runtime-data`), N/A 5.
+- `tests/test_entity_compliance.py` (parametrised over every entity class found by importing the package): `has_entity_name is True` and not overridden; the constructor reaches `AdaptiveEntity`; `_attr_unique_id` is assigned only in `base/entities.py`. Live: unique and entity IDs are unique across Areas and Meta Areas, every entity has an Area device and `has_entity_name`, and IDs are unchanged after a reload of every entry and after renaming a Home Assistant Area. A second live setup covers cover, media player, sensor and switch entities.
+- Result: no entity metadata needed correcting; the rules already held, and the tests now prove it. No unique ID format changed.
+- `switch/base.py`: `ResettableSwitchBase` registered `async_on_remove(self._clear_timers)` in `__init__`. Moved to `async_added_to_hass`; `_clear_timers` also clears the stored cancel handle. The Switch control logic is unchanged (`tests/test_switch_presence_hold_lifecycle.py`; the constructor test fails on the old code).
+- Manifest `documentation`: see F9.
+- Dead code: see F10 and F11.
+- Graphify: `affected` on `SwitchBase` lists the five switch subclasses (climate, fan, media player, light control, switch group control) and `ResettableSwitchBase`; only `ResettableSwitchBase` changed. `has_configured_state` and `_async_import_legacy_entry` are not resolved as unique nodes by the CLI, so text search was used: no production caller.
