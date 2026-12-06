@@ -31,6 +31,11 @@ def required(result: dict) -> set[str]:
     return {name for name in ci.FLAGS if result[name] not in (False, [])}
 
 
+def suite(*files: str, **kwargs) -> bool:
+    """Return whether the full stable suite is required."""
+    return decide(*files, **kwargs)["suite"] is True
+
+
 # The ten representative changes of the order.
 def test_only_readme_runs_only_the_docs_check() -> None:
     """Only README changed."""
@@ -107,18 +112,58 @@ def test_mixed_pull_request_requires_the_full_suite() -> None:
     assert {"docs", "graphify", "integration"} <= required(result)
 
 
-def test_dependency_files_check_the_environment_without_the_suite() -> None:
-    """Dependency, tox and coverage changes install and collect; they do not run the suite."""
-    for path in ("tox.ini", "requirements-test.txt", "setup.cfg", "pyproject.toml"):
-        result = decide(path)
-        assert result["environment"] is True and result["integration"] is False
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tox.ini",
+        "requirements-test.txt",
+        "requirements.txt",
+        "setup.cfg",
+        "pyproject.toml",
+    ],
+)
+def test_environment_and_coverage_configuration_requires_the_full_suite(
+    path: str,
+) -> None:
+    """A collected test list does not prove a working environment: run the suite."""
+    result = decide(path)
+    assert result["suite"] is True and result["integration"] is False
+    assert result["hassfest"] is False and "suite" in required(result)
 
 
-def test_shared_test_helper_is_flagged_but_does_not_start_the_suite() -> None:
-    """A helper or conftest change is reported so that a manual full run can be chosen."""
-    result = decide("tests/helpers.py", "tests/conftest.py")
-    assert result["shared_test_helper"] is True
-    assert result["integration"] is False
+@pytest.mark.parametrize(
+    "path",
+    ["tests/conftest.py", "tests/helpers.py", "tests/const.py", "tests/mocks.py"],
+)
+def test_central_test_infrastructure_requires_the_full_suite(path: str) -> None:
+    """Conftest and the helpers that many tests import decide what every test means."""
+    result = decide(path)
+    assert result["suite"] is True and result["integration"] is False
+
+
+def test_central_files_follow_real_usage() -> None:
+    """The list is derived from imports, so a rarely used helper is not central."""
+    central = ci.central_test_files(ROOT / "tests")
+    assert {"tests/conftest.py", "tests/helpers.py", "tests/const.py"} <= central
+    assert (
+        "tests/service_faults.py" not in central
+        and "tests/aggregate_rules.py" not in central
+    )
+
+
+def test_rarely_used_helper_runs_only_the_tests_that_import_it() -> None:
+    """A helper with few users is not a reason for the full suite."""
+    result = decide("tests/service_faults.py")
+    assert result["suite"] is False
+    assert result["tests_ha"] and all(
+        path.startswith("tests/test_") for path in result["tests_ha"]
+    )
+
+
+def test_integration_change_requires_the_graphify_snapshot_check() -> None:
+    """Product code changes must come with a fresh snapshot."""
+    assert decide(CC + "light.py")["graphify"] is True
+    assert decide(CC + "translations/en.json")["graphify"] is True
 
 
 def test_release_commit_with_only_the_manifest_version_is_not_retested() -> None:
@@ -291,3 +336,22 @@ def test_cli_prints_github_output_lines(
     assert "docs=true" in out and "integration=false" in out
     ci.main(["--event", "schedule"])
     assert "integration=true" in capsys.readouterr().out
+
+
+def test_merge_queue_is_judged_like_a_pull_request(repo: Path) -> None:
+    """The merge group commit is a merge onto the base: its first parent is the base tip."""
+    git(repo, "checkout", "-q", "-b", "queued")
+    commit(repo, CC + "light.py")
+    merge_commit(repo, "queued")
+    files, _ = ci.changed_files("merge_group")
+    assert ci.classify(files)["suite"] is True
+
+
+@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch", "workflow_call"])
+def test_scheduled_manual_and_release_runs_are_full(
+    event: str, capsys: pytest.CaptureFixture
+) -> None:
+    """Weekly, manual and release runs need no change detection."""
+    ci.main(["--event", event])
+    out = capsys.readouterr().out
+    assert "suite=true" in out and "graphify=true" in out and "hassfest=true" in out

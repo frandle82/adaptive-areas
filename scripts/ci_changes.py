@@ -20,6 +20,7 @@ The script only prints `name=value` lines; it never writes anywhere else.
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -34,21 +35,28 @@ GRAPHIFY_PATHS = (
     "tests/test_graphify_html.py",
     "tests/frontend/graph-html.mjs",
 )
-# Files that define the test environment (dependencies, coverage, tox): they get an install and
-# collection check, not the full suite.
-ENVIRONMENT_FILES = (
+# Files that define how the whole suite is installed, configured and measured. A change can alter
+# what every test means (dependency versions, coverage rules, pytest options), so the full suite
+# is the safety check; collecting the tests would not prove the environment works.
+SUITE_CONFIG_FILES = (
     "tox.ini",
     "setup.cfg",
     "pyproject.toml",
+    "pytest.ini",
     "requirements.txt",
     "requirements-test.txt",
 )
+# Always central test infrastructure, whatever imports it.
+ALWAYS_CENTRAL = ("tests/conftest.py", "tests/__init__.py")
+# A non-test module in tests/ is central when this many test files import it.
+CENTRAL_IMPORTERS = 10
 HACS_FILES = ("hacs.json",)
 HA_MARKERS = ("homeassistant", "pytest_homeassistant", "custom_components", "from tests", "import tests", "from .")
 
 # Every output name, in a fixed order. Booleans are printed as "true" or "false".
 FLAGS = (
-    "integration",  # full stable suite with coverage
+    "suite",  # full stable suite with coverage (integration, central test infrastructure, suite config)
+    "integration",  # a file inside custom_components/ changed
     "frontend",  # browser harness for the panel
     "hacs",
     "hassfest",
@@ -56,10 +64,8 @@ FLAGS = (
     "graphify",  # snapshot consistency and Graphify tests
     "workflows",  # workflow syntax and trigger logic
     "tools",  # developer tools and their tests
-    "environment",  # dependency or tox change: install and collect only
     "tests_standalone",  # changed test files that need no Home Assistant
     "tests_ha",  # changed test files that need the harness (run only those files)
-    "shared_test_helper",  # conftest or helper changed: a full run is recommended
     "release_bump",  # nothing but the manifest version of a release commit
 )
 
@@ -72,73 +78,123 @@ def _needs_home_assistant(text: str) -> bool:
     return any(marker in text for marker in HA_MARKERS)
 
 
+def _imports(text: str, stem: str) -> bool:
+    """Return whether a test module imports tests/<stem>.py."""
+    return bool(
+        re.search(rf"^\s*(?:from\s+(?:tests\.|\.)?{stem}\s+import|import\s+tests\.{stem}\b|from\s+tests\s+import\s+[^\n]*\b{stem}\b)", text, re.M)
+    )
+
+
+def central_test_files(tests_dir: Path = Path("tests")) -> set[str]:
+    """Return the test infrastructure that every integration test depends on.
+
+    conftest.py and the package marker always count. A helper module counts when at least
+    CENTRAL_IMPORTERS test files import it or conftest.py does, so the list follows real usage
+    instead of a guess.
+    """
+    central = set(ALWAYS_CENTRAL)
+    if not tests_dir.is_dir():
+        return central
+    tests = {path: path.read_text(encoding="utf-8") for path in sorted(tests_dir.glob("test_*.py"))}
+    conftest = tests_dir / "conftest.py"
+    conftest_text = conftest.read_text(encoding="utf-8") if conftest.is_file() else ""
+    for module in sorted(tests_dir.glob("*.py")):
+        name = module.name
+        if name.startswith("test_") or name in ("conftest.py", "__init__.py"):
+            continue
+        used = sum(_imports(text, module.stem) for text in tests.values())
+        if used >= CENTRAL_IMPORTERS or _imports(conftest_text, module.stem):
+            central.add(f"tests/{name}")
+    return central
+
+
+def importers(module: str, tests_dir: Path = Path("tests")) -> list[str]:
+    """Return the test files that import tests/<module>.py (for a non-central helper)."""
+    stem = Path(module).stem
+    return sorted(
+        path.as_posix()
+        for path in tests_dir.glob("test_*.py")
+        if _imports(path.read_text(encoding="utf-8"), stem)
+    )
+
+
 def classify(
     files: list[str],
     *,
     full: bool = False,
     subject: str = "",
     read=lambda path: Path(path).read_text(encoding="utf-8"),
+    central: set[str] | None = None,
 ) -> dict[str, object]:
     """Return the flags and the file lists for a set of changed files."""
     files = sorted({PurePosixPath(name).as_posix() for name in files if name})
+    central = central_test_files() if central is None else central
     result: dict[str, object] = dict.fromkeys(FLAGS, False)
     result["tests_standalone"] = []
     result["tests_ha"] = []
     result["files"] = files
+    result["reasons"] = []
     if full:
         for name in FLAGS:
             if isinstance(result[name], bool):
-                result[name] = name not in ("shared_test_helper", "release_bump")
+                result[name] = name != "release_bump"
         result["full"] = True
+        result["reasons"] = ["full run requested"]
         return result
     result["full"] = False
 
     if files == [MANIFEST] and subject.startswith("chore(release):"):
-        # The release workflow verifies the same state before it bumps the version.
+        # The release workflow verified the same state before it bumps the version.
         result["release_bump"] = True
         return result
 
+    reasons: list[str] = result["reasons"]  # type: ignore[assignment]
     for path in files:
-        graphify = _under(path, GRAPHIFY_PATHS)
         if path.startswith(INTEGRATION):
             result["integration"] = True
+            result["suite"] = True
+            reasons.append(f"{path}: file inside {INTEGRATION}")
             if INTEGRATION_FRONTEND in path:
                 result["frontend"] = True
         elif path.startswith(".github/"):
             result["workflows"] = True
-        elif graphify:
+        elif _under(path, GRAPHIFY_PATHS):
             result["graphify"] = True
+        elif path in SUITE_CONFIG_FILES:
+            result["suite"] = True
+            reasons.append(f"{path}: test environment or coverage configuration")
         elif path.endswith(".md") or path.startswith("docs/"):
             result["docs"] = True
         elif path.startswith("tests/frontend/"):
             result["frontend"] = True
         elif path.startswith("tests/"):
             name = PurePosixPath(path).name
-            if name.startswith("test_") and name.endswith(".py"):
+            if path in central:
+                result["suite"] = True
+                reasons.append(f"{path}: central test infrastructure")
+            elif name.startswith("test_") and name.endswith(".py"):
                 try:
                     ha = _needs_home_assistant(read(path))
                 except OSError:
-                    ha = True  # deleted or unreadable: cannot be run, check the environment
-                    result["environment"] = True
-                    continue
-                key = "tests_ha" if ha else "tests_standalone"
-                result[key].append(path)
-            else:
-                result["shared_test_helper"] = True
+                    continue  # a deleted test file has nothing to run
+                result["tests_ha" if ha else "tests_standalone"].append(path)
+            elif name.endswith(".py"):
+                # A helper that few tests import: run those tests.
+                result["tests_ha"].extend(importers(path))
         elif path.startswith("scripts/"):
             result["tools"] = True
-        elif path in ENVIRONMENT_FILES:
-            result["environment"] = True
         elif path in HACS_FILES:
             result["hacs"] = True
         elif path in (".pre-commit-config.yaml", ".gitignore"):
             result["tools"] = True
         # Other repository files (licence, assets, prototypes, ...) need no check of their own.
-        if path in ENVIRONMENT_FILES:
-            result["environment"] = True
     if result["integration"]:
         result["hacs"] = True
         result["hassfest"] = True
+        # A change to the product code must come with a fresh snapshot (the snapshot hashes the
+        # source files it describes).
+        result["graphify"] = True
+    result["tests_ha"] = sorted(set(result["tests_ha"]))
     return result
 
 
@@ -203,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         text = " ".join(value) if isinstance(value, list) else str(bool(value)).lower()
         print(f"{name}={text}")
     print(f"full={str(result['full']).lower()}")
+    print("reasons=" + "; ".join(result["reasons"])[:300])
     print(f"changed_count={len(result['files'])}")
     return 0
 
