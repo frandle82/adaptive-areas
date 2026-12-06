@@ -1,7 +1,10 @@
 """Tests for the persistent adaptive Cleaning Tracker."""
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 import voluptuous as vol
 
 from homeassistant.const import ATTR_AREA_ID, STATE_OFF, STATE_ON
@@ -244,4 +247,80 @@ async def test_legacy_room_usage_registry_entity_is_cleaned_on_reload(
     await hass.async_block_till_done()
     assert registry.async_get(legacy.entity_id) is None
     assert hass.states.get(_due_entity(MockAreaIds.KITCHEN)) is not None
+    await shutdown_integration(hass, [entry])
+
+
+async def test_presence_sync_without_guessing_and_deadline(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Unknown presence stops the session without a guess; the deadline publishes once."""
+    entry = _entry(MockAreaIds.KITCHEN, 2)
+    await init_integration(hass, [entry])
+    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    engine = area.room_usage
+    entity_id = _due_entity(MockAreaIds.KITCHEN)
+
+    await engine.async_sync_presence_state(True)
+    assert engine._occupied is True
+    assert engine._remove_deadline is not None
+    await engine.async_sync_presence_state(True)  # same state: no second timer
+
+    freezer.tick(60)
+    engine._publish(dt_util.utcnow())
+    seconds = engine.assessment["cumulative_presence_seconds"]
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+    await engine.async_sync_presence_state(None)  # sensor lost: keep what was counted
+    assert engine._occupied is None
+    assert engine._remove_deadline is None
+    assert engine.assessment["cumulative_presence_seconds"] >= seconds
+
+    await engine.async_sync_presence_state(False)
+    assert engine._occupied is False
+    await engine.async_sync_presence_state(None)  # was not occupied: nothing to commit
+
+    # An occupied Area whose threshold is already reached publishes immediately.
+    await engine.async_sync_presence_state(True)
+    freezer.tick(130)
+    engine._schedule_deadline()
+    assert hass.states.get(entity_id).state == STATE_ON
+
+    # The scheduled deadline callback publishes while the Area stays occupied.
+    await engine.async_mark_cleaned()
+    await engine.async_sync_presence_state(False)
+    await engine.async_sync_presence_state(True)
+    freezer.tick(130)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == STATE_ON
+    await shutdown_integration(hass, [entry])
+
+
+async def test_persisted_state_is_validated_when_loaded(hass: HomeAssistant) -> None:
+    """Corrupt stored values fall back to zero; a valid timestamp is restored."""
+    entry = _entry(MockAreaIds.KITCHEN, 10)
+    await init_integration(hass, [entry])
+    engine = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT].room_usage
+
+    await engine._store.async_save(
+        {
+            "cumulative_presence_seconds": "garbage",
+            "last_cleaned": "2026-01-02T03:04:05+00:00",
+        }
+    )
+    await engine._async_load()
+    assert engine._cumulative_presence_seconds == 0.0
+    assert engine._last_cleaned is not None
+    assert engine._last_cleaned.year == 2026
+
+    await engine._store.async_save(
+        {"cumulative_presence_seconds": -5, "last_cleaned": "x"}
+    )
+    await engine._async_load()
+    assert engine._cumulative_presence_seconds == 0.0
+
+    await engine._store.async_save(["not", "a", "dict"])
+    before = engine._cumulative_presence_seconds
+    await engine._async_load()
+    assert engine._cumulative_presence_seconds == before
     await shutdown_integration(hass, [entry])
