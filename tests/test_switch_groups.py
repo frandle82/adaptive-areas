@@ -120,3 +120,50 @@ async def test_switch_group_action_is_applied(
 
     switch_group_state = hass.states.get(switch_group_entity_id)
     assert_state(switch_group_state, STATE_ON)
+
+
+async def test_switch_group_failed_action_is_traced_and_raised(
+    hass: HomeAssistant,
+    entities_switch_and_sleep: list[Any],
+    entities_binary_sensor_motion_one: list[MockBinarySensor],
+    _setup_integration_switch_groups,
+) -> None:
+    """A group action that cannot be sent is re-raised, not reported as done."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    group_id = f"{SWITCH_DOMAIN}.adaptive_areas_switch_groups_{DEFAULT_MOCK_AREA}_sleep_switches"
+    group = next(
+        e for e in hass.data[SWITCH_DOMAIN].entities if e.entity_id == group_id
+    )
+    hass.services.async_remove(SWITCH_DOMAIN, SERVICE_TURN_ON)
+    with pytest.raises(HomeAssistantError):
+        await group._async_apply_service(SERVICE_TURN_ON)
+
+
+def test_switch_group_trigger_normalisation() -> None:
+    """Legacy and single triggers expand to the current trigger set without duplicates."""
+    from custom_components.adaptive_areas.const import (
+        LIGHT_GROUP_ACT_ON_DARK_CHANGE,
+        LIGHT_GROUP_ACT_ON_EXTENDED_CHANGE,
+        LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
+        LIGHT_GROUP_ACT_ON_SLEEP_CHANGE,
+        LIGHT_GROUP_ACT_ON_STATE_CHANGE,
+    )
+    from custom_components.adaptive_areas.switch import AreaSwitchGroup
+
+    normalize = AreaSwitchGroup._normalize_act_on
+    assert normalize(None) == []
+    assert normalize([]) == []
+    assert normalize(LIGHT_GROUP_ACT_ON_DARK_CHANGE) == [LIGHT_GROUP_ACT_ON_DARK_CHANGE]
+    assert normalize(
+        [
+            LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
+            LIGHT_GROUP_ACT_ON_STATE_CHANGE,
+            LIGHT_GROUP_ACT_ON_DARK_CHANGE,
+        ]
+    ) == [
+        LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
+        LIGHT_GROUP_ACT_ON_DARK_CHANGE,
+        LIGHT_GROUP_ACT_ON_EXTENDED_CHANGE,
+        LIGHT_GROUP_ACT_ON_SLEEP_CHANGE,
+    ]

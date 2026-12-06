@@ -112,3 +112,43 @@ async def test_device_diagnostics_use_config_entry_mapping(
     """Device diagnostics reuse the stable one-device-per-entry mapping."""
     diagnostics = await async_get_device_diagnostics(hass, basic_config_entry, object())
     assert diagnostics["device"] == {"mapping": "adaptive_area_config_entry"}
+
+
+def test_enabled_features_accepts_every_stored_shape() -> None:
+    """Legacy lists, current mappings and broken values all give a stable list."""
+    from types import SimpleNamespace
+
+    from custom_components.adaptive_areas.diagnostics import _enabled_features
+
+    def area(value):
+        return SimpleNamespace(config={CONF_ENABLED_FEATURES: value})
+
+    assert _enabled_features(area({"b": {}, "a": {}})) == ["a", "b"]
+    assert _enabled_features(area(["z", "y"])) == ["y", "z"]
+    assert _enabled_features(area("not-a-collection")) == []
+    assert _enabled_features(SimpleNamespace(config={})) == []
+
+
+async def test_meta_area_diagnostics_summarise_children_without_names(
+    hass: HomeAssistant,
+) -> None:
+    """A Meta Area reports counts and a classification, not child identifiers."""
+    from tests.const import MockAreaIds
+
+    child = MockConfigEntry(
+        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.KITCHEN)
+    )
+    meta = MockConfigEntry(
+        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.INTERIOR)
+    )
+    await init_integration(
+        hass, [child, meta], areas=[MockAreaIds.KITCHEN, MockAreaIds.INTERIOR]
+    )
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, meta)
+    area = diagnostics["area"]
+    assert area["kind"] == "meta"
+    assert area["meta_type"] == "interior"
+    assert "child_area_count" in area
+    assert "meta_status" in area
+    assert "kitchen" not in json.dumps(diagnostics).lower()
