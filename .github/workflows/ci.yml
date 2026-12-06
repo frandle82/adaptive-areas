@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       suite: ${{ steps.decide.outputs.suite }}
+      min_version: ${{ steps.decide.outputs.min_version }}
       integration: ${{ steps.decide.outputs.integration }}
       typing: ${{ steps.decide.outputs.typing }}
       frontend: ${{ steps.decide.outputs.frontend }}
@@ -176,7 +177,7 @@ jobs:
   min-version-tests:
     name: "Integration tests (minimum Home Assistant)"
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.suite == 'true' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.min_version == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -191,7 +192,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-test.txt
-      # The release is the default of ha-min in tox.ini (the `homeassistant` value of hacs.json).
+      # Runs for every change that runs the full suite and for a change of hacs.json. The release is the default of ha-min in tox.ini (the `homeassistant` value of hacs.json).
       # The environment prints it, then resolves every Home Assistant import, then runs the suite.
       - name: "Run the full suite on the minimum Home Assistant release"
         run: tox -e ha-min
@@ -337,6 +338,7 @@ jobs:
       CHANGES: ${{ needs.changes.result }}
       TESTED_BY_PR: ${{ needs.tested-state.outputs.already_tested }}
       SUITE: ${{ needs.changes.outputs.suite }}
+      MIN_VERSION: ${{ needs.changes.outputs.min_version }}
       INTEGRATION: ${{ needs.changes.outputs.integration }}
       FRONTEND: ${{ needs.changes.outputs.frontend }}
       HASSFEST: ${{ needs.changes.outputs.hassfest }}
@@ -394,7 +396,7 @@ jobs:
           else
             judge "Integration tests (stable) with coverage" "$(yes_if "$SUITE")" "$R_INTEGRATION"
           fi
-          judge "Integration tests (minimum Home Assistant)" "$(yes_if "$SUITE")" "$R_MIN_VERSION"
+          judge "Integration tests (minimum Home Assistant)" "$(yes_if "$MIN_VERSION")" "$R_MIN_VERSION"
           judge "Targeted tests" "$([ "$SUITE" != "true" ] && nonempty "$TESTS_HA" || echo no)" "$R_TARGETED"
           judge "Frontend tests" "$(yes_if "$FRONTEND")" "$R_FRONTEND"
           judge "Hassfest" "$(yes_if "$HASSFEST")" "$R_HASSFEST"

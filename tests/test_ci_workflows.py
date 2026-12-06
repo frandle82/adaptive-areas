@@ -237,3 +237,120 @@ def test_release_gate_grants_every_permission_the_called_workflow_uses() -> None
         assert (
             ranks[granted.get(scope, "none")] >= ranks[level]
         ), f"verify must grant {scope}: {level}"
+
+
+def test_minimum_release_job_follows_its_own_flag_and_is_judged() -> None:
+    """The job runs on the min_version flag (hacs.json or any suite run) and CI result requires it."""
+    data = load("ci.yml")
+    job = data["jobs"]["min-version-tests"]
+    assert "outputs.min_version == 'true'" in job["if"]
+    assert "min-version-tests" in data["jobs"]["result"]["needs"]
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert (
+        'judge "Integration tests (minimum Home Assistant)" "$(yes_if "$MIN_VERSION")"'
+        in text
+    )
+    assert "MIN_VERSION: ${{ needs.changes.outputs.min_version }}" in text
+
+
+def test_minimum_environment_checks_the_installed_release_against_hacs_json() -> None:
+    """Tox -e ha-min fails when the installed release is not the declared minimum."""
+    tox = (ROOT / "tox.ini").read_text(encoding="utf-8")
+    assert "scripts/check_ha_imports.py --expect-minimum" in tox
+
+
+def _judge(tmp_path: Path, **env: str) -> tuple[int, str]:
+    """Run the real 'Judge the results' script of the CI result job."""
+    import os
+    import subprocess
+
+    steps = load("ci.yml")["jobs"]["result"]["steps"]
+    script = next(
+        step["run"] for step in steps if step.get("name") == "Judge the results"
+    )
+    summary = tmp_path / "summary.md"
+    base = {
+        "CHANGES": "success",
+        "TESTED_BY_PR": "",
+        "SUITE": "false",
+        "MIN_VERSION": "false",
+        "INTEGRATION": "false",
+        "FRONTEND": "false",
+        "HASSFEST": "false",
+        "HACS": "false",
+        "DOCS": "false",
+        "GRAPHIFY": "false",
+        "TESTS_HA": "",
+        "TOOLS": "false",
+        "TESTS_STANDALONE": "",
+        "WORKFLOWS": "false",
+        "TYPING": "false",
+        "R_LINT": "success",
+        "R_TYPING": "skipped",
+        "R_INTEGRATION": "skipped",
+        "R_MIN_VERSION": "skipped",
+        "R_TARGETED": "skipped",
+        "R_FRONTEND": "skipped",
+        "R_HASSFEST": "skipped",
+        "R_HACS": "skipped",
+        "R_DOCS": "skipped",
+        "R_GRAPHIFY": "skipped",
+        "R_TOOLS": "skipped",
+    }
+    base.update(env)
+    done = subprocess.run(
+        ["bash", "-c", script],
+        env={**os.environ, **base, "GITHUB_STEP_SUMMARY": str(summary)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode, summary.read_text(encoding="utf-8")
+
+
+def test_gate_passes_when_the_required_minimum_job_succeeded(tmp_path: Path) -> None:
+    """hacs.json only: the minimum job and the HACS check ran and passed."""
+    code, _ = _judge(
+        tmp_path,
+        MIN_VERSION="true",
+        R_MIN_VERSION="success",
+        HACS="true",
+        R_HACS="success",
+    )
+    assert code == 0
+
+
+def test_gate_fails_when_the_required_minimum_job_was_skipped(tmp_path: Path) -> None:
+    """A required but skipped job is never a green result."""
+    code, text = _judge(
+        tmp_path,
+        MIN_VERSION="true",
+        R_MIN_VERSION="skipped",
+        HACS="true",
+        R_HACS="success",
+    )
+    assert code == 1 and "required but not run" in text
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled"])
+def test_gate_fails_when_the_minimum_job_failed(tmp_path: Path, result: str) -> None:
+    """A failing minimum-release run fails the whole result."""
+    code, _ = _judge(tmp_path, MIN_VERSION="true", R_MIN_VERSION=result)
+    assert code == 1
+
+
+def test_gate_fails_when_a_required_scanner_test_run_is_missing(tmp_path: Path) -> None:
+    """Scanner change: the targeted test run is required."""
+    ok, _ = _judge(
+        tmp_path, TESTS_HA="tests/test_ha_compatibility.py", R_TARGETED="success"
+    )
+    missing, _ = _judge(
+        tmp_path, TESTS_HA="tests/test_ha_compatibility.py", R_TARGETED="skipped"
+    )
+    assert (ok, missing) == (0, 1)
+
+
+def test_gate_fails_when_change_detection_failed(tmp_path: Path) -> None:
+    """No detection, no green result."""
+    code, _ = _judge(tmp_path, CHANGES="failure")
+    assert code == 1

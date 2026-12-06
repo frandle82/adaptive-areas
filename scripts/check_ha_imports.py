@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import json
 from pathlib import Path
 import sys
 
@@ -87,12 +88,28 @@ def unresolved() -> list[str]:
     return problems
 
 
-def main() -> int:
-    """Print the Home Assistant version and every unresolved import."""
+def declared_minimum() -> str:
+    """Return the minimum Home Assistant release that `hacs.json` declares."""
+    declared = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))
+    return str(declared["homeassistant"])
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Print the Home Assistant version and every unresolved import.
+
+    With `--expect-minimum` the installed release must be exactly the one that `hacs.json`
+    declares: a changed declaration cannot pass against a harness that still installs the old one.
+    """
     import homeassistant.const as ha_const
 
+    arguments = sys.argv[1:] if argv is None else argv
     imports = home_assistant_imports()
     problems = unresolved()
+    if "--expect-minimum" in arguments and ha_const.__version__ != declared_minimum():
+        problems.append(
+            f"installed Home Assistant {ha_const.__version__} is not the minimum "
+            f"{declared_minimum()} declared in hacs.json"
+        )
     if not imports:
         problems.append("no Home Assistant import found: the scan is empty")
     print(f"Home Assistant {ha_const.__version__}: {len(imports)} imports checked")
