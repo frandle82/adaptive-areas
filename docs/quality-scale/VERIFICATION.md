@@ -86,7 +86,7 @@ Follow-up tasks (none implemented here; F4, F5, F7 and F8 change product code or
 - F4 `common-modules`: decide on an `entity.py` re-export of the base entity.
 - F5 `config-flow`: add `data_description` for the 38 fields in `strings.json` and the translations.
 - F6 `docs-removal-instructions`: add a removal section to `docs/source/how-to/installation.md`.
-- F7 Removal: `sensor/base.py` keeps the energy aggregate store after the entry is removed; decide whether `async_remove_entry` should delete it (storage change, needs its own review).
+- F7 Removal: both area-keyed stores stay after the entry is removed. Investigated in `ENERGY_STORAGE_LIFECYCLE_INVESTIGATION.md` with characterization tests; no fix without a product decision on data retention.
 - F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
 - F9 `docs-actions`: document action fields, optional or required, and an example; point `documentation` in `manifest.json` at the real documentation.
 - F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3) and the unused `ma_data` loop in `config_flow.py` (user step, risk R8).
