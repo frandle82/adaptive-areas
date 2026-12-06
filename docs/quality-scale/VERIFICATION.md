@@ -79,26 +79,22 @@ Each rule was read in full from the official text (`docs/core/integration-qualit
 | `docs-removal-instructions` | FAIL | No removal text in `README.md` or `docs/source`. |
 | `entity-event-setup` | PASS | Syntax-tree audit of 32 subscription calls in entity modules; each is created in `async_added_to_hass` (or a helper it calls) and released on removal. One constructor registration noted (`switch/base.py:66`). |
 
-Matrix after: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0.
+Matrix after the first verification: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0. After the Bronze documentation PR: PASS 11 / PARTIAL 3 / FAIL 1 / N/A 5.
 
-Follow-up tasks (none implemented here; F4, F5, F7 and F8 change product code or user text):
+Follow-up tasks (state after the Bronze documentation PR):
 
-- F4 `common-modules`: decide on an `entity.py` re-export of the base entity.
-- F5 `config-flow`: add `data_description` for the 38 fields in `strings.json` and the translations.
-- F6 `docs-removal-instructions`: add a removal section to `docs/source/how-to/installation.md`.
-- F7 Removal: `sensor/base.py` keeps the energy aggregate store after the entry is removed; decide whether `async_remove_entry` should delete it (storage change, needs its own review).
+- F4 `common-modules`: `entity.py` re-export added; moving the hierarchy is not planned.
+- F5 `config-flow`: done, all 38 descriptions added (English and German).
+- F6 `docs-removal-instructions`: done.
+- F7 Removal: neither store (`energy_aggregate.<area_id>`, `adaptive_areas.cleaning_tracker.<area_id>`) is removed with the entry; see the energy storage investigation.
 - F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
-- F9 `docs-actions`: document action fields, optional or required, and an example; point `documentation` in `manifest.json` at the real documentation.
-- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3) and the unused `ma_data` loop in `config_flow.py` (user step, risk R8).
+- F9 `docs-actions`: documented; only the manifest `documentation` URL (wiki) is open.
+- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3), the unused `ma_data` loop in `config_flow.py`, and everything after the `return` in `async_step_user`, which never runs because the user step creates the GlobalEntry without a form.
 
-## Runtime Data PR 1: typed accessors
+## Bronze documentation PR
 
-Step 1 of the four-step plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. `runtime-data` stays FAIL: `ConfigEntry.runtime_data` is not set, and no runtime object moves.
-
-- Definitions (`runtime_data.py`): `AdaptiveAreasRuntime` (`areas`, `tracked_listeners`, `legacy_area`) and `type AdaptiveAreasConfigEntry = ConfigEntry[AdaptiveAreasRuntime]`. The module imports only Home Assistant and `const`, because `base/adaptive.py` imports `repairs.py`; an accessor in `helpers/area.py` created an import cycle. `helpers/area.py` re-exports the accessors, so existing imports keep working.
-- Accessors: `get_runtime`, `get_legacy_area`, `require_legacy_area`, `get_runtime_area`, `get_runtime_areas_for_entry`, `iter_runtime_areas`, `iter_legacy_areas`. The last two replaced the old bodies of `iter_runtime_areas` and `get_runtime_areas_for_entry`, with the same result.
-- API behaviour: reading never creates, registers or removes anything (`MODULE_DATA` is not created when absent). `get_runtime` returns a snapshot (copied dict and list); changing it does not change the stored runtime. No filter on the config entry state, so `SETUP_IN_PROGRESS` and `FAILED_UNLOAD` entries stay visible, as before. A runtime that is still being built (Areas known, no listeners yet) reads as `tracked_listeners == []`. `require_legacy_area` raises `KeyError(entry_id)` for an entry without a loaded legacy Area, as the direct lookup did. The iterator tolerates an entry removed during iteration.
-- Readers routed through the accessors: `repairs.py` (`_runtime_area`), `config_flow.py` options flow start (`async_step_init`) and the exterior-sensor scan. `OptionsFlowHandler.data` was only written there and never read, so it was removed.
-- Not changed: setup, rollback and unload in `__init__.py` still write `hass.data[MODULE_DATA]`; process-wide FCFS, carry, logbook and panel state stays in `hass.data`; the dead block in `config_flow.py` (`ma_data` loop in the user step) is left for its own commit (risk R8).
-- Tests: `tests/test_runtime_accessors.py` (13 tests: missing entry, uninitialised, setup in progress, container, legacy, container wins over legacy, several entries, failed unload, snapshot and no side effect, removal during iteration, a loaded legacy entry and a loaded GlobalEntry including unload). The full suite is otherwise unchanged.
-- Graphify: `explain` on `get_runtime_areas_for_entry` (73 connections) and `affected --depth 3` on `iter_runtime_areas` list `refresh_meta_area_sources`, `AdaptiveMetaArea` loading, `presence._meta_children`, environment outdoor lookups, `meta_summary`, `light._meta_member_lights`, `media_player`, `services._trackers_for_call`, `system_health`, `dashboard._areas`. Their results are unchanged; the full suite confirms it.
+- `docs-removal-instructions` PASS: removal section in `installation.md`, facts checked in source (no store removal on entry removal).
+- `docs-actions` PASS: `docs/source/how-to/actions.md`; examples and field tables are tested against the registered schemas and `services.yaml`.
+- `config-flow` PASS: 38 `data_description` entries added to `strings.json`, `en.json` and `de.json` (text insertion in `strings.json` to keep the diff small); comparison with `HEAD` shows no other change in the three files. `tests/test_translation_descriptions.py` guards completeness and English/German parity.
+- `common-modules` stays PARTIAL: `entity.py` re-export added, definition location unchanged.
+- Counts after: Bronze PASS 11, PARTIAL 3 (`common-modules`, `entity-unique-id`, `has-entity-name`), FAIL 1 (`runtime-data`), N/A 5. No Bronze status is claimed.
