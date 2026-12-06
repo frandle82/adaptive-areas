@@ -17,7 +17,8 @@ def test_has_configured_state_for_unknown_and_unconfigurable_states(
     """Only states that map to an entity and a value count as configured."""
     area = _area(hass)
     assert area.has_configured_state("not-a-state") is False
-    assert area.has_configured_state(AreaStates.DARK) in (True, False)
+    # DARK is derived from the Lux configuration and has no configurable entity.
+    assert area.has_configured_state(AreaStates.DARK) is False
 
 
 def test_feature_helpers_for_legacy_and_empty_configuration(

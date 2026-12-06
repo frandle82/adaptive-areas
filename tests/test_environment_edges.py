@@ -30,13 +30,11 @@ def test_activate_is_idempotent(hass: HomeAssistant) -> None:
     area = _area(hass)
     engine = AreaEnvironmentEngine(area, activate=False)
     engine.async_activate()
-    listeners = (
-        list(engine._unsubscribers) if hasattr(engine, "_unsubscribers") else None
-    )
+    registered = len(engine._listeners)
     engine.async_activate()
-    if listeners is not None:
-        assert len(engine._unsubscribers) == len(listeners)
+    assert len(engine._listeners) == registered
     assert engine._activated is True
+    engine.unload()
 
 
 def test_area_state_change_of_other_area_is_ignored(hass: HomeAssistant) -> None:
