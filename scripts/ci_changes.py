@@ -234,7 +234,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     full = args.full.lower() == "true" or args.event in ("schedule", "workflow_dispatch", "workflow_call")
-    subject = ""
     if args.files:
         files = Path(args.files).read_text(encoding="utf-8").split()
     elif full:
@@ -244,8 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         if found is None:
             files, full = [], True  # fail safe: unknown change, everything is required
         else:
-            files, subject = found
-    result = classify(files, full=full, subject=subject)
+            files, _ = found
+    result = classify(files, full=full)
     for name in FLAGS:
         value = result[name]
         text = " ".join(value) if isinstance(value, list) else str(bool(value)).lower()
