@@ -218,6 +218,10 @@ from custom_components.adaptive_areas.helpers.area import (
     basic_area_from_meta,
     basic_area_from_object,
 )
+from custom_components.adaptive_areas.runtime_data import (
+    iter_legacy_areas,
+    require_legacy_area,
+)
 from custom_components.adaptive_areas.helpers.light_groups import (
     migrate_light_groups_in_config,
 )
@@ -659,7 +663,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
 
     def __init__(self):
         """Initialize options flow."""
-        self.data: dict[str, Any] = {}
         self.all_entities = []
         self.area_entities = []
         self.all_area_entities = []
@@ -706,8 +709,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
     async def async_step_init(self, user_input=None):
         """Initialize the options flow."""
 
-        self.data = self.hass.data[MODULE_DATA][self.config_entry.entry_id]
-        self.area = self.data[DATA_AREA_OBJECT]
+        self.area = require_legacy_area(self.hass, self.config_entry)
 
         _LOGGER.debug(
             "OptionsFlow: Initializing options flow for area %s", self.area.name
@@ -754,9 +756,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
             )
             if (entity_id := self.area.config.get(key))
         }
-        for runtime in self.hass.data.get(MODULE_DATA, {}).values():
-            candidate_area = runtime.get(DATA_AREA_OBJECT)
-            if candidate_area is None or not candidate_area.is_exterior():
+        for candidate_area in iter_legacy_areas(self.hass):
+            if not candidate_area.is_exterior():
                 continue
             for entity in candidate_area.entities.get(SENSOR_DOMAIN, []):
                 entity_id = entity[ATTR_ENTITY_ID]
