@@ -32,7 +32,7 @@ The full Home Assistant integration suite runs on pull requests when a file insi
 
 ### Branch protection
 
-`main` is protected by the ruleset "Protect main": pull requests only, squash merge only, no force push, no deletion, no administrator bypass, branch must be up to date, required checks `CI result` and `Validate commits and PR title` from GitHub Actions. There is no bypass actor: not for administrators and not for automation (GitHub does not allow the Actions app as a bypass actor in a personal repository). Direct pushes to `main` are impossible; the **Create Release** workflow therefore uses its own `release/<version>` branch.
+`main` is protected by the ruleset "Protect main": pull requests only, squash merge only, no force push, no deletion, no administrator bypass, branch must be up to date, required checks `CI result` and `Validate commits and PR title` from GitHub Actions. There is no bypass actor: not for administrators and not for automation (GitHub does not allow the Actions app as a bypass actor in a personal repository). Direct pushes to `main` are impossible; a release therefore reaches `main` through its own pull request (see "Releases").
 
 ## Commit messages
 
@@ -47,21 +47,35 @@ Supported types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refa
 
 ## Releases
 
-Every push to `main` updates a release draft from merged pull requests. To create a draft, pre-release, or final release, run the **Create Release** workflow from GitHub Actions and enter a semantic version without a leading `v`.
+Releases are controlled by instructions to the maintainer's agent (Claude Code); nobody has to work in the GitHub interface. They have two phases that are authorised separately. The release commit is always the squash merge of a pull request, so it is part of the history of `main`, and the protection of `main` stays fully in force (no bypass, no direct push, no force push).
 
-- Draft: `1.2.3` or `1.2.3-rc.1`
-- Pre-release: a suffixed version such as `1.2.3-beta.1` or `1.2.3-rc.1`
-- Release: a stable version such as `1.2.3`
+| Phase | Order (example) | What happens | What never happens |
+| --- | --- | --- | --- |
+| 1 Prepare | "Prepare version 1.7.0-rc.20." | The **Prepare Release** workflow creates the branch `release/<version>` with one `chore(release): <version>` commit that changes only the manifest version. The agent adds the changelog entry, opens the pull request, waits for the required checks, merges it only if the order says so, runs `release.yml` with `verify_only` and delivers the approval report. | tag, release, publication |
+| 2 Publish | "Publish version 1.7.0-rc.20." | The agent rechecks version and `main`, re-verifies if `main` changed, and runs **Create Release** with the verified commit as `expected_sha`. The workflow publishes the release and its tag at exactly that commit and reports the tag SHA. | commit, push, moving or overwriting a tag |
 
-The workflow first verifies the commit it was started on with the complete CI, then validates the version, updates the integration manifest in a `chore(release)` commit and pushes that commit to the branch `release/<version>` (`main` is protected and is not changed by the workflow). The GitHub release and its tag point to that commit. A published release deletes the branch again; a draft keeps it. The version in `main`'s manifest is therefore not changed by a release; change it in a normal pull request when needed. The input `verify_only` runs the verification and stops.
+A preparation order alone never authorises publication. The runbooks are `.claude/commands/prepare-release.md` and `.claude/commands/publish-release.md`.
+
+Version kinds: a suffixed version such as `1.2.3-rc.1` is a pre-release, a stable version such as `1.2.3` a release, and `draft` creates a draft release without a tag. The guards live in `scripts/release_guard.py` and are covered by `tests/test_release_guard.py`.
+
+**Prepare Release** (`release-prepare.yml`, only on `main`) refuses an invalid version, a version `main` already has, an existing tag or branch, and a base that is not the tip of `main`. It pushes only a new branch.
+
+**Create Release** (`release.yml`, only on `main`) never commits or pushes. It runs these steps in order:
+
+1. `guard`: HEAD is the current tip of `main` and equals `expected_sha`; the manifest has the requested version; the commit subject is `chore(release): <version>` (squash suffix `(#n)` allowed) and changes the manifest; `CHANGELOG.md` has a section for the version; no tag exists.
+2. `verify`: the complete `ci.yml` runs fresh on that commit (stable suite with coverage, Lint, HACS, Hassfest, frontend harness, Graphify snapshot, docs). Nothing from an earlier run is reused.
+3. `release`: the guard runs again (main may have moved), a published release of the same version stops the run, the release and its tag are created at `github.sha`, and `tag-check` fails the run if the tag does not point to that commit. Concurrent runs queue (`concurrency: release`), and a second run finds the tag and stops.
+
+With `verify_only` the workflow stops after step 2 and creates nothing.
 
 ### Release strategy
 
 - Every state handed over for practical acceptance on Home Assistant OS is a GitHub pre-release (the next release candidate), installable through HACS. Development branches are not installed manually.
-- The path is pull request, squash merge to `main`, then the **Create Release** workflow, with a changelog entry and English release notes. The last stable release stays "Latest".
+- The path is the two phases above, with a changelog entry and English release notes. The last stable release stays "Latest".
 - Every fix after an acceptance becomes the next release candidate. After a pre-release, development pauses until its acceptance.
 - A stable release needs a successful acceptance and its own explicit approval.
-- An explicit order to publish a pre-release covers the pull request, the CI check, the squash merge and the release workflow. Nothing else is covered, and without such an order nothing is released.
+- An order to prepare covers branch, pull request, CI check, the merge only if named, and the verification. An order to publish is the only authority for tag and release. Without such an order nothing is released.
+- The agent never bypasses the branch protection, disables a required check, merges an untested change, overwrites an existing tag, force-pushes or publishes without approval.
 - A failing required check blocks the release. An exception (for example the beta job that cannot resolve its dependencies) is approved for one release only, recorded in the pull request, and never carried over. Beta compatibility is not claimed without a test run.
 
 ## Any contributions you make will be under the MIT Software License

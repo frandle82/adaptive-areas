@@ -17,6 +17,18 @@ VERSION_PATTERN = re.compile(
 )
 
 
+def validate(version: str, release_type: str) -> str | None:
+    """Return the problem with a version and release type, or None if they are valid."""
+    match = VERSION_PATTERN.fullmatch(version)
+    if match is None:
+        return "version must use SemVer without a leading 'v'"
+    if release_type == "release" and match.group("prerelease"):
+        return "a final release cannot use a prerelease version"
+    if release_type == "prerelease" and not match.group("prerelease"):
+        return "a prerelease requires a suffix such as '-beta.1' or '-rc.1'"
+    return None
+
+
 def main() -> int:
     """Validate the requested version and write it to the manifest."""
     parser = argparse.ArgumentParser()
@@ -28,13 +40,9 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    match = VERSION_PATTERN.fullmatch(args.version)
-    if match is None:
-        parser.error("version must use SemVer without a leading 'v'")
-    if args.release_type == "release" and match.group("prerelease"):
-        parser.error("a final release cannot use a prerelease version")
-    if args.release_type == "prerelease" and not match.group("prerelease"):
-        parser.error("a prerelease requires a suffix such as '-beta.1' or '-rc.1'")
+    problem = validate(args.version, args.release_type)
+    if problem:
+        parser.error(problem)
 
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     manifest["version"] = args.version
