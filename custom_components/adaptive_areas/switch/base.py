@@ -63,12 +63,16 @@ class ResettableSwitchBase(SwitchBase):
         self.timeout = timeout
         self._timeout_callback = None
 
+    async def async_added_to_hass(self) -> None:
+        """Register the timer cleanup once the entity is part of Home Assistant."""
+        await super().async_added_to_hass()
         self.async_on_remove(self._clear_timers)
 
     def _clear_timers(self) -> None:
         """Remove the timer on entity removal."""
         if self._timeout_callback:
             self._timeout_callback()
+            self._timeout_callback = None
 
     async def _timeout_turn_off(self, next_interval):
         """Turn off the presence hold after the timeout."""

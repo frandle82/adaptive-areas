@@ -22,7 +22,6 @@ from homeassistant.components.sensor.const import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_ENTITY_ID, CONF_NAME
 from homeassistant.core import callback
-from homeassistant.helpers.area_registry import async_get as areareg_async_get
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.entity_registry import async_get as entityreg_async_get
 from homeassistant.helpers.selector import (
@@ -37,10 +36,8 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-from homeassistant.util import slugify
 
 from .const import (
-    _DOMAIN_SCHEMA,
     ADDITIONAL_LIGHT_TRACKING_ENTITIES,
     ALL_BINARY_SENSOR_DEVICE_CLASSES,
     ALL_PRESENCE_DEVICE_PLATFORMS,
@@ -157,7 +154,6 @@ from .const import (
     CONFIG_FLOW_ENTITY_FILTER_EXT,
     CONFIGURABLE_AREA_STATE_MAP,
     CONFIGURABLE_FEATURES,
-    DATA_AREA_OBJECT,
     DISTRESS_SENSOR_CLASSES,
     DOMAIN,
     EMPTY_STRING,
@@ -173,7 +169,6 @@ from .const import (
     META_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA,
     META_AREA_SCHEMA,
     META_AREA_SECONDARY_STATES_SCHEMA,
-    MODULE_DATA,
     NON_CONFIGURABLE_FEATURES_META,
     OPTIONS_AGGREGATES,
     OPTIONS_AREA,
@@ -203,7 +198,6 @@ from .const import (
     CalculationMode,
     AdaptiveAreasFeatures,
     AdaptiveConfigEntryVersion,
-    MetaAreaType,
     SelectorTranslationKeys,
     RoomCategory,
     SWITCH_GROUP_ACTION_OPTIONS,
@@ -212,11 +206,6 @@ from .const import (
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     selectable_aggregate_classes,
-)
-from custom_components.adaptive_areas.helpers.area import (
-    basic_area_from_floor,
-    basic_area_from_meta,
-    basic_area_from_object,
 )
 from custom_components.adaptive_areas.runtime_data import (
     iter_legacy_areas,
@@ -491,150 +480,6 @@ class ConfigFlow(config_entries.ConfigFlow, ConfigBase, domain=DOMAIN):
             title="Adaptive Areas",
             data={CONF_GLOBAL_ENTRY: True},
             options={CONF_GLOBAL_OPTIONS: {}, CONF_AREAS: {}},
-        )
-
-        errors = {}
-
-        reserved_names = []
-        non_floor_meta_areas = [
-            meta_area_type
-            for meta_area_type in MetaAreaType
-            if meta_area_type != MetaAreaType.FLOOR
-        ]
-
-        # Load registries
-        area_registry = areareg_async_get(self.hass)
-        areas = [
-            basic_area_from_object(area) for area in area_registry.async_list_areas()
-        ]
-        area_ids = [area.id for area in areas]
-
-        # Load floors meta-areas (if supported by the running HA version)
-        floors = []
-        if HAS_FLOOR_REGISTRY:
-            from homeassistant.helpers.floor_registry import (
-                async_get as floorreg_async_get,
-            )
-
-            floor_registry = floorreg_async_get(self.hass)
-            floors = floor_registry.async_list_floors()
-
-        for floor in floors:
-            # Prevent conflicts between meta areas and existing areas
-            if floor.floor_id in area_ids:
-                _LOGGER.warning(
-                    "ConfigFlow: You have an area with a reserved name '%s'. This will prevent from using the %s Meta area.",
-                    floor.floor_id,
-                    floor.floor_id,
-                )
-                continue
-
-            _LOGGER.debug(
-                "ConfigFlow: Appending Meta Area %s to the list of areas",
-                floor.floor_id,
-            )
-            area = basic_area_from_floor(floor)
-            reserved_names.append(area.id)
-            areas.append(area)
-
-        # Add standard meta areas to area list
-        for meta_area in non_floor_meta_areas:
-            # Prevent conflicts between meta areas and existing areas
-            if meta_area in area_ids:
-                _LOGGER.warning(
-                    "ConfigFlow: You have an area with a reserved name '%s'. This will prevent from using the %s Meta area.",
-                    meta_area,
-                    meta_area,
-                )
-                continue
-
-            _LOGGER.debug(
-                "ConfigFlow: Appending Meta Area %s to the list of areas", meta_area
-            )
-            area = basic_area_from_meta(meta_area)
-            reserved_names.append(area.id)
-            areas.append(area)
-
-        legacy_import_choices = self._legacy_import_choices()
-
-        if user_input is not None:
-            selected_name = user_input[CONF_NAME]
-            if legacy_entry := legacy_import_choices.get(selected_name):
-                return await self._async_import_legacy_entry(legacy_entry)
-
-            # Look up area object by name
-            area_object = None
-
-            for area in areas:
-                area_name = selected_name
-
-                # Handle meta area name append
-                if area_name.startswith("(Meta)"):
-                    area_name = " ".join(area_name.split(" ")[1:])
-
-                if area.name == area_name:
-                    area_object = area
-                    break
-
-            # Fail if area name not found,
-            # this should never happen in ideal conditions.
-            if not area_object:
-                return self.async_abort(reason="invalid_area")
-
-            # Reserve unique name / already configured check
-            await self.async_set_unique_id(area_object.id)
-            self._abort_if_unique_id_configured()
-
-            # Create area entry with default config
-            config_entry = _DOMAIN_SCHEMA({f"{area_object.id}": {}})[area_object.id]
-            extra_opts = {CONF_NAME: area_object.name, CONF_ID: area_object.id}
-            config_entry.update(extra_opts)
-
-            # Handle Meta area
-            if slugify(area_object.id) in reserved_names:
-                _LOGGER.debug(
-                    "ConfigFlow: Meta area %s found, setting correct type.",
-                    area_object.id,
-                )
-                config_entry.update({CONF_TYPE: AREA_TYPE_META})
-
-            return self.async_create_entry(title=area_object.name, data=config_entry)
-
-        # Filter out already-configured areas
-        configured_areas = []
-        ma_data = self.hass.data.get(MODULE_DATA, {})
-
-        for config_data in ma_data.values():
-            configured_areas.append(config_data[DATA_AREA_OBJECT].id)
-
-        available_areas = [area for area in areas if area.id not in configured_areas]
-
-        if not available_areas and not legacy_import_choices:
-            return self.async_abort(reason="no_more_areas")
-
-        # Slight ordering trick so Meta areas are at the bottom
-        available_area_names = sorted(legacy_import_choices)
-        available_area_names.extend(
-            sorted(
-                [area.name for area in available_areas if area.id not in reserved_names]
-            )
-        )
-        available_area_names.extend(
-            sorted(
-                [
-                    f"(Meta) {area.name}"
-                    for area in available_areas
-                    if area.id in reserved_names
-                ]
-            )
-        )
-
-        schema = vol.Schema({vol.Required(CONF_NAME): vol.In(available_area_names)})
-
-        return self.async_show_form(
-            step_id="user",
-            data_schema=schema,
-            errors=errors,
         )
 
     @staticmethod
