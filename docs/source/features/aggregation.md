@@ -34,7 +34,7 @@ The selection is limited to a fixed catalog, grouped by function. It is configur
 
 Power and energy are off by default: a device measured by two meters (for example a main meter and its sub meters, or a smart plug behind a sub meter) would be counted twice, and Adaptive Areas cannot detect that. The panel repeats this warning in the energy group. Select power or energy only when every device in the Area is measured by exactly one meter.
 
-Other device classes (for example `current`, `pressure`, `ozone`, `connectivity`, `tamper`) are no longer offered. See [Upgrade](#upgrade-from-170-rc10-and-earlier).
+Other device classes (for example `current`, `pressure`, `ozone`, `connectivity`, `tamper`) are no longer offered. See [Upgrade](#upgrade-from-170-rc11-and-earlier).
 
 ## 🔗 Types other features need
 
