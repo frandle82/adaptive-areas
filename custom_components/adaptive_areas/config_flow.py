@@ -1566,9 +1566,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                             CONF_ENVIRONMENT_HUMIDITY_DURATION,
                         ):
                             validated.pop(key, None)
-                    if not errors:
-                        self.area_options.update(validated)
-                        return await self.async_step_show_menu()
+                    self.area_options.update(validated)
+                    return await self.async_step_show_menu()
 
         options = list(OPTIONS_AREA_EVALUATION)
         if self.area.is_exterior():
