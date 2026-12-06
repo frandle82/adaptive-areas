@@ -19,5 +19,7 @@ version change or stored-data migration without a proven need.
 | D | Diagnostics, repairs, icon translations, entity metadata, user documentation | gold rules | planned |
 | E | mypy without `ignore_errors`: measure first, then module by module | `strict-typing` | planned |
 
+Open follow-ups from the Bronze verification (F4 to F10) are listed in VERIFICATION.md. None is started.
+
 Out of scope: artificial devices, discovery, authentication, a web session, or a reconfigure flow
 that duplicates the options flow and dashboard (decide in phase D).
