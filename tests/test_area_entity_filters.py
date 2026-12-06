@@ -11,11 +11,10 @@ from custom_components.adaptive_areas.const import (
     CONF_EXCLUDE_ENTITIES,
     CONF_FEATURE_ENVIRONMENT,
     CONF_IGNORE_DIAGNOSTIC_ENTITIES,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
 )
 
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -34,7 +33,7 @@ async def test_entity_exclusion_rules(hass: HomeAssistant) -> None:
         domain=DOMAIN, data=get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     )
     await init_integration(hass, [entry])
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
 
     plain = _entry(hass, "plain", suggested_object_id="plain")
     assert area._should_exclude_entity(plain) is False
@@ -92,7 +91,7 @@ async def test_meta_area_lists_only_occupied_children(hass: HomeAssistant) -> No
     await init_integration(
         hass, [child, meta_entry], areas=[MockAreaIds.KITCHEN, MockAreaIds.INTERIOR]
     )
-    meta = hass.data[MODULE_DATA][meta_entry.entry_id][DATA_AREA_OBJECT]
+    meta = runtime_area(hass, meta_entry)
 
     hass.states.async_set("binary_sensor.area_kitchen", STATE_ON)
     hass.states.async_set("binary_sensor.area_cellar", STATE_OFF)

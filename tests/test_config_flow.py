@@ -63,19 +63,18 @@ from custom_components.adaptive_areas.const import (
     CONF_PRESENCE_DEVICE_PLATFORMS,
     CONF_ROOM_CATEGORY,
     CONF_TYPE,
-    DATA_AREA_OBJECT,
     DOMAIN,
     LIGHT_GROUP_ACTIVATION_EXTENDED,
     LIGHT_GROUP_BRIGHTNESS_DARK_ON_BRIGHT_OFF,
     LIGHT_GROUP_BRIGHTNESS_OPTIONS,
     OPTIONS_AREA_META,
     CONF_FEATURE_LIST_META,
-    MODULE_DATA,
     REGULAR_AREA_SCHEMA,
     AdaptiveConfigEntryVersion,
     RoomCategory,
     GLOBAL_ENTRY_UNIQUE_ID,
 )
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -796,7 +795,7 @@ async def test_options_primary_sources_reach_enabled_runtime(hass) -> None:
 
     hass.config_entries.async_update_entry(config_entry, options=result["data"])
     await hass.async_block_till_done()
-    area = hass.data[MODULE_DATA][config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, config_entry)
     assert area.config[CONF_AREA_TEMPERATURE_SENSOR] == temperature_id
     assert area.config[CONF_AREA_HUMIDITY_SENSOR] == humidity_id
     assert area.environment is not None
@@ -1001,7 +1000,7 @@ async def test_arbeitszimmer_primary_sources_survive_real_options_workflow(
 
     assert entry.options[CONF_AREA_TEMPERATURE_SENSOR] == temperature_id
     assert entry.options[CONF_AREA_HUMIDITY_SENSOR] == humidity_id
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     assert area.config[CONF_AREA_TEMPERATURE_SENSOR] == temperature_id
     assert area.config[CONF_AREA_HUMIDITY_SENSOR] == humidity_id
     assert area.environment is not None
@@ -1099,7 +1098,7 @@ async def test_primary_climate_sources_can_be_cleared_independently(hass) -> Non
     await hass.async_block_till_done()
     assert entry.options[CONF_AREA_TEMPERATURE_SENSOR] == ""
     assert entry.options[CONF_AREA_HUMIDITY_SENSOR] == humidity_id
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     assert area.environment is not None
     assert area.environment.primary_temperature_entity == temperature_id
     assert area.environment.primary_humidity_entity == humidity_id
@@ -1119,7 +1118,7 @@ async def test_primary_climate_sources_can_be_cleared_independently(hass) -> Non
     await hass.async_block_till_done()
     assert entry.options[CONF_AREA_TEMPERATURE_SENSOR] == temperature_id
     assert entry.options[CONF_AREA_HUMIDITY_SENSOR] == ""
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     assert area.environment is not None
     assert area.environment.primary_temperature_entity == temperature_id
     assert area.environment.primary_humidity_entity == humidity_id

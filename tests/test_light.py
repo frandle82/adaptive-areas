@@ -36,17 +36,16 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS_TURN_OFF_WHEN_BRIGHT,
     CONF_SECONDARY_STATES,
     CONF_SLEEP_ENTITY,
-    DATA_AREA_OBJECT,
     DOMAIN,
     LIGHT_GROUP_ACT_ON_OPTIONS,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     LIGHT_GROUP_BRIGHTNESS_DARK_ON_BRIGHT_OFF,
     LIGHT_GROUP_BRIGHTNESS_IGNORE,
-    MODULE_DATA,
     AreaStates,
 )
 from custom_components.adaptive_areas.light import AreaLightGroup
 
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     assert_in_attribute,
@@ -419,9 +418,7 @@ async def test_light_group_basic(
     # Check light group is on
     light_group_state = hass.states.get(light_group_entity_id)
     assert_state(light_group_state, STATE_ON)
-    area = hass.data[MODULE_DATA][light_groups_lux_config_entry.entry_id][
-        DATA_AREA_OBJECT
-    ]
+    area = runtime_area(hass, light_groups_lux_config_entry)
     assert any(
         entry["feature"] == "light_groups"
         and entry["decision"] == "turn_on"

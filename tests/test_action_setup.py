@@ -16,14 +16,13 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_ROOM_USAGE,
     CONF_PRESENCE_MINUTES_TO_DUE,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
     SERVICE_MARK_CLEANED,
     SERVICE_RESET,
     SERVICE_SET_SCORE,
 )
 
+from tests.runtime_helpers import runtime_area
 from tests.const import MockAreaIds
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -124,7 +123,7 @@ async def test_unloading_one_area_keeps_services_and_other_area_works(
     await init_integration(
         hass, [kitchen, living], areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
     )
-    living_area = hass.data[MODULE_DATA][living.entry_id][DATA_AREA_OBJECT]
+    living_area = runtime_area(hass, living)
 
     assert await hass.config_entries.async_unload(kitchen.entry_id)
     await hass.async_block_till_done()
@@ -165,7 +164,7 @@ async def test_services_survive_last_unload_and_reload_without_duplicates(
             hass.services.async_services_for_domain(DOMAIN)[service].job
             is handlers[service]
         )
-    area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, entry)
     await hass.services.async_call(
         DOMAIN, SERVICE_MARK_CLEANED, {ATTR_AREA_ID: [area.id]}, blocking=True
     )

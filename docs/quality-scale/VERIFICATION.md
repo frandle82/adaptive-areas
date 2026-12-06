@@ -79,17 +79,17 @@ Each rule was read in full from the official text (`docs/core/integration-qualit
 | `docs-removal-instructions` | FAIL | No removal text in `README.md` or `docs/source`. |
 | `entity-event-setup` | PASS | Syntax-tree audit of 32 subscription calls in entity modules; each is created in `async_added_to_hass` (or a helper it calls) and released on removal. One constructor registration noted (`switch/base.py:66`). |
 
-Matrix after: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0.
+Matrix after the first verification: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0. After the Bronze documentation PR: PASS 11 / PARTIAL 3 / FAIL 1 / N/A 5.
 
-Follow-up tasks (none implemented here; F4, F5, F7 and F8 change product code or user text):
+Follow-up tasks (state after the Bronze documentation PR):
 
-- F4 `common-modules`: decide on an `entity.py` re-export of the base entity.
-- F5 `config-flow`: add `data_description` for the 38 fields in `strings.json` and the translations.
-- F6 `docs-removal-instructions`: add a removal section to `docs/source/how-to/installation.md`.
+- F4 `common-modules`: `entity.py` re-export added; moving the hierarchy is not planned.
+- F5 `config-flow`: done, all 38 descriptions added (English and German).
+- F6 `docs-removal-instructions`: done.
 - F7 Removal: both area-keyed stores stay after the entry is removed. Investigated in `ENERGY_STORAGE_LIFECYCLE_INVESTIGATION.md` with characterization tests; no fix without a product decision on data retention.
 - F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
-- F9 `docs-actions`: document action fields, optional or required, and an example; point `documentation` in `manifest.json` at the real documentation.
-- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3) and the unused `ma_data` loop in `config_flow.py` (user step, risk R8).
+- F9 `docs-actions`: documented; only the manifest `documentation` URL (wiki) is open.
+- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3), the unused `ma_data` loop in `config_flow.py`, and everything after the `return` in `async_step_user`, which never runs because the user step creates the GlobalEntry without a form.
 
 ## Runtime Data PR 1: typed accessors
 
@@ -102,3 +102,21 @@ Step 1 of the four-step plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. `runtime-da
 - Not changed: setup, rollback and unload in `__init__.py` still write `hass.data[MODULE_DATA]`; process-wide FCFS, carry, logbook and panel state stays in `hass.data`; the dead block in `config_flow.py` (`ma_data` loop in the user step) is left for its own commit (risk R8).
 - Tests: `tests/test_runtime_accessors.py` (13 tests: missing entry, uninitialised, setup in progress, container, legacy, container wins over legacy, several entries, failed unload, snapshot and no side effect, removal during iteration, a loaded legacy entry and a loaded GlobalEntry including unload). The full suite is otherwise unchanged.
 - Graphify: `explain` on `get_runtime_areas_for_entry` (73 connections) and `affected --depth 3` on `iter_runtime_areas` list `refresh_meta_area_sources`, `AdaptiveMetaArea` loading, `presence._meta_children`, environment outdoor lookups, `meta_summary`, `light._meta_member_lights`, `media_player`, `services._trackers_for_call`, `system_health`, `dashboard._areas`. Their results are unchanged; the full suite confirms it.
+
+## Runtime Data PR 2: test helpers
+
+Step 2 of the plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. Only tests and documentation change; production code, setup, unload, rollback, FCFS and reload carry are untouched. `runtime-data` stays FAIL.
+
+- Before: 92 lines in 27 test files mentioned `MODULE_DATA` (not counting imports), 16 of them in `tests/test_runtime_accessors.py`. The rest were reads of a legacy Area, iterations over all runtimes, writes of a fake runtime (`test_environment.py`, `test_area_reload.py`, `test_integration_init_edges.py`) and absence checks after unload.
+- Helpers (`tests/runtime_helpers.py`): `runtime_area`, `runtime_areas`, `areas_by_id`, `runtime_area_by_id`, `has_runtime`, `install_runtime` (legacy Area, container Areas, `in_progress` early map), `clear_runtimes`, `mark_failed_unload`. Readers create nothing; writers are the only test code that knows the layout.
+- Converted: every direct access outside the two exceptions below (`grep MODULE_DATA tests` finds only those two files and the helpers).
+- Kept direct on purpose: `tests/test_runtime_accessors.py` and `tests/test_runtime_helpers.py`, which check the accessors and helpers against the storage layout.
+- Tests: `tests/test_runtime_helpers.py` (6 tests: missing runtime without side effects, legacy round trip with identity, container and several entries, in-progress map, failed unload, deterministic install and clear). Suite 1835 passed; coverage unchanged or higher (combined 96.1 %).
+
+## Bronze documentation PR
+
+- `docs-removal-instructions` PASS: removal section in `installation.md`, facts checked in source (no store removal on entry removal).
+- `docs-actions` PASS: `docs/source/how-to/actions.md`; examples and field tables are tested against the registered schemas and `services.yaml`.
+- `config-flow` PASS: 38 `data_description` entries added to `strings.json`, `en.json` and `de.json` (text insertion in `strings.json` to keep the diff small); comparison with `HEAD` shows no other change in the three files. `tests/test_translation_descriptions.py` guards completeness and English/German parity.
+- `common-modules` stays PARTIAL: `entity.py` re-export added, definition location unchanged.
+- Counts after: Bronze PASS 11, PARTIAL 3 (`common-modules`, `entity-unique-id`, `has-entity-name`), FAIL 1 (`runtime-data`), N/A 5. No Bronze status is claimed.

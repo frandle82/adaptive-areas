@@ -20,16 +20,18 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_ROOM_USAGE,
     CONF_PRESENCE_MINUTES_TO_DUE,
     CONF_PRESENCE_SECONDS_TO_DUE,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
 )
-from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
+from custom_components.adaptive_areas.helpers.area import (
+    get_runtime,
+    get_runtime_areas_for_entry,
+)
 from custom_components.adaptive_areas.helpers.area import (
     transfer_area_devices_to_container,
     transfer_area_entities_to_container,
 )
 
+from tests.runtime_helpers import has_runtime, runtime_area
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
     assert_state,
@@ -90,7 +92,7 @@ async def test_global_entry_sets_up_all_runtime_areas(
 
     runtime_areas = get_runtime_areas_for_entry(hass, entry)
     assert [area.id for area in runtime_areas] == sorted(areas)
-    assert len(hass.data[MODULE_DATA][entry.entry_id][CONF_AREAS]) == 3
+    assert len(get_runtime(hass, entry).areas) == 3
     for area_id in area_ids:
         assert (
             hass.states.get(
@@ -102,14 +104,14 @@ async def test_global_entry_sets_up_all_runtime_areas(
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.entry_id not in hass.data.get(MODULE_DATA, {})
+    assert not has_runtime(hass, entry)
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert len(get_runtime_areas_for_entry(hass, entry)) == 3
 
     await shutdown_integration(hass, [entry])
-    assert entry.entry_id not in hass.data.get(MODULE_DATA, {})
+    assert not has_runtime(hass, entry)
 
 
 async def test_registry_ownership_transfer_preserves_area_identity(
@@ -118,7 +120,7 @@ async def test_registry_ownership_transfer_preserves_area_identity(
     _setup_integration_basic,
 ) -> None:
     """Ownership transfer retains generated entity and device identity unchanged."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     entity_id = f"{BINARY_SENSOR_DOMAIN}.adaptive_areas_presence_tracking_{area.slug}_area_state"
     entity_registry = async_get_entity_registry(hass)
     original = entity_registry.async_get(entity_id)

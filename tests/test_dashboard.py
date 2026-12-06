@@ -27,8 +27,6 @@ from custom_components.adaptive_areas.const import (
     CONF_CLIMATE_CONTROL_PRESET_CLEAR,
     CONF_CLIMATE_CONTROL_PRESET_OCCUPIED,
     CONF_OVERHEAD_LIGHTS,
-    DATA_AREA_OBJECT,
-    MODULE_DATA,
     AreaStates,
 )
 from custom_components.adaptive_areas.dashboard import (
@@ -48,6 +46,7 @@ from custom_components.adaptive_areas.websocket import (
     async_register_websocket_commands,
 )
 from custom_components.adaptive_areas.panel import async_setup_panel
+from tests.runtime_helpers import runtime_area
 
 PICKER_SOURCE = (
     Path(__file__).parents[1]
@@ -106,7 +105,7 @@ async def test_dashboard_detail_handles_minimal_area(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """An area without optional features remains serializable and explicit."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
 
     detail = build_area_detail(hass, area)
 
@@ -362,7 +361,7 @@ async def test_dashboard_controls_are_owned_deduplicated_and_json_safe(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """Only configured area lights become safe, explicit control DTOs."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     light_id = "light.dashboard_control"
     hass.states.async_set(light_id, "off", {"friendly_name": "Desk light"})
     area.config[CONF_ENABLED_FEATURES] = {
@@ -396,7 +395,7 @@ async def test_dashboard_ignores_a_dark_entity_stored_on_the_top_level(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """Regression: only `secondary_states.dark_entity` is the configured darkness source."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     entity_id = "binary_sensor.dashboard_top_level_dark"
     area.config[CONF_DARK_ENTITY] = entity_id
     area.config.pop(CONF_SECONDARY_STATES, None)
@@ -414,7 +413,7 @@ async def test_dashboard_without_dark_entity_has_no_brightness_source(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """Missing darkness entity: no source, no consistency warning (default DARK applies)."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     area.config[CONF_SECONDARY_STATES] = {}
     area.states = [AREA_STATE_DARK]
 
@@ -519,7 +518,7 @@ async def test_climate_runtime_status_websocket_handles_disabled_feature(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """The Climate endpoint is safe for Areas without Climate Control."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     connection = _DashboardConnection()
 
     await _call_dashboard_command(
@@ -634,7 +633,7 @@ async def test_dashboard_subscription_websocket_command_pushes_updates(
     assert connection.result is None
     assert connection.subscriptions
 
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     hass.states.async_set(
         f"binary_sensor.adaptive_areas_presence_tracking_{area.slug}_area_state",
         "on",
@@ -673,7 +672,7 @@ async def test_dashboard_brightness_source_is_the_area_illuminance_sensor(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """D01: the configured numeric Area sensor is the brightness source of the dashboard."""
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
     entity_id = "sensor.dashboard_area_lux"
     area.config[CONF_AREA_ILLUMINANCE_SENSOR] = entity_id
     area.states = [AREA_STATE_DARK]
@@ -697,7 +696,7 @@ async def test_dashboard_brightness_missing_unavailable_and_legacy_binary(
 
     A legacy binary dark entity is never used as the brightness source (D01).
     """
-    area = hass.data[MODULE_DATA][basic_config_entry.entry_id][DATA_AREA_OBJECT]
+    area = runtime_area(hass, basic_config_entry)
 
     area.config.pop(CONF_AREA_ILLUMINANCE_SENSOR, None)
     area.config[CONF_SECONDARY_STATES] = {}

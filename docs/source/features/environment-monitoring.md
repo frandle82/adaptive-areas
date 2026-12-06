@@ -110,7 +110,7 @@ min(100, cumulative_presence_seconds / (presence_minutes_to_due * 60) * 100)
 
 Additional attributes are `cleaning_state` (`clean`, `used`, `soon_due`, `due`, or `overdue`), cumulative and current occupancy durations, minutes used since cleaning, configured and remaining minutes to due, separate `overdue_minutes`, and `last_cleaned`. The score remains capped at 100%; overrun is never encoded by raising it above 100%.
 
-The following services accept one or more Home Assistant Area IDs:
+The following actions accept one or more Home Assistant Area IDs. Fields and examples are in [Actions](../how-to/actions.md):
 
 - `adaptive_areas.mark_cleaned` resets the score to 0% and records `last_cleaned`.
 - `adaptive_areas.reset` completely clears the saved tracker state, including `last_cleaned`.

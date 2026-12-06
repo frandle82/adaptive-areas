@@ -27,11 +27,10 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DATA_AREA_OBJECT,
     DOMAIN,
-    MODULE_DATA,
 )
 from custom_components.adaptive_areas.sensor import discover_aggregate_source_groups
+from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
     get_basic_config_entry_data,
@@ -119,7 +118,7 @@ async def test_counts_match_the_discovery_and_exclude_own_aggregates(
         assert binaries["window"] == 1
         # Not offered and not stored: not counted.
         assert "connectivity" not in binaries
-        area = hass.data[MODULE_DATA][entry.entry_id][DATA_AREA_OBJECT]
+        area = runtime_area(hass, entry)
         created = {
             group.device_class: len(group.entity_ids)
             for group in discover_aggregate_source_groups(area)

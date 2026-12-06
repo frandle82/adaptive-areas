@@ -23,11 +23,12 @@ from custom_components.adaptive_areas.base.adaptive import (
     AdaptiveMetaArea,
 )
 from custom_components.adaptive_areas.const import (
+    DOMAIN,
     AdaptiveAreasEvents,
-    DATA_AREA_OBJECT,
-    MODULE_DATA,
 )
 
+from custom_components.adaptive_areas.helpers.area import get_legacy_area
+from tests.runtime_helpers import clear_runtimes
 from tests.const import MockAreaIds
 from tests.helpers import init_integration, shutdown_integration
 from tests.mocks import MockBinarySensor
@@ -108,11 +109,10 @@ def immediate_meta_reload(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) 
 
 def get_config_entry_by_area_name(hass: HomeAssistant, area_name: str) -> str | None:
     """Fetch config_entry_id from an area's name."""
-    ma_data = hass.data[MODULE_DATA]
-    for entry_id, entry_data in ma_data.items():
-        area_data = entry_data[DATA_AREA_OBJECT]
-        if area_data.id == area_name.lower():
-            return entry_id
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        area = get_legacy_area(hass, entry)
+        if area is not None and area.id == area_name.lower():
+            return entry.entry_id
 
     return None
 
@@ -123,12 +123,8 @@ def get_entry_by_area_name(hass: HomeAssistant, area_name: str) -> AdaptiveArea 
     if not config_entry_id:
         return None
 
-    ma_data = hass.data[MODULE_DATA]
-
-    if config_entry_id not in ma_data:
-        return None
-
-    return ma_data[config_entry_id][DATA_AREA_OBJECT]
+    entry = hass.config_entries.async_get_entry(config_entry_id)
+    return get_legacy_area(hass, entry) if entry is not None else None
 
 
 # Tests
@@ -579,7 +575,7 @@ async def test_meta_area_loaded_burst_schedules_one_reload(
         for config_entry in all_areas_with_meta_config_entry
         if config_entry.data["id"] == MockAreaIds.GLOBAL.value
     )
-    hass.data[MODULE_DATA] = {}
+    clear_runtimes(hass)
     area = AdaptiveMetaArea(
         hass,
         type(

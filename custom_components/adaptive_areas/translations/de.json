@@ -7,6 +7,9 @@
         "description": "Wähle den Home-Assistant-Bereich aus, den Adaptive Areas verwalten soll.",
         "data": {
           "name": "Bereich"
+        },
+        "data_description": {
+          "name": "Der Home-Assistant-Bereich, den Adaptive Areas verwaltet. Adaptive Areas legt derzeit einen Eintrag für alle Bereiche an, daher wird dieses Feld bei der Einrichtung nicht angezeigt."
         }
       }
     },
@@ -37,6 +40,23 @@
           "wasp_in_a_box": "Wasp in a Box",
           "environment": "Bereichsklima",
           "room_usage": "Reinigungs-Tracker"
+        },
+        "data_description": {
+          "light": "Aktiviert die Helligkeitsschwellen (Lux), die entscheiden, wann der Bereich als dunkel oder hell gilt. Lichter steuern die Lichtgruppen, die Sie getrennt aktivieren.",
+          "fan_groups": "Erstellt eine Ventilatorgruppe für den Bereich, die dem Bereichszustand und Aggregat-Sensoren wie Temperatur, Luftfeuchtigkeit oder CO₂ folgt.",
+          "climate_control": "Wendet je nach Bereichszustand ein Klimaprofil auf eine Klima-Entität an.",
+          "media_player_groups": "Fasst alle Mediaplayer des Bereichs in einer Mediaplayer-Gruppe zusammen.",
+          "light_groups": "Erstellt Lichtgruppen (Deckenlicht, Schlaflicht, Akzentlicht, Arbeitslicht) und eine gemeinsame Gruppe für den Bereich. Lichter werden nur automatisch geschaltet, wenn Sie sie zuweisen und die Lichtsteuerung aktivieren.",
+          "cover_groups": "Fasst alle Abdeckungen des Bereichs (Jalousien, Rollläden, Garagentore) in einer Abdeckungsgruppe zusammen.",
+          "area_aware_media_player": "Spielt Benachrichtigungen und Durchsagen nur auf Mediaplayern von Bereichen ab, in denen jemand anwesend ist.",
+          "aggregates": "Erstellt Aggregat-Sensoren, die Sensoren derselben Geräteklasse im Bereich zusammenfassen, zum Beispiel die Durchschnittstemperatur oder irgendeine Bewegung.",
+          "health": "Erstellt einen Gesundheitssensor, der meldet, wenn sicherheitsrelevante Binärsensoren wie Rauch, Gas oder Feuchtigkeit im Bereich aktiv sind.",
+          "presence_hold": "Erstellt einen Schalter, der den Bereich als belegt hält, solange er eingeschaltet ist.",
+          "ble_trackers": "Wandelt die Textsensoren von BLE-Anwesenheitssystemen (zum Beispiel Bermuda, ESPresense, Room Assistant) in Anwesenheitssensoren für den Bereich um.",
+          "switch_groups": "Erstellt Schlaf- und Aufgaben-Schaltergruppen aus von Ihnen gewählten Schaltern, die dem Bereichszustand folgen.",
+          "wasp_in_a_box": "Erstellt einen Sensor, der den Bereich als belegt hält, solange jemand eingetreten ist und kein Tür- oder ähnlicher Sensor meldet, dass die Person gegangen ist.",
+          "environment": "Bewertet Komfort, Luftfeuchtigkeit, Luftqualität und Lüftung anhand der Sensoren des Bereichs. Er meldet und empfiehlt nur und steuert keine Geräte. Fehlende Werte bleiben unbekannt.",
+          "room_usage": "Erfasst, wie lange der Bereich seit der letzten Reinigung belegt war, und meldet, wann eine Reinigung fällig ist. Er meldet nur und steuert keine Geräte."
         }
       },
       "show_menu": {
@@ -67,6 +87,9 @@
         "description": "Gesundheits-, Sicherheits- und Problemklassen von Binärsensoren auswählen, die in einer Bereichsgesundheitsentität zusammengefasst werden.",
         "data": {
           "health_binary_sensor_device_classes": "Zu verfolgende Geräteklassen"
+        },
+        "data_description": {
+          "health_binary_sensor_device_classes": "Binärsensor-Geräteklassen, zum Beispiel Gas, Feuchtigkeit, Problem, Sicherheit oder Rauch, die im Gesundheitssensor des Bereichs zusammengefasst werden."
         }
       },
       "feature_conf_light_groups": {
@@ -162,7 +185,15 @@
           "task_lights_blocking_states": "Bei einem dieser Raumzustände bleibt die Lichtgruppe aus und wird bei Bedarf ausgeschaltet.",
           "task_lights_require_dark": "Verhindert das automatische Einschalten, solange der Bereich `hell` ist. Bereits eingeschaltete Lichter bleiben an.",
           "task_lights_act_on": "Soll diese Lichtgruppe nur beim ersten Betreten eines Bereichs, nur bei Zustandsänderungen des Bereichs oder bei beidem gesteuert werden.",
-          "task_lights_turn_off_when_bright": "Bei aktiver Option werden die Lichter ausgeschaltet, sobald der Bereich `hell` wird."
+          "task_lights_turn_off_when_bright": "Bei aktiver Option werden die Lichter ausgeschaltet, sobald der Bereich `hell` wird.",
+          "overhead_lights": "Die Lichter der Gruppe Deckenlicht. Sie können Lichter aus jedem Home-Assistant-Bereich wählen; ihre Bereichszuordnung bleibt unverändert.",
+          "overhead_lights_state_rules": "Ältere Regelblöcke früherer Versionen. Sie werden in die Einstellung für das automatische Einschalten umgewandelt und hier nicht mehr bearbeitet.",
+          "sleep_lights": "Die Lichter der Gruppe Schlaflicht. Sie können Lichter aus jedem Home-Assistant-Bereich wählen; ihre Bereichszuordnung bleibt unverändert.",
+          "sleep_lights_state_rules": "Ältere Regelblöcke früherer Versionen. Sie werden in die Einstellung für das automatische Einschalten umgewandelt und hier nicht mehr bearbeitet.",
+          "accent_lights": "Die Lichter der Gruppe Akzentlicht. Sie können Lichter aus jedem Home-Assistant-Bereich wählen; ihre Bereichszuordnung bleibt unverändert.",
+          "accent_lights_state_rules": "Ältere Regelblöcke früherer Versionen. Sie werden in die Einstellung für das automatische Einschalten umgewandelt und hier nicht mehr bearbeitet.",
+          "task_lights": "Die Lichter der Gruppe Arbeitslicht. Sie können Lichter aus jedem Home-Assistant-Bereich wählen; ihre Bereichszuordnung bleibt unverändert.",
+          "task_lights_state_rules": "Ältere Regelblöcke früherer Versionen. Sie werden in die Einstellung für das automatische Einschalten umgewandelt und hier nicht mehr bearbeitet."
         }
       },
       "feature_conf_switch_groups": {
@@ -177,6 +208,16 @@
           "task_switches_states": "Zustände, in denen Aufgaben-Schalter eingeschaltet sind",
           "task_switches_act_on": "Wann sollen Aufgaben-Schalter gesteuert werden?",
           "task_switches_action": "Aktion für Aufgaben-Schalter"
+        },
+        "data_description": {
+          "sleep_switches": "Die Schalter der Gruppe Schlaf. Schalter aus jedem Home-Assistant-Bereich können gewählt werden; ihre Bereichszuordnung bleibt unverändert.",
+          "sleep_switches_states": "Bereichszustände, in denen die Aktion ausgeführt wird: belegt, erweitert, Schlaf oder Akzent. Ohne Zustand reagiert die Gruppe nur darauf, dass der Bereich frei wird.",
+          "sleep_switches_act_on": "Auf welche Änderungen des Bereichszustands die Gruppe reagiert: Belegungsänderungen, Zustandsänderungen oder beides.",
+          "sleep_switches_action": "Ob die Gruppe eingeschaltet oder ausgeschaltet wird, solange ein gewählter Zustand gilt. Wird der Bereich frei, tut die Gruppe das Gegenteil.",
+          "task_switches": "Die Schalter der Gruppe Aufgaben. Schalter aus jedem Home-Assistant-Bereich können gewählt werden; ihre Bereichszuordnung bleibt unverändert.",
+          "task_switches_states": "Bereichszustände, in denen die Aktion ausgeführt wird: belegt, erweitert, Schlaf oder Akzent. Ohne Zustand reagiert die Gruppe nur darauf, dass der Bereich frei wird.",
+          "task_switches_act_on": "Auf welche Änderungen des Bereichszustands die Gruppe reagiert: Belegungsänderungen, Zustandsänderungen oder beides.",
+          "task_switches_action": "Ob die Gruppe eingeschaltet oder ausgeschaltet wird, solange ein gewählter Zustand gilt. Wird der Bereich frei, tut die Gruppe das Gegenteil."
         }
       },
       "feature_conf_presence_hold": {
@@ -184,6 +225,9 @@
         "description": "Erstellt einen Schalter, der einen Bereich als belegt markiert hält (während der Schalter eingeschaltet ist). Wenn der Schalter häufig eingeschaltet bleibt, kann ein Timeout definiert werden, nach dessen Ablauf der Schalter automatisch ausgeschaltet wird.",
         "data": {
           "presence_hold_timeout": "Zeit, nach der der Schalter automatisch ausgeschaltet wird. (0 = Timeout deaktiviert)."
+        },
+        "data_description": {
+          "presence_hold_timeout": "Minuten, nach denen sich der Anwesenheits-Halteschalter selbst ausschaltet. 0 deaktiviert das Zeitlimit."
         }
       },
       "feature_conf_room_usage": {
@@ -204,7 +248,8 @@
           "notification_states": "Benachrichtigungen nur in diesen Zuständen abspielen"
         },
         "data_description": {
-          "notification_states": "Benachrichtigungen werden nur abgespielt, wenn sich ein Bereich in einem dieser Zustände befindet. Die Verwendung von `Erweitert` stellt sicher, dass in Bereichen, die gerade erst passiert wurden, keine Benachrichtungen abgespielt werden."
+          "notification_states": "Benachrichtigungen werden nur abgespielt, wenn sich ein Bereich in einem dieser Zustände befindet. Die Verwendung von `Erweitert` stellt sicher, dass in Bereichen, die gerade erst passiert wurden, keine Benachrichtungen abgespielt werden.",
+          "notification_devices": "Mediaplayer, auf denen Benachrichtigungen in diesem Bereich abgespielt werden. Leer lassen, um alle Mediaplayer des Bereichs zu verwenden."
         }
       },
       "feature_conf_aggregates": {
@@ -221,7 +266,8 @@
           "aggregates_illuminance_threshold": "Adaptive Areas erstellt einen binären `Licht` Sensor, der erkennt, wenn die Gesamtbeleuchtungsstärke des Bereichs diesen Schwellenwert überschreitet. Das dafür benötigte Helligkeitsaggregat wird automatisch erzeugt. Zum Deaktivieren auf 0 setzen.",
           "aggregates_illuminance_threshold_hysteresis": "Hysterese definiert, wie empfindlich der Sensor auf Änderungen reagiert. Ein Wert von 0 bewirkt, dass der Sensorzustand jedes Mal umschaltet, wenn die Beleuchtungsstärke den festgelegten Schwellenwert überschreitet. Positive Werte bedeuten, dass der Sensor nur dann den Zustand ändert, wenn der Schwellenwert um einen bestimmten Betrag überschritten wird (ausgedrückt als Prozentsatz des zuvor festgelegten Schwellenwertes). Das Erhöhen dieses Werts kann nützlich sein, wenn der Sensor als Lichtsensor für seinen eigenen Bereich verwenden werden soll.",
           "aggregates_sensor_device_classes": "Sensortypen, die zu einem Wert des Bereichs zusammengefasst werden. Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box, die Lüftersteuerung oder die Helligkeitsschwelle benötigen, werden automatisch erzeugt.",
-          "aggregates_binary_sensor_device_classes": "Binärsensortypen, die zu einem Zustand des Bereichs zusammengefasst werden (an, sobald eine Quelle an ist). Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box benötigt, werden automatisch erzeugt."
+          "aggregates_binary_sensor_device_classes": "Binärsensortypen, die zu einem Zustand des Bereichs zusammengefasst werden (an, sobald eine Quelle an ist). Angeboten werden nur die aufgeführten Typen; ein nicht mehr angebotener Typ bleibt, bis du ihn entfernst. Typen, die Wasp in a Box benötigt, werden automatisch erzeugt.",
+          "aggregates_min_entities": "Ein Aggregat-Sensor wird nur erstellt, wenn der Bereich mindestens so viele Sensoren derselben Geräteklasse hat. Der Standardwert ist 2."
         }
       },
       "feature_conf_fan_groups": {
@@ -259,7 +305,9 @@
           "outdoor_temperature_entity": "Eine explizite Außenquelle auswählen, wenn die automatische Erkennung über Außenbereiche nicht eindeutig ist.",
           "outdoor_humidity_entity": "Wird zusammen mit der Außentemperatur zum Vergleich von Feuchtegehalt und Enthalpie verwendet. Leer lassen für automatische Erkennung aus Außenbereichen.",
           "surface_temperature_entity": "Optionale Messung einer kühlen Oberfläche. Jeder Sensor des aktuellen Home-Assistant-Bereichs ist auswählbar.",
-          "relevant_windows": "Nur Fenstersensoren werden automatisch erkannt. Türen oder Öffnungen nur auswählen, wenn sie den Bereich tatsächlich belüften."
+          "relevant_windows": "Nur Fenstersensoren werden automatisch erkannt. Türen oder Öffnungen nur auswählen, wenn sie den Bereich tatsächlich belüften.",
+          "passive_cooling_temperature_difference": "Um wie viele Grad Celsius die Außenluft kühler als der Raum sein muss, bevor Fensterlüftung zum Kühlen empfohlen wird. Bereich 0 bis 20, Standard 2.",
+          "humidity_warning_duration": "Minuten, die die Luftfeuchtigkeit über der Warnschwelle bleiben muss, bevor eine Warnung vor hoher Luftfeuchtigkeit ausgelöst wird. Bereich 0 bis 1440, Standard 15."
         }
       },
       "feature_conf_climate_control": {
