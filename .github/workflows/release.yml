@@ -39,10 +39,14 @@ jobs:
     name: "Verify main before releasing"
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
+    # A called workflow can never use more than its caller grants: these are the maximum of the
+    # jobs in ci.yml (tests/test_ci_workflows.py checks that).
     permissions:
       contents: read
       pull-requests: read
       statuses: write
+      actions: read
+      checks: read
 
   release:
     name: "Create ${{ inputs.release_type }} ${{ inputs.version }}"

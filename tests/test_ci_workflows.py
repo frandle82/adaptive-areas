@@ -114,6 +114,8 @@ def test_beta_is_separate_and_never_hides_failures() -> None:
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert "continue-on-error" not in text
     assert "NOT TESTED" in text and "TEST FAILURE" in text and "PASSED" in text
+    # The annotation goes to the log (stdout), not into the summary file.
+    assert 'echo "::error title=Beta NOT TESTED' in text and "NOT TESTED::" in text
     assert "beta" not in (ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     ).lower().replace("beta.yml", "")
@@ -143,3 +145,18 @@ def test_old_duplicate_workflows_are_gone() -> None:
     assert "pytest.yml" not in names and "lint.yml" not in names
     triggers = load("validation.yaml")["triggers"]
     assert set(triggers) == {"workflow_dispatch", "schedule"}
+
+
+def test_release_gate_grants_every_permission_the_called_workflow_uses() -> None:
+    """A reusable workflow cannot exceed its caller: otherwise the run fails at startup."""
+    ranks = {"none": 0, "read": 1, "write": 2}
+    granted = load("release.yml")["jobs"]["verify"]["permissions"]
+    called = load("ci.yml")
+    needed = {}
+    for job in called["jobs"].values():
+        for scope, level in (job.get("permissions") or called["permissions"]).items():
+            needed[scope] = max(needed.get(scope, "none"), level, key=ranks.get)
+    for scope, level in needed.items():
+        assert (
+            ranks[granted.get(scope, "none")] >= ranks[level]
+        ), f"verify must grant {scope}: {level}"
