@@ -5,20 +5,9 @@ from homeassistant.core import HomeAssistant
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_ENVIRONMENT,
-    AreaStates,
 )
 
 from tests.test_environment import _area
-
-
-def test_has_configured_state_for_unknown_and_unconfigurable_states(
-    hass: HomeAssistant,
-) -> None:
-    """Only states that map to an entity and a value count as configured."""
-    area = _area(hass)
-    assert area.has_configured_state("not-a-state") is False
-    # DARK is derived from the Lux configuration and has no configurable entity.
-    assert area.has_configured_state(AreaStates.DARK) is False
 
 
 def test_feature_helpers_for_legacy_and_empty_configuration(

@@ -54,7 +54,6 @@ from custom_components.adaptive_areas.const import (
     CONF_INCLUDE_ENTITIES,
     CONF_RELOAD_ON_REGISTRY_CHANGE,
     CONF_TYPE,
-    CONFIGURABLE_AREA_STATE_MAP,
     DEFAULT_IGNORE_DIAGNOSTIC_ENTITIES,
     DEFAULT_RELOAD_ON_REGISTRY_CHANGE,
     ADAPTIVE_AREAS_COMPONENTS,
@@ -236,20 +235,6 @@ class AdaptiveArea:
     def has_state(self, state) -> bool:
         """Check if area has a given state."""
         return state in self.states
-
-    def has_configured_state(self, state) -> bool:
-        """Check if area supports a given state."""
-        state_opts = CONFIGURABLE_AREA_STATE_MAP.get(state, None)
-
-        if not state_opts:
-            return False
-
-        state_entity, state_value = state_opts
-
-        if state_entity and state_value:
-            return True
-
-        return False
 
     def has_feature(self, feature) -> bool:
         """Check if area has a given feature."""
