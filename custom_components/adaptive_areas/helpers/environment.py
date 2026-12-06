@@ -664,7 +664,7 @@ class AreaEnvironmentEngine:
         self._listeners: list[Callable[[], None]] = []
         self._remove_outdoor_listener: Callable[[], None] | None = None
         self._remove_evaluation_timer: Callable[[], None] | None = None
-        self._subscribers: list[Callable[[], None]] = []
+        self._subscribers: list[Callable[[], object]] = []
         self.assessment: dict[str, Any] = {
             "state": EnvironmentState.UNKNOWN,
             "capabilities": {},
@@ -863,7 +863,9 @@ class AreaEnvironmentEngine:
             SensorDeviceClass.PM1,
             SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS,
         }
-        result = {str(device_class): [] for device_class in supported}
+        result: dict[str, list[str]] = {
+            str(device_class): [] for device_class in supported
+        }
         dedicated_sources = {
             self.primary_temperature_entity,
             self.primary_humidity_entity,
@@ -924,8 +926,11 @@ class AreaEnvironmentEngine:
 
     def _sensor_device_class(self, entity_id: str) -> SensorDeviceClass | None:
         """Return an official sensor device class from state or registry."""
+        raw_class = entity_device_class(self.area.hass, entity_id)
+        if raw_class is None:
+            return None
         try:
-            return SensorDeviceClass(entity_device_class(self.area.hass, entity_id))
+            return SensorDeviceClass(raw_class)
         except TypeError, ValueError:
             return None
 
@@ -1060,7 +1065,7 @@ class AreaEnvironmentEngine:
             return
         self._schedule_evaluation()
 
-    def register_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+    def register_listener(self, listener: Callable[[], object]) -> Callable[[], None]:
         """Register an assessment listener and return its unsubscribe callback."""
         self._subscribers.append(listener)
 
@@ -1083,13 +1088,14 @@ class AreaEnvironmentEngine:
         for source_key, source in self._source_entities.items():
             location = "outdoor" if source_key.startswith("outdoor_") else "indoor"
             capability = source_key.removeprefix("outdoor_")
-            entity_ids = {
-                entity.get("entity_id")
+            entity_ids: set[str] = {
+                entity_id
                 for entity in source.get("entities", [])
-                if isinstance(entity, dict) and isinstance(entity.get("entity_id"), str)
+                if isinstance(entity, dict)
+                and isinstance(entity_id := entity.get("entity_id"), str)
             }
-            if isinstance(source.get("entity_id"), str):
-                entity_ids.add(source["entity_id"])
+            if isinstance(source_entity_id := source.get("entity_id"), str):
+                entity_ids.add(source_entity_id)
             if entity_ids:
                 used.setdefault(location, {}).setdefault(capability, set()).update(
                     entity_ids
@@ -1347,11 +1353,13 @@ class AreaEnvironmentEngine:
             except TypeError, ValueError:
                 continue
         if not values and explicit_entity:
-            value = self._explicit_value(explicit_entity, device_class, source_key)
+            explicit_value = self._explicit_value(
+                explicit_entity, device_class, source_key
+            )
             self._source_entities.setdefault(
                 source_key, {"mode": "legacy_explicit", "entities": []}
             )["mode"] = "legacy_explicit"
-            return value
+            return explicit_value
         self._source_entities[source_key] = {
             "mode": (
                 "exterior_area_primary" if len(used) == 1 else "exterior_area_aggregate"
@@ -1675,8 +1683,12 @@ class AreaEnvironmentEngine:
         now = datetime.now(UTC)
         history = self._pollutant_history[key]
         previous = self._last_pollutant_sample.get(key)
-        if previous is not None and previous[0] < now and previous[1] is not None:
-            start, previous_value = previous
+        if (
+            previous is not None
+            and previous[0] < now
+            and (previous_value := previous[1]) is not None
+        ):
+            start = previous[0]
             if history and history[-1][2] == previous_value and history[-1][1] == start:
                 segment_start, _, _ = history.pop()
                 history.append((segment_start, now, previous_value))
@@ -1940,17 +1952,20 @@ class AreaEnvironmentEngine:
             "immediate",
             "precaution_indicator",
         }:
-            with suppress(TypeError, ValueError):
-                states.append(AirQualityState(assessment.get("severity")))
+            if isinstance(value := assessment.get("severity"), str):
+                with suppress(TypeError, ValueError):
+                    states.append(AirQualityState(value))
         if (
             include_instant
             and assessment.get("assessment_method") == "instant_indicative"
         ):
-            with suppress(TypeError, ValueError):
-                states.append(AirQualityState(assessment.get("instant_severity")))
+            if isinstance(value := assessment.get("instant_severity"), str):
+                with suppress(TypeError, ValueError):
+                    states.append(AirQualityState(value))
         if assessment.get("short_term_quality") == "sufficient":
-            with suppress(TypeError, ValueError):
-                states.append(AirQualityState(assessment.get("short_term_state")))
+            if isinstance(value := assessment.get("short_term_state"), str):
+                with suppress(TypeError, ValueError):
+                    states.append(AirQualityState(value))
         return states
 
     @classmethod

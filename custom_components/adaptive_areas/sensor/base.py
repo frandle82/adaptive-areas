@@ -17,7 +17,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
     UnitOfEnergy,
 )
-from homeassistant.core import Event, callback
+from homeassistant.core import Event, EventStateChangedData, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
@@ -156,7 +156,7 @@ class AreaSensorGroupSensor(AdaptiveEntity, SensorGroup):
             return
 
         @callback
-        def _async_state_changed_listener(event: Event) -> None:
+        def _async_state_changed_listener(event: Event[EventStateChangedData]) -> None:
             """Handle child updates."""
             if not self._added_to_hass:
                 return
@@ -323,9 +323,13 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             self._restored = bool(stored)
         if not self._has_persisted_state:
             initial_values = {
-                entity_id: value
+                entity_id: initial_value
                 for entity_id in self._entity_ids
-                if (value := self._normalize_state(self.hass.states.get(entity_id)))
+                if (
+                    initial_value := self._normalize_state(
+                        self.hass.states.get(entity_id)
+                    )
+                )
                 is not None
             }
             self._source_values.update(initial_values)
@@ -352,7 +356,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         )
 
     @callback
-    def _source_changed(self, event: Event) -> None:
+    def _source_changed(self, event: Event[EventStateChangedData]) -> None:
         """Apply one source state transition."""
         if not self._initialized:
             return
@@ -400,7 +404,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
                 self._apply_value(entity_id, value)
             else:
                 self._source_changed(
-                    Event(
+                    Event[Any](
                         "state_changed",
                         {
                             "entity_id": entity_id,

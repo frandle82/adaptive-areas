@@ -329,7 +329,7 @@ def profile_save_error(
             if stored.get("temperature") is not None and mode != HVACMode.HEAT_COOL:
                 return "climate_profile_temperature_conflict"
 
-    if not is_available(state):
+    if state is None or not is_available(state):
         return None
     wanted = wanted_settings(ClimateProfile(PROFILE_CUSTOM, settings=stored), unit)
     if problems := unsupported_settings(wanted, state):

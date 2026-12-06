@@ -4,8 +4,9 @@ Small helper functions for area and Adaptive Area objects.
 """
 
 import importlib.util
+from collections.abc import Iterable
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ID, ATTR_NAME
@@ -27,6 +28,9 @@ from homeassistant.helpers.entity_registry import (
     RegistryEntry,
     async_get as entityreg_async_get,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.floor_registry import FloorEntry
 
 from custom_components.adaptive_areas.base.adaptive import (
     BasicArea,
@@ -153,7 +157,7 @@ def get_adaptive_area_for_config_entry(
     _LOGGER.debug("%s: Setting up entry.", area_name)
 
     # Load floors (if supported by the running HA version)
-    floors = []
+    floors: Iterable[FloorEntry] = []
     floor_registry = None
     if HAS_FLOOR_REGISTRY:
         from homeassistant.helpers.floor_registry import (

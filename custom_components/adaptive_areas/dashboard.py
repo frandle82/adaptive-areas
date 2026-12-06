@@ -228,6 +228,14 @@ def _control(hass: HomeAssistant, entity_id: str) -> dict[str, Any]:
     }
 
 
+def _unseen(seen: set[str], entity_id: str) -> bool:
+    """Remember the entity ID; return whether it was not known before."""
+    if entity_id in seen:
+        return False
+    seen.add(entity_id)
+    return True
+
+
 def _controls(hass: HomeAssistant, area: AdaptiveArea) -> list[dict[str, Any]]:
     """Return deduplicated controls already assigned to a non-meta Area."""
     if area.is_meta():
@@ -238,7 +246,7 @@ def _controls(hass: HomeAssistant, area: AdaptiveArea) -> list[dict[str, Any]]:
         controls = [
             _control(hass, entity_id)
             for entity_id in area.feature_config("light_groups").get(group["id"], [])
-            if entity_id not in seen and not seen.add(entity_id)
+            if _unseen(seen, entity_id)
         ]
         if controls:
             groups.append(
@@ -247,7 +255,7 @@ def _controls(hass: HomeAssistant, area: AdaptiveArea) -> list[dict[str, Any]]:
     switches = [
         _control(hass, entry["entity_id"])
         for entry in area.adaptive_entities.get("switch", [])
-        if entry.get("entity_id") not in seen and not seen.add(entry["entity_id"])
+        if _unseen(seen, entry["entity_id"])
     ]
     if switches:
         groups.append({"id": "switches", "name": "Controls", "controls": switches})
@@ -1005,8 +1013,8 @@ def build_light_runtime_status(
     ]
     snapshot = light_source_snapshot(area)
     if snapshot is None:
-        presence = {"available": False, "occupied": None}
-        illuminance = {
+        presence: dict[str, bool | None] = {"available": False, "occupied": None}
+        illuminance: dict[str, bool | str | float | None] = {
             "configured": False,
             "entity_id": None,
             "available": False,
@@ -1093,6 +1101,7 @@ def build_climate_runtime_status(
     if (
         profile
         and action
+        and controller is not None
         and controller.handled_identity == action_identity(profile, unit)
         and (controller.last_result or {}).get("outcome") in ("executed", "unchanged")
     ):
@@ -1105,7 +1114,9 @@ def build_climate_runtime_status(
         "target_available": target_available,
         "area_states": relevant_states,
         "current_preset": (
-            target_state.attributes.get(ATTR_PRESET_MODE) if target_available else None
+            target_state.attributes.get(ATTR_PRESET_MODE)
+            if target_available and target_state is not None
+            else None
         ),
         "occupancy_threshold": (
             config.get(
@@ -1116,9 +1127,13 @@ def build_climate_runtime_status(
             else None
         ),
         "occupancy_pending": bool(controller and controller.occupancy_pending),
-        "decision": str(decision.state) if action else "no_action",
+        "decision": (
+            str(decision.state) if action and decision is not None else "no_action"
+        ),
         "configured_preset": action.get("preset"),
-        "active_state": str(decision.state) if profile else None,
+        "active_state": (
+            str(decision.state) if profile and decision is not None else None
+        ),
         "control_type": profile.control_type if profile else None,
         "action": action,
         "temperature_unit": unit,

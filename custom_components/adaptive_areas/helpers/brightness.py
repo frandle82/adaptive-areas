@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -51,7 +51,7 @@ class LightPolicyConfig:
 
 
 def light_policy_config_from_feature(
-    feature_config: Mapping[str, object],
+    feature_config: Mapping[str, Any],
 ) -> LightPolicyConfig | None:
     """Build a policy only from a complete persisted Light feature mapping."""
     if not feature_config:

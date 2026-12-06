@@ -1,5 +1,7 @@
 """Base classes for switch."""
 
+from collections.abc import Callable
+
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import STATE_OFF, STATE_ON
@@ -13,7 +15,8 @@ from custom_components.adaptive_areas.const import ONE_MINUTE
 class SwitchBase(AdaptiveEntity, SwitchEntity):
     """The base class for all the switches."""
 
-    _attr_state: str
+    # ToggleEntity declares `_attr_state` as None; this class stores the on/off text there.
+    _attr_state: str  # type: ignore[assignment]
 
     def __init__(self, area: AdaptiveArea, translation_key: str | None = None) -> None:
         """Initialize the base switch bits, basic just a mixin for the two types."""
@@ -61,7 +64,7 @@ class ResettableSwitchBase(SwitchBase):
         super().__init__(area)
 
         self.timeout = timeout
-        self._timeout_callback = None
+        self._timeout_callback: Callable[[], None] | None = None
 
     async def async_added_to_hass(self) -> None:
         """Register the timer cleanup once the entity is part of Home Assistant."""
