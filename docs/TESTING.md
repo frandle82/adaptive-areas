@@ -110,10 +110,13 @@ The rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI 
 
 `hacs.json` declares Home Assistant 2026.8.0 as the minimum. `tox -e ha-min` installs exactly that release
 (with `pytest-homeassistant-custom-component` 0.13.354, the release that pins it; Python 3.14), prints the
-version, runs `scripts/check_ha_imports.py` (every `homeassistant` import of the integration must resolve;
+version, runs `scripts/check_ha_imports.py --expect-minimum` (the installed release must be the one `hacs.json`
+declares, and every `homeassistant` import of the integration must resolve;
 imports under `TYPE_CHECKING` are annotations and skipped) and then the whole suite without coverage. The
-CI job `Integration tests (minimum Home Assistant)` runs it whenever the full suite runs and is part of
-`CI result`. `tests/test_ha_compatibility.py` runs the import check on every release under test and keeps
+CI job `Integration tests (minimum Home Assistant)` runs it whenever the full suite runs and whenever
+`hacs.json` changes (output `min_version`), and is part of `CI result`; a skipped required run fails the
+result. A change to `scripts/check_ha_imports.py` alone runs `tests/test_ha_compatibility.py` as a targeted
+test, not the full suite. `tests/test_ha_compatibility.py` runs the import check on every release under test and keeps
 `tox.ini` and `hacs.json` in step. `mypy` runs on the stable release only; where a name is exported by
 2026.8 and not re-exported by 2026.10 (`DOMAIN` and device classes of `binary_sensor`, `fan`, `remote`,
 `switch`), the code imports from the package and `[tool.mypy]` allows implicit re-export for those four

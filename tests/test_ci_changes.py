@@ -370,3 +370,69 @@ def test_documentation_tests_and_tools_need_no_type_check(path: str) -> None:
 def test_a_full_run_includes_the_type_check() -> None:
     """An explicit full run enables every check."""
     assert decide(full=True)["typing"] is True
+
+
+# Matrix of the compatibility gates: which checks a change needs.
+SCANNER = "scripts/check_ha_imports.py"
+SCANNER_TESTS = "tests/test_ha_compatibility.py"
+
+
+def test_hacs_json_alone_runs_the_minimum_release_check_not_the_stable_suite() -> None:
+    """The declared minimum release is verified; nothing else heavy runs."""
+    result = decide("hacs.json")
+    assert result["min_version"] is True and result["hacs"] is True
+    assert result["suite"] is False and result["integration"] is False
+    assert required(result) == {"hacs", "min_version"}
+
+
+def test_scanner_alone_runs_its_regression_tests_not_the_suite() -> None:
+    """A scanner change runs the scanner tests (targeted) and the developer tools."""
+    result = decide(SCANNER)
+    assert result["tests_ha"] == [SCANNER_TESTS]
+    assert result["suite"] is False and result["min_version"] is False
+    assert result["tools"] is True
+
+
+def test_scanner_tests_alone_run_themselves() -> None:
+    """A change to the scanner tests runs that file only."""
+    result = decide(SCANNER_TESTS)
+    assert result["tests_ha"] == [SCANNER_TESTS]
+    assert result["suite"] is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [CC + "light.py", "tox.ini", "requirements-test.txt", "pyproject.toml"],
+)
+def test_suite_changes_also_run_the_minimum_release(path: str) -> None:
+    """Whatever runs the full suite runs it on the minimum release too."""
+    result = decide(path)
+    assert result["suite"] is True and result["min_version"] is True
+
+
+def test_requirements_and_pyproject_run_the_typing_check() -> None:
+    """Configuration files run mypy besides the suite."""
+    assert decide("requirements-test.txt")["typing"] is True
+    assert decide("pyproject.toml")["typing"] is True
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "docs/TESTING.md", "CHANGELOG.md"],
+)
+def test_documentation_runs_no_suite_and_no_minimum_release(path: str) -> None:
+    """Pure documentation needs only the documentation check."""
+    result = decide(path)
+    assert result["suite"] is False and result["min_version"] is False
+    assert required(result) == {"docs"}
+
+
+def test_graphify_snapshot_runs_only_the_graphify_check() -> None:
+    """A snapshot refresh runs the consistency check, not the suite."""
+    result = decide("graphify-out/graph.json")
+    assert required(result) == {"graphify"}
+
+
+def test_a_full_run_includes_the_minimum_release() -> None:
+    """Weekly, manual and release runs cover the minimum release."""
+    assert decide(full=True)["min_version"] is True

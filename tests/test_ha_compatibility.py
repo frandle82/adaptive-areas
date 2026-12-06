@@ -119,3 +119,26 @@ def test_an_empty_scan_is_not_a_success(tmp_path: Path, monkeypatch) -> None:
     """A scan that finds no imports fails instead of passing."""
     monkeypatch.setattr(check_ha_imports, "home_assistant_imports", lambda: set())
     assert check_ha_imports.main() == 1
+
+
+def test_expect_minimum_accepts_the_declared_release(monkeypatch) -> None:
+    """The harness check passes when the installed release is the declared minimum."""
+    import homeassistant.const as ha_const
+
+    monkeypatch.setattr(ha_const, "__version__", check_ha_imports.declared_minimum())
+    assert check_ha_imports.main(["--expect-minimum"]) == 0
+
+
+def test_expect_minimum_rejects_another_release(monkeypatch, capsys) -> None:
+    """Mutation: a declaration that no longer matches the installed release fails."""
+    monkeypatch.setattr(check_ha_imports, "declared_minimum", lambda: "2099.1.0")
+    assert check_ha_imports.main(["--expect-minimum"]) == 1
+    assert (
+        "is not the minimum 2099.1.0 declared in hacs.json" in capsys.readouterr().out
+    )
+
+
+def test_without_the_flag_the_installed_release_is_not_compared(monkeypatch) -> None:
+    """The stable environment runs the same script without the version comparison."""
+    monkeypatch.setattr(check_ha_imports, "declared_minimum", lambda: "2099.1.0")
+    assert check_ha_imports.main([]) == 0

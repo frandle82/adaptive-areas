@@ -50,12 +50,20 @@ ALWAYS_CENTRAL = ("tests/conftest.py", "tests/__init__.py")
 # A non-test module in tests/ is central when this many test files import it.
 CENTRAL_IMPORTERS = 10
 HACS_FILES = ("hacs.json",)
+# `hacs.json` declares the minimum Home Assistant release; changing it must re-run the minimum
+# release suite and the harness check even when nothing else changed.
+MIN_VERSION_FILES = ("hacs.json",)
+# The import scanner and its regression tests. The tests need Home Assistant (they resolve the
+# integration imports), so a scanner change runs exactly this file, not the whole suite.
+SCANNER_FILES = ("scripts/check_ha_imports.py",)
+SCANNER_TESTS = ("tests/test_ha_compatibility.py",)
 HA_MARKERS = ("homeassistant", "pytest_homeassistant", "custom_components", "from tests", "import tests", "from .")
 
 # Every output name, in a fixed order. Booleans are printed as "true" or "false".
 FLAGS = (
     "suite",  # full stable suite with coverage (integration, central test infrastructure, suite config)
     "integration",  # a file inside custom_components/ changed
+    "min_version",  # suite on the minimum Home Assistant release (hacs.json) and its harness check
     "typing",  # mypy on the enforced modules (integration code, mypy configuration, dependencies)
     "frontend",  # browser harness for the panel
     "hacs",
@@ -178,11 +186,19 @@ def classify(
                 result["tests_ha"].extend(importers(path))
         elif path.startswith("scripts/"):
             result["tools"] = True
+            if path in SCANNER_FILES:
+                result["tests_ha"].extend(SCANNER_TESTS)
+                reasons.append(f"{path}: import scanner, its regression tests run")
         elif path in HACS_FILES:
             result["hacs"] = True
+            if path in MIN_VERSION_FILES:
+                result["min_version"] = True
+                reasons.append(f"{path}: declared minimum Home Assistant release")
         elif path in (".pre-commit-config.yaml", ".gitignore"):
             result["tools"] = True
         # Other repository files (licence, assets, prototypes, ...) need no check of their own.
+    if result["suite"]:
+        result["min_version"] = True
     if result["integration"]:
         result["hacs"] = True
         result["hassfest"] = True
