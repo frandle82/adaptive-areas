@@ -2118,3 +2118,4 @@ CONFIG_FLOW_ENTITY_FILTER_EXT = CONFIG_FLOW_ENTITY_FILTER + [
     SUN_DOMAIN,
     FAN_DOMAIN,
 ]
+# CI probe: comment only, never merged

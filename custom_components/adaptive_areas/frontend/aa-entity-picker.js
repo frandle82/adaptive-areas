@@ -410,3 +410,4 @@ class AaEntityPicker extends HTMLElement {
 if (!customElements.get("aa-entity-picker")) {
   customElements.define("aa-entity-picker", AaEntityPicker);
 }
+// CI probe: comment only, never merged
