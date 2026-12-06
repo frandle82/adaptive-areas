@@ -114,7 +114,7 @@ Iterator choice inside A: `async_loaded_entries` is wrong. It would hide the ent
 
 ## 7. Migration steps (separate PRs, no storage change)
 
-1. **Type and accessors, no behaviour change (S).** `AdaptiveAreasRuntime` (`areas`, `tracked_listeners`,
+1. **Type and accessors, no behaviour change (S). Done: see VERIFICATION.md, "Runtime Data PR 1".** `AdaptiveAreasRuntime` (`areas`, `tracked_listeners`,
    `legacy_area`), the alias, `get_runtime` / `get_legacy_area` in `helpers/area.py` still backed by `hass.data`;
    route `repairs.py:278` and `config_flow.py:709,757` through them.
 2. **Tests stop indexing `MODULE_DATA` directly (M, mechanical).** Test helper `runtime_area(hass, entry)`; replace the
