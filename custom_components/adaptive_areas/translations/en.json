@@ -7,6 +7,9 @@
         "description": "Choose the Home Assistant area you want Adaptive Areas to manage.",
         "data": {
           "name": "Area"
+        },
+        "data_description": {
+          "name": "The Home Assistant area that Adaptive Areas manages. Adaptive Areas currently creates one entry for all areas, so this field is not shown during setup."
         }
       }
     },
@@ -37,6 +40,23 @@
           "wasp_in_a_box": "Create a Wasp in a Box sensor",
           "environment": "Area Climate",
           "room_usage": "Cleaning Tracker"
+        },
+        "data_description": {
+          "light": "Enables the brightness thresholds (lux) that decide when the area counts as dark or bright. Lights are controlled by the light groups, which you enable separately.",
+          "fan_groups": "Creates a fan group for the area that follows the area state and aggregate sensors such as temperature, humidity or CO₂.",
+          "climate_control": "Applies a climate profile to one climate entity depending on the area state.",
+          "media_player_groups": "Groups all media players of the area into one media player group.",
+          "light_groups": "Creates light groups (overhead, sleep, accent, task) and a combined group for the area. Lights are only switched automatically if you assign them and enable light control.",
+          "cover_groups": "Groups all covers of the area (blinds, shades, garage doors) into one cover group.",
+          "area_aware_media_player": "Plays notifications and announcements only on media players of areas where someone is present.",
+          "aggregates": "Creates aggregate sensors that combine sensors of the same device class in the area, for example average temperature or any motion.",
+          "health": "Creates a health sensor that reports when safety-related binary sensors such as smoke, gas or moisture are active in the area.",
+          "presence_hold": "Creates a switch that keeps the area occupied while it is on.",
+          "ble_trackers": "Turns the text sensors of BLE presence systems (for example Bermuda, ESPresense, Room Assistant) into presence sensors for the area.",
+          "switch_groups": "Creates sleep and task switch groups of switches you choose, which follow the area state.",
+          "wasp_in_a_box": "Creates a sensor that keeps the area occupied while someone entered and no door or similar sensor reports that they left.",
+          "environment": "Evaluates comfort, humidity, air quality and ventilation from the sensors of the area. It only reports and recommends; it never controls devices. Missing values stay unknown.",
+          "room_usage": "Tracks how long the area was occupied since it was last cleaned and reports when cleaning is due. It only reports; it never controls devices."
         }
       },
       "show_menu": {
@@ -67,6 +87,9 @@
         "description": "You can choose a set of `binary sensor` device classes that will be tracked by this health sensor that can be used in automations.",
         "data": {
           "health_binary_sensor_device_classes": "Device classes to track"
+        },
+        "data_description": {
+          "health_binary_sensor_device_classes": "Binary sensor device classes, for example gas, moisture, problem, safety or smoke, that are combined into the health sensor of the area."
         }
       },
       "feature_conf_light_groups": {
@@ -162,7 +185,15 @@
           "task_lights_act_on": "Select if this light group should be controlled only when an area first gets occupied, only on area state changes or both.",
           "task_lights_blocking_states": "While any selected room state is active, this light group stays off and is turned off if necessary.",
           "task_lights_require_dark": "Prevents automatic turn-on while the area is `bright`. Lights that are already on stay on.",
-          "task_lights_turn_off_when_bright": "If enabled, this light group is actively turned off when the area enters `bright`."
+          "task_lights_turn_off_when_bright": "If enabled, this light group is actively turned off when the area enters `bright`.",
+          "overhead_lights": "The lights of the overhead group. You may choose lights of any Home Assistant area; their area assignment is not changed.",
+          "overhead_lights_state_rules": "Legacy rule blocks of earlier versions. They are converted to the setting that turns the lights on automatically and are no longer edited here.",
+          "sleep_lights": "The lights of the sleep group. You may choose lights of any Home Assistant area; their area assignment is not changed.",
+          "sleep_lights_state_rules": "Legacy rule blocks of earlier versions. They are converted to the setting that turns the lights on automatically and are no longer edited here.",
+          "accent_lights": "The lights of the accent group. You may choose lights of any Home Assistant area; their area assignment is not changed.",
+          "accent_lights_state_rules": "Legacy rule blocks of earlier versions. They are converted to the setting that turns the lights on automatically and are no longer edited here.",
+          "task_lights": "The lights of the task group. You may choose lights of any Home Assistant area; their area assignment is not changed.",
+          "task_lights_state_rules": "Legacy rule blocks of earlier versions. They are converted to the setting that turns the lights on automatically and are no longer edited here."
         }
       },
       "feature_conf_presence_hold": {
@@ -170,6 +201,9 @@
         "description": "Creates a switch that will hold an area occupied while it's on. You can configure a timeout to have the switch automatically turn off after a certain period of time, if you often see yourself leaving it on.",
         "data": {
           "presence_hold_timeout": "Time after the switch will be automatically turned `off`. (0 = timeout disabled)."
+        },
+        "data_description": {
+          "presence_hold_timeout": "Minutes after which the presence hold switch turns itself off. 0 disables the timeout."
         }
       },
       "feature_conf_room_usage": {
@@ -194,6 +228,16 @@
           "task_switches_states": "States which task switches are turned on",
           "task_switches_act_on": "When should task switches be controlled?",
           "task_switches_action": "Action for task switches"
+        },
+        "data_description": {
+          "sleep_switches": "The switches of the sleep group. Switches of any Home Assistant area can be chosen; their area assignment is not changed.",
+          "sleep_switches_states": "Area states in which the action is carried out: occupied, extended, sleep or accented. Without a state, the group only reacts to the area becoming clear.",
+          "sleep_switches_act_on": "Which changes of the area state the group reacts to: occupancy changes, state changes, or both.",
+          "sleep_switches_action": "Whether the group is turned on or off while a selected state applies. When the area becomes clear, the group does the opposite.",
+          "task_switches": "The switches of the task group. Switches of any Home Assistant area can be chosen; their area assignment is not changed.",
+          "task_switches_states": "Area states in which the action is carried out: occupied, extended, sleep or accented. Without a state, the group only reacts to the area becoming clear.",
+          "task_switches_act_on": "Which changes of the area state the group reacts to: occupancy changes, state changes, or both.",
+          "task_switches_action": "Whether the group is turned on or off while a selected state applies. When the area becomes clear, the group does the opposite."
         }
       },
       "feature_conf_area_aware_media_player": {
@@ -204,7 +248,8 @@
           "notification_states": "Play notifications devices only when on these states"
         },
         "data_description": {
-          "notification_states": "Notifications will only be played when an area is on this state. Using `extended` will ensure you don't get notified in rooms you just passed by and not selecting `sleep` will prevent notifications while on this mode."
+          "notification_states": "Notifications will only be played when an area is on this state. Using `extended` will ensure you don't get notified in rooms you just passed by and not selecting `sleep` will prevent notifications while on this mode.",
+          "notification_devices": "Media players used to play notifications in this area. Leave empty to use all media players of the area."
         }
       },
       "feature_conf_aggregates": {
@@ -221,7 +266,8 @@
           "aggregates_illuminance_threshold": "Adaptive Areas will create a `light` binary sensor that will track when the area's aggregate illuminance goes over this threshold. The illuminance aggregate it needs is created automatically. Set to 0 to disable.",
           "aggregates_illuminance_threshold_hysteresis": "Hysteresis defines how sensitive the sensor is to changes on its value. A value of zero will flip the sensor state whenever the illuminance crosses the threshold above. Positive values means that the sensor will only change state if the threshold is surpassed by a given amount, expressed in percentage of the threshold set above. Ramping up this value might be useful if you're trying to use this sensor as its own area's light sensor.",
           "aggregates_sensor_device_classes": "Sensor types to combine into one Area value. Only the listed types are offered; a type that is no longer offered stays until you remove it. Types that Wasp in a Box, fan control or the illuminance threshold need are created automatically.",
-          "aggregates_binary_sensor_device_classes": "Binary sensor types to combine into one Area state (on when any source is on). Only the listed types are offered; a type that is no longer offered stays until you remove it. Types that Wasp in a Box needs are created automatically."
+          "aggregates_binary_sensor_device_classes": "Binary sensor types to combine into one Area state (on when any source is on). Only the listed types are offered; a type that is no longer offered stays until you remove it. Types that Wasp in a Box needs are created automatically.",
+          "aggregates_min_entities": "An aggregate sensor is only created when the area has at least this many sensors of the same device class. The default is 2."
         }
       },
       "feature_conf_fan_groups": {
@@ -259,7 +305,9 @@
           "outdoor_temperature_entity": "Select an explicit outdoor source when automatic exterior-area discovery is ambiguous.",
           "outdoor_humidity_entity": "Used with outdoor temperature to compare moisture content and moist-air enthalpy. Exterior Area sources are discovered automatically when empty.",
           "surface_temperature_entity": "Optional measured cool surface. Every sensor assigned to this Home Assistant Area is selectable.",
-          "relevant_windows": "Only window sensors are discovered automatically. Select doors or openings explicitly when they genuinely ventilate the area."
+          "relevant_windows": "Only window sensors are discovered automatically. Select doors or openings explicitly when they genuinely ventilate the area.",
+          "passive_cooling_temperature_difference": "How many degrees Celsius cooler the outdoor air must be than the room before opening windows is recommended for cooling. Range 0 to 20, default 2.",
+          "humidity_warning_duration": "Minutes the humidity must stay above the warning level before a high humidity warning is raised. Range 0 to 1440, default 15."
         }
       },
       "feature_conf_climate_control": {
