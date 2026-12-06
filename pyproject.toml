@@ -140,12 +140,33 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.mypy]
-ignore_errors = true
+python_version = "3.14"
+namespace_packages = true
+explicit_package_bases = true
 follow_imports = "silent"
 ignore_missing_imports = true
 warn_incomplete_stub = true
 warn_redundant_casts = true
 warn_unused_configs = true
+# Modules that are not enforced yet: see docs/TESTING.md ("Type checks").
+[[tool.mypy.overrides]]
+module = ["custom_components.adaptive_areas.*"]
+ignore_errors = true
+# Enforced: a new error in one of these modules fails `mypy`.
+[[tool.mypy.overrides]]
+module = [
+    "custom_components.adaptive_areas",
+    "custom_components.adaptive_areas.runtime_data",
+    "custom_components.adaptive_areas.light",
+    "custom_components.adaptive_areas.switch",
+    "custom_components.adaptive_areas.fan",
+    "custom_components.adaptive_areas.cover",
+    "custom_components.adaptive_areas.media_player",
+    "custom_components.adaptive_areas.sensor",
+    "custom_components.adaptive_areas.binary_sensor",
+    "custom_components.adaptive_areas.number",
+]
+ignore_errors = false
 
 [tool.bandit]
 tests = ["B108", "B306", "B307", "B313", "B314", "B315", "B316", "B317", "B318", "B319", "B320", "B602", "B604"]

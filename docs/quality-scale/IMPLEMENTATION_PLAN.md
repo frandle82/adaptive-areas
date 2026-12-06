@@ -17,7 +17,7 @@ version change or stored-data migration without a proven need.
 | C4 | Unload/reload/availability review and tests | `config-entry-unloading`, `entity-unavailable` | planned |
 | C5 | Exception translations | `action-exceptions`, `exception-translations` | planned |
 | D | Diagnostics, repairs, icon translations, entity metadata, user documentation | gold rules | planned |
-| E | mypy without `ignore_errors`: measure first, then module by module | `strict-typing` | planned |
+| E | mypy without `ignore_errors`: measure first, then module by module | `strict-typing` | started: the package entry points, `runtime_data` and the eight platforms are enforced (`tox -e typing`, CI job `Type checks (mypy)`); 113 errors remain in 21 other modules |
 
 Open follow-ups from the Bronze verification (F4 to F10) are listed in VERIFICATION.md. None is started.
 

@@ -1024,7 +1024,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             previous=(
                 self._decision_previous
                 if self._initial_done
-                else waiting and waiting.previous
+                else (waiting.previous if waiting is not None else None)
             ),
             manual_override=self.manual_override,
             had_need=had_need or bool(waiting and waiting.had_need),
@@ -1074,7 +1074,9 @@ class AreaLightGroup(AdaptiveLightGroup):
         departed = area_presence_available(self.area) and not self.area.is_occupied()
         return departed or bool(self._active_blocking_states())
 
-    def _continued_decision(self, carry: _ReloadCarry, current: AreaState):
+    def _continued_decision(
+        self, carry: _ReloadCarry, previous: AreaState, current: AreaState
+    ):
         """Continue from the predecessor: a reload alone switches nothing.
 
         Only a change of the Area since the last decision acts. A need that existed and is
@@ -1088,7 +1090,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             lamp_priority(self.hass).request(self.need_key, restored=True)
         return transition_decision(
             self._group_config(),
-            replace(carry.previous, override=Override.NONE),
+            replace(previous, override=Override.NONE),
             current,
         )
 
@@ -1398,7 +1400,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         self._decision_previous = current
         carry, self._carry = self._carry, None
         if carry is not None and carry.previous is not None:
-            continued = self._continued_decision(carry, current)
+            continued = self._continued_decision(carry, carry.previous, current)
             # A group that would do nothing anyway keeps its own reason in the trace.
             if decision.action is not TransitionAction.NO_ACTION:
                 decision = continued
@@ -1414,7 +1416,9 @@ class AreaLightGroup(AdaptiveLightGroup):
     def _is_last_group_trace(self, reason_codes: list[str]) -> bool:
         """Whether this group's newest trace entry is an initial entry with these reasons."""
         trace = getattr(self.area, "decision_trace", None)
-        entries = trace.export() if hasattr(trace, "export") else None
+        entries = (
+            trace.export() if trace is not None and hasattr(trace, "export") else None
+        )
         if not isinstance(entries, list):
             return False
         for entry in reversed(entries):

@@ -208,7 +208,8 @@ async def test_child_area_resolution_failure_clears_the_runtime(
 ) -> None:
     """T5, P1: failing right after the early assignment still clears the runtime."""
     entry = await _prepared(hass)
-    monkeypatch.setattr(AdaptiveArea, "is_meta", lambda self: True)
+    # Meta Areas are always AdaptiveMetaArea objects; let the setup treat this one as such.
+    monkeypatch.setattr(integration, "AdaptiveMetaArea", AdaptiveArea)
 
     def failing(self):
         raise RuntimeError("injected child resolution failure")

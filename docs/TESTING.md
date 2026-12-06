@@ -106,6 +106,19 @@ A retargeted pull request is re-evaluated on its next push or when it is closed 
 
 The rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI with coverage on pull requests as the check; the scale sets no run frequency. The 95 % threshold stays in force for every change to the integration, and no test was removed or deselected.
 
+## Type checks
+
+`tox -e typing` runs mypy (2.4.1, Python 3.14, Home Assistant types of the stable release) on
+`custom_components/adaptive_areas`. `[tool.mypy]` in `pyproject.toml` ignores errors for every module of
+the integration and re-enables them for a list of modules: the package `__init__` (entry points and
+setup rollback), `runtime_data`, and the eight platforms (`light`, `switch`, `fan`, `cover`,
+`media_player`, `sensor`, `binary_sensor`, `number`). A new error there fails the job `Type checks (mypy)`
+of CI, which runs when a file inside `custom_components/`, `pyproject.toml`, `tox.ini` or
+`requirements-test.txt` changed (`scripts/ci_changes.py`, flag `typing`). Other modules are not enforced yet;
+to enforce one, fix its errors and add it to the list. Measure the remaining errors with
+`mypy --config-file <file without the ignore override>`; the numbers are in
+[quality-scale/ASSESSMENT.md](quality-scale/ASSESSMENT.md).
+
 ## Meta Area reloads in tests (2026-11-30)
 
 Config entries are set up concurrently. Since the logbook texts are read in the executor during the first entry's setup, the setup order of legacy single-Area entries varies between runs: a child Area can finish after its Meta Areas. Production handles that with a debounced Meta Area reload (`AdaptiveMetaArea.schedule_reload`), which `async_block_till_done` does not wait for. `tests/helpers.py` (`init_integration`) therefore calls `async_settle_meta_area_reloads`: while a Meta Area has a reload pending, it advances the clock past the debounce and waits, and it fails the setup if the reloads do not settle within a few rounds. Tests that set up an entry later (for example `tests/test_meta_area_late_child.py`) call it themselves. Reloads that settle in the last allowed round count as settled (`tests/test_settle_meta_area_reloads.py`). Late floor children, other floors, Areas without a floor, several late children, a child set up while the reload runs and the GlobalEntry (no Meta Area reload) are covered in `tests/test_meta_area_late_child.py`.

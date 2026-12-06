@@ -346,3 +346,27 @@ def test_scheduled_manual_and_release_runs_are_full(
     ci.main(["--event", event])
     out = capsys.readouterr().out
     assert "suite=true" in out and "graphify=true" in out and "hassfest=true" in out
+
+
+@pytest.mark.parametrize(
+    "path", [CC + "light.py", CC + "runtime_data.py", "pyproject.toml", "tox.ini"]
+)
+def test_integration_code_and_type_configuration_require_the_type_check(
+    path: str,
+) -> None:
+    """Mypy runs for product code and for the files that configure or install it."""
+    assert decide(path)["typing"] is True
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "docs/TESTING.md", "tests/test_light_priority.py", "scripts/commit"],
+)
+def test_documentation_tests_and_tools_need_no_type_check(path: str) -> None:
+    """Changes outside the product code and its configuration do not run mypy."""
+    assert decide(path)["typing"] is False
+
+
+def test_a_full_run_includes_the_type_check() -> None:
+    """An explicit full run enables every check."""
+    assert decide(full=True)["typing"] is True
