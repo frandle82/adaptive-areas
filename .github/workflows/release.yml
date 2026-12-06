@@ -88,8 +88,10 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add custom_components/adaptive_areas/manifest.json
             git commit -m "chore(release): $VERSION"
-            git push origin HEAD:main
           fi
+          # main is protected (pull requests only), so the version commit goes to its own release
+          # branch, based on the verified commit. The release and its tag point to that commit.
+          git push origin "HEAD:refs/heads/release/$VERSION"
 
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -105,6 +107,14 @@ jobs:
           publish: ${{ inputs.release_type != 'draft' }}
           prerelease: ${{ inputs.release_type == 'prerelease' }}
           latest: ${{ inputs.release_type == 'release' }}
+
+      # A draft keeps its branch (the tag is created when it is published); a published release
+      # has its tag, so the branch is removed.
+      - name: "Remove the release branch"
+        if: ${{ inputs.release_type != 'draft' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: git push origin --delete "release/$VERSION"
 
       - name: "Write summary"
         env:

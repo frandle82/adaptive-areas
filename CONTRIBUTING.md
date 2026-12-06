@@ -32,7 +32,7 @@ The full Home Assistant integration suite runs on pull requests when a file insi
 
 ### Branch protection
 
-`main` is protected by the ruleset "Protect main": pull requests only, squash merge only, no force push, no deletion, no administrator bypass, branch must be up to date, required checks `CI result` and `Validate commits and PR title` from GitHub Actions. The only bypass actor is the GitHub Actions app, which the **Create Release** workflow needs to push the version commit; that workflow verifies the commit first (`verify`). Direct pushes by people are not possible.
+`main` is protected by the ruleset "Protect main": pull requests only, squash merge only, no force push, no deletion, no administrator bypass, branch must be up to date, required checks `CI result` and `Validate commits and PR title` from GitHub Actions. There is no bypass actor: not for administrators and not for automation (GitHub does not allow the Actions app as a bypass actor in a personal repository). Direct pushes to `main` are impossible; the **Create Release** workflow therefore uses its own `release/<version>` branch.
 
 ## Commit messages
 
@@ -53,7 +53,7 @@ Every push to `main` updates a release draft from merged pull requests. To creat
 - Pre-release: a suffixed version such as `1.2.3-beta.1` or `1.2.3-rc.1`
 - Release: a stable version such as `1.2.3`
 
-The workflow validates the version, updates the integration manifest, creates a `chore(release)` commit, and creates or publishes the matching GitHub release.
+The workflow first verifies the commit it was started on with the complete CI, then validates the version, updates the integration manifest in a `chore(release)` commit and pushes that commit to the branch `release/<version>` (`main` is protected and is not changed by the workflow). The GitHub release and its tag point to that commit. A published release deletes the branch again; a draft keeps it. The version in `main`'s manifest is therefore not changed by a release; change it in a normal pull request when needed. The input `verify_only` runs the verification and stops.
 
 ### Release strategy
 

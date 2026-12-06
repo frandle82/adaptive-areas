@@ -132,6 +132,9 @@ def test_release_is_gated_by_the_full_validation_and_never_automatic() -> None:
         "ref: ${{ github.sha }}" in text
     ), "release the commit that was verified, not a moving main"
     assert "ref: main" not in text
+    assert (
+        "HEAD:refs/heads/release/" in text and "HEAD:main" not in text
+    ), "main is protected"
 
 
 def test_old_duplicate_workflows_are_gone() -> None:
