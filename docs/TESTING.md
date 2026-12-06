@@ -106,6 +106,20 @@ A retargeted pull request is re-evaluated on its next push or when it is closed 
 
 The rule `test-coverage` (Silver) asks for more than 95 % coverage and names CI with coverage on pull requests as the check; the scale sets no run frequency. The 95 % threshold stays in force for every change to the integration, and no test was removed or deselected.
 
+## Minimum Home Assistant release
+
+`hacs.json` declares Home Assistant 2026.8.0 as the minimum. `tox -e ha-min` installs exactly that release
+(with `pytest-homeassistant-custom-component` 0.13.354, the release that pins it; Python 3.14), prints the
+version, runs `scripts/check_ha_imports.py` (every `homeassistant` import of the integration must resolve;
+imports under `TYPE_CHECKING` are annotations and skipped) and then the whole suite without coverage. The
+CI job `Integration tests (minimum Home Assistant)` runs it whenever the full suite runs and is part of
+`CI result`. `tests/test_ha_compatibility.py` runs the import check on every release under test and keeps
+`tox.ini` and `hacs.json` in step. `mypy` runs on the stable release only; where a name is exported by
+2026.8 and not re-exported by 2026.10 (`DOMAIN` and device classes of `binary_sensor`, `fan`, `remote`,
+`switch`), the code imports from the package and `[tool.mypy]` allows implicit re-export for those four
+modules. Raising the minimum means changing `hacs.json`, the `ha-min` defaults and the plugin release
+together. The beta environment is a separate matter (see above) and no beta compatibility is claimed.
+
 ## Type checks
 
 `tox -e typing` runs mypy (2.4.1, Python 3.14, Home Assistant types of the stable release) with

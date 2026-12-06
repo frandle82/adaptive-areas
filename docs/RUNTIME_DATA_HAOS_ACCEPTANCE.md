@@ -21,6 +21,14 @@ record its tag and commit. Where the type-only changes need a specific look on a
 - scenarios 9, 11 and 13 (reload and failed setup; the brightness tracker of an Area starts fresh after a reload),
 - scenarios 13 and 20 (Meta Areas, their children and the panel).
 
+## Setting up a separate test instance (short guide)
+
+Use a second Home Assistant OS installation (a virtual machine or a spare device), never the production
+instance. Install Home Assistant OS from the official image, create a user, restore nothing from production, add
+the test devices as helpers or template entities if no hardware is at hand, install HACS, then install the
+pre-release under test through HACS (Redownload with the version, no branch install). Take a full backup before
+the first scenario. This guide does not replace the checklist below.
+
 ## Preparation
 
 1. Use a **separate test instance** with at least: two interior Areas (A: kitchen, B: living room) that share one
