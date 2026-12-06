@@ -1251,5 +1251,13 @@
     "exterior": {
       "name": "Außen"
     }
+  },
+  "exceptions": {
+    "area_not_loaded": {
+      "message": "Der Adaptive-Areas-Eintrag für {areas} ist nicht geladen."
+    },
+    "cleaning_tracker_unavailable": {
+      "message": "Der Reinigungs-Tracker ist nicht aktiviert oder der Bereich ist unbekannt: {areas}."
+    }
   }
 }

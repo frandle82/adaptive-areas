@@ -12,18 +12,18 @@ This is a self-assessment. It is not an official tier and none is claimed.
 
 | Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
 |---|---|---|---|---|---|---|
-| Bronze | 2 | 2 | 3 | 5 | 8 | 20 |
+| Bronze | 3 | 2 | 2 | 5 | 8 | 20 |
 | Silver | 1 | 1 | 2 | 2 | 4 | 10 |
 | Gold | 0 | 6 | 3 | 3 | 9 | 21 |
 | Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
 
-**Proven level: none.** Bronze is not yet reached: `action-setup`, `runtime-data` and `config-flow-test-coverage` fail, and several rules are unverified. Silver also fails `test-coverage` (92 %, rule: over 95 %) and `parallel-updates`.
+**Proven level: none.** Bronze is not yet reached: `runtime-data` and `config-flow-test-coverage` fail, and several rules are unverified. Silver also fails `test-coverage` (92 %, rule: over 95 %) and `parallel-updates`.
 
 ## Rule matrix
 
 | Rule | Tier | Status | Evidence | Gap / Action | Priority |
 |---|---|---|---|---|---|
-| `action-setup` | Bronze | FAIL | services.py:68 `async_setup_services` is called from `async_setup_entry` (__init__.py:800); no `async_setup`, no `CONFIG_SCHEMA`. | Register actions in `async_setup` and add `cv.config_entry_only_config_schema`. Services must stay available without loaded entries and raise when no entry exists. | Hoch |
+| `action-setup` | Bronze | PASS | `async_setup` registers the three actions (`custom_components/adaptive_areas/__init__.py`, `services.py:async_setup_services`); entry unload no longer removes them. Handlers resolve the target Area at call time and raise `ServiceValidationError` with translation keys `area_not_loaded` / `cleaning_tracker_unavailable`. Tests: `tests/test_action_setup.py`, `tests/test_cleaning_tracker.py`. `CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)`: the integration has no YAML setup; the declaration only reports YAML as unsupported. | - | - |
 | `appropriate-polling` | Bronze | PASS | No polling: `should_poll` is False (base/entities.py:94, switch/base.py:25); no `SCAN_INTERVAL`, no time-interval updates found by text search. `iot_class` is `calculated`. | - | - |
 | `brands` | Bronze | UNVERIFIED | `custom_components/adaptive_areas/brand/` holds icon.png, icon@2x.png, dark_icon.png, dark_icon@2x.png. | Check file sizes and formats against the rule; no logo.png present (optional). | Niedrig |
 | `common-modules` | Bronze | UNVERIFIED | Shared bases in `base/` and `helpers/`. No data coordinator (calculated integration, no external data). | Review whether base entity and event-subscription helpers meet the rule; document the coordinator exception. | Niedrig |
@@ -43,7 +43,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `test-before-configure` | Bronze | N/A | No connection to a device or service during configuration. | - | - |
 | `test-before-setup` | Bronze | N/A | No connection to a device or service; setup does not depend on an external endpoint. `ConfigEntryNotReady` is not needed. | - | - |
 | `unique-config-entry` | Bronze | PASS | `async_set_unique_id` plus `_abort_if_unique_id_configured` in config_flow.py:409-410, 455-456, 484-485, 581-582. | Add a test per path if missing. | Niedrig |
-| `action-exceptions` | Silver | PARTIAL | services.py:51 raises `ServiceValidationError`; websocket.py:101, 108 raise plain `HomeAssistantError` without translation. | Use `ServiceValidationError`/`HomeAssistantError` with `translation_domain` and `translation_key`. | Mittel |
+| `action-exceptions` | Silver | PARTIAL | services.py raises `ServiceValidationError` with translations (phase B1); websocket.py:101, 108 raise plain `HomeAssistantError` without translation. | Use `ServiceValidationError`/`HomeAssistantError` with `translation_domain` and `translation_key`. | Mittel |
 | `config-entry-unloading` | Silver | UNVERIFIED | `async_unload_entry` exists; lifecycle tests (test_global_entry_lifecycle, test_area_reload, test_light_lifecycle). | Verify listeners, timers and tasks are removed; add tests for unload and re-setup. | Hoch |
 | `docs-configuration-parameters` | Silver | UNVERIFIED | docs/source/features. | Check that every option is documented. | Mittel |
 | `docs-installation-parameters` | Silver | UNVERIFIED | docs/source. | Check that every setup field is documented. | Mittel |
@@ -81,7 +81,7 @@ This is a self-assessment. It is not an official tier and none is claimed.
 ## Main technical risks
 
 1. `runtime-data` migration touches the GlobalEntry lifecycle and `hass.data[MODULE_DATA]` in `__init__.py`; a wrong move breaks reload and legacy migration. Needs its own task and an architecture review before editing.
-2. `action-setup` moves service registration to `async_setup`; unload logic that removes services on the last entry (`async_unload_services`, __init__.py:869) must change with it.
+2. (Resolved in phase B1) `action-setup`: services moved to `async_setup`; `async_unload_services` removed.
 3. Coverage above 95 % needs behaviour tests in `config_flow.py` (82 %), `base/adaptive.py` (88 %), `binary_sensor/__init__.py`, `switch/media_player_control.py` (57 %), `diagnostics.py` (85 %), `helpers/sources.py` (82 %).
 4. `strict-typing` has an unknown error count because mypy ignores all errors.
 5. The beta test job fails at dependency resolution (documented in docs/TESTING.md); no beta compatibility is claimed.

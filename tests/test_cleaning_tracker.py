@@ -169,7 +169,8 @@ async def test_persistence_and_clean_unload_reload(
     assert hass.services.has_service(DOMAIN, SERVICE_MARK_CLEANED)
 
     await shutdown_integration(hass, [entry])
-    assert not hass.services.has_service(DOMAIN, SERVICE_MARK_CLEANED)
+    # Actions are registered in async_setup and outlive the config entries.
+    assert hass.services.has_service(DOMAIN, SERVICE_MARK_CLEANED)
 
 
 async def test_set_score_validation(hass: HomeAssistant) -> None:
