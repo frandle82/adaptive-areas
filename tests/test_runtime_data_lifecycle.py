@@ -830,23 +830,94 @@ async def test_active_areas_of_a_meta_area_are_stable_across_setup_orders(
     assert area.child_areas == _meta_child_slugs(hass, meta)
 
 
-async def test_removing_an_entry_in_failed_unload_drops_its_areas_without_a_signal(
+async def _fail_unload(hass, entry, monkeypatch) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)
+        )
+        assert not await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.FAILED_UNLOAD
+
+
+async def test_removing_an_entry_in_failed_unload_releases_it_and_signals_once(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Documented difference (review L2): Home Assistant removes such an entry unloaded."""
+    """L2: Home Assistant never unloads FAILED_UNLOAD; the remove hook releases it."""
     entry = _legacy(MockAreaIds.KITCHEN)
     await init_integration(hass, [entry])
     runtime = entry.runtime_data
-    monkeypatch.setattr(
-        hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)
-    )
-    assert not await hass.config_entries.async_unload(entry.entry_id)
-    assert [a.id for a in iter_runtime_areas(hass)] == ["kitchen"]
+    await _fail_unload(hass, entry, monkeypatch)
+    unloaded = _record_unloads(monkeypatch)
+    seen = _record_signals(hass)
+    before = _listeners(hass)
 
     await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert unloaded == ["kitchen"], "released exactly once, no second unload"
+    assert seen == [[]], "one signal, and no removed Area is visible during it"
+    assert not hasattr(entry, "runtime_data")
+    assert runtime.tracked_listeners == []
+    assert all(_listeners(hass)[e] <= before[e] for e in before)
     assert list(iter_runtime_areas(hass)) == []
-    # Its listeners are still registered: nothing could unload them (pre-existing).
-    for remove in list(runtime.tracked_listeners):
-        remove()
-    for area in runtime.areas.values():
-        area.unload()
+
+
+async def test_removing_a_loaded_entry_signals_exactly_once(
+    hass: HomeAssistant,
+) -> None:
+    """Regular removal: the unload signals; the remove hook adds no second signal."""
+    entry = _legacy(MockAreaIds.KITCHEN)
+    await init_integration(hass, [entry])
+    seen = _record_signals(hass)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert seen == [[]]
+
+
+async def test_removing_an_entry_after_a_successful_unload_sends_no_signal(
+    hass: HomeAssistant,
+) -> None:
+    """Without a runtime the hook only removes issues."""
+    entry = _legacy(MockAreaIds.KITCHEN)
+    await init_integration(hass, [entry])
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    seen = _record_signals(hass)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert seen == []
+
+
+async def test_removing_an_entry_without_runtime_data_is_harmless(
+    hass: HomeAssistant,
+) -> None:
+    """A never loaded entry has no runtime: no signal, no error."""
+    entry = _legacy(MockAreaIds.KITCHEN)
+    entry.add_to_hass(hass)
+    seen = _record_signals(hass)
+    await integration.async_remove_entry(hass, entry)
+    assert seen == []
+
+
+async def test_removing_a_failed_unload_entry_keeps_other_entries_and_meta_slugs(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Other entries stay loaded; the Meta Area no longer lists the removed child."""
+    kitchen = _legacy(MockAreaIds.KITCHEN)
+    living = _legacy(MockAreaIds.LIVING_ROOM)
+    meta = _legacy(MockAreaIds.INTERIOR)
+    await init_integration(
+        hass,
+        [kitchen, living, meta],
+        areas=[MockAreaIds.LIVING_ROOM, MockAreaIds.KITCHEN, MockAreaIds.INTERIOR],
+    )
+    meta_area = meta.runtime_data.legacy_area
+    assert set(_meta_child_slugs(hass, meta)) >= {"kitchen", "living_room"}
+    await _fail_unload(hass, kitchen, monkeypatch)
+
+    await hass.config_entries.async_remove(kitchen.entry_id)
+    await hass.async_block_till_done()
+
+    assert {a.id for a in iter_runtime_areas(hass)} == {"living_room", "interior"}
+    assert "kitchen" not in _meta_child_slugs(hass, meta)
+    assert living.state is ConfigEntryState.LOADED
+    assert meta_area is meta.runtime_data.legacy_area

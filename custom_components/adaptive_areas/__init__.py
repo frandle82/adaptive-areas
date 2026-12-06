@@ -873,8 +873,34 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
-    """Remove Repair issues owned by a deleted config entry."""
-    await async_remove_config_entry_issues(hass, config_entry)
+    """Release what a removed entry still runs and remove its Repair issues.
+
+    Home Assistant deletes the entry from its registry first, then unloads it, and only
+    then calls this hook. After a regular unload the runtime is already gone and this
+    does nothing but remove the issues. An entry in ``FAILED_UNLOAD`` is never unloaded
+    again by Home Assistant; its runtime is still attached here, so this is the one
+    place where its Areas, timers and listeners can still be released. The entry is
+    already out of the registry, so no reader sees the Areas while the signal runs.
+    """
+    try:
+        runtime = getattr(config_entry, "runtime_data", None)
+        if runtime is not None:
+            areas = list(runtime.areas.values())
+            if not areas and runtime.legacy_area is not None:
+                areas = [runtime.legacy_area]
+            pending, runtime.tracked_listeners[:] = list(runtime.tracked_listeners), []
+            try:
+                for area in areas:
+                    if area.room_usage is not None:
+                        await area.room_usage.async_unload()
+                    area.unload()
+            finally:
+                for tracked_listener in pending:
+                    tracked_listener()
+                clear_runtime(config_entry)
+                async_dispatcher_send(hass, SIGNAL_AREAS_CHANGED)
+    finally:
+        await async_remove_config_entry_issues(hass, config_entry)
 
 
 def _needs_aggregate_selection_migration(config_entry: ConfigEntry) -> bool:
