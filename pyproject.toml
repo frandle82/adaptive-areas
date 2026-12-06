@@ -161,6 +161,19 @@ warn_unused_configs = true
 module = ["voluptuous", "voluptuous.*"]
 follow_imports = "skip"
 
+# Second exception, also a library detail: the minimum Home Assistant (2026.8) defines `DOMAIN` and
+# the device classes of these four components in their package `__init__`, newer releases import
+# them from `.const` without re-exporting. Importing from the package works on both; `strict` would
+# otherwise report `no_implicit_reexport` for these four modules only.
+[[tool.mypy.overrides]]
+module = [
+    "homeassistant.components.binary_sensor",
+    "homeassistant.components.fan",
+    "homeassistant.components.remote",
+    "homeassistant.components.switch",
+]
+implicit_reexport = true
+
 [tool.bandit]
 tests = ["B108", "B306", "B307", "B313", "B314", "B315", "B316", "B317", "B318", "B319", "B320", "B602", "B604"]
 

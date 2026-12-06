@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import LIGHT_LUX
-from homeassistant.components.binary_sensor.const import DOMAIN as BINARY_SENSOR_DOMAIN
+from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.device_tracker.const import (
     DOMAIN as DEVICE_TRACKER_DOMAIN,
 )
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
-from homeassistant.components.remote.const import DOMAIN as REMOTE_DOMAIN
+from homeassistant.components.remote import DOMAIN as REMOTE_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
@@ -29,7 +29,7 @@ from homeassistant.helpers.device_registry import (
     async_entries_for_area,
     async_get as async_get_device_registry,
 )
-from homeassistant.helpers.device_registry import ChildDeviceEntry, DeviceEntry
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.entity_registry import (
     RegistryEntry,
     async_get as async_get_entity_registry,
@@ -68,6 +68,9 @@ from custom_components.adaptive_areas.const import (
 )
 
 if TYPE_CHECKING:
+    # Only an annotation: Home Assistant 2026.8 does not define ChildDeviceEntry yet.
+    from homeassistant.helpers.device_registry import ChildDeviceEntry
+
     from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 
 _PRESENCE_SOURCE_ACTIVE_STATES: dict[str, frozenset[str]] = {
