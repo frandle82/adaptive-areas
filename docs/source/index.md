@@ -38,6 +38,7 @@ Step-by-step instructions to get started and troubleshoot:
 * [Getting Started](how-to/getting-started.md)
 * [Configuration explained](how-to/configuration.md)
 * [Troubleshooting](how-to/troubleshooting.md)
+* [Actions](how-to/actions.md)
 
 And also a library of implementation examples:
 

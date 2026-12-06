@@ -79,17 +79,17 @@ Each rule was read in full from the official text (`docs/core/integration-qualit
 | `docs-removal-instructions` | FAIL | No removal text in `README.md` or `docs/source`. |
 | `entity-event-setup` | PASS | Syntax-tree audit of 32 subscription calls in entity modules; each is created in `async_added_to_hass` (or a helper it calls) and released on removal. One constructor registration noted (`switch/base.py:66`). |
 
-Matrix after: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0.
+Matrix after the first verification: Bronze PASS 8 / PARTIAL 5 / FAIL 2 / N/A 5 / UNVERIFIED 0. After the Bronze documentation PR: PASS 11 / PARTIAL 3 / FAIL 1 / N/A 5.
 
-Follow-up tasks (none implemented here; F4, F5, F7 and F8 change product code or user text):
+Follow-up tasks (state after the Bronze documentation PR):
 
-- F4 `common-modules`: decide on an `entity.py` re-export of the base entity.
-- F5 `config-flow`: add `data_description` for the 38 fields in `strings.json` and the translations.
-- F6 `docs-removal-instructions`: add a removal section to `docs/source/how-to/installation.md`.
-- F7 Removal: `sensor/base.py` keeps the energy aggregate store after the entry is removed; decide whether `async_remove_entry` should delete it (storage change, needs its own review).
+- F4 `common-modules`: `entity.py` re-export added; moving the hierarchy is not planned.
+- F5 `config-flow`: done, all 38 descriptions added (English and German).
+- F6 `docs-removal-instructions`: done.
+- F7 Removal: neither store (`energy_aggregate.<area_id>`, `adaptive_areas.cleaning_tracker.<area_id>`) is removed with the entry; see the energy storage investigation.
 - F8 `entity-event-setup`: move `async_on_remove(self._clear_timers)` in `switch/base.py` to `async_added_to_hass`.
-- F9 `docs-actions`: document action fields, optional or required, and an example; point `documentation` in `manifest.json` at the real documentation.
-- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3) and the unused `ma_data` loop in `config_flow.py` (user step, risk R8).
+- F9 `docs-actions`: documented; only the manifest `documentation` URL (wiki) is open.
+- F10 Dead code: `AdaptiveArea.has_configured_state` (see phase C3), the unused `ma_data` loop in `config_flow.py`, and everything after the `return` in `async_step_user`, which never runs because the user step creates the GlobalEntry without a form.
 
 ## Runtime Data PR 1: typed accessors
 
@@ -112,3 +112,11 @@ Step 2 of the plan in RUNTIME_DATA_ARCHITECTURE_REVIEW.md. Only tests and docume
 - Converted: every direct access outside the two exceptions below (`grep MODULE_DATA tests` finds only those two files and the helpers).
 - Kept direct on purpose: `tests/test_runtime_accessors.py` and `tests/test_runtime_helpers.py`, which check the accessors and helpers against the storage layout.
 - Tests: `tests/test_runtime_helpers.py` (6 tests: missing runtime without side effects, legacy round trip with identity, container and several entries, in-progress map, failed unload, deterministic install and clear). Suite 1835 passed; coverage unchanged or higher (combined 96.1 %).
+
+## Bronze documentation PR
+
+- `docs-removal-instructions` PASS: removal section in `installation.md`, facts checked in source (no store removal on entry removal).
+- `docs-actions` PASS: `docs/source/how-to/actions.md`; examples and field tables are tested against the registered schemas and `services.yaml`.
+- `config-flow` PASS: 38 `data_description` entries added to `strings.json`, `en.json` and `de.json` (text insertion in `strings.json` to keep the diff small); comparison with `HEAD` shows no other change in the three files. `tests/test_translation_descriptions.py` guards completeness and English/German parity.
+- `common-modules` stays PARTIAL: `entity.py` re-export added, definition location unchanged.
+- Counts after: Bronze PASS 11, PARTIAL 3 (`common-modules`, `entity-unique-id`, `has-entity-name`), FAIL 1 (`runtime-data`), N/A 5. No Bronze status is claimed.
