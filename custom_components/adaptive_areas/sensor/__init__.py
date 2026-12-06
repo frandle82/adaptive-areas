@@ -9,7 +9,6 @@ from homeassistant.helpers.device_registry import EVENT_DEVICE_REGISTRY_UPDATED
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
 from homeassistant.components.sensor.const import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
     ATTR_ENTITY_ID,
@@ -19,7 +18,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
@@ -45,6 +44,7 @@ from custom_components.adaptive_areas.sensor.base import (
     AreaSensorGroupSensor,
 )
 from custom_components.adaptive_areas.util import cleanup_removed_entries
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,16 +66,18 @@ class AggregateSourceGroup:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
-):
+    config_entry: AdaptiveAreasConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up the area sensor config entry."""
     for area in get_runtime_areas_for_entry(hass, config_entry):
         await _async_setup_area(hass, area, async_add_entities)
 
 
 async def _async_setup_area(
-    hass: HomeAssistant, area: AdaptiveArea, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    area: AdaptiveArea,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensors for one runtime Area."""
 
@@ -256,7 +258,7 @@ class AreaAggregateSensorManager:
         self._known_source_ids: set[str] = set()
         self._remove_source_listener: Callable[[], None] | None = None
         self._remove_refresh_timer: Callable[[], None] | None = None
-        self._pending_add_entities: AddEntitiesCallback | None = None
+        self._pending_add_entities: AddConfigEntryEntitiesCallback | None = None
         self._pending_prune_missing = False
 
     def create_sensors(self) -> list[AreaAggregateSensor | AreaEnergyAggregateSensor]:
@@ -271,7 +273,7 @@ class AreaAggregateSensorManager:
         return sensors
 
     @callback
-    def async_start(self, async_add_entities: AddEntitiesCallback) -> None:
+    def async_start(self, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
         """Start listening for source discovery changes."""
         self._refresh_source_listener()
         self.area.hass_config.async_on_unload(self._cleanup)
@@ -351,7 +353,7 @@ class AreaAggregateSensorManager:
     @callback
     def _schedule_refresh(
         self,
-        async_add_entities: AddEntitiesCallback | None = None,
+        async_add_entities: AddConfigEntryEntitiesCallback | None = None,
         *,
         prune_missing: bool = False,
     ) -> None:
@@ -379,7 +381,7 @@ class AreaAggregateSensorManager:
     @callback
     def async_refresh(
         self,
-        async_add_entities: AddEntitiesCallback | None = None,
+        async_add_entities: AddConfigEntryEntitiesCallback | None = None,
         *,
         prune_missing: bool = False,
     ) -> None:

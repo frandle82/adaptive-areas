@@ -4,9 +4,8 @@ import logging
 
 from homeassistant.components.fan import DOMAIN as FAN_DOMAIN
 from homeassistant.components.group.fan import FanGroup
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
@@ -17,6 +16,7 @@ from custom_components.adaptive_areas.const import (
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.util import cleanup_removed_entries
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,16 +29,18 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
-):
+    config_entry: AdaptiveAreasConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up the Area config entry."""
     for area in get_runtime_areas_for_entry(hass, config_entry):
         await _async_setup_area(hass, area, async_add_entities)
 
 
 async def _async_setup_area(
-    hass: HomeAssistant, area: AdaptiveArea, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    area: AdaptiveArea,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up fans for one runtime Area."""
 

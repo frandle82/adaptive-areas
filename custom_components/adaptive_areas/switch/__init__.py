@@ -4,7 +4,6 @@ import logging
 
 from homeassistant.components.group.switch import SwitchGroup
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     EntityCategory,
@@ -17,7 +16,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
@@ -60,6 +59,7 @@ from custom_components.adaptive_areas.switch.media_player_control import (
 )
 from custom_components.adaptive_areas.switch.presence_hold import PresenceHoldSwitch
 from custom_components.adaptive_areas.util import cleanup_removed_entries
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,16 +72,18 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
-):
+    config_entry: AdaptiveAreasConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up the area switch config entry."""
     for area in get_runtime_areas_for_entry(hass, config_entry):
         await _async_setup_area(hass, area, async_add_entities)
 
 
 async def _async_setup_area(
-    hass: HomeAssistant, area: AdaptiveArea, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    area: AdaptiveArea,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up switches for one runtime Area."""
 

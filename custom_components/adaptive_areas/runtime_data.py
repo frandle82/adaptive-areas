@@ -43,7 +43,7 @@ type AdaptiveAreasConfigEntry = ConfigEntry[AdaptiveAreasRuntime]
 
 
 def get_runtime(
-    hass: HomeAssistant, config_entry: ConfigEntry
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
 ) -> AdaptiveAreasRuntime | None:
     """Return the runtime state of one config entry, or None when it has none.
 
@@ -63,14 +63,16 @@ def get_runtime(
 
 
 def get_legacy_area(
-    hass: HomeAssistant, config_entry: ConfigEntry
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
 ) -> AdaptiveArea | None:
     """Return the single Area of a legacy entry, or None."""
     runtime = get_runtime(hass, config_entry)
     return runtime.legacy_area if runtime is not None else None
 
 
-def require_legacy_area(hass: HomeAssistant, config_entry: ConfigEntry) -> AdaptiveArea:
+def require_legacy_area(
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
+) -> AdaptiveArea:
     """Return the single Area of a loaded legacy entry or raise ``KeyError``.
 
     The options flow of a legacy entry needs its loaded Area. An entry that is not
@@ -83,7 +85,7 @@ def require_legacy_area(hass: HomeAssistant, config_entry: ConfigEntry) -> Adapt
 
 
 def get_runtime_area(
-    hass: HomeAssistant, config_entry: ConfigEntry, area_config: dict
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry, area_config: dict
 ) -> AdaptiveArea | None:
     """Return the loaded Area object that belongs to one Area configuration, or None."""
     runtime = get_runtime(hass, config_entry)
@@ -91,11 +93,12 @@ def get_runtime_area(
         return None
     if runtime.legacy_area is not None:
         return runtime.legacy_area
-    return runtime.areas.get(area_config.get(CONF_ID))
+    area_id = area_config.get(CONF_ID)
+    return runtime.areas.get(area_id) if isinstance(area_id, str) else None
 
 
 def get_runtime_areas_for_entry(
-    hass: HomeAssistant, config_entry: ConfigEntry
+    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
 ) -> list[AdaptiveArea]:
     """Return loaded Areas for an entry, including legacy single-Area entries."""
     runtime = get_runtime(hass, config_entry)
@@ -124,7 +127,7 @@ def iter_legacy_areas(hass: HomeAssistant):
             yield stored.legacy_area
 
 
-def clear_runtime(config_entry: ConfigEntry) -> None:
+def clear_runtime(config_entry: AdaptiveAreasConfigEntry) -> None:
     """Remove the runtime of an entry; idempotent.
 
     This is what Home Assistant does itself after a successful unload (guarded by

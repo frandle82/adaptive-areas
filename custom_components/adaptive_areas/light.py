@@ -17,8 +17,9 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import CoreState, callback
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.event import async_track_state_change_event
@@ -91,6 +92,7 @@ from custom_components.adaptive_areas.helpers.sources import area_presence_avail
 from custom_components.adaptive_areas.helpers.light_groups import (
     migrate_light_group_feature_config,
 )
+from custom_components.adaptive_areas.runtime_data import AdaptiveAreasConfigEntry
 from custom_components.adaptive_areas.util import cleanup_removed_entries
 
 _LOGGER = logging.getLogger(__name__)
@@ -419,7 +421,11 @@ def lamp_priority(hass) -> LampPriority:
     return priority
 
 
-async def async_setup_entry(hass, config_entry, async_add_entities):
+async def async_setup_entry(
+    hass: HomeAssistant,
+    config_entry: AdaptiveAreasConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     """Set up the area light config entry.
 
     Regular Areas come before Meta Areas in the runtime order. The light groups a
@@ -510,7 +516,10 @@ def _configured_group_lights(
 
 
 async def _async_setup_area(
-    hass, area: AdaptiveArea, async_add_entities, created: dict[str, list[str]]
+    hass: HomeAssistant,
+    area: AdaptiveArea,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    created: dict[str, list[str]],
 ) -> list:
     """Set up lights for one runtime Area and return the groups it created."""
 

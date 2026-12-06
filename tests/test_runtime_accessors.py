@@ -119,6 +119,9 @@ def test_container_entry_reports_all_areas_in_order(hass: HomeAssistant) -> None
     assert get_runtime_area(hass, entry, {CONF_ID: "b"}) is second
     assert get_runtime_area(hass, entry, {CONF_ID: "unknown"}) is None
     assert get_runtime_area(hass, entry, {}) is None
+    # Malformed IDs find nothing; an unhashable one used to raise TypeError.
+    for bad in (None, 5, ["b"], {"id": "b"}):
+        assert get_runtime_area(hass, entry, {CONF_ID: bad}) is None
 
 
 def test_legacy_entry_reports_its_single_area(hass: HomeAssistant) -> None:
