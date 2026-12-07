@@ -23,6 +23,7 @@ Defects these tests pin (each failed on unchanged 1.7.0-rc.3):
 from __future__ import annotations
 
 from datetime import timedelta
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -701,6 +702,41 @@ async def test_r16_r17_orphaned_area_devices_are_removed_ambiguous_entities_stay
     assert devices.async_get(gone.id) is None
     assert registry.async_get(ambiguous.entity_id) is not None
     assert _live(hass, _switch("hall"))
+
+
+async def test_orphan_cleanup_does_not_read_the_deprecated_config_entries(hass) -> None:
+    """Ownership comes from `config_entry_id`; an ambiguous device is still kept."""
+    await _lux(hass, BRIGHT_LUX)
+    hall = ar.async_get(hass).async_create("Hall")
+    (lamp,), (motion,) = await _devices(hass, ["hall"], {"hall": hall.id})
+    entry = _global_entry({hall.id: _area_config(hall.id, "Hall", lamp, motion)})
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    gone = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={area_device_identifier("gone")}
+    )
+    two_areas = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={area_device_identifier("old"), area_device_identifier("older")},
+    )
+
+    # The property lives on a base class in newer cores.
+    owner = next(c for c in dr.DeviceEntry.__mro__ if "config_entries" in vars(c))
+    original = vars(owner)["config_entries"]
+    readers: list[str] = []
+
+    def _spy(device):
+        readers.append(sys._getframe(1).f_code.co_filename)
+        return original.fget(device)
+
+    with patch.object(owner, "config_entries", property(_spy)):
+        assert await async_setup_component(hass, DOMAIN, {})
+        await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert devices.async_get(gone.id) is None
+    assert devices.async_get(two_areas.id) is not None
+    assert not [path for path in readers if "custom_components" in path]
 
 
 async def test_r27_unavailable_configured_lamp_keeps_its_group(hass) -> None:
