@@ -62,6 +62,7 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
     generated_entity_area_id,
     generated_ids,
 )
+from custom_components.adaptive_areas.helpers.sources import area_config_is_meta
 from custom_components.adaptive_areas.runtime_data import (
     AdaptiveAreasRuntime,
     get_legacy_area,
@@ -188,16 +189,22 @@ def get_adaptive_area_for_config_entry(
     ]
     floor_ids = [f.floor_id for f in floors]
 
-    if area_id in non_floor_meta_ids:
+    is_meta = area_config_is_meta(hass, config)
+
+    if is_meta and area_id in non_floor_meta_ids:
         # Non-floor Meta-Area (Global/Interior/Exterior)
         meta_area = basic_area_from_meta(area_id)
         adaptive_area = AdaptiveMetaArea(hass, meta_area, config_entry, config)
-    elif area_id in floor_ids and floor_registry is not None:
+    elif is_meta and area_id in floor_ids and floor_registry is not None:
         # Floor Meta-Area
         floor_entry = floor_registry.async_get_floor(area_id)
         assert floor_entry is not None
         meta_area = basic_area_from_floor(floor_entry)
         adaptive_area = AdaptiveMetaArea(hass, meta_area, config_entry, config)
+    elif is_meta and CONF_TYPE in config:
+        # A Meta Area is never built from an Area that happens to use its ID.
+        _LOGGER.warning("%s: Floor '%s' not found on registry", area_name, area_id)
+        return None
     else:
         # Regular Area
         area_registry = areareg_async_get(hass)

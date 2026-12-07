@@ -109,6 +109,20 @@ class LightSourceSnapshot:
     presence_state: bool | None
 
 
+def area_config_is_meta(hass: HomeAssistant, config: Mapping[str, Any]) -> bool:
+    """Return whether one stored Area configuration describes a Meta Area.
+
+    The stored type decides, never the ID alone: Home Assistant Areas and floors have
+    separate ID spaces, so an Area can use the ID of a floor or of a Meta type. A
+    configuration without a type is a Meta Area only if no such Area exists.
+    """
+    if CONF_TYPE in config:
+        return bool(config[CONF_TYPE] == AREA_TYPE_META)
+    return (
+        async_get_area_registry(hass).async_get_area(str(config.get(CONF_ID))) is None
+    )
+
+
 def device_area_id(hass: HomeAssistant, device_id: str | None) -> str | None:
     """Return a device's own Area, or the one a child device inherits."""
     if device_id is None:
