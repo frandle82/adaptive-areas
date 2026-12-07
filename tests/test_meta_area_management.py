@@ -436,3 +436,42 @@ async def test_emptied_meta_area_is_unknown_and_recovers(
 
     assert build_area_summary(hass, _meta(hass, entry, meta_id))["members"] == [hall.id]
     assert hass.states.get(_presence(meta_id)).state == STATE_ON
+
+
+@pytest.mark.parametrize("area_id", ["keller", "global", "interior", "exterior"])
+async def test_colliding_regular_area_beside_managed_meta_areas(
+    hass: HomeAssistant, area_id: str
+) -> None:
+    """A regular Area with a reserved ID is a member; its ID is never offered."""
+    floor = fr.async_get(hass).async_create("Keller")
+    areas = ar.async_get(hass)
+    colliding = areas.async_create(area_id.capitalize(), floor_id=floor.floor_id)
+    den = areas.async_create("Den", floor_id=floor.floor_id)
+    (lamp, lamp_d), (motion, motion_d) = await _devices(
+        hass, ["one", "two"], {"one": colliding.id, "two": den.id}
+    )
+    entry = _global_entry(
+        {
+            colliding.id: _area_config(colliding.id, colliding.name, lamp, motion),
+            den.id: _area_config(den.id, "Den", lamp_d, motion_d),
+        }
+    )
+    await _setup(hass, entry)
+    meta_id = "global" if area_id != "global" else "interior"
+
+    assert area_id not in _candidates(hass)
+    assert (await async_create_meta_area(hass, area_id))[0] is None
+    assert _candidates(hass)[meta_id] == sorted([colliding.id, den.id])
+    before = _registered(hass, entry)
+    calls = _record_calls(hass)
+    assert (await async_create_meta_area(hass, meta_id))[0] is entry
+    await hass.async_block_till_done()
+    assert calls == []
+
+    await _motion(hass, motion, STATE_ON)
+    assert hass.states.get(_presence(meta_id)).state == STATE_ON
+    await _reload(hass, entry)
+    assert not _meta(hass, entry, colliding.id).is_meta()
+    assert await async_delete_area(hass, meta_id) == {}
+    await hass.async_block_till_done()
+    assert _registered(hass, entry) == before

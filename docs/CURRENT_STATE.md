@@ -4,7 +4,7 @@
 
 - The panel adds and removes Meta Areas in the GlobalEntry (admin command `adaptive_areas/create_meta_area`); stored format unchanged, no migration. Tests: `tests/test_meta_area_management.py`. Not verified on HAOS.
 - Empty Meta Areas are refused at creation only. A Meta Area that loses its members later stays configured, shows "no members", counts as unknown (never occupied) and is updated when members return.
-- The ID collision between regular Areas and floors or Meta types is fixed separately (pull request #56).
+- Regular Areas whose ID equals a floor or Meta type ID are recognised by their stored type (pull request #56, merged). Such an ID is not offered as a Meta Area.
 
 ## Switch group configuration (2026-12-05, PR #22, part of `1.7.0-rc.19`)
 

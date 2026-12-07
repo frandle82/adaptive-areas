@@ -165,3 +165,9 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - Consequences: the light group pickers (options flow, dashboard) are not limited to the Area; excluded and generated lamps are not newly offered. Regular Areas still create groups only from configured members. No stored data changes, no migration. Shared lamps keep first come, first served.
 - The same precedence for every other domain was decided afterwards: see "Effective entity Area and manual selections".
 - Tests: `tests/test_light_area_membership.py`, `tests/test_light_group_scope_repro.py`, browser checks S10/S11.
+
+## Meta Areas are recognised by their stored type (2026-12-07)
+
+- Home Assistant Areas and floors have separate ID spaces. Whether a stored configuration is a Meta Area follows its `type`, never the ID alone (`helpers/sources.py`: `area_config_is_meta`). A configuration without a type is a Meta Area only if no Area uses its ID.
+- No migration and no change of stored data. A stored `type: meta` stays a Meta Area, also when the former config flow wrote it for an Area whose ID equals a floor ID; removing and adding that Area again makes it regular.
+- Tests: `tests/test_area_meta_id_collision.py`.
