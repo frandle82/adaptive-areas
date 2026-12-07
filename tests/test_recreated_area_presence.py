@@ -6,6 +6,7 @@ that still exists must keep restoring.
 """
 
 import pytest
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
@@ -193,3 +194,19 @@ async def test_recreated_meta_area_starts_from_its_members(
     assert _state(hass, FLOOR) == STATE_OFF
     # A restored occupancy would end here as a vacancy that never happened.
     assert hass.states.get(FLOOR).attributes["last_cleared"] is None
+
+
+async def test_a_disabled_entry_is_not_a_new_area(hass: HomeAssistant) -> None:
+    """Disabling disables the devices; they still stand for their Areas."""
+    entry, _area_id, motion, _other = await _house(hass)
+    await _motion(hass, motion, STATE_ON)
+    await _motion(hass, motion, STATE_OFF)
+    await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+
+    assert _state(hass, HALL) == STATE_ON
