@@ -1,5 +1,9 @@
 # Current state
 
+## Clear timeout over reload (2026-12-07, pull request not merged)
+
+- A started clear timeout has one deadline. The stored `clear_at` is used after a reload or restart, capped at the timeout configured now; only a source whose activity ends moves it. No new stored data. Tests: `tests/test_clear_timeout_reload.py`. Not verified on HAOS.
+
 ## Meta Area management (2026-12-07, pull request not merged)
 
 - The panel adds and removes Meta Areas in the GlobalEntry (admin command `adaptive_areas/create_meta_area`); stored format unchanged, no migration. Tests: `tests/test_meta_area_management.py`. Not verified on HAOS.
