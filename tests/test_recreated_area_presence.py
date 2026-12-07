@@ -141,14 +141,18 @@ async def test_recreated_area_does_not_take_over_presence_hold(
     assert _state(hass, HALL) == STATE_OFF
 
 
-async def test_reload_of_an_existing_area_still_restores(hass: HomeAssistant) -> None:
+async def test_reload_of_an_existing_area_still_restores(
+    hass: HomeAssistant, freezer
+) -> None:
     """Occupancy, clear timeout and presence hold survive a reload."""
     entry, area_id, motion, _other = await _house(hass)
     await _motion(hass, motion, STATE_ON)
     await _motion(hass, motion, STATE_OFF)
     await _reload(hass, entry)
     assert _state(hass, HALL) == STATE_ON
-    await _advance(hass, 150)
+    # The clock has to move: the timeout ends at its deadline, not when a timer fires.
+    freezer.tick(150)
+    await _advance(hass, 0)
     assert _state(hass, HALL) == STATE_OFF
 
     hold = {"features": {"presence_hold": {}}}
