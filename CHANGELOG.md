@@ -16,6 +16,8 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 ### Fixed
 
+- Removing the last entry of the integration removes the sidebar panel at once. Before, it stayed until a restart and
+  still offered to add Areas. Reload and a failed unload keep it.
 - A Meta Area without members is `unknown` at once. Before, it could stay occupied until its clear timeout ended, because the last state was restored after the reload; otherwise it was shown as off.
 - The editor of a Meta Area no longer shows the misleading type "Interior".
 - A regular Area whose ID equals a floor ID (or `global`, `interior`, `exterior`) is no longer built as a Meta Area. It uses its own sensors and features again, so its lights may start to follow the configured automation. Meta Areas are now recognised by their stored type.

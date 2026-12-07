@@ -102,7 +102,10 @@ from custom_components.adaptive_areas.repairs import (
 from custom_components.adaptive_areas.services import (
     async_setup_services,
 )
-from custom_components.adaptive_areas.panel import async_setup_panel
+from custom_components.adaptive_areas.panel import (
+    async_remove_unused_panel,
+    async_setup_panel,
+)
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
 from custom_components.adaptive_areas.helpers.diagnostics import LOGBOOK_TEXTS
 
@@ -889,7 +892,7 @@ async def async_remove_entry(
 
     Home Assistant unloads a recoverable entry, deletes it from its registry and only
     then calls this hook. After a regular unload the runtime is already gone and this
-    does nothing but remove the issues. An entry in ``FAILED_UNLOAD`` is not unloaded
+    does nothing but remove the issues and, with the last entry, the panel. An entry in ``FAILED_UNLOAD`` is not unloaded
     again; its runtime is still attached here, so this is the one place where its
     Areas, timers and listeners can still be released. The entry is already out of the
     registry, so no reader sees the Areas while the signal runs. The only subscriber
@@ -915,6 +918,7 @@ async def async_remove_entry(
                 clear_runtime(config_entry)
                 async_dispatcher_send(hass, SIGNAL_AREAS_CHANGED)
     finally:
+        async_remove_unused_panel(hass)
         await async_remove_config_entry_issues(hass, config_entry)
 
 
