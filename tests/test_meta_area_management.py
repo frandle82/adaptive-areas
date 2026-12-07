@@ -27,6 +27,7 @@ from custom_components.adaptive_areas.area_config import (
     available_meta_areas,
 )
 from custom_components.adaptive_areas.const import CONF_AREAS, DOMAIN
+from custom_components.adaptive_areas.dashboard import build_area_summary
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 
 from tests.test_global_entry_lifecycle import (
@@ -389,3 +390,49 @@ async def test_shared_lamp_keeps_first_come_first_served(
     assert hass.states.get(lamp).state == STATE_ON
     await _leave(m_d)
     assert hass.states.get(lamp).state == STATE_OFF
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+async def test_emptied_meta_area_is_unknown_and_recovers(
+    hass: HomeAssistant, occupied: bool
+) -> None:
+    """Losing every member keeps the configuration and switches nothing."""
+    entry, floor, hall, garden, _lamps, (motion_h, motion_g) = await _house(
+        hass, lux=DARK_LUX
+    )
+    meta_id = floor.floor_id
+    assert (await async_create_meta_area(hass, meta_id))[0] is entry
+    await hass.async_block_till_done()
+    assert not await async_update_area(
+        hass, meta_id, {"features": {"light_groups": {}}}
+    )
+    await hass.async_block_till_done()
+    for slug in (hall.id, garden.id):
+        await _enable(hass, _switch(slug))
+    if occupied:
+        await _motion(hass, motion_h, STATE_ON)
+        assert hass.states.get(_presence(meta_id)).state == STATE_ON
+    stored = entry.options[CONF_AREAS][meta_id]
+    calls = _record_calls(hass)
+
+    areas = ar.async_get(hass)
+    for area_id in (hall.id, garden.id):
+        areas.async_update(area_id, floor_id=None)
+    await hass.async_block_till_done()
+    await _reload(hass, entry)
+
+    meta = _meta(hass, entry, meta_id)
+    summary = build_area_summary(hass, meta)
+    assert (summary["members"], summary["members_total"]) == ([], 0)
+    assert summary["presence"]["state"] == "unknown"
+    assert hass.states.get(_presence(meta_id)).state != STATE_ON
+    assert entry.options[CONF_AREAS][meta_id] == stored
+    assert calls == []
+
+    areas.async_update(hall.id, floor_id=meta_id)
+    await hass.async_block_till_done()
+    await _reload(hass, entry)
+    await _motion(hass, motion_h, STATE_ON)
+
+    assert build_area_summary(hass, _meta(hass, entry, meta_id))["members"] == [hall.id]
+    assert hass.states.get(_presence(meta_id)).state == STATE_ON

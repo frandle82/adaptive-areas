@@ -58,6 +58,7 @@
   "metaMembers": "{n} areas",
   "metaPartial": "{n} of {total} areas loaded",
   "metaKnownOccupied": "{occupied} of {known} occupied",
+  "metaEmpty": "No members at the moment",
   "metaUnknownMembers": "{n} unknown",
   "cleaningTitle": "Cleaning",
   "cleaningIntro": "Cleaning status from the Cleaning Tracker. Informational only.",

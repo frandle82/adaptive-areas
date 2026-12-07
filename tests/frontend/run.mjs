@@ -2992,6 +2992,8 @@ async function metaAreaRegression(browser) {
   await sleep(100);
   const ma6 = await browser.evaluate(text());
   check("MA6 without a candidate the reason is explained", ma6.includes("No meta area can be added"), ma6.slice(0, 120));
+  const line = await browser.evaluate(`${P}._metaLine(${P}._t, { id: "ground", type: "meta", members: [], members_total: 0 })`);
+  check("MA7 an emptied meta Area says that it has no members", line === "No members at the moment", line);
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 

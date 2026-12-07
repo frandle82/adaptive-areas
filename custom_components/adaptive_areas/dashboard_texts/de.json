@@ -58,6 +58,7 @@
   "metaMembers": "{n} Bereiche",
   "metaPartial": "{n} von {total} Bereichen geladen",
   "metaKnownOccupied": "{occupied} von {known} belegt",
+  "metaEmpty": "Zurzeit keine Mitglieder",
   "metaUnknownMembers": "{n} unbekannt",
   "cleaningTitle": "Reinigung",
   "cleaningIntro": "Reinigungsstand aus dem Reinigungstracker. Nur zur Information.",

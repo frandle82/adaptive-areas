@@ -27,6 +27,8 @@ Open the panel menu **More actions** and choose **Add meta area**. Only types an
 
 Adding, saving or deleting a meta-area sends no light command by itself. With **Light Groups** enabled, a meta-area gets one group of all member lamps; switching that group by hand acts like switching those lamps by hand.
 
+A Meta Area needs at least one member when it is added. If it later loses every member, it stays configured, is shown as having no members and unknown (never occupied), switches no lights, and is updated when members return.
+
 ## ⚙️ Features Compatible with Meta-Areas
 
 Many Adaptive Areas features are fully compatible with meta-areas, allowing you to apply automations across broader zones of your home:
