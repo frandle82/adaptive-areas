@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from homeassistant.const import STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON
 
 from custom_components.adaptive_areas.base.adaptive import (
     AdaptiveArea,
@@ -51,7 +51,12 @@ def meta_status_summary(area: AdaptiveMetaArea) -> dict[str, Any]:
     return {
         "child_area_count": len(children),
         "occupied_area_count": len(occupied),
-        "clear_area_count": len(children) - len(occupied),
+        # A child whose presence is unknown counts neither as occupied nor as clear.
+        "clear_area_count": sum(
+            (state := area.hass.states.get(child.area_state_entity_id())) is not None
+            and state.state == STATE_OFF
+            for child in children
+        ),
         **{
             attribute: sum(state in states for states in states_by_area.values())
             for attribute, state in mapping.items()

@@ -1,5 +1,9 @@
 # Current state
 
+## Presence `unknown` without a usable source (2026-12-07, pull request not merged)
+
+- The published state of the presence sensors follows the panel: `on`, `off` (measured absence) or `unknown`. `area.states`, which drives the built-in control, is unchanged. Tests: `tests/test_presence_unknown_state.py`. Not verified on HAOS.
+
 ## Meta Area management (2026-12-07, pull request not merged)
 
 - The panel adds and removes Meta Areas in the GlobalEntry (admin command `adaptive_areas/create_meta_area`); stored format unchanged, no migration. Tests: `tests/test_meta_area_management.py`. Not verified on HAOS.

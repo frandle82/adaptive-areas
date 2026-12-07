@@ -4,7 +4,13 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_OPEN, STATE_PLAYING
+from homeassistant.const import (
+    STATE_OFF,
+    STATE_ON,
+    STATE_OPEN,
+    STATE_PLAYING,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_component import DATA_INSTANCES
@@ -154,7 +160,9 @@ async def test_device_tracker_uses_only_deterministic_area_states(
         hass.states.async_set(tracker_id, inactive_state)
         await hass.async_block_till_done()
         inactive = hass.states.get(area_state.entity_id)
-        assert inactive.state == STATE_OFF
+        assert inactive.state == (
+            STATE_UNKNOWN if inactive_state in ("unknown", "unavailable") else STATE_OFF
+        )
         assert inactive.attributes["active_sources"] == []
         assert inactive.attributes["active_source_count"] == 0
         assert inactive.attributes["available_source_count"] == int(
@@ -314,7 +322,7 @@ async def test_device_tracker_home_is_not_scanned_into_other_areas(
     )
     assert kitchen.state == STATE_ON
     assert kitchen.attributes["presence_sensors"] == [tracker_id]
-    assert living_room.state == STATE_OFF
+    assert living_room.state == STATE_UNKNOWN
     assert living_room.attributes["presence_sensors"] == []
     assert living_room.attributes["configured_source_count"] == 0
 

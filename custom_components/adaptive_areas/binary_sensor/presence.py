@@ -14,7 +14,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
 )
 from homeassistant.components.sun.const import STATE_ABOVE_HORIZON
-from homeassistant.const import STATE_ON, STATE_OPEN, STATE_PLAYING
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_OPEN, STATE_PLAYING
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
     HomeAssistant,
@@ -47,6 +47,7 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
 )
 from custom_components.adaptive_areas.helpers.meta_summary import meta_area_summary
 from custom_components.adaptive_areas.helpers.sources import (
+    area_presence_available,
     entity_device_class,
     is_presence_source_active,
 )
@@ -1235,9 +1236,19 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
             "%s: Binary presence sensor detected area state change.", self.area.name
         )
 
-        self._attr_is_on = self.area.is_occupied()
+        self._attr_is_on = self._detected_presence()
         self._attr_extra_state_attributes.update(self.get_metadata())
         self.async_write_ha_state()
+
+    def _detected_presence(self) -> bool | None:
+        """Return on, off, or None while no source can tell.
+
+        Only the published state: automations of this integration follow
+        `area.states`.
+        """
+        if self.area.is_occupied():
+            return True
+        return False if area_presence_available(self.area) else None
 
 
 class MetaAreaStateBinarySensor(AreaStateBinarySensor):
@@ -1265,6 +1276,20 @@ class MetaAreaStateBinarySensor(AreaStateBinarySensor):
         self._occupied_since = None
         self._pending_reason = None
         self._attr_is_on = None
+
+    def _detected_presence(self) -> bool | None:
+        """Return off only when every loaded member detected absence."""
+        if self.area.is_occupied():
+            return True
+        members = [
+            self.hass.states.get(entity_id)
+            for entity_id in self.area.get_presence_sensors()
+        ]
+        if members and all(
+            member is not None and member.state == STATE_OFF for member in members
+        ):
+            return False
+        return None
 
     async def restore_state(self) -> None:
         """Restore the entity; a Meta Area without members restores no presence."""

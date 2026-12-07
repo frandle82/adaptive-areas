@@ -21,7 +21,13 @@ from homeassistant.components.climate.const import (
     HVACMode,
 )
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
-from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_ON, STATE_OFF, STATE_ON
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    SERVICE_TURN_ON,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant
 
 from custom_components.adaptive_areas.const import (
@@ -123,7 +129,7 @@ async def test_climate_control_init(
     """Test climate control."""
 
     area_sensor_state = hass.states.get(AREA_SENSOR_ENTITY_ID)
-    assert_state(area_sensor_state, STATE_OFF)
+    assert_state(area_sensor_state, STATE_UNKNOWN)
 
     climate_control_switch_state = hass.states.get(CLIMATE_CONTROL_SWITCH_ENTITY_ID)
     assert_state(climate_control_switch_state, STATE_OFF)
