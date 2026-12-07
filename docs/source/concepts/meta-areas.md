@@ -21,13 +21,11 @@ Open the panel menu **More actions** and choose **Add meta area**. Only types an
 
 * **Members** cannot be chosen by hand. A floor meta-area takes the Areas assigned to that floor in Home Assistant, `Interior` and `Exterior` take the Areas of that type, `Global` takes all of them. Change the floor or the Area type to change the members.
 * **Names** are fixed (`Global`, `Interior`, `Exterior`) or follow the floor's name.
-* **No members left:** if the last member moves away later, the meta-area and its settings are kept and shown as having no members. Delete it if you no longer need it.
+* **No members left:** if the last member moves away later, the meta-area and its settings are kept. It is shown as having no members and unknown (never occupied), switches no lights, and is updated when members return. Delete it if you no longer need it.
 * **Deleting** removes the meta-area's entities; automations that use them stop working. Member Areas are unchanged. Adding it again creates the same entities, with default settings.
 * A floor whose ID equals the ID of a Home Assistant Area (for example both named "Cellar") is not offered.
 
 Adding, saving or deleting a meta-area sends no light command by itself. With **Light Groups** enabled, a meta-area gets one group of all member lamps; switching that group by hand acts like switching those lamps by hand.
-
-A Meta Area needs at least one member when it is added. If it later loses every member, it stays configured, is shown as having no members and unknown (never occupied), switches no lights, and is updated when members return.
 
 ## ⚙️ Features Compatible with Meta-Areas
 
