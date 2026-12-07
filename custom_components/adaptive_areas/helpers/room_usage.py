@@ -1,19 +1,21 @@
 """Persistent Cleaning Tracker driven by Adaptive Area presence events."""
 
 from collections.abc import Callable, Collection
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Self
 
-from homeassistant.core import callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, callback
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from custom_components.adaptive_areas.const import (
+    CLEANING_TRACKER_UPDATE_INTERVAL_SECONDS,
     CONF_FEATURE_ROOM_USAGE,
     CONF_PRESENCE_MINUTES_TO_DUE,
     CONF_PRESENCE_SECONDS_TO_DUE,
@@ -66,6 +68,8 @@ class RoomUsageEngine:
         self._subscribers: list[Callable[[], None]] = []
         self._remove_listener: Callable[[], None] | None = None
         self._remove_deadline: Callable[[], None] | None = None
+        self._remove_refresh: Callable[[], None] | None = None
+        self._remove_stop_listener: Callable[[], None] | None = None
         self._last_persisted_snapshot: dict[str, float | str | None] | None = None
         now = dt_util.utcnow()
         self.assessment = self._evaluate(now)
@@ -79,6 +83,10 @@ class RoomUsageEngine:
             area.hass,
             AdaptiveAreasEvents.AREA_STATE_CHANGED,
             engine._area_state_changed,
+        )
+        # Home Assistant does not unload config entries when it shuts down.
+        engine._remove_stop_listener = area.hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP, engine._async_handle_stop
         )
         engine.assessment = engine._evaluate(dt_util.utcnow())
         return engine
@@ -208,10 +216,9 @@ class RoomUsageEngine:
         self._occupied = occupied
         self._occupied_since = now if occupied else None
         if occupied:
-            self._schedule_deadline()
-        elif self._remove_deadline is not None:
-            self._remove_deadline()
-            self._remove_deadline = None
+            self._start_timers()
+        else:
+            self._cancel_timers()
         self.area.trace_decision(
             feature="room_usage",
             trigger="area_state_changed",
@@ -230,7 +237,7 @@ class RoomUsageEngine:
             if self._occupied:
                 self._commit_active_session(dt_util.utcnow())
             self._occupied = None
-            self._cancel_deadline()
+            self._cancel_timers()
             self._publish(dt_util.utcnow())
             return
         self._set_presence_state(occupied)
@@ -245,11 +252,27 @@ class RoomUsageEngine:
         self._occupied = occupied
         self._occupied_since = now if occupied else None
         if occupied:
-            self._schedule_deadline()
+            self._start_timers()
         else:
-            self._cancel_deadline()
+            self._cancel_timers()
         self._publish(now)
         self._schedule_save()
+
+    def _start_timers(self) -> None:
+        """Run the periodic refresh and the deadline of an occupied Area."""
+        if self._remove_refresh is None:
+            self._remove_refresh = async_track_time_interval(
+                self.area.hass,
+                self._refresh,
+                timedelta(seconds=CLEANING_TRACKER_UPDATE_INTERVAL_SECONDS),
+            )
+        self._schedule_deadline()
+
+    @callback
+    def _refresh(self, _now: datetime) -> None:
+        """Publish the running session without touching storage."""
+        if self._occupied:
+            self._publish(dt_util.utcnow())
 
     def _schedule_deadline(self) -> None:
         """Schedule exactly one callback for the next cleaning deadline."""
@@ -318,6 +341,16 @@ class RoomUsageEngine:
         if self._remove_listener is not None:
             self._remove_listener()
             self._remove_listener = None
+        if self._remove_stop_listener is not None:
+            self._remove_stop_listener()
+            self._remove_stop_listener = None
+        self._cancel_timers()
+
+    def _cancel_timers(self) -> None:
+        """Cancel the periodic refresh and the deadline."""
+        if self._remove_refresh is not None:
+            self._remove_refresh()
+            self._remove_refresh = None
         self._cancel_deadline()
 
     def _cancel_deadline(self) -> None:
@@ -325,6 +358,15 @@ class RoomUsageEngine:
         if self._remove_deadline is not None:
             self._remove_deadline()
             self._remove_deadline = None
+
+    async def _async_handle_stop(self, _event: Event) -> None:
+        """Persist the running session when Home Assistant shuts down."""
+        # A one-time listener has removed itself once it runs.
+        self._remove_stop_listener = None
+        # Nothing may start a new session or timer from here on.
+        self._stop()
+        self._commit_active_session(dt_util.utcnow())
+        await self._async_save()
 
     async def async_unload(self) -> None:
         """Persist the final occupied interval and release resources."""

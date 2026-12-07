@@ -1,5 +1,8 @@
 """Tests for the persistent adaptive Cleaning Tracker."""
 
+from datetime import timedelta
+from typing import Any
+
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -7,8 +10,14 @@ from pytest_homeassistant_custom_component.common import (
 )
 import voluptuous as vol
 
-from homeassistant.const import ATTR_AREA_ID, STATE_OFF, STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    ATTR_AREA_ID,
+    EVENT_HOMEASSISTANT_FINAL_WRITE,
+    EVENT_HOMEASSISTANT_STOP,
+    STATE_OFF,
+    STATE_ON,
+)
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 from homeassistant.util import dt as dt_util
@@ -32,6 +41,7 @@ from tests.helpers import (
     init_integration,
     shutdown_integration,
 )
+from tests.mocks import MockBinarySensor
 
 
 def _entry(area_id: MockAreaIds, threshold_minutes: float) -> MockConfigEntry:
@@ -322,4 +332,187 @@ async def test_persisted_state_is_validated_when_loaded(hass: HomeAssistant) -> 
     before = engine._cumulative_presence_seconds
     await engine._async_load()
     assert engine._cumulative_presence_seconds == before
+    await shutdown_integration(hass, [entry])
+
+
+def _storage_key(area_id: MockAreaIds) -> str:
+    return f"{DOMAIN}.cleaning_tracker.{area_id}"
+
+
+def _set_presence(hass: HomeAssistant, entry: MockConfigEntry, occupied: bool) -> None:
+    """Report a presence transition the way the presence engine does."""
+    area = runtime_area(hass, entry)
+    area.states = ["occupied"] if occupied else ["clear"]
+    async_dispatcher_send(
+        hass, AdaptiveAreasEvents.AREA_STATE_CHANGED, area.id, ([], [])
+    )
+
+
+async def _pass_minutes(hass: HomeAssistant, freezer, minutes: int) -> None:
+    """Advance the clock minute by minute and let due timers run."""
+    for _ in range(minutes):
+        freezer.tick(timedelta(seconds=60))
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
+
+
+def _minutes(hass: HomeAssistant, area_id: MockAreaIds) -> float:
+    state = hass.states.get(_due_entity(area_id))
+    assert state is not None
+    return state.attributes["presence_minutes_since_cleaning"]
+
+
+async def _shut_down(hass: HomeAssistant) -> None:
+    """Run the storage-relevant steps of a regular Home Assistant shutdown."""
+    hass.set_state(CoreState.stopping)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    hass.set_state(CoreState.final_write)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+
+
+async def test_occupied_area_refreshes_every_minute_without_storage_writes(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer
+) -> None:
+    """The entity follows the running session; storage changes only at its end."""
+    entry = _entry(MockAreaIds.KITCHEN, 100)
+    await init_integration(hass, [entry])
+    engine = runtime_area(hass, entry).room_usage
+    writes: list[None] = []
+    original_save = engine._store.async_save
+    original_delay_save = engine._store.async_delay_save
+
+    async def _counting_save(data):
+        writes.append(None)
+        await original_save(data)
+
+    def _counting_delay_save(data_func, delay=0):
+        writes.append(None)
+        original_delay_save(data_func, delay)
+
+    engine._store.async_save = _counting_save
+    engine._store.async_delay_save = _counting_delay_save
+
+    _set_presence(hass, entry, True)
+    await hass.async_block_till_done()
+    writes.clear()
+    for minute in range(1, 6):
+        await _pass_minutes(hass, freezer, 1)
+        assert _minutes(hass, MockAreaIds.KITCHEN) == minute
+    assert not writes
+
+    _set_presence(hass, entry, False)
+    await hass.async_block_till_done()
+    assert len(writes) == 1
+    assert engine._remove_refresh is None
+    assert engine._remove_deadline is None
+
+    last_state = hass.states.get(_due_entity(MockAreaIds.KITCHEN))
+    await _pass_minutes(hass, freezer, 3)
+    assert hass.states.get(_due_entity(MockAreaIds.KITCHEN)) is last_state
+    assert (
+        hass_storage[_storage_key(MockAreaIds.KITCHEN)]["data"][
+            "cumulative_presence_seconds"
+        ]
+        == 300
+    )
+    await shutdown_integration(hass, [entry])
+
+
+async def test_several_occupied_areas_refresh_independently(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Each Area has its own refresh; ending one leaves the other running."""
+    kitchen = _entry(MockAreaIds.KITCHEN, 100)
+    living = _entry(MockAreaIds.LIVING_ROOM, 100)
+    await init_integration(
+        hass,
+        [kitchen, living],
+        areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM],
+    )
+    _set_presence(hass, kitchen, True)
+    await _pass_minutes(hass, freezer, 2)
+    _set_presence(hass, living, True)
+    await _pass_minutes(hass, freezer, 2)
+    assert _minutes(hass, MockAreaIds.KITCHEN) == 4
+    assert _minutes(hass, MockAreaIds.LIVING_ROOM) == 2
+
+    _set_presence(hass, kitchen, False)
+    await _pass_minutes(hass, freezer, 2)
+    assert _minutes(hass, MockAreaIds.KITCHEN) == 4
+    assert _minutes(hass, MockAreaIds.LIVING_ROOM) == 4
+    await shutdown_integration(hass, [kitchen, living])
+
+
+async def test_repeated_reload_while_occupied_keeps_one_timer(
+    hass: HomeAssistant,
+    entities_binary_sensor_motion_one: list[MockBinarySensor],
+    freezer,
+) -> None:
+    """A motion-driven session survives reloads without extra timers or time."""
+    entry = _entry(MockAreaIds.KITCHEN, 100)
+    await init_integration(hass, [entry])
+    engines = [runtime_area(hass, entry).room_usage]
+    stop_listeners = hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0)
+
+    entities_binary_sensor_motion_one[0].turn_on()
+    await hass.async_block_till_done()
+    for round_number in range(1, 4):
+        await _pass_minutes(hass, freezer, 2)
+        assert _minutes(hass, MockAreaIds.KITCHEN) == 2 * round_number
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        engines.append(runtime_area(hass, entry).room_usage)
+
+    for old in engines[:-1]:
+        assert old._remove_listener is None
+        assert old._remove_stop_listener is None
+        assert old._remove_refresh is None
+        assert old._remove_deadline is None
+        assert not old._subscribers
+    assert hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STOP, 0) == (
+        stop_listeners
+    )
+    await _pass_minutes(hass, freezer, 1)
+    assert _minutes(hass, MockAreaIds.KITCHEN) == 7
+
+    await shutdown_integration(hass, [entry])
+    engine = engines[-1]
+    assert engine._remove_listener is None
+    assert engine._remove_stop_listener is None
+    assert engine._remove_refresh is None
+    assert engine._remove_deadline is None
+
+
+async def test_shutdown_while_occupied_persists_the_session_once(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer
+) -> None:
+    """A regular stop books the running session exactly once and restores it."""
+    entry = _entry(MockAreaIds.KITCHEN, 100)
+    await init_integration(hass, [entry])
+    engine = runtime_area(hass, entry).room_usage
+    _set_presence(hass, entry, True)
+    await _pass_minutes(hass, freezer, 3)
+    freezer.tick(timedelta(seconds=30))
+
+    await _shut_down(hass)
+    key = _storage_key(MockAreaIds.KITCHEN)
+    assert hass_storage[key]["data"]["cumulative_presence_seconds"] == 210
+    assert engine._remove_refresh is None
+    assert engine._remove_deadline is None
+
+    # Late presence reports and a later unload add nothing.
+    freezer.tick(timedelta(seconds=600))
+    _set_presence(hass, entry, False)
+    _set_presence(hass, entry, True)
+    await engine.async_unload()
+    assert engine._cumulative_presence_seconds == 210
+    assert engine._remove_refresh is None
+
+    # The next start reads the stored value.
+    hass.set_state(CoreState.running)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _minutes(hass, MockAreaIds.KITCHEN) == 3.5
     await shutdown_integration(hass, [entry])
