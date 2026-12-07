@@ -141,6 +141,9 @@ class AdaptiveArea:
         self.slug: str = slugify(self.name)
         self.hass_config: ConfigEntry = config
         self.initialized: bool = False
+        # Set by the entry setup: this Area has no device yet, so it was just created
+        # and a stored state under its IDs belongs to a removed predecessor.
+        self.is_new: bool = False
         self.floor_id: str | None = area.floor_id
         self.logger = logging.getLogger(__name__)
 

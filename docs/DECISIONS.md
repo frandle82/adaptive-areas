@@ -171,3 +171,9 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - Home Assistant Areas and floors have separate ID spaces. Whether a stored configuration is a Meta Area follows its `type`, never the ID alone (`helpers/sources.py`: `area_config_is_meta`). A configuration without a type is a Meta Area only if no Area uses its ID.
 - No migration and no change of stored data. A stored `type: meta` stays a Meta Area, also when the former config flow wrote it for an Area whose ID equals a floor ID; removing and adding that Area again makes it regular.
 - Tests: `tests/test_area_meta_id_collision.py`.
+
+## A re-created Area takes over no presence (2026-12-07)
+
+- Home Assistant hands the stored state of a removed entity to a new one with the same ID. An Area without a device at entry setup is new: its presence entities (Area state, BLE monitor, Wasp in a Box, presence hold) start from the current sources.
+- The device registry is the only marker; no new stored data and no migration. Switches for automation, settings, cleaning and energy data are not covered.
+- Tests: `tests/test_recreated_area_presence.py`; restart tests register the Area devices (`tests/helpers.py`: `register_area_devices`).

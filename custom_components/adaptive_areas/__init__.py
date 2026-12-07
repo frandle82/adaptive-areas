@@ -246,6 +246,20 @@ def _remove_orphaned_area_devices(
         device_registry.async_remove_device(device.id)
 
 
+def _mark_new_areas(
+    hass: HomeAssistant, config_entry: ConfigEntry, areas: list[AdaptiveArea]
+) -> None:
+    """Mark the Areas that no device of this entry stands for yet."""
+    known = {
+        area_id_from_device_identifiers(device.identifiers)
+        for device in async_entries_for_config_entry(
+            async_get_device_registry(hass), config_entry.entry_id
+        )
+    }
+    for area in areas:
+        area.is_new = area.id not in known
+
+
 def _eligible_primary_sources(
     hass: HomeAssistant, config_entry: ConfigEntry, config: dict[str, Any]
 ) -> dict[SensorDeviceClass, list[str]]:
@@ -686,6 +700,10 @@ async def async_setup_entry(  # noqa: C901
             await async_evaluate_config_entry(hass, config_entry)
         # Stable, entry-unique slugs before children and entities are derived from them.
         assign_area_slugs(hass, config_entry, adaptive_areas)
+
+        # Before the platforms register devices: a reload or restart finds the device of
+        # an Area, a new or re-created Area has none.
+        _mark_new_areas(hass, config_entry, adaptive_areas)
 
         runtime = AdaptiveAreasRuntime(areas={area.id: area for area in adaptive_areas})
         config_entry.runtime_data = runtime

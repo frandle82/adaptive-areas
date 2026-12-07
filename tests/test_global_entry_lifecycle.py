@@ -80,7 +80,7 @@ from custom_components.adaptive_areas.migration import (
     async_run_single_global_entry_migration,
     get_global_entries,
 )
-from tests.helpers import setup_test_component_platform
+from tests.helpers import register_area_devices, setup_test_component_platform
 from tests.mocks import MockBinarySensor, MockLight
 
 LUX = "sensor.global_lux"
@@ -176,8 +176,12 @@ async def _devices(
     return [light.entity_id for light in lights], [m.entity_id for m in motions]
 
 
-async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+async def _setup(
+    hass: HomeAssistant, entry: MockConfigEntry, *, restart: bool = False
+) -> None:
     entry.add_to_hass(hass)
+    if restart:
+        register_area_devices(hass, entry)
     assert await async_setup_component(hass, DOMAIN, {})
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED

@@ -26,6 +26,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.area_registry import async_get as async_get_ar
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_component import DATA_INSTANCES
@@ -36,7 +37,11 @@ from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 from homeassistant.setup import async_setup_component
 from homeassistant.util.dt import utcnow
 
+from custom_components.adaptive_areas.helpers.entity_identity import (
+    area_device_identifier,
+)
 from custom_components.adaptive_areas.const import (
+    CONF_AREAS,
     CONF_CLEAR_TIMEOUT,
     CONF_ENABLED_FEATURES,
     CONF_EXCLUDE_ENTITIES,
@@ -465,3 +470,17 @@ def immediate_call_factory(hass, callback_key="callback"):
         return cancel
 
     return immediate_call
+
+
+def register_area_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Register the Area devices an entry has after a restart.
+
+    A configured Area without a device counts as newly created and takes over no
+    stored presence. Tests that simulate a restart call this for the added entry.
+    """
+    registry = dr.async_get(hass)
+    for area_id in entry.options[CONF_AREAS]:
+        registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={area_device_identifier(area_id)},
+        )

@@ -3,6 +3,7 @@
 import logging
 
 from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import State
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.restore_state import RestoreEntity
 
@@ -27,6 +28,18 @@ class AdaptiveEntity(RestoreEntity):
     feature_info: AdaptiveAreasFeatureInfo | None = None
     _extra_identifiers: list[str] | None = None
     _attr_has_entity_name = True
+    # Entities that make up the presence of an Area set this.
+    _restores_presence: bool = False
+
+    async def async_get_last_state(self) -> State | None:
+        """Return the stored state, unless it is the presence of a removed Area.
+
+        Home Assistant keeps the last state of a removed entity for seven days and
+        hands it to a new entity with the same entity ID.
+        """
+        if self._restores_presence and self.area.is_new:
+            return None
+        return await super().async_get_last_state()
 
     async def async_internal_added_to_hass(self) -> None:
         """Let Meta Areas reconcile their sources once this entity is registered.

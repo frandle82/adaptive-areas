@@ -27,6 +27,8 @@ _LOGGER = logging.getLogger(__name__)
 class AreaBLETrackerBinarySensor(AdaptiveEntity, BinarySensorEntity):
     """BLE Tracker monitoring sensor for the area."""
 
+    _restores_presence = True
+
     feature_info = AdaptiveAreasFeatureInfoBLETrackers()
     _sensors: list[str]
 

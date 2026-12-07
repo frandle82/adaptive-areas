@@ -559,6 +559,7 @@ from custom_components.adaptive_areas.const import (  # noqa: E402
     GLOBAL_ENTRY_UNIQUE_ID,
     AdaptiveConfigEntryVersion,
 )
+from tests.helpers import register_area_devices  # noqa: E402
 from tests.helpers import setup_test_component_platform  # noqa: E402
 
 W_SLUG = "arbeitszimmer"
@@ -622,6 +623,7 @@ async def _haos_setup(
     mock_restore_cache(hass, restore)
     hass.set_state(CoreState.not_running)
     entry.add_to_hass(hass)
+    register_area_devices(hass, entry)
     assert await async_setup_component(hass, DOMAIN, {})
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
