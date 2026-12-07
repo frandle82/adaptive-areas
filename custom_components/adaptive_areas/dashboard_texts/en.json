@@ -58,6 +58,7 @@
   "metaMembers": "{n} areas",
   "metaPartial": "{n} of {total} areas loaded",
   "metaKnownOccupied": "{occupied} of {known} occupied",
+  "metaEmpty": "No members at the moment",
   "metaUnknownMembers": "{n} unknown",
   "cleaningTitle": "Cleaning",
   "cleaningIntro": "Cleaning status from the Cleaning Tracker. Informational only.",
@@ -906,5 +907,18 @@
   "fnSensorsNoNeeds": "No other function needs a certain type.",
   "fnSensorsNone": "No sensor type is selected, so no room sensor is created.",
   "featureFieldHelp": {"aggregates_min_entities": "A room sensor is created only when the Area has at least this many suitable sources of a type.", "aggregates_illuminance_threshold": "0 creates no threshold sensor.", "aggregates_illuminance_threshold_hysteresis": "Distance around the threshold that prevents rapid switching."},
-  "fnSummary": "Resulting behaviour"
+  "fnSummary": "Resulting behaviour",
+  "addMeta": "Add meta area",
+  "metaCreateHint": "A meta area summarizes several Areas. Its members follow the floor in Home Assistant and the Area type; they cannot be chosen by hand. It starts with every feature switched off.",
+  "metaNone": "No meta area can be added. A floor or type needs at least one configured Area.",
+  "metaKindGlobal": "All Areas",
+  "metaKindInterior": "All interior Areas",
+  "metaKindExterior": "All exterior Areas",
+  "metaKindFloor": "Floor",
+  "metaMemberList": "Member Areas",
+  "metaNoMembers": "No member Areas at the moment. Assign an Area to this floor or type, or delete the meta area.",
+  "metaMembersHint": "Change members through the floor in Home Assistant or the type of an Area.",
+  "metaCreate": "Create",
+  "metaCreateFailed": "The meta area could not be created.",
+  "confirmDeleteMeta": "Delete this meta area? Its entities are removed and automations that use them stop working. The member Areas stay unchanged."
 }

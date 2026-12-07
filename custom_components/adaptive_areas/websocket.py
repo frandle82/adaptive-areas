@@ -43,16 +43,21 @@ from custom_components.adaptive_areas.area_config import (
     area_configuration,
     area_configurations,
     async_create_area,
+    async_create_meta_area,
     async_delete_area,
     async_update_area,
     async_wait_for_entry_reload,
     available_areas,
+    available_meta_areas,
     feature_form_options,
     get_global_options,
+    meta_area_members,
+    meta_area_name,
     update_global_options,
 )
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
 from custom_components.adaptive_areas.const import (
+    AREA_TYPE_META,
     CONF_GLOBAL_LIGHT_SENSOR,
     CONF_WEATHER_ENTITY,
     DOMAIN,
@@ -195,18 +200,28 @@ async def websocket_get_area_configuration(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return persisted Area configurations and unused HA Areas for admin editing."""
+    configurations = sorted(
+        (
+            configuration
+            for entry in hass.config_entries.async_entries(DOMAIN)
+            for configuration in area_configurations(entry)
+        ),
+        key=lambda configuration: configuration["area_id"],
+    )
+    for configuration in configurations:
+        if configuration["type"] == AREA_TYPE_META:
+            # Derived, never stored: members and the current floor name.
+            meta_id = configuration["area_id"]
+            configuration["members"] = meta_area_members(hass, meta_id)
+            configuration["name"] = (
+                meta_area_name(hass, meta_id) or configuration["name"]
+            )
     connection.send_result(
         msg["id"],
         {
-            "areas": sorted(
-                (
-                    configuration
-                    for entry in hass.config_entries.async_entries(DOMAIN)
-                    for configuration in area_configurations(entry)
-                ),
-                key=lambda configuration: configuration["area_id"],
-            ),
+            "areas": configurations,
             "available_areas": available_areas(hass),
+            "available_meta_areas": available_meta_areas(hass),
             "feature_options": feature_form_options(),
             # Feature bits of Home Assistant, so the panel never hard-codes them.
             "climate_feature_flags": {
@@ -366,6 +381,22 @@ async def websocket_create_area(
 @require_admin
 @websocket_command(
     {
+        vol.Required("type"): "adaptive_areas/create_meta_area",
+        vol.Required("area_id"): str,
+    }
+)
+@async_response
+async def websocket_create_meta_area(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create a Meta Area in the GlobalEntry."""
+    entry, errors = await async_create_meta_area(hass, msg["area_id"])
+    connection.send_result(msg["id"], {"ok": entry is not None, "errors": errors})
+
+
+@require_admin
+@websocket_command(
+    {
         vol.Required("type"): "adaptive_areas/update_area",
         vol.Required("area_id"): str,
         vol.Required("options"): dict,
@@ -514,6 +545,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         websocket_get_global_configuration,
         websocket_update_global_configuration,
         websocket_create_area,
+        websocket_create_meta_area,
         websocket_update_area,
         websocket_delete_area,
         websocket_subscribe_updates,

@@ -15,7 +15,7 @@ Smart areas that just works, everytime, out of the box. Fully customizable if yo
 * Detects presence in each area using multiple sources (motion sensors, media players, device trackers, BLE beacons, and more).
 * Creates smart groups (lights, fans, climate, media players) that respond to an area’s state automatically.
 * Supports secondary states like dark, sleep, and extended for context-aware automation.
-* Provides meta-areas (e.g., Interior, Exterior, Global, Floors) to coordinate multiple areas at once.
+* Offers meta-areas (Interior, Exterior, Global, floors), added in the panel, to coordinate multiple areas at once.
 * Includes built-in, automation-like features: light control, fan groups, climate preset switching, and more
 
 ## 📖 Documentation Structure

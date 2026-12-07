@@ -11,8 +11,10 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
+from homeassistant.helpers.floor_registry import async_get as async_get_floor_registry
 
 from custom_components.adaptive_areas.const import (
+    MetaAreaType,
     AREA_STATE_EXTENDED,
     AREA_STATE_OCCUPIED,
     AREA_STATE_SLEEP,
@@ -668,6 +670,122 @@ async def async_update_area(
         # as a completed save.
         return {"base": f"GlobalEntry reload failed ({entry.state.value})"}
     return {}
+
+
+_TYPE_META_IDS = tuple(
+    str(meta_type) for meta_type in MetaAreaType if meta_type != MetaAreaType.FLOOR
+)
+
+
+def _stored_areas(hass: HomeAssistant) -> dict[str, Mapping[str, Any]]:
+    """Return every configured logical Area, GlobalEntry and legacy entries alike."""
+    stored: dict[str, Mapping[str, Any]] = {}
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        areas = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS))
+        if isinstance(areas, dict):
+            stored.update(
+                (str(area_id), config)
+                for area_id, config in areas.items()
+                if isinstance(config, Mapping)
+            )
+        elif entry.data.get(CONF_ID):
+            stored[str(entry.data[CONF_ID])] = {**entry.data, **entry.options}
+    return stored
+
+
+def meta_area_members(hass: HomeAssistant, meta_id: str) -> list[dict[str, str]]:
+    """Return the configured regular Areas that a Meta Area aggregates.
+
+    The rule of `AdaptiveMetaArea.get_child_areas`, applied to the stored
+    configuration: a floor takes the Areas assigned to it in Home Assistant,
+    `interior` and `exterior` take the Areas of that type, `global` takes all.
+    """
+    area_registry = async_get_area_registry(hass)
+    members: list[dict[str, str]] = []
+    for area_id, config in _stored_areas(hass).items():
+        if config.get(CONF_TYPE) == AREA_TYPE_META:
+            continue
+        area = area_registry.async_get_area(area_id)
+        if area is None:
+            continue
+        if meta_id in _TYPE_META_IDS:
+            if meta_id != MetaAreaType.GLOBAL and config.get(CONF_TYPE) != meta_id:
+                continue
+        elif area.floor_id != meta_id:
+            continue
+        members.append({"id": area.id, "name": area.name})
+    return sorted(members, key=lambda member: member["id"])
+
+
+def meta_area_name(hass: HomeAssistant, meta_id: str) -> str | None:
+    """Return the current name of a Meta Area; None if its floor is gone."""
+    if meta_id in _TYPE_META_IDS:
+        return meta_id.capitalize()
+    floor = async_get_floor_registry(hass).async_get_floor(meta_id)
+    return floor.name if floor else None
+
+
+def available_meta_areas(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """List the Meta Areas that can be created: unused ID and at least one member."""
+    if len(get_global_entries(hass)) != 1:
+        return []
+    configured = _stored_areas(hass)
+    area_registry = async_get_area_registry(hass)
+    candidates = [(meta_id, meta_id) for meta_id in _TYPE_META_IDS]
+    candidates += [
+        (floor.floor_id, "floor")
+        for floor in sorted(
+            async_get_floor_registry(hass).async_list_floors(),
+            key=lambda floor: floor.name.casefold(),
+        )
+        if floor.floor_id not in _TYPE_META_IDS
+    ]
+    available: list[dict[str, Any]] = []
+    for meta_id, kind in candidates:
+        # Areas, floors and Meta types share one key space in the stored options.
+        if meta_id in configured or area_registry.async_get_area(meta_id):
+            continue
+        if members := meta_area_members(hass, meta_id):
+            available.append(
+                {
+                    "id": meta_id,
+                    "name": meta_area_name(hass, meta_id),
+                    "kind": kind,
+                    "members": members,
+                }
+            )
+    return available
+
+
+async def async_create_meta_area(
+    hass: HomeAssistant, meta_id: str
+) -> tuple[ConfigEntry | None, dict[str, str]]:
+    """Create one Meta Area in the GlobalEntry, with every feature disabled.
+
+    No options are taken: a new Meta Area cannot switch anything. It is configured
+    afterwards like every Area. Members are derived and never stored.
+    """
+    entries = get_global_entries(hass)
+    if len(entries) != 1:
+        return None, {"base": "Exactly one GlobalEntry is required"}
+    entry = entries[0]
+    candidate = next(
+        (item for item in available_meta_areas(hass) if item["id"] == meta_id), None
+    )
+    if candidate is None:
+        return None, {
+            "area_id": "Meta Area is unknown, already configured or has no members"
+        }
+    defaults, errors = validate_area_options({CONF_TYPE: AREA_TYPE_META}, {})
+    if defaults is None:
+        return None, errors
+    areas = dict(entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {})))
+    areas[meta_id] = {**defaults, CONF_ID: meta_id, CONF_NAME: candidate["name"]}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: areas}
+    )
+    await async_wait_for_entry_reload(entry)
+    return entry, {}
 
 
 async def async_delete_area(hass: HomeAssistant, area_id: str) -> dict[str, str]:

@@ -75,6 +75,9 @@
           case "adaptive_areas/update_area":
             state.lastAreaUpdate = clone(message.options);
             return respond(message.type, { ok: true, errors: {} });
+          case "adaptive_areas/create_meta_area":
+            state.lastMetaCreate = { area_id: message.area_id };
+            return respond(message.type, { ok: true, errors: {} });
           case "adaptive_areas/create_area":
           case "adaptive_areas/delete_area":
             return respond(message.type, { ok: true, errors: {} });

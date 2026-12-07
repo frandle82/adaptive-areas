@@ -1066,7 +1066,7 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
 
         self._attr_device_class = BinarySensorDeviceClass.OCCUPANCY
         self._attr_extra_state_attributes = {}
-        self._attr_is_on: bool = False
+        self._attr_is_on: bool | None = False
 
         self._attr_icon: str = self.area.icon or self.feature_info.icons.get(
             BINARY_SENSOR_DOMAIN, EMPTY_STRING
@@ -1250,6 +1250,49 @@ class MetaAreaStateBinarySensor(AreaStateBinarySensor):
         """Initialize the area presence binary sensor."""
 
         AreaStateBinarySensor.__init__(self, area)
+
+    # Without members there is nothing to derive presence from: the state is unknown
+    # at once. This ranks before the restored state and the clear timeout.
+
+    def _has_no_members(self) -> bool:
+        return not self.area.get_child_areas()
+
+    def _forget_presence(self) -> None:
+        """Drop every remembered occupancy and timer of this Meta Area."""
+        self._remove_clear_timeout()
+        self.area.states = []
+        self._active_sensors = []
+        self._occupied_since = None
+        self._pending_reason = None
+        self._attr_is_on = None
+
+    async def restore_state(self) -> None:
+        """Restore the entity; a Meta Area without members restores no presence."""
+        await super().restore_state()
+        if self._has_no_members():
+            self._forget_presence()
+
+    @callback
+    def _update_state(self, extra: datetime | None = None) -> None:
+        """Update the state, or report unknown while there are no members."""
+        if not self._has_no_members():
+            super()._update_state(extra)
+            return
+        self._forget_presence()
+        # No gained or lost states: neither an occupancy nor a vacancy happened.
+        self._report_state_change((set(), set()))
+
+    @callback
+    def _area_state_changed(
+        self, area_id: str, states_tuple: tuple[list[str], list[str]]
+    ) -> None:
+        """Publish unknown instead of off while there are no members."""
+        if area_id != self.area.id or not self._has_no_members():
+            super()._area_state_changed(area_id, states_tuple)
+            return
+        self._attr_is_on = None
+        self._attr_extra_state_attributes.update(self.get_metadata())
+        self.async_write_ha_state()
 
     async def _load_attributes(self) -> None:
         await super()._load_attributes()

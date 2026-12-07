@@ -1,5 +1,11 @@
 # Current state
 
+## Meta Area management (2026-12-07, pull request not merged)
+
+- The panel adds and removes Meta Areas in the GlobalEntry (admin command `adaptive_areas/create_meta_area`); stored format unchanged, no migration. Tests: `tests/test_meta_area_management.py`. Not verified on HAOS.
+- Empty Meta Areas are refused at creation only. A Meta Area that loses its members later stays configured and shows "no members". Its presence sensor is `unknown` at once: no restored occupancy and no clear timeout (`MetaAreaStateBinarySensor`, `tests/test_meta_area_empty.py`). With legacy per-Area entries a Meta Area is also unknown until its member entries are loaded.
+- Regular Areas whose ID equals a floor or Meta type ID are recognised by their stored type (pull request #56, merged). Such an ID is not offered as a Meta Area.
+
 ## Switch group configuration (2026-12-05, PR #22, part of `1.7.0-rc.19`)
 
 - Implemented: setup and options flow keep stored switch groups; editor in the panel and the options flow on the existing keys; partial saves keep what they do not send; disabling parks the settings in both; excluded switches are marked in the panel; former group objects no longer react after a reload; the panel picker inherits the Area of a parent device. Tests: `tests/test_switch_group_configuration.py`, SW1 to SW17 in `tests/frontend/run.mjs`.
