@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -73,6 +74,7 @@ from custom_components.adaptive_areas.helpers.environment import (
     get_environment_source_capabilities,
 )
 from custom_components.adaptive_areas.helpers.sources import (
+    area_config_is_meta,
     physical_presence_source_ids,
 )
 
@@ -584,7 +586,11 @@ def config_entry_area_exists(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     areas = config_entry.options.get(CONF_AREAS, config_entry.data.get(CONF_AREAS))
     if isinstance(areas, dict):
         return not missing_configured_area_ids(hass, areas)
-    return _backing_area_exists(hass, config_entry.data.get(CONF_ID))
+    return _backing_area_exists(
+        hass,
+        config_entry.data.get(CONF_ID),
+        {**config_entry.data, **config_entry.options},
+    )
 
 
 def missing_configured_area_ids(
@@ -592,20 +598,28 @@ def missing_configured_area_ids(
 ) -> list[str]:
     """Return the configured Area IDs whose Home Assistant Area or floor is gone."""
     return sorted(
-        str(area_id) for area_id in areas if not _backing_area_exists(hass, area_id)
+        str(area_id)
+        for area_id, config in areas.items()
+        if not _backing_area_exists(hass, area_id, config)
     )
 
 
-def _backing_area_exists(hass: HomeAssistant, area_id: Any) -> bool:
+def _backing_area_exists(hass: HomeAssistant, area_id: Any, config: Any) -> bool:
     """Return whether the Home Assistant Area, floor or Meta type of one ID exists."""
-    if area_id in {
-        MetaAreaType.GLOBAL,
-        MetaAreaType.INTERIOR,
-        MetaAreaType.EXTERIOR,
-    }:
-        return True
-    if async_get_floor_registry(hass).async_get_floor(area_id) is not None:
-        return True
+    # An invalid stored configuration has no type; its ID is looked up as before.
+    if not isinstance(config, Mapping) or area_config_is_meta(
+        hass, {CONF_ID: area_id, **config}
+    ):
+        if area_id in {
+            MetaAreaType.GLOBAL,
+            MetaAreaType.INTERIOR,
+            MetaAreaType.EXTERIOR,
+        }:
+            return True
+        if async_get_floor_registry(hass).async_get_floor(area_id) is not None:
+            return True
+        if isinstance(config, Mapping) and CONF_TYPE in config:
+            return False
     return async_get_area_registry(hass).async_get_area(area_id) is not None
 
 
