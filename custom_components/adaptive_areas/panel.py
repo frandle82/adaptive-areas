@@ -5,7 +5,14 @@ from pathlib import Path
 from homeassistant.components import panel_custom
 from homeassistant.components.frontend import async_panel_exists, async_remove_panel
 from homeassistant.components.http.server import StaticPathConfig
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+    ConfigEntryState,
+)
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.loader import async_get_integration
 
 from custom_components.adaptive_areas.const import DOMAIN
@@ -51,15 +58,44 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         hass.data.pop(_PANEL_PENDING, None)
 
 
-@callback
-def async_remove_unused_panel(hass: HomeAssistant) -> None:
-    """Remove the panel once no entry of the integration is left to show.
+def _has_active_entry(hass: HomeAssistant) -> bool:
+    """Return True while an enabled entry is loaded, loading or failed."""
+    return any(
+        entry.state is not ConfigEntryState.NOT_LOADED
+        for entry in hass.config_entries.async_entries(
+            DOMAIN, include_ignore=False, include_disabled=False
+        )
+    )
 
-    Unload and reload keep the panel: only removing an entry calls this. WebSocket
-    commands cannot be unregistered; without an entry they answer with an error.
+
+async def _async_remove_panel_when_settled(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Remove the panel if the change did not just belong to a reload.
+
+    A reload holds the setup lock from its unload to the end of its setup.
     """
-    if hass.config_entries.async_entries(
-        DOMAIN, include_ignore=False, include_disabled=False
-    ):
-        return
-    async_remove_panel(hass, _PANEL_PATH, warn_if_unknown=False)
+    async with entry.setup_lock:
+        pass
+    if not _has_active_entry(hass):
+        async_remove_panel(hass, _PANEL_PATH, warn_if_unknown=False)
+
+
+@callback
+def async_track_panel_entries(hass: HomeAssistant) -> None:
+    """Remove the panel whenever no entry of the integration is active any more.
+
+    This covers removing, disabling and unloading the last entry; a setup registers
+    the panel again. A failed unload keeps it. WebSocket commands cannot be
+    unregistered; without a loaded entry they answer with an error or empty data.
+    """
+
+    @callback
+    def _entry_changed(_change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain == DOMAIN and not _has_active_entry(hass):
+            hass.async_create_task(
+                _async_remove_panel_when_settled(hass, entry),
+                "adaptive_areas remove unused panel",
+            )
+
+    async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed)
