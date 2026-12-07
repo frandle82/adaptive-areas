@@ -12,6 +12,8 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 ### Fixed
 
+- The Cleaning Tracker updates its values every minute again while an Area is occupied, instead of only at the end of the occupancy or when cleaning becomes due.
+- A Cleaning Tracker session that is running when Home Assistant shuts down is stored instead of being lost.
 - The cleanup of devices left behind by removed Areas no longer reads `DeviceEntry.config_entries`, which Home Assistant has deprecated.
 - A setup that fails halfway now releases everything it created (listeners, Areas, platforms) and tells other Areas to refresh, so a failed entry no longer keeps its Areas listed.
 - Removing an entry whose unload had failed now releases its Areas, timers and listeners and tells other Areas to refresh, instead of leaving them running until a restart.
