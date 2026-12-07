@@ -906,5 +906,18 @@
   "fnSensorsNoNeeds": "Keine andere Funktion benötigt einen bestimmten Typ.",
   "fnSensorsNone": "Kein Sensortyp ist ausgewählt, daher wird kein Raumsensor erzeugt.",
   "featureFieldHelp": {"aggregates_min_entities": "Ein Raumsensor wird erst erzeugt, wenn der Bereich mindestens so viele geeignete Quellen eines Typs hat.", "aggregates_illuminance_threshold": "0 erzeugt keinen Schwellensensor.", "aggregates_illuminance_threshold_hysteresis": "Abstand um die Schwelle, der schnelles Hin- und Herschalten verhindert."},
-  "fnSummary": "Resultierendes Verhalten"
+  "fnSummary": "Resultierendes Verhalten",
+  "addMeta": "Meta-Bereich hinzufügen",
+  "metaCreateHint": "Ein Meta-Bereich fasst mehrere Bereiche zusammen. Seine Mitglieder ergeben sich aus der Etage in Home Assistant und dem Bereichstyp; sie sind nicht frei wählbar. Beim Anlegen sind alle Funktionen ausgeschaltet.",
+  "metaNone": "Es kann kein Meta-Bereich hinzugefügt werden. Eine Etage oder ein Typ braucht mindestens einen konfigurierten Bereich.",
+  "metaKindGlobal": "Alle Bereiche",
+  "metaKindInterior": "Alle Innenbereiche",
+  "metaKindExterior": "Alle Außenbereiche",
+  "metaKindFloor": "Etage",
+  "metaMemberList": "Mitgliedsbereiche",
+  "metaNoMembers": "Zurzeit keine Mitglieder. Ordne dieser Etage oder diesem Typ einen Bereich zu oder lösche den Meta-Bereich.",
+  "metaMembersHint": "Mitglieder änderst du über die Etage in Home Assistant oder den Typ eines Bereichs.",
+  "metaCreate": "Anlegen",
+  "metaCreateFailed": "Der Meta-Bereich konnte nicht angelegt werden.",
+  "confirmDeleteMeta": "Diesen Meta-Bereich löschen? Seine Entitäten werden entfernt, Automationen damit funktionieren dann nicht mehr. Die Mitgliedsbereiche bleiben unverändert."
 }

@@ -507,7 +507,7 @@
         "switch_groups",
         "wasp_in_a_box"
       ],
-      "entry_id": "01M93NZNCT33CT74ECS9HB1C49",
+      "entry_id": "01M98HTEEKG2EFP8HEX8QC3AD4",
       "name": "Kitchen",
       "options": {
         "area_humidity_sensor": "",
@@ -555,6 +555,7 @@
     }
   ],
   "available_areas": [],
+  "available_meta_areas": [],
   "climate_feature_flags": {
     "fan_mode": 8,
     "preset_mode": 16,

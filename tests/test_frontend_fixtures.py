@@ -14,11 +14,18 @@ from types import SimpleNamespace
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import floor_registry as fr
+from homeassistant.setup import async_setup_component
 
+from custom_components.adaptive_areas.area_config import validate_area_options
 from custom_components.adaptive_areas.const import (
+    CONF_AREAS,
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
     DOMAIN,
+    GLOBAL_ENTRY_UNIQUE_ID,
+    AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
 
@@ -372,3 +379,42 @@ async def test_export_retained_feature_fixtures(hass: HomeAssistant) -> None:
             )
     for payload in fixtures.values():
         json.dumps(payload)
+
+
+async def test_export_meta_area_configuration_fixture(hass: HomeAssistant) -> None:
+    """Record the contract of Meta Area management: members and candidates."""
+    floor = fr.async_get(hass).async_create("Ground")
+    configs = {}
+    for name in ("Hall", "Office"):
+        area = ar.async_get(hass).async_create(name, floor_id=floor.floor_id)
+        config, errors = validate_area_options({"type": "interior"}, {})
+        assert config is not None, errors
+        configs[area.id] = {**config, "id": area.id, "name": area.name}
+    meta, errors = validate_area_options({"type": "meta"}, {})
+    assert meta is not None, errors
+    configs["global"] = {**meta, "id": "global", "name": "Global"}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id="meta_fixture_entry",
+        unique_id=GLOBAL_ENTRY_UNIQUE_ID,
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
+        data={CONF_GLOBAL_ENTRY: True},
+        options={CONF_GLOBAL_OPTIONS: {}, CONF_AREAS: configs},
+    )
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    async_register_websocket_commands(hass)
+    payload = await _call(
+        hass, _Connection(is_admin=True), "adaptive_areas/get_area_configuration"
+    )
+    assert {item["id"] for item in payload["available_meta_areas"]} == {
+        "interior",
+        floor.floor_id,
+    }
+    if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
+        (FIXTURE_DIR / "get_area_configuration.meta.admin.json").write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )

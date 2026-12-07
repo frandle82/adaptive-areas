@@ -507,7 +507,7 @@
         "switch_groups",
         "wasp_in_a_box"
       ],
-      "entry_id": "01M93NZP0MSYG4V6S74NWRWA0W",
+      "entry_id": "01M98HTF2WQW2DEQ14TZ578RA5",
       "name": "Arbeitszimmer",
       "options": {
         "area_humidity_sensor": "",
@@ -613,6 +613,30 @@
     }
   ],
   "available_areas": [],
+  "available_meta_areas": [
+    {
+      "id": "global",
+      "kind": "global",
+      "members": [
+        {
+          "id": "arbeitszimmer",
+          "name": "Arbeitszimmer"
+        }
+      ],
+      "name": "Global"
+    },
+    {
+      "id": "interior",
+      "kind": "interior",
+      "members": [
+        {
+          "id": "arbeitszimmer",
+          "name": "Arbeitszimmer"
+        }
+      ],
+      "name": "Interior"
+    }
+  ],
   "climate_feature_flags": {
     "fan_mode": 8,
     "preset_mode": 16,

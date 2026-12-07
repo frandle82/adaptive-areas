@@ -65,13 +65,14 @@ Genau drei Hauptreiter (`MAIN_TABS`):
 | Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration eines Bereichs |
 | Analyse | `analysis` | Admin | Status, aktuelle Probleme, Entscheidungsverlauf, native Verweise |
 
-Menü „Weitere Aktionen“: Reinigung und Raumnutzung (nur bei aktiver Funktion); für Admins Bereich hinzufügen, Globale Einstellungen und Integrationsseite. Eigene Ansichten für Licht, Klima, Entscheidungsverlauf, Diagnose oder Umwelt gibt es nicht.
+Menü „Weitere Aktionen“: Reinigung und Raumnutzung (nur bei aktiver Funktion); für Admins Bereich hinzufügen, Meta-Bereich hinzufügen, Globale Einstellungen und Integrationsseite. Eigene Ansichten für Licht, Klima, Entscheidungsverlauf, Diagnose oder Umwelt gibt es nicht.
 
 Zuordnung: Licht- und Klimakonfiguration unter „Konfiguration“; Laufzeitstatus, Probleme, Diagnose und Entscheidungsverlauf unter „Analyse“; Umweltwerte auf Bereichskarten und im Bereichsdetail.
 
 Regeln:
 - Ein Eintrag erscheint nur, wenn Berechtigung und Feature/Daten vorliegen. Verschwindet ein aktiver Eintrag: Fallback auf Übersicht.
 - Keine Unteransichten über drei Ebenen.
+- Meta-Bereiche: Die Anlage bietet nur nicht konfigurierte Typen und Etagen mit mindestens einem Mitglied. Mitglieder werden angezeigt, nie bearbeitet; einen Typ- oder Namenswähler gibt es nicht.
 
 ### 2.2 Designstandard (RC.15, verbindlich für das gesamte Dashboard)
 

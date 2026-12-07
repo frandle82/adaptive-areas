@@ -78,6 +78,7 @@ function loadFixtures() {
     retainedBefore: read("get_area_configuration.retained_before.admin.json"),
     retainedParked: read("get_area_configuration.retained_parked.admin.json"),
     overviewRetained: read("get_overview.retained.admin.json"),
+    metaConfig: read("get_area_configuration.meta.admin.json"),
   };
 }
 
@@ -131,6 +132,7 @@ function mountCode(options) {
     if (opts.warningsAggregatesOff) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); const a0 = opts.fixtures.overview.areas[0]; a0.warning_details = { aggregates: 1, secondary_states: 1 }; a0.warning_count = 2; a0.sources = { available: 1, total: 1 }; a0.enabled_features = []; }
     if (opts.featureLight) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); opts.fixtures.overview.areas[0].enabled_features = ["light"]; }
     if (opts.retained) { opts.fixtures.config = opts.retained === "parked" ? f.retainedParked : f.retainedBefore; opts.fixtures.overview = f.overviewRetained; }
+    if (opts.meta) opts.fixtures.config = f.metaConfig;
     window.__h = AAHarness.mount(opts); return true; })()`;
 }
 
@@ -2957,6 +2959,42 @@ async function areaBarRegression(browser) {
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
+// MA-series: Meta Areas are created in the panel; their members are shown, never edited.
+async function metaAreaRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await browser.evaluate(mountCode({ admin: true, language: "en", meta: true }));
+  await waitFor(browser, `${text()}.includes("Connected")`);
+  await clickByText(browser, "Configuration");
+  await waitFor(browser, `${P}.querySelector('[data-area-pick="global"]') !== null`);
+  await browser.evaluate(selectArea("global"));
+  await waitFor(browser, `${P}.querySelector("form[data-area-form] [data-meta-info]") !== null`);
+  const ma1 = await browser.evaluate(`({ type: ${RETAINED_FORM}.elements.namedItem("type") !== null, members: [...${RETAINED_FORM}.querySelectorAll("[data-meta-members] li")].map((n) => n.textContent), dirty: ${P}._areaDirty() })`);
+  check("MA1 a meta Area shows its derived members and offers no type or member choice", !ma1.type && ma1.members.length === 2 && !ma1.dirty, JSON.stringify(ma1));
+  await browser.evaluate(setField("clear_timeout", "7"));
+  const ma2 = await submitRetained(browser);
+  check("MA2 saving a meta Area keeps it a meta Area", ma2 !== null && ma2.type === "meta", JSON.stringify(ma2));
+  await waitFor(browser, `${P}.querySelector("[data-add-meta]") !== null`);
+  await browser.evaluate(`(() => { ${P}.querySelector("[data-add-meta]").click(); return true; })()`);
+  await waitFor(browser, `${P}.querySelector("[data-meta-create]") !== null`);
+  const ma3 = await browser.evaluate(`[...${P}.querySelectorAll("[data-meta-candidate]")].map((n) => ({ id: n.dataset.metaCandidate, members: n.querySelectorAll("li").length }))`);
+  check("MA3 only unused meta Areas with members are offered, each with its members", ma3.length > 0 && !ma3.some((c) => c.id === "global") && ma3.every((c) => c.members > 0), JSON.stringify(ma3));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+  await sleep(150);
+  const ma4 = await browser.evaluate(`({ page: document.documentElement.scrollWidth - window.innerWidth, height: ${P}.querySelector("[data-create-meta]").getBoundingClientRect().height })`);
+  check("MA4 the choice fits a phone and the buttons are at least 44 px high", ma4.page <= 0 && ma4.height >= 44, JSON.stringify(ma4));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await browser.evaluate(`(() => { ${P}.querySelector("[data-create-meta]").click(); return true; })()`);
+  await waitFor(browser, `${P}.querySelector("[data-meta-create]") === null`);
+  const ma5 = await browser.evaluate(`window.__h.hass.__state.lastMetaCreate`);
+  check("MA5 creating sends only the chosen ID and returns to the configuration", JSON.stringify(ma5) === JSON.stringify({ area_id: ma3[0].id }), JSON.stringify(ma5));
+  await browser.evaluate(`(() => { ${P}._data.config = { ...${P}._data.config, available_meta_areas: [] }; ${P}._openMetaCreate(); return true; })()`);
+  await sleep(100);
+  const ma6 = await browser.evaluate(text());
+  check("MA6 without a candidate the reason is explained", ma6.includes("No meta area can be added"), ma6.slice(0, 120));
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
+}
+
 // GS-series (1.7.0-rc.16): global settings in the card design; saving semantics unchanged.
 async function globalSettingsRegression(browser) {
   const P = `document.querySelector("adaptive-areas-panel")`;
@@ -3493,7 +3531,7 @@ async function switchGroupRegression(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

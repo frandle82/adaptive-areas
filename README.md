@@ -30,7 +30,7 @@ Adaptive Areas includes an administrator-only, read-only sidebar dashboard at **
 * Detects presence in each area using multiple sources (motion sensors, media players, device trackers, BLE beacons, and more).
 * Creates smart groups (lights, fans, climate, media players) that respond to an area’s state automatically.
 * Supports secondary states like dark, sleep, and extended for context-aware automation.
-* Provides meta-areas (e.g., Interior, Exterior, Global, Floors) to coordinate multiple areas at once.
+* Offers meta-areas (Interior, Exterior, Global, floors), added in the panel, to coordinate multiple areas at once.
 * Includes built-in, automation-like features: light control, fan groups, climate profile switching, and more
 * Supports native Home Assistant diagnostics, Repairs, System Health, and a privacy-safe recent Decision Trace for troubleshooting.
 
@@ -49,7 +49,7 @@ Adaptive Areas includes an administrator-only, read-only sidebar dashboard at **
     * `sleep`: Tracked by any entity
     * `extended`: When a room has been occupied beyond a set time
     * `accented`: Track presence based on entertainment like media players
-* **🏠 Meta-Areas and Hierarchies:** Set areas as **interior**, **exterior** and assign them to **floors**. Adaptive Areas will create meta-areas to track grouped presence (e.g., upstairs occupied). Presence logic and secondary states are inherited and calculated automatically.
+* **🏠 Meta-Areas and Hierarchies:** Set areas as **interior**, **exterior** and assign them to **floors**. Add meta-areas in the panel to track grouped presence (e.g., upstairs occupied). Presence logic and secondary states are inherited and calculated automatically.
 
 ### Smart Control
 * **💡 Smart Light Groups**: Automatically groups your lights by purpose — overhead, task, accent, and sleep — and controls them based on presence state. Lights can be set to trigger only in the dark or after extended occupancy.

@@ -4,6 +4,10 @@
 
 No migration; entity IDs and the stored configuration are unchanged.
 
+### Added
+
+- Meta Areas (Global, Interior, Exterior and floors) can be added and removed in the panel. Their members follow the floor and the Area type; the Area editor lists them.
+
 ### Changed
 
 - The state of a loaded entry is kept in Home Assistant's `ConfigEntry.runtime_data` instead of a shared dictionary (code quality; no change for users).
@@ -12,6 +16,7 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 ### Fixed
 
+- The editor of a Meta Area no longer shows the misleading type "Interior".
 - The Cleaning Tracker updates its values every minute again while an Area is occupied, instead of only at the end of the occupancy or when cleaning becomes due.
 - A Cleaning Tracker session that is running when Home Assistant shuts down is stored instead of being lost.
 - The cleanup of devices left behind by removed Areas no longer reads `DeviceEntry.config_entries`, which Home Assistant has deprecated.

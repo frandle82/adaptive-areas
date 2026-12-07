@@ -1,6 +1,6 @@
 # 🌍 Meta-Areas
 
-**Meta-Areas** are smart, virtual areas that group multiple regular areas together based on their type or location. Meta-areas are created and configured like any other Adaptive Area through the UI.
+**Meta-Areas** are smart, virtual areas that group multiple regular areas together based on their type or location. You create and manage them in the Adaptive Areas panel; they are never created automatically.
 
 They are perfect for creating higher-level automations that span entire sections of your home — like controlling all lights on a floor, or monitoring the overall air quality inside your house.
 
@@ -14,6 +14,18 @@ Adaptive Areas supports the following types of meta-areas:
 | `Exterior`      | Groups all exterior areas (e.g. garden, patio, garage) |
 | `Global`        | A top-level meta-area that includes *all* other areas |
 | `$FloorName`    | Groups all areas in a given floor |
+
+## ➕ Adding, changing and removing
+
+Open the panel menu **More actions** and choose **Add meta area**. Only types and floors with at least one configured Area are offered, together with their members. A new meta-area starts with every feature switched off, so adding it controls nothing. Then configure it like any Area in **Configuration**.
+
+* **Members** cannot be chosen by hand. A floor meta-area takes the Areas assigned to that floor in Home Assistant, `Interior` and `Exterior` take the Areas of that type, `Global` takes all of them. Change the floor or the Area type to change the members.
+* **Names** are fixed (`Global`, `Interior`, `Exterior`) or follow the floor's name.
+* **No members left:** if the last member moves away later, the meta-area and its settings are kept and shown as having no members. Delete it if you no longer need it.
+* **Deleting** removes the meta-area's entities; automations that use them stop working. Member Areas are unchanged. Adding it again creates the same entities, with default settings.
+* A floor whose ID equals the ID of a Home Assistant Area (for example both named "Cellar") is not offered.
+
+Adding, saving or deleting a meta-area sends no light command by itself. With **Light Groups** enabled, a meta-area gets one group of all member lamps; switching that group by hand acts like switching those lamps by hand.
 
 ## ⚙️ Features Compatible with Meta-Areas
 
