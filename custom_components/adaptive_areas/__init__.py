@@ -207,15 +207,16 @@ def _remove_orphaned_area_devices(
         if area_id is None or area_id in areas:
             continue
         # Ownership must be unambiguous: one Adaptive Areas Area identifier and this
-        # entry as the only config entry (older cores allowed several).
+        # entry as its config entry.
         area_identifiers = [
             identifier
             for identifier in device.identifiers
             if area_id_from_device_identifiers({identifier}) is not None
         ]
-        if len(area_identifiers) != 1 or set(
-            getattr(device, "config_entries", None) or {config_entry.entry_id}
-        ) != {config_entry.entry_id}:
+        if (
+            len(area_identifiers) != 1
+            or device.config_entry_id != config_entry.entry_id
+        ):
             _LOGGER.warning(
                 "Adaptive Areas: device of removed Area %s has ambiguous ownership; "
                 "left unchanged",
