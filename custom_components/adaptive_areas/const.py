@@ -369,6 +369,10 @@ class AdaptiveConfigEntryVersion(IntEnum):
     MINOR = 12
 
 
+# Single-Area (legacy) entries stay on this major version, whatever MAJOR becomes.
+LEGACY_ENTRY_MAJOR_VERSION = 2
+
+
 class AdaptiveAreasFeatureInfo:
     """Base class for feature information."""
 

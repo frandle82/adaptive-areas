@@ -21,6 +21,7 @@ No migration; entity IDs and the stored configuration are unchanged.
   states of its predecessor, also for functions enabled later. Home Assistant keeps the state of a removed entity for
   seven days. Existing Areas restore as before; each receives a lifecycle identity once. Cleaning and energy data are
   still taken over.
+- A configuration entry written by a newer major version is never lowered by the integration itself. Home Assistant already refuses such an entry before the integration runs; the integration now checks it as well.
 - A Meta Area without members is `unknown` at once. Before, it could stay occupied until its clear timeout ended, because the last state was restored after the reload; otherwise it was shown as off.
 - The editor of a Meta Area no longer shows the misleading type "Interior".
 - A regular Area whose ID equals a floor ID (or `global`, `interior`, `exterior`) is no longer built as a Meta Area. It uses its own sensors and features again, so its lights may start to follow the configured automation. Meta Areas are now recognised by their stored type.
