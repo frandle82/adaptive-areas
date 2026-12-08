@@ -184,10 +184,12 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - Tests: `tests/test_area_lifecycle.py`, `tests/test_recreated_area_presence.py`.
 ## Config entry version boundary and data generations (2026-12-08)
 
-Decided (user decision); apart from the checks named below not yet implemented.
+Decided (user decision). The version boundary, the raise to 3.12 and the storage generations are implemented; permanent deletion, its dialog and the copies are not.
 
 - Only the GlobalEntry moves to config entry major version 3, as the downgrade boundary. Single-Area (legacy) entries stay on version 2.
 - The raise ships only together with generation-based Cleaning Tracker and energy storage. Existing Areas keep their storage keys; a new Area generation uses keys based on its lifecycle id.
 - Removing an Area keeps its data by default. Permanent deletion removes only the chosen generation and its copies.
 - Removing and setting up the integration again does not adopt data of former Areas.
+- Only `storage: generation` in the lifecycle record selects the keys `<base>.<area_id>.<lifecycle_id>`; it is never derived from `created_at`. Deleting an Area records its generation in `options["retained_generations"]` and touches no data.
+- A new generation starts its energy total at 0 and reports `last_reset` (its creation time). Proposed with the implementation, to be confirmed: without it the recorder books the former total as negative consumption.
 - Implemented ahead of the raise: the integration never lowers a higher major version, legacy entries are pinned to version 2, and the aggregate selection migration is pinned to 2.12. Tests: `tests/test_config_entry_version_boundary.py`.

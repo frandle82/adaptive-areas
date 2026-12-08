@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-No migration; entity IDs and the stored configuration are unchanged.
+**Migration:** the GlobalEntry moves to config entry version 3.12. Entity IDs, Area settings and stored cleaning and energy data are unchanged; single-Area entries stay on 2.12. An older release cannot load the GlobalEntry afterwards: create a Home Assistant backup before updating. To go back, restore that backup.
 
 ### Added
 
@@ -19,8 +19,9 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 - An Area that is added again after being deleted no longer takes over presence, switch or other stored entity
   states of its predecessor, also for functions enabled later. Home Assistant keeps the state of a removed entity for
-  seven days. Existing Areas restore as before; each receives a lifecycle identity once. Cleaning and energy data are
-  still taken over.
+  seven days. Existing Areas restore as before; each receives a lifecycle identity once. The same now holds for cleaning and
+  energy data: an added Area uses storage of its own. Its energy total starts at 0 and reports `last_reset`, so
+  Home Assistant's statistics neither fall by the former total nor count meter readings twice.
 - A configuration entry written by a newer major version is never lowered by the integration itself. Home Assistant already refuses such an entry before the integration runs; the integration now checks it as well.
 - A Meta Area without members is `unknown` at once. Before, it could stay occupied until its clear timeout ended, because the last state was restored after the reload; otherwise it was shown as off.
 - The editor of a Meta Area no longer shows the misleading type "Interior".

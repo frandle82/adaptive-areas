@@ -40,7 +40,7 @@ class RoomUsageEngine:
         self._store: Store[dict[str, Any]] = Store(
             area.hass,
             STORAGE_VERSION,
-            f"{STORAGE_KEY_PREFIX}.{area.id}",
+            area.storage_key(STORAGE_KEY_PREFIX),
         )
         feature_config = area.feature_config(CONF_FEATURE_ROOM_USAGE)
         if CONF_PRESENCE_MINUTES_TO_DUE in feature_config:

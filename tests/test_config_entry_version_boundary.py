@@ -147,7 +147,7 @@ async def test_a_later_major_version_does_not_repeat_the_aggregate_migration(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
     """A missing selection on a 2.12 entry keeps meaning the current defaults."""
-    entry = _entry(kind, MAJOR)
+    entry = _entry(kind, MAJOR if kind == "global" else 2)
     if kind == "global":
         entry = MockConfigEntry(
             domain=DOMAIN,
@@ -174,7 +174,7 @@ async def test_a_later_major_version_leaves_a_legacy_entry_on_version_2(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, minor: int
 ) -> None:
     """Only the GlobalEntry moves to a later major version."""
-    entry = _entry("legacy", MAJOR, minor)
+    entry = _entry("legacy", 2, minor)
     entry.add_to_hass(hass)
     _raise_major(monkeypatch)
 
@@ -254,3 +254,21 @@ async def test_a_later_major_version_does_not_migrate_a_current_legacy_entry_aga
     assert await integration.async_migrate_entry(hass, entry)
     assert calls == []
     assert _snapshot(entry) == stored
+
+
+async def test_the_upgrade_raises_the_global_entry_and_moves_no_data(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """From 2.12 to 3.12: same Areas, former storage keys, no generation marker."""
+    _fill_stores(hass_storage)
+    stores = deepcopy({key: hass_storage[key] for key in STORES})
+    entry = _entry("global", 2)
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (entry.version, entry.minor_version) == (3, MINOR)
+    assert dict(entry.options) == STORED["global"]["options"]
+    assert {key: hass_storage[key] for key in STORES} == stores
+    assert await hass.config_entries.async_unload(entry.entry_id)

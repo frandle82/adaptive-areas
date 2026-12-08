@@ -33,6 +33,7 @@ from custom_components.adaptive_areas.migration import (
     transfer_area_ownership,
     verify_global_entry,
 )
+from custom_components.adaptive_areas.helpers.lifecycle import storage_key
 from custom_components.adaptive_areas.repairs import (
     ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION,
     async_evaluate_single_global_entry_migration,
@@ -47,14 +48,12 @@ def _entry(area: MockAreaIds) -> MockConfigEntry:
 
 def test_persistent_store_keys_are_area_id_based() -> None:
     """Migration never needs an entry-ID rewrite for Energy or cleaning state."""
-    from pathlib import Path
-
-    energy_source = Path("custom_components/adaptive_areas/sensor/base.py").read_text()
-    usage_source = Path(
-        "custom_components/adaptive_areas/helpers/room_usage.py"
-    ).read_text()
-    assert 'f"{_ENERGY_STORAGE_KEY}.{area.id}"' in energy_source
-    assert 'f"{STORAGE_KEY_PREFIX}.{area.id}"' in usage_source
+    assert storage_key("base", "kitchen", {}) == "base.kitchen"
+    assert storage_key("base", "kitchen", {"id": "abc"}) == "base.kitchen"
+    assert (
+        storage_key("base", "kitchen", {"id": "abc", "storage": "generation"})
+        == "base.kitchen.abc"
+    )
 
 
 def _verify_fixture(hass):

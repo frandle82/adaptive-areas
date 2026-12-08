@@ -266,7 +266,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         self._store: Store[dict[str, Any]] = Store(
             area.hass,
             _ENERGY_STORAGE_VERSION,
-            f"{_ENERGY_STORAGE_KEY}.{area.id}",
+            area.storage_key(_ENERGY_STORAGE_KEY),
         )
         self._attr_device_class = SensorDeviceClass.ENERGY
         self._attr_state_class = SensorStateClass.TOTAL
@@ -323,6 +323,10 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
                         if math.isfinite(value):
                             self._source_values[entity_id] = value
             self._restored = bool(stored)
+        if self.area.has_own_storage:
+            # The entity ID may carry the statistics of a predecessor: a new cycle
+            # keeps its total from being booked as negative consumption.
+            self._attr_last_reset = self.area.lifecycle_created_at
         if not self._has_persisted_state:
             initial_values = {
                 entity_id: initial_value
@@ -335,7 +339,11 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
                 is not None
             }
             self._source_values.update(initial_values)
-            self._aggregate_total = sum(initial_values.values())
+            # A generation counts from the day it was added: with a new cycle the
+            # current meter readings would be booked as consumption again.
+            self._aggregate_total = (
+                0.0 if self.area.has_own_storage else sum(initial_values.values())
+            )
         else:
             self._process_current_states(initializing=True)
         self._initialized = True

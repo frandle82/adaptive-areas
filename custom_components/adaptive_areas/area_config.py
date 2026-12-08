@@ -15,7 +15,9 @@ from homeassistant.helpers.floor_registry import async_get as async_get_floor_re
 
 from custom_components.adaptive_areas.helpers.lifecycle import (
     CONF_LIFECYCLES,
+    CONF_RETAINED_GENERATIONS,
     with_added_area,
+    with_retained_generation,
     without_area,
 )
 from custom_components.adaptive_areas.const import (
@@ -827,6 +829,7 @@ async def async_delete_area(hass: HomeAssistant, area_id: str) -> dict[str, str]
             **entry.options,
             CONF_AREAS: areas,
             CONF_LIFECYCLES: without_area(entry.options, area_id),
+            CONF_RETAINED_GENERATIONS: with_retained_generation(entry.options, area_id),
         },
     )
     await async_wait_for_entry_reload(entry)
