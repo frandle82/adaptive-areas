@@ -147,6 +147,9 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         self._last_activity: datetime | None = None
         self._last_cleared: datetime | None = None
         self._clear_at: datetime | None = None
+        # Deadline of a clear timeout that ran before a reload or restart, until the
+        # timer is set up again or a source ends it.
+        self._restored_clear_at: datetime | None = None
         self._last_reason: str | None = None
         self._last_transition: datetime | None = None
         self._pending_reason: str | None = None
@@ -493,8 +496,27 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
             self._schedule_update()
             return
 
-        if to_state and not is_presence_source_active(
-            self.hass, entity_id, to_state, area_id=self.area.id
+        # A running deadline only moves when a source's activity ends. A source that
+        # comes back as inactive, or only changes attributes, saw nothing end.
+        # A state report has no old state.
+        old_state = event.data.get("old_state")
+        activity_ended = (
+            old_state is not None
+            and old_state.state not in INVALID_STATES
+            and is_presence_source_active(
+                self.hass, entity_id, old_state.state, area_id=self.area.id
+            )
+        )
+        has_deadline = (
+            self._is_on_clear_timeout() or self._restored_clear_at is not None
+        )
+
+        if (
+            to_state
+            and (activity_ended or not has_deadline)
+            and not is_presence_source_active(
+                self.hass, entity_id, to_state, area_id=self.area.id
+            )
         ):
             _LOGGER.debug(
                 "Setting last non-normal time %s %s",
@@ -983,13 +1005,41 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
             return False
 
         timeout = self._get_clear_timeout()
-        self._clear_at = datetime.now(UTC) + timedelta(seconds=timeout)
+        duration = timedelta(seconds=timeout)
+        now = datetime.now(UTC)
+        start = now
+        if self._restored_clear_at is not None:
+            # Only the remainder, and never more than the timeout configured now.
+            start = min(now, self._restored_clear_at - duration)
+            self._restored_clear_at = None
+        # _timeout_exceeded counts from here. Without it, a timeout that no source
+        # ending its activity started would already be over at the next evaluation.
+        self._last_off_time = start
+        self._clear_at = start + duration
+        delay = max(0.0, (self._clear_at - now).total_seconds())
 
-        _LOGGER.debug("%s: Scheduling clear in %s seconds", self.area.name, timeout)
+        _LOGGER.debug("%s: Scheduling clear in %s seconds", self.area.name, delay)
         self._clear_timeout_callback = async_call_later(
-            self.hass, timeout, self._update_state
+            self.hass, delay, self._clear_timer_fired
         )
         return None
+
+    @callback
+    def _clear_timer_fired(self, now: datetime) -> None:
+        """Evaluate at the deadline; wait on if it has not been reached yet.
+
+        The timer runs on the loop clock and may fire just before the deadline, and
+        the timeout can grow while it runs (sleep). A used timer must not stay as
+        the pending one.
+        """
+        due = self._last_off_time + timedelta(seconds=self._get_clear_timeout())
+        wait = (due - datetime.now(UTC)).total_seconds()
+        if wait > 0:
+            self._clear_timeout_callback = async_call_later(
+                self.hass, wait, self._clear_timer_fired
+            )
+            return
+        self._update_state(now)
 
     def _get_clear_timeout(self) -> int:
         """Return configured clear timeout value."""
@@ -1017,6 +1067,7 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
 
     def _remove_clear_timeout(self) -> None:
         self._clear_at = None
+        self._restored_clear_at = None
         if not self._clear_timeout_callback:
             return
 
@@ -1118,6 +1169,10 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
                     with suppress(ValueError):
                         setattr(self, target, datetime.fromisoformat(value))
             self._last_reason = last_state.attributes.get(ATTR_LAST_REASON)
+
+        deadline = self._clear_at
+        if deadline is not None and deadline.tzinfo and self.area.is_occupied():
+            self._restored_clear_at = deadline
 
         self._continue_occupancy()
 

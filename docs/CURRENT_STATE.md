@@ -1,5 +1,9 @@
 # Current state
 
+## Clear timeout over reload (2026-12-07, pull request not merged)
+
+- A started clear timeout has one deadline. The stored `clear_at` is used after a reload or restart, capped at the timeout configured now; only a source whose activity ends moves it. No new stored data. Tests: `tests/test_clear_timeout_reload.py`. Not verified on HAOS.
+
 ## Meta Area management (2026-12-07, pull request not merged)
 
 - The panel is removed when the last config entry is removed, disabled or unloaded (`panel.py`, `tests/test_panel_lifecycle.py`). Not verified on HAOS.
