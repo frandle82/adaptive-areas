@@ -365,7 +365,7 @@ AGGREGATE_MODE_TOTAL_INCREASING_SENSOR = [
 class AdaptiveConfigEntryVersion(IntEnum):
     """Adaptive Area config entry version."""
 
-    MAJOR = 2
+    MAJOR = 3
     MINOR = 12
 
 

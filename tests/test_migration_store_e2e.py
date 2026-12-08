@@ -1,5 +1,6 @@
 """Persistent domain-state coverage for the GlobalEntry migration."""
 
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -21,6 +22,7 @@ from custom_components.adaptive_areas.const import (
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from custom_components.adaptive_areas.migration import (
+    GLOBAL_ENTRY_UNIQUE_ID,
     MigrationPhase,
     get_global_entries,
 )
@@ -63,8 +65,15 @@ async def _stores(hass, area_id: str) -> tuple[dict, dict]:
     return energy, cleaning
 
 
-async def test_repair_migration_preserves_area_keyed_persistent_state(hass) -> None:
-    """Energy and Cleaning state stay area-keyed through Repair and reload."""
+@pytest.mark.parametrize("existing_target", [False, True])
+async def test_repair_migration_preserves_area_keyed_persistent_state(
+    hass, existing_target: bool
+) -> None:
+    """Energy and Cleaning state stay area-keyed through Repair and reload.
+
+    Also into a GlobalEntry that is still on version 2 and holds a generation record
+    for one of the transferred Areas: a transferred Area keeps its own data.
+    """
     sources = {
         MockAreaIds.KITCHEN: _energy(MockAreaIds.KITCHEN, 10),
         MockAreaIds.LIVING_ROOM: _energy(MockAreaIds.LIVING_ROOM, 40),
@@ -93,6 +102,21 @@ async def test_repair_migration_preserves_area_keyed_persistent_state(hass) -> N
     assert before[MockAreaIds.KITCHEN.value] != before[MockAreaIds.LIVING_ROOM.value]
     legacy_ids = {entry.entry_id for entry in entries}
 
+    if existing_target:
+        MockConfigEntry(
+            domain=DOMAIN,
+            unique_id=GLOBAL_ENTRY_UNIQUE_ID,
+            version=2,
+            minor_version=12,
+            data={"global_entry": True},
+            options={
+                "areas": {},
+                "lifecycles": {
+                    MockAreaIds.KITCHEN.value: {"id": "old", "storage": "generation"}
+                },
+            },
+        ).add_to_hass(hass)
+
     await async_evaluate_single_global_entry_migration(hass)
     flow = SingleGlobalEntryMigrationRepairFlow()
     flow.hass = hass
@@ -106,6 +130,10 @@ async def test_repair_migration_preserves_area_keyed_persistent_state(hass) -> N
     }
     after = {area.value: await _stores(hass, area.value) for area in AREAS}
     assert after == before
+    assert global_entry.version == 3 or existing_target
+    assert not any(
+        "storage" in record for record in global_entry.options["lifecycles"].values()
+    )
     assert all(
         global_entry.entry_id not in key
         and all(legacy not in key for legacy in legacy_ids)

@@ -174,12 +174,27 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - No migration and no change of stored data. A stored `type: meta` stays a Meta Area, also when the former config flow wrote it for an Area whose ID equals a floor ID; removing and adding that Area again makes it regular.
 - Tests: `tests/test_area_meta_id_collision.py`.
 
+## Lifecycle identity of an Area (2026-12-08, decision by Andreas)
+
+- Replaces the device registry check and the `fresh_start` marker. `options["lifecycles"][area_id]` holds `id` and, for an explicitly added Area or Meta Area, `created_at`. Delete removes the record; every addition creates a new one. A missing device changes nothing.
+- It lives beside the Area configuration because versions up to 1.7.0-rc.19 drop unknown keys of an Area when they save it, but keep other options (verified against rc.19 and `main` at 1c68e46).
+- Existing Areas are given an `id` without `created_at` once, at setup, before the update listener exists (no reload). They restore as before. Additive optional key, no version change.
+- Entities store the `id` as extra restore data. For an Area with `created_at`, a stored state is used only if its identity matches, or, without one (written by an older version), if it is newer than `created_at`.
+- Cleaning and energy stores stay keyed by Area ID. Separating them is not implemented: an older version keeps writing to those keys, so retained data could be changed by a downgrade.
+- Known limit: an Area deleted and added again by an older version keeps the previous record after the upgrade.
+- Tests: `tests/test_area_lifecycle.py`, `tests/test_recreated_area_presence.py`.
 ## Config entry version boundary and data generations (2026-12-08)
 
-Decided (user decision); apart from the checks named below not yet implemented.
-
+Decided (user decision). The version boundary, the raise to 3.12 and the storage generations are implemented; permanent deletion, its dialog and the copies are not.
 - Only the GlobalEntry moves to config entry major version 3, as the downgrade boundary. Single-Area (legacy) entries stay on version 2.
 - The raise ships only together with generation-based Cleaning Tracker and energy storage. Existing Areas keep their storage keys; a new Area generation uses keys based on its lifecycle id.
 - Removing an Area keeps its data by default. Permanent deletion removes only the chosen generation and its copies.
 - Removing and setting up the integration again does not adopt data of former Areas.
+- Only `storage: generation` in the lifecycle record selects the keys `<base>.<area_id>.<lifecycle_id>`; it is never derived from `created_at`. Deleting an Area records its generation in `options["retained_generations"]` and touches no data.
+- A first energy count starts at 0, with the current meter readings as baseline, and reports `last_reset` (the start of that count, stored as `cycle_started`). This applies to added Areas and to existing Areas whose energy was never recorded. Confirmed by the user (2026-12-08): without a new cycle the recorder books a former total as negative consumption.
+- Lost energy data is never replaced automatically (variant A, user decision 2026-12-08). The index store `adaptive_areas.energy_index` records every energy key that has been written. A key is *missing* when the index knows it and the file is gone, *damaged* when the content is unusable (including Home Assistant's own corruption handling), and *unclear* when an Area without storage of its own has a registered sensor but neither data nor index entry. In all three cases the sensor stays unavailable, writes nothing and raises a repair issue; only the confirmed repair starts a new count at 0 and keeps damaged content under `<key>.damaged.<time>`.
+- Nothing counts as saved until it has been read back (Home Assistant only logs a failed write). The index is written after the data; a first count that cannot be written stays unavailable and unmarked. An unreadable index is never overwritten, and after Home Assistant set a corrupt index aside, missing data is *unclear*. Valid data is used with or without an index entry.
+- The repair keeps a verified copy of damaged content before replacing it, rechecks right before writing that the Area still counts into that key, and runs one at a time.
+- A registry entry alone proves no former data (up to 1.6.8 the sensor stored nothing), which is why such Areas are *unclear* rather than *missing*.
+- Known limits: if data file and index entry are both gone for an Area with storage of its own, the count starts anew at 0 (with a new cycle, so no statistic drop). Existing data without `cycle_started` keeps reporting no `last_reset`.
 - Implemented ahead of the raise: the integration never lowers a higher major version, legacy entries are pinned to version 2, and the aggregate selection migration is pinned to 2.12. Tests: `tests/test_config_entry_version_boundary.py`.

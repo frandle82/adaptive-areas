@@ -34,8 +34,16 @@ from homeassistant.helpers.entity_registry import (
     RegistryEntry,
     async_get as entityreg_async_get,
 )
+from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
+from custom_components.adaptive_areas.helpers.lifecycle import (
+    LIFECYCLE_CREATED_AT,
+    LIFECYCLE_ID,
+    lifecycle_of,
+    storage_key,
+    uses_own_storage,
+)
 from custom_components.adaptive_areas.const import (
     AREA_STATE_OCCUPIED,
     AREA_TYPE_EXTERIOR,
@@ -140,6 +148,14 @@ class AdaptiveArea:
         self.id: str = area.id
         self.slug: str = slugify(self.name)
         self.hass_config: ConfigEntry = config
+        # Captured at setup: entities removed by a later change still belong to this
+        # generation of the Area.
+        record = lifecycle_of(config.options, self.id)
+        self._lifecycle_record = dict(record)
+        self.lifecycle_id: str | None = record.get(LIFECYCLE_ID)
+        self.lifecycle_created_at = dt_util.parse_datetime(
+            record.get(LIFECYCLE_CREATED_AT) or ""
+        )
         self.initialized: bool = False
         self.floor_id: str | None = area.floor_id
         self.logger = logging.getLogger(__name__)
@@ -180,6 +196,15 @@ class AdaptiveArea:
         self.room_usage: RoomUsageEngine | None = None
 
         self.logger.debug("%s: Primed for initialization.", self.name)
+
+    @property
+    def has_own_storage(self) -> bool:
+        """Return whether this is a generation with storage of its own."""
+        return uses_own_storage(self._lifecycle_record)
+
+    def storage_key(self, base: str) -> str:
+        """Return the Store key for this generation of the Area."""
+        return storage_key(base, self.id, self._lifecycle_record)
 
     def finalize_init(self) -> None:
         """Finalize initialization of the area."""

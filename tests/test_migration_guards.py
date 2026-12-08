@@ -15,6 +15,7 @@ from custom_components.adaptive_areas.const import (
     CONF_ID,
     DOMAIN,
     GLOBAL_ENTRY_UNIQUE_ID,
+    LEGACY_ENTRY_MAJOR_VERSION,
     AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.migration import (
@@ -28,7 +29,7 @@ from custom_components.adaptive_areas.migration import (
 )
 
 
-def _legacy(area_id, version=AdaptiveConfigEntryVersion.MAJOR) -> MockConfigEntry:
+def _legacy(area_id, version=LEGACY_ENTRY_MAJOR_VERSION) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN, data={CONF_ID: area_id}, version=version, title=str(area_id)
     )
@@ -50,7 +51,7 @@ def _container() -> MockConfigEntry:
         ([_container(), _container()], "multiple global entries"),
         ([_container()], "no legacy entries"),
         (
-            [_legacy("kitchen", AdaptiveConfigEntryVersion.MAJOR + 1)],
+            [_legacy("kitchen", LEGACY_ENTRY_MAJOR_VERSION + 1)],
             "unsupported legacy version",
         ),
         ([_legacy(None)], "missing area id"),

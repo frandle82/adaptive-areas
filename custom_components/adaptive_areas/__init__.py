@@ -71,6 +71,10 @@ from custom_components.adaptive_areas.const import (
     AdaptiveConfigEntryVersion,
     LEGACY_ENTRY_MAJOR_VERSION,
 )
+from custom_components.adaptive_areas.helpers.lifecycle import (
+    CONF_LIFECYCLES,
+    with_adopted_areas,
+)
 from custom_components.adaptive_areas.helpers.sources import area_registry_entries
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     materialize_legacy_aggregate_selection,
@@ -248,6 +252,21 @@ def _remove_orphaned_area_devices(
         for entity in entities:
             entity_registry.async_remove(entity.entity_id)
         device_registry.async_remove_device(device.id)
+
+
+@callback
+def _async_adopt_lifecycles(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+    """Give Areas configured before lifecycle identities existed one, once.
+
+    Runs before the update listener is registered, so it does not reload the entry.
+    """
+    areas = config_entry.options.get(CONF_AREAS, config_entry.data.get(CONF_AREAS, {}))
+    records = with_adopted_areas(config_entry.options, areas)
+    if records is not None:
+        hass.config_entries.async_update_entry(
+            config_entry,
+            options={**config_entry.options, CONF_LIFECYCLES: records},
+        )
 
 
 def _eligible_primary_sources(
@@ -626,6 +645,8 @@ async def async_setup_entry(  # noqa: C901
         is_container = (
             CONF_AREAS in config_entry.data or CONF_AREAS in config_entry.options
         )
+        if is_container:
+            _async_adopt_lifecycles(hass, config_entry)
         if not is_container:
             repair_summary = await async_evaluate_config_entry(hass, config_entry)
             if repair_summary["missing_area"]:

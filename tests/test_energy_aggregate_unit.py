@@ -26,6 +26,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
@@ -78,7 +79,23 @@ def _entry() -> MockConfigEntry:
     )
 
 
-async def _setup(hass: HomeAssistant, *meters: MockSensor) -> MockConfigEntry:
+async def _existing_total(hass: HomeAssistant, area: str, *sources: str) -> None:
+    """Store of an aggregate in use whose sources all stood at 0 so far."""
+    await Store(hass, 1, f"energy_aggregate.{area}").async_save(
+        {
+            "total": 0.0,
+            "sources": {source: {"last_value_kwh": 0.0} for source in sources},
+        }
+    )
+
+
+async def _setup(
+    hass: HomeAssistant, *meters: MockSensor, existing: bool = True
+) -> MockConfigEntry:
+    if existing:
+        await _existing_total(
+            hass, SLUG, *(f"{SENSOR_DOMAIN}.{meter.name}" for meter in meters)
+        )
     await setup_mock_entities(hass, SENSOR_DOMAIN, {DEFAULT_MOCK_AREA: list(meters)})
     entry = _entry()
     await init_integration(hass, [entry])
@@ -121,6 +138,20 @@ async def test_wh_sources_give_kwh(hass: HomeAssistant) -> None:
         state = hass.states.get(AGGREGATE)
         assert state.attributes["device_class"] == SensorDeviceClass.ENERGY
         assert state.attributes["state_class"] == SensorStateClass.TOTAL
+    finally:
+        await shutdown_integration(hass, [entry])
+
+
+async def test_a_first_activation_starts_at_zero_in_kwh(hass: HomeAssistant) -> None:
+    """The readings of Wh meters are the baseline; only the increase counts, in kWh."""
+    entry = await _setup(
+        hass, _meter("plug_a", 1000, UnitOfEnergy.WATT_HOUR), existing=False
+    )
+    try:
+        assert _total(hass) == (0.0, UnitOfEnergy.KILO_WATT_HOUR)
+        assert hass.states.get(AGGREGATE).attributes["last_reset"]
+        await _set(hass, f"{SENSOR_DOMAIN}.plug_a", 1500, UnitOfEnergy.WATT_HOUR)
+        assert _total(hass) == (0.5, UnitOfEnergy.KILO_WATT_HOUR)
     finally:
         await shutdown_integration(hass, [entry])
 
@@ -283,6 +314,7 @@ async def test_upgrade_of_an_existing_wh_aggregate_keeps_ids_and_total(
         hass,
         _meter("plug_a", 1000, UnitOfEnergy.WATT_HOUR),
         _meter("plug_b", 2000, UnitOfEnergy.WATT_HOUR),
+        existing=False,
     )
     try:
         assert registry.async_get_entity_id(SENSOR_DOMAIN, DOMAIN, unique_id) == (
@@ -336,6 +368,16 @@ async def test_meta_area_sums_member_energy_in_kwh(
             MockAreaIds.SECOND_FLOOR,
         )
     ]
+    await _existing_total(hass, "kitchen", f"{SENSOR_DOMAIN}.plug_kitchen")
+    await _existing_total(hass, "living_room", f"{SENSOR_DOMAIN}.meter_living")
+    await _existing_total(
+        hass,
+        "interior",
+        *(
+            f"{SENSOR_DOMAIN}.adaptive_areas_aggregates_{area}_aggregate_energy"
+            for area in ("kitchen", "living_room")
+        ),
+    )
     await init_integration(hass, entries, non_meta)
     try:
         await hass.async_block_till_done()

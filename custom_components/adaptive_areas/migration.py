@@ -25,6 +25,7 @@ from custom_components.adaptive_areas.const import (
     AdaptiveConfigEntryVersion,
     LEGACY_ENTRY_MAJOR_VERSION,
 )
+from custom_components.adaptive_areas.helpers.lifecycle import CONF_LIFECYCLES
 from custom_components.adaptive_areas.helpers.light_groups import (
     preserve_legacy_brightness_behaviour,
 )
@@ -766,9 +767,25 @@ async def async_run_single_global_entry_migration(  # noqa: C901
     if state.migration_phase is MigrationPhase.PREPARE:
         plan = precheck(source_entries)
         prepared = prepare_global_options(plan)
+        # A transferred Area brings its own data under the former keys: no earlier
+        # record of the target may redirect it. Setup gives it an identity again.
+        records = {
+            area_id: record
+            for area_id, record in target.options.get(CONF_LIFECYCLES, {}).items()
+            if area_id not in plan.areas
+        }
         hass.config_entries.async_update_entry(
             target,
-            options={**target.options, **prepared, CONF_MIGRATION: state.as_dict()},
+            options={
+                **target.options,
+                **prepared,
+                CONF_MIGRATION: state.as_dict(),
+                **(
+                    {CONF_LIFECYCLES: records}
+                    if CONF_LIFECYCLES in target.options
+                    else {}
+                ),
+            },
         )
         if not verify_prepared_configuration(plan, target.options):
             raise MigrationPrecheckError("prepared global configuration mismatch")

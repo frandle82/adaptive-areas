@@ -325,6 +325,75 @@
         }
     },
     "issues": {
+        "energy_data_missing": {
+            "title": "Energy total of {area} is missing",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Energy total of {area} is missing",
+                        "description": "The stored energy total of **{area}** is missing, although this Area has counted energy before.\n\nThe sensor is unavailable and records nothing, so your statistics stay as they are.\n\n**Restore first, if you can:** Adaptive Areas holds no copy of the data of an Area that is in use. A Home Assistant backup (Settings > System > Backups) contains it as `.storage/{key}`; after restoring, the count continues.\n\n**Start at 0 instead:** the former total of this sensor is not recovered. The sensor starts at 0 kWh with the current meter readings as baseline. History and long-term statistics are not deleted and show no drop. Automations that read the value see it start at 0.",
+                        "data": {
+                            "confirm": "Start counting at 0 and give up the former total"
+                        }
+                    }
+                },
+                "error": {
+                    "confirm_required": "Tick the box to start at 0, or close this dialog."
+                },
+                "abort": {
+                    "data_available": "The stored total is readable again. Nothing was changed.",
+                    "area_changed": "This Area has changed since the issue was raised. Nothing was changed.",
+                    "unreadable": "The file cannot be read. Nothing was written; check the Home Assistant log.",
+                    "write_failed": "The new total could not be written; check the Home Assistant log."
+                }
+            }
+        },
+        "energy_data_damaged": {
+            "title": "Energy total of {area} is damaged",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Energy total of {area} is damaged",
+                        "description": "The stored energy total of **{area}** cannot be read or is invalid.\n\nThe sensor is unavailable and records nothing, so your statistics stay as they are.\n\n**Restore first, if you can:** Adaptive Areas holds no copy of the data of an Area that is in use. A Home Assistant backup (Settings > System > Backups) contains it as `.storage/{key}`; after restoring, the count continues.\n\n**Start at 0 instead:** the former total of this sensor is not recovered. The sensor starts at 0 kWh with the current meter readings as baseline. History and long-term statistics are not deleted and show no drop. Automations that read the value see it start at 0.",
+                        "data": {
+                            "confirm": "Start counting at 0 and give up the former total"
+                        }
+                    }
+                },
+                "error": {
+                    "confirm_required": "Tick the box to start at 0, or close this dialog."
+                },
+                "abort": {
+                    "data_available": "The stored total is readable again. Nothing was changed.",
+                    "area_changed": "This Area has changed since the issue was raised. Nothing was changed.",
+                    "unreadable": "The file cannot be read. Nothing was written; check the Home Assistant log.",
+                    "write_failed": "The new total could not be written; check the Home Assistant log."
+                }
+            }
+        },
+        "energy_data_unclear": {
+            "title": "Energy total of {area} needs your decision",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Energy total of {area} needs your decision",
+                        "description": "**{area}** had an energy sensor before, but there is no stored total. This happens after an update from version 1.6.8 or older, if the sensor was never enabled, or if the data was lost. Adaptive Areas cannot tell which.\n\nThe sensor is unavailable and records nothing, so your statistics stay as they are.\n\n**Restore first, if you can:** Adaptive Areas holds no copy of the data of an Area that is in use. A Home Assistant backup (Settings > System > Backups) contains it as `.storage/{key}`; after restoring, the count continues.\n\n**Start at 0 instead:** the former total of this sensor is not recovered. The sensor starts at 0 kWh with the current meter readings as baseline. History and long-term statistics are not deleted and show no drop. Automations that read the value see it start at 0.",
+                        "data": {
+                            "confirm": "Start counting at 0 and give up the former total"
+                        }
+                    }
+                },
+                "error": {
+                    "confirm_required": "Tick the box to start at 0, or close this dialog."
+                },
+                "abort": {
+                    "data_available": "The stored total is readable again. Nothing was changed.",
+                    "area_changed": "This Area has changed since the issue was raised. Nothing was changed.",
+                    "unreadable": "The file cannot be read. Nothing was written; check the Home Assistant log.",
+                    "write_failed": "The new total could not be written; check the Home Assistant log."
+                }
+            }
+        },
         "no_presence_sources": {"title": "{entry} க்கு இருப்பு ஆதாரம் இல்லை", "description": "இந்தப் பகுதிக்கு ஏற்ற இருப்பு ஆதாரத்தை Adaptive Areas கண்டறிய முடியவில்லை. பகுதி ஒதுக்கீட்டையும் இருப்பு கண்டறிதல் அமைப்புகளையும் சரிபார்க்கவும்."},
         "environment_without_sources": {"title": "{entry} க்கு சுற்றுச்சூழல் தரவு இல்லை", "description": "Area Climate இயக்கப்பட்டுள்ளது, ஆனால் இந்தப் பகுதியில் பயன்படுத்தக்கூடிய சுற்றுச்சூழல் தரவை மதிப்பிட முடியவில்லை."},
         "invalid_entity_references": {"title": "{entry} இல் தவறான entity ஒதுக்கீடு", "description": "உள்ளமைக்கப்பட்ட {count} entity அதன் நோக்கத்திற்குப் பொருந்தவில்லை. தொடர்புடைய அமைப்புகளைச் சரிபார்க்கவும்."},

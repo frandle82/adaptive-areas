@@ -3,8 +3,13 @@
 import logging
 
 from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import State
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import (
+    ExtraStoredData,
+    RestoredExtraData,
+    RestoreEntity,
+)
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
@@ -27,6 +32,31 @@ class AdaptiveEntity(RestoreEntity):
     feature_info: AdaptiveAreasFeatureInfo | None = None
     _extra_identifiers: list[str] | None = None
     _attr_has_entity_name = True
+    # Entities that make up the presence of an Area set this.
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData | None:
+        """Store which generation of the Area this state belongs to."""
+        if self.area.lifecycle_id is None:
+            return None
+        return RestoredExtraData({"lifecycle_id": self.area.lifecycle_id})
+
+    async def async_get_last_state(self) -> State | None:
+        """Return the stored state, unless it belongs to a predecessor of the Area.
+
+        Home Assistant keeps the state of a removed entity for seven days. Only an
+        explicitly added Area can have such a predecessor. A state without an identity
+        is its own if it was written after the Area was added (by an older version).
+        """
+        state = await super().async_get_last_state()
+        created_at = self.area.lifecycle_created_at
+        if state is None or created_at is None:
+            return state
+        extra = await self.async_get_last_extra_data()
+        stored = extra.as_dict().get("lifecycle_id") if extra else None
+        if stored is None:
+            return state if state.last_updated >= created_at else None
+        return state if stored == self.area.lifecycle_id else None
 
     async def async_internal_added_to_hass(self) -> None:
         """Let Meta Areas reconcile their sources once this entity is registered.

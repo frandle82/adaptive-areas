@@ -32,6 +32,8 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, HomeAssistant
 
+from homeassistant.helpers.storage import Store
+
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
@@ -660,9 +662,26 @@ async def test_aggregates_sensor_sum(
     )
 
 
+@pytest.fixture(name="existing_energy_total")
+async def existing_energy_total_fixture(
+    hass: HomeAssistant, entities_sensor_energy: list[MockSensor]
+) -> None:
+    """Store of an aggregate in use whose sources all stood at 0 so far."""
+    await Store(hass, 1, "energy_aggregate.kitchen").async_save(
+        {
+            "total": 0.0,
+            "sources": {
+                meter.entity_id: {"last_value_kwh": 0.0}
+                for meter in entities_sensor_energy
+            },
+        }
+    )
+
+
 async def test_energy_aggregate_is_monotonic_across_unavailable_and_reset(
     hass: HomeAssistant,
     entities_sensor_energy: list[MockSensor],
+    existing_energy_total: None,
     _setup_integration_aggregates,
 ) -> None:
     """Energy aggregation preserves history and counts post-reset deltas."""
@@ -700,6 +719,7 @@ async def test_energy_aggregate_is_monotonic_across_unavailable_and_reset(
 async def test_energy_aggregate_normalizes_wh_and_does_not_double_count(
     hass: HomeAssistant,
     entities_sensor_energy: list[MockSensor],
+    existing_energy_total: None,
     _setup_integration_aggregates,
 ) -> None:
     """Energy sources are normalized and duplicate callbacks are harmless."""

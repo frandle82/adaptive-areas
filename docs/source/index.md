@@ -36,6 +36,7 @@ Step-by-step instructions to get started and troubleshoot:
 
 * [Installation](how-to/installation.md)
 * [Getting Started](how-to/getting-started.md)
+* [Upgrading and going back](how-to/upgrade-and-downgrade.md)
 * [Configuration explained](how-to/configuration.md)
 * [Troubleshooting](how-to/troubleshooting.md)
 * [Actions](how-to/actions.md)
