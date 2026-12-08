@@ -16,6 +16,8 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 ### Fixed
 
+- Removing, disabling or unloading the last entry of the integration removes the sidebar panel at once. Before, it
+  stayed until a restart and still offered to add Areas. Reload and a failed unload keep it.
 - A configuration entry written by a newer major version is never lowered by the integration itself. Home Assistant already refuses such an entry before the integration runs; the integration now checks it as well.
 - A Meta Area without members is `unknown` at once. Before, it could stay occupied until its clear timeout ended, because the last state was restored after the reload; otherwise it was shown as off.
 - The editor of a Meta Area no longer shows the misleading type "Interior".

@@ -103,7 +103,10 @@ from custom_components.adaptive_areas.repairs import (
 from custom_components.adaptive_areas.services import (
     async_setup_services,
 )
-from custom_components.adaptive_areas.panel import async_setup_panel
+from custom_components.adaptive_areas.panel import (
+    async_setup_panel,
+    async_track_panel_entries,
+)
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
 from custom_components.adaptive_areas.helpers.diagnostics import LOGBOOK_TEXTS
 
@@ -492,6 +495,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register integration actions once; they do not depend on a config entry."""
     async_setup_services(hass)
+    async_track_panel_entries(hass)
     return True
 
 
