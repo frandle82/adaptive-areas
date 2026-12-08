@@ -49,6 +49,18 @@ step.
 
 The same applies if you remove the whole integration and set it up again.
 
+## Copies of kept data
+
+When an Area is removed, Adaptive Areas also writes a copy of its cleaning data and
+energy total and checks it by reading it back. The originals stay.
+
+- Included: the two stored values per Area. Not included: Area settings, entity states,
+  Home Assistant's history and statistics.
+- The copies are in Home Assistant's `.storage` folder, next to the originals, and are
+  part of a Home Assistant backup. They do not protect against losing that folder.
+- There is no function to restore a copy or to delete it. Restore a Home Assistant
+  backup to get data back.
+
 ## Going back to an older release
 
 An older release does not load the version 3 entry. Home Assistant shows a migration

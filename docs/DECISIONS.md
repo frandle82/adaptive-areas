@@ -198,3 +198,8 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - A registry entry alone proves no former data (up to 1.6.8 the sensor stored nothing), which is why such Areas are *unclear* rather than *missing*.
 - Known limits: if data file and index entry are both gone for an Area with storage of its own, the count starts anew at 0 (with a new cycle, so no statistic drop). Existing data without `cycle_started` keeps reporting no `last_reset`.
 - Implemented ahead of the raise: the integration never lowers a higher major version, legacy entries are pinned to version 2, and the aggregate selection migration is pinned to 2.12. Tests: `tests/test_config_entry_version_boundary.py`.
+
+## Copies of kept data (2026-12-08)
+
+- Deleting an Area writes a copy of its generation's cleaning and energy data to `adaptive_areas.archive.<archive_id>.<kind>` and lists it in `adaptive_areas.archive_index` by lifecycle id, only after reading it back and comparing a SHA-256. An id is used once. Originals are neither changed nor removed; a failed copy does not stop the deletion of the Area and is only logged.
+- No restore function and no permanent deletion yet; both need their own approval.

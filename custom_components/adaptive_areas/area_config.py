@@ -16,6 +16,7 @@ from homeassistant.helpers.floor_registry import async_get as async_get_floor_re
 from custom_components.adaptive_areas.helpers.lifecycle import (
     CONF_LIFECYCLES,
     CONF_RETAINED_GENERATIONS,
+    lifecycle_of,
     with_added_area,
     with_retained_generation,
     without_area,
@@ -90,6 +91,9 @@ from custom_components.adaptive_areas.helpers.climate_profile import (
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     light_group_save_problem,
     new_excluded_hit,
+)
+from custom_components.adaptive_areas.helpers.retained_data import (
+    async_copy_generation,
 )
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
 from custom_components.adaptive_areas.migration import get_global_entries
@@ -823,6 +827,7 @@ async def async_delete_area(hass: HomeAssistant, area_id: str) -> dict[str, str]
         return {"area_id": "Adaptive Area not found"}
     was_loaded = entry.state is ConfigEntryState.LOADED
     areas.pop(area_id)
+    record = dict(lifecycle_of(entry.options, area_id))
     hass.config_entries.async_update_entry(
         entry,
         options={
@@ -835,4 +840,7 @@ async def async_delete_area(hass: HomeAssistant, area_id: str) -> dict[str, str]
     await async_wait_for_entry_reload(entry)
     if was_loaded and entry.state is not ConfigEntryState.LOADED:
         return {"base": f"GlobalEntry reload failed ({entry.state.value})"}
+    # The trackers are unloaded and have written their data. A failed copy is logged
+    # and changes nothing: the originals are kept either way.
+    await async_copy_generation(hass, area_id, record)
     return {}
