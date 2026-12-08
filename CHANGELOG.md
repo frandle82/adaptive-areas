@@ -22,6 +22,7 @@
   seven days. Existing Areas restore as before; each receives a lifecycle identity once. The same now holds for cleaning and
   energy data: an added Area uses storage of its own. Its energy total starts at 0 and reports `last_reset`, so
   Home Assistant's statistics neither fall by the former total nor count meter readings twice.
+- **Energy data loss:** a missing or damaged energy store no longer makes the sensor start again from 0 or from the current meter readings, which could show as negative consumption in the statistics. The sensor stays unavailable and records nothing until the data is restored or you confirm a new count under Settings → Repairs. An energy count recorded for the first time now starts at 0 also in existing Areas. Users who come from 1.6.8 or earlier may be asked to confirm once.
 - A running clear timeout keeps its deadline over a reload or restart. Before, the full timeout started again, and the next unrelated change (for example brightness) could end it at once.
 - A running clear timeout is no longer restarted by a presence source that comes back from `unavailable` or only changes its attributes, and no longer ends early when the only source becomes `unavailable`.
 - Removing, disabling or unloading the last entry of the integration removes the sidebar panel at once. Before, it

@@ -1239,6 +1239,75 @@
     }
   },
   "issues": {
+    "energy_data_missing": {
+      "title": "Energiezähler von {area} fehlt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Energiezähler von {area} fehlt",
+            "description": "Der gespeicherte Energiezähler von **{area}** fehlt, obwohl dieser Bereich schon Energie erfasst hat.\n\nDer Sensor ist nicht verfügbar und zeichnet nichts auf, deine Statistiken bleiben unverändert.\n\n**Wenn möglich zuerst wiederherstellen:** Adaptive Areas hat von den Daten eines genutzten Bereichs keine Kopie. Ein Home-Assistant-Backup (Einstellungen > System > Backups) enthält sie als `.storage/{key}`; nach der Wiederherstellung läuft der Zähler weiter.\n\n**Stattdessen bei 0 beginnen:** Der bisherige Stand dieses Sensors wird nicht wiederhergestellt. Der Sensor beginnt bei 0 kWh, die aktuellen Zählerstände sind der Basiswert. Verlauf und Langzeitstatistiken werden nicht gelöscht und zeigen keinen Einbruch. Automationen, die den Wert lesen, sehen ihn bei 0 beginnen.",
+            "data": {
+              "confirm": "Bei 0 beginnen und den bisherigen Stand aufgeben"
+            }
+          }
+        },
+        "error": {
+          "confirm_required": "Setze das Häkchen, um bei 0 zu beginnen, oder schließe den Dialog."
+        },
+        "abort": {
+          "data_available": "Der gespeicherte Stand ist wieder lesbar. Nichts wurde geändert.",
+          "area_changed": "Der Bereich hat sich seit der Meldung geändert. Nichts wurde geändert.",
+          "unreadable": "Die Datei ist nicht lesbar. Nichts wurde geschrieben; prüfe das Home-Assistant-Protokoll.",
+          "write_failed": "Der neue Stand konnte nicht geschrieben werden; prüfe das Home-Assistant-Protokoll."
+        }
+      }
+    },
+    "energy_data_damaged": {
+      "title": "Energiezähler von {area} ist beschädigt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Energiezähler von {area} ist beschädigt",
+            "description": "Der gespeicherte Energiezähler von **{area}** ist nicht lesbar oder ungültig.\n\nDer Sensor ist nicht verfügbar und zeichnet nichts auf, deine Statistiken bleiben unverändert.\n\n**Wenn möglich zuerst wiederherstellen:** Adaptive Areas hat von den Daten eines genutzten Bereichs keine Kopie. Ein Home-Assistant-Backup (Einstellungen > System > Backups) enthält sie als `.storage/{key}`; nach der Wiederherstellung läuft der Zähler weiter.\n\n**Stattdessen bei 0 beginnen:** Der bisherige Stand dieses Sensors wird nicht wiederhergestellt. Der Sensor beginnt bei 0 kWh, die aktuellen Zählerstände sind der Basiswert. Verlauf und Langzeitstatistiken werden nicht gelöscht und zeigen keinen Einbruch. Automationen, die den Wert lesen, sehen ihn bei 0 beginnen.",
+            "data": {
+              "confirm": "Bei 0 beginnen und den bisherigen Stand aufgeben"
+            }
+          }
+        },
+        "error": {
+          "confirm_required": "Setze das Häkchen, um bei 0 zu beginnen, oder schließe den Dialog."
+        },
+        "abort": {
+          "data_available": "Der gespeicherte Stand ist wieder lesbar. Nichts wurde geändert.",
+          "area_changed": "Der Bereich hat sich seit der Meldung geändert. Nichts wurde geändert.",
+          "unreadable": "Die Datei ist nicht lesbar. Nichts wurde geschrieben; prüfe das Home-Assistant-Protokoll.",
+          "write_failed": "Der neue Stand konnte nicht geschrieben werden; prüfe das Home-Assistant-Protokoll."
+        }
+      }
+    },
+    "energy_data_unclear": {
+      "title": "Energiezähler von {area} braucht deine Entscheidung",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Energiezähler von {area} braucht deine Entscheidung",
+            "description": "**{area}** hatte bereits einen Energiesensor, es gibt aber keinen gespeicherten Zählerstand. Das passiert nach einem Update von Version 1.6.8 oder älter, wenn der Sensor nie aktiviert war, oder wenn die Daten verloren gingen. Adaptive Areas kann das nicht unterscheiden.\n\nDer Sensor ist nicht verfügbar und zeichnet nichts auf, deine Statistiken bleiben unverändert.\n\n**Wenn möglich zuerst wiederherstellen:** Adaptive Areas hat von den Daten eines genutzten Bereichs keine Kopie. Ein Home-Assistant-Backup (Einstellungen > System > Backups) enthält sie als `.storage/{key}`; nach der Wiederherstellung läuft der Zähler weiter.\n\n**Stattdessen bei 0 beginnen:** Der bisherige Stand dieses Sensors wird nicht wiederhergestellt. Der Sensor beginnt bei 0 kWh, die aktuellen Zählerstände sind der Basiswert. Verlauf und Langzeitstatistiken werden nicht gelöscht und zeigen keinen Einbruch. Automationen, die den Wert lesen, sehen ihn bei 0 beginnen.",
+            "data": {
+              "confirm": "Bei 0 beginnen und den bisherigen Stand aufgeben"
+            }
+          }
+        },
+        "error": {
+          "confirm_required": "Setze das Häkchen, um bei 0 zu beginnen, oder schließe den Dialog."
+        },
+        "abort": {
+          "data_available": "Der gespeicherte Stand ist wieder lesbar. Nichts wurde geändert.",
+          "area_changed": "Der Bereich hat sich seit der Meldung geändert. Nichts wurde geändert.",
+          "unreadable": "Die Datei ist nicht lesbar. Nichts wurde geschrieben; prüfe das Home-Assistant-Protokoll.",
+          "write_failed": "Der neue Stand konnte nicht geschrieben werden; prüfe das Home-Assistant-Protokoll."
+        }
+      }
+    },
     "missing_area": {
       "title": "Home-Assistant-Bereich fehlt",
       "description": "Der Adaptive-Areas-Eintrag **{entry}** verweist auf einen Bereich oder ein Stockwerk, der bzw. das nicht mehr existiert. Konfiguriere oder entferne diesen Eintrag, nachdem du die betroffenen Automatisierungen geprüft hast. Adaptive Areas löscht oder erstellt den Bereich nicht automatisch neu."

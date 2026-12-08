@@ -3,6 +3,7 @@
 ## Storage generations and config entry 3.12 (2026-12-08, pull request not merged)
 
 - An added Area stores cleaning and energy data under keys with its lifecycle id; existing and transferred Areas keep their keys. The GlobalEntry moves to 3.12, legacy entries stay on 2.12. Tests: `tests/test_area_data_generations.py`, `tests/test_energy_generation_statistics.py` (recorder), `tests/test_config_entry_version_boundary.py`.
+- Lost or unproven energy data keeps the sensor unavailable and raises a repair; a new count needs confirmation (`helpers/energy_data.py`, `repairs.py`, `tests/test_energy_data_loss.py`). Not tested on HAOS.
 - The energy statistic of a reused entity ID is one series across generations; `last_reset` and a total from 0 keep its sum free of drops and jumps.
 - Not implemented: permanent deletion, its dialog and the verified copies. Not verified on HAOS; no downgrade was performed on a running installation.
 

@@ -20,9 +20,23 @@ from homeassistant.const import (
 from homeassistant.core import Event, EventStateChangedData, State, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.energy_data import (
+    ENERGY_STORAGE_KEY,
+    CYCLE_STARTED,
+    ENERGY_STORAGE_VERSION,
+    EnergyData,
+    async_assess,
+    async_mark,
+    was_registered,
+)
+from custom_components.adaptive_areas.repairs import (
+    async_clear_energy_data,
+    async_report_energy_data,
+)
 from custom_components.adaptive_areas.helpers.aggregate_catalog import (
     sensor_aggregation_method,
 )
@@ -36,8 +50,6 @@ from custom_components.adaptive_areas.const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-_ENERGY_STORAGE_VERSION = 1
-_ENERGY_STORAGE_KEY = "energy_aggregate"
 _ENERGY_RESET_TOLERANCE = 1e-6
 _ENERGY_TO_KWH = {
     UnitOfEnergy.JOULE: 1 / 3_600_000,
@@ -263,10 +275,13 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         self._initialized = False
         self._last_published_total: float | None = None
         self._remove_member_listener: Callable[[], None] | None = None
+        self._cycle_started: str | None = None
+        # Asked before the entity is added, which registers it.
+        self._registered_before = was_registered(area.hass, str(self.unique_id))
         self._store: Store[dict[str, Any]] = Store(
             area.hass,
-            _ENERGY_STORAGE_VERSION,
-            area.storage_key(_ENERGY_STORAGE_KEY),
+            ENERGY_STORAGE_VERSION,
+            area.storage_key(ENERGY_STORAGE_KEY),
         )
         self._attr_device_class = SensorDeviceClass.ENERGY
         self._attr_state_class = SensorStateClass.TOTAL
@@ -303,58 +318,70 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
     async def async_added_to_hass(self) -> None:
         """Restore tracking state before subscribing to source events."""
         await AdaptiveEntity.async_added_to_hass(self)
-        stored = await self._store.async_load()
-        if isinstance(stored, dict):
-            self._has_persisted_state = True
-            try:
-                self._aggregate_total = max(0.0, float(stored.get("total", 0)))
-            except TypeError, ValueError:
-                self._aggregate_total = 0.0
-            sources = stored.get("sources", {})
-            if isinstance(sources, dict):
-                for entity_id, source in sources.items():
-                    if entity_id not in self._entity_ids:
-                        continue
-                    if isinstance(source, dict):
-                        try:
-                            value = float(source["last_value_kwh"])
-                        except KeyError, TypeError, ValueError:
-                            continue
-                        if math.isfinite(value):
-                            self._source_values[entity_id] = value
-            self._restored = bool(stored)
-        if self.area.has_own_storage:
-            # The entity ID may carry the statistics of a predecessor: a new cycle
-            # keeps its total from being booked as negative consumption.
-            self._attr_last_reset = self.area.lifecycle_created_at
-        if not self._has_persisted_state:
-            initial_values = {
-                entity_id: initial_value
-                for entity_id in self._entity_ids
-                if (
-                    initial_value := self._normalize_state(
-                        self.hass.states.get(entity_id)
-                    )
-                )
-                is not None
-            }
-            self._source_values.update(initial_values)
-            # A generation counts from the day it was added: with a new cycle the
-            # current meter readings would be booked as consumption again.
-            self._aggregate_total = (
-                0.0 if self.area.has_own_storage else sum(initial_values.values())
+        key = self._store.key
+        state, stored = await async_assess(
+            self.hass,
+            self._store,
+            own_storage=self.area.has_own_storage,
+            registered_before=self._registered_before,
+        )
+        if state not in (EnergyData.VALID, EnergyData.FIRST):
+            # No total, no listener and no save: the recorder gets nothing and the
+            # file stays as it is until it is restored or the user starts anew.
+            self._attr_available = False
+            _LOGGER.error(
+                "Energy total of Area %s is %s (%s); the sensor stays unavailable",
+                self.area.name,
+                state,
+                key,
             )
+            async_report_energy_data(self.hass, self.area, key, state)
+            return
+        async_clear_energy_data(self.hass, key)
+        if stored is not None:
+            self._restore(stored)
         else:
-            self._process_current_states(initializing=True)
+            # The first count starts at 0 with the current readings as baseline, in a
+            # new cycle: the entity ID may carry statistics already.
+            self._cycle_started = dt_util.utcnow().isoformat()
+        self._process_current_states(initializing=True)
+        if self._cycle_started is not None:
+            self._attr_last_reset = dt_util.parse_datetime(self._cycle_started)
         self._initialized = True
         self._refresh_member_listener()
-        self._store.async_delay_save(self._serialize, 1)
+        if stored is None:
+            # Written at once, then marked: from here on a missing file is a loss.
+            await self._store.async_save(self._serialize())
+        else:
+            self._store.async_delay_save(self._serialize, 1)
+        await async_mark(self.hass, key)
         self._publish()
+
+    def _restore(self, stored: dict[str, Any]) -> None:
+        """Take over a validated total and the known source readings."""
+        self._has_persisted_state = True
+        self._restored = True
+        self._aggregate_total = float(stored["total"])
+        cycle_started = stored.get(CYCLE_STARTED)
+        self._cycle_started = cycle_started if isinstance(cycle_started, str) else None
+        sources = stored.get("sources", {})
+        if not isinstance(sources, dict):
+            return
+        for entity_id, source in sources.items():
+            if entity_id not in self._entity_ids or not isinstance(source, dict):
+                continue
+            try:
+                value = float(source["last_value_kwh"])
+            except KeyError, TypeError, ValueError:
+                continue
+            if math.isfinite(value):
+                self._source_values[entity_id] = value
 
     async def async_will_remove_from_hass(self) -> None:
         """Release the source listener."""
         self._remove_member_listener and self._remove_member_listener()
         self._remove_member_listener = None
+        async_clear_energy_data(self.hass, self._store.key)
 
     @callback
     def _refresh_member_listener(self) -> None:
@@ -425,7 +452,9 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
 
     def _serialize(self) -> dict[str, Any]:
         """Return the compact persistent representation."""
+        cycle = {CYCLE_STARTED: self._cycle_started} if self._cycle_started else {}
         return {
+            **cycle,
             "total": self._aggregate_total,
             "sources": {
                 entity_id: {"last_value_kwh": value}

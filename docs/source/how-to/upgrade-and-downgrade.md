@@ -15,6 +15,25 @@ Create a Home Assistant backup. It is the way back.
 | Older entries with one Area each | stay on version 2.12 |
 | Areas you already have | keep their settings, entities, cleaning data and energy total |
 | Areas you add afterwards | store cleaning and energy data of their own |
+| Areas whose energy is recorded for the first time | start at 0; the current meter readings are the baseline |
+
+## If the energy data of an Area is lost
+
+Adaptive Areas does not guess and does not start again on its own. When the stored
+total is missing or unreadable, the energy sensor is **unavailable**, nothing is added to
+the statistics, and **Settings → Repairs** shows which Area is affected.
+
+1. Preferably restore a Home Assistant backup that still contains
+   `.storage/energy_aggregate.<area>`. Adaptive Areas keeps no copy of the data of an Area
+   in use.
+2. Without such a backup, open the repair and confirm that the count starts at 0. The
+   former total of the sensor cannot be recovered from this. Long-term statistics are not
+   deleted and continue without a drop, but automations that read the sensor value see
+   it jump to 0.
+
+The same repair appears once if an Area has an energy sensor from an older version
+(1.6.8 or earlier, which stored no total) or one that never wrote its data: Adaptive
+Areas cannot tell whether data was lost, so you decide.
 
 ## Deleting and adding an Area again
 

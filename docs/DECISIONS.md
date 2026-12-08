@@ -186,14 +186,13 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 ## Config entry version boundary and data generations (2026-12-08)
 
 Decided (user decision). The version boundary, the raise to 3.12 and the storage generations are implemented; permanent deletion, its dialog and the copies are not.
-## Config entry version boundary and data generations (2026-12-08)
-
-Decided (user decision); apart from the checks named below not yet implemented.
-
 - Only the GlobalEntry moves to config entry major version 3, as the downgrade boundary. Single-Area (legacy) entries stay on version 2.
 - The raise ships only together with generation-based Cleaning Tracker and energy storage. Existing Areas keep their storage keys; a new Area generation uses keys based on its lifecycle id.
 - Removing an Area keeps its data by default. Permanent deletion removes only the chosen generation and its copies.
 - Removing and setting up the integration again does not adopt data of former Areas.
 - Only `storage: generation` in the lifecycle record selects the keys `<base>.<area_id>.<lifecycle_id>`; it is never derived from `created_at`. Deleting an Area records its generation in `options["retained_generations"]` and touches no data.
-- A new generation starts its energy total at 0 and reports `last_reset` (its creation time). Confirmed by the user (2026-12-08): without it the recorder books the former total as negative consumption.
+- A first energy count starts at 0, with the current meter readings as baseline, and reports `last_reset` (the start of that count, stored as `cycle_started`). This applies to added Areas and to existing Areas whose energy was never recorded. Confirmed by the user (2026-12-08): without a new cycle the recorder books a former total as negative consumption.
+- Lost energy data is never replaced automatically (variant A, user decision 2026-12-08). The index store `adaptive_areas.energy_index` records every energy key that has been written. A key is *missing* when the index knows it and the file is gone, *damaged* when the content is unusable (including Home Assistant's own corruption handling), and *unclear* when an Area without storage of its own has a registered sensor but neither data nor index entry. In all three cases the sensor stays unavailable, writes nothing and raises a repair issue; only the confirmed repair starts a new count at 0 and keeps damaged content under `<key>.damaged.<time>`.
+- A registry entry alone proves no former data (up to 1.6.8 the sensor stored nothing), which is why such Areas are *unclear* rather than *missing*.
+- Known limits: if data file and index entry are both gone for an Area with storage of its own, the count starts anew at 0 (with a new cycle, so no statistic drop). Existing data without `cycle_started` keeps reporting no `last_reset`.
 - Implemented ahead of the raise: the integration never lowers a higher major version, legacy entries are pinned to version 2, and the aggregate selection migration is pinned to 2.12. Tests: `tests/test_config_entry_version_boundary.py`.
