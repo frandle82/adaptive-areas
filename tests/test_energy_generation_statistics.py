@@ -56,8 +56,13 @@ class Recording:
         self.period = 0
         freezer.move_to(self.start + timedelta(seconds=61, microseconds=123457))
 
-    async def close(self, statistic_id: str = TOTAL) -> dict[str, Any]:
-        """Compile the running period, return its row and open the next one."""
+    async def close(
+        self, statistic_id: str = TOTAL, *, expect_row: bool | None = True
+    ) -> dict[str, Any] | None:
+        """Compile the running period, return its row and open the next one.
+
+        An unavailable sensor may or may not get a row: pass `expect_row=None`.
+        """
         await self.hass.async_block_till_done()
         await async_wait_recording_done(self.hass)
         begin = self.start + timedelta(minutes=5 * self.period)
@@ -65,12 +70,14 @@ class Recording:
         await async_wait_recording_done(self.hass)
         rows = await self.rows(statistic_id)
         found = [(row["start"], row["sum"]) for row in rows]
-        assert rows[-1]["start"] == begin.timestamp(), (self.period, found)
+        newest = rows[-1] if rows else None
+        has_row = newest is not None and newest["start"] == begin.timestamp()
+        assert expect_row is None or has_row is expect_row, (self.period, found)
         self.period += 1
         self.freezer.move_to(
             self.start + timedelta(minutes=5 * self.period, microseconds=654321)
         )
-        return rows[-1]
+        return newest
 
     async def rows(self, statistic_id: str = TOTAL) -> list[dict[str, Any]]:
         """Return every recorded row."""
@@ -84,7 +91,7 @@ class Recording:
             None,
             {"sum", "state", "last_reset", "change"},
         )
-        return result[statistic_id]
+        return result.get(statistic_id, [])
 
 
 async def _save(hass: HomeAssistant, freezer: Any) -> None:
@@ -114,6 +121,14 @@ async def _add_again(hass: HomeAssistant, area_id: str, reading: float) -> None:
     await _with_trackers(hass, area_id, reading)
 
 
+async def _existing_area(hass: HomeAssistant, area_id: str) -> None:
+    """Enable energy as recorded before the update: total 0, no cycle."""
+    await Store(hass, 1, f"energy_aggregate.{area_id}").async_save(
+        {"total": 0.0, "sources": {}}
+    )
+    await _with_trackers(hass, area_id, 0)
+
+
 def _total(hass: HomeAssistant, entity_id: str = TOTAL) -> float:
     return float(hass.states.get(entity_id).state)
 
@@ -126,7 +141,7 @@ async def test_statistics_across_generations_reload_restart_and_meter_reset(
     registry = er.async_get(hass)
 
     # An existing Area with 600 kWh.
-    await _with_trackers(hass, area_id, 0)
+    await _existing_area(hass, area_id)
     await _read(hass, 600)
     row = await recording.close()
     assert (_total(hass), row["sum"], row.get("last_reset")) == (600, 600, None)
@@ -262,7 +277,7 @@ async def test_an_existing_area_starts_no_new_cycle(
 ) -> None:
     """Reload and restart keep total, sum and a statistic without `last_reset`."""
     recording, entry, area_id = await _setup(hass, freezer)
-    await _with_trackers(hass, area_id, 0)
+    await _existing_area(hass, area_id)
     await _read(hass, 600)
     await recording.close()
 

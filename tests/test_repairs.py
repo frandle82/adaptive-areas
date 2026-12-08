@@ -1322,11 +1322,17 @@ def test_repair_translation_keys_exist() -> None:
     assert set(english["issues"]) == set(REPAIR_ISSUE_TRANSLATION_KEYS)
     assert strings["issues"] == english["issues"]
     for issue_id in english["issues"]:
-        english_placeholders = set(
-            re.findall(r"{([^{}]+)}", english["issues"][issue_id]["description"])
-        )
-        german_placeholders = set(
-            re.findall(r"{([^{}]+)}", german["issues"][issue_id]["description"])
+        # A fixable issue carries its text in the fix flow.
+        texts = [
+            (
+                issue["description"]
+                if "description" in issue
+                else issue["fix_flow"]["step"]["confirm"]["description"]
+            )
+            for issue in (english["issues"][issue_id], german["issues"][issue_id])
+        ]
+        english_placeholders, german_placeholders = (
+            set(re.findall(r"{([^{}]+)}", text)) for text in texts
         )
         assert english_placeholders == german_placeholders
 

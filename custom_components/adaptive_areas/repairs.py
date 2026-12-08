@@ -9,11 +9,14 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 from homeassistant.helpers.floor_registry import async_get as async_get_floor_registry
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
@@ -66,6 +69,13 @@ from custom_components.adaptive_areas.const import (
     MetaAreaType,
 )
 from custom_components.adaptive_areas.runtime_data import get_runtime_area
+from custom_components.adaptive_areas.helpers.energy_data import (
+    CYCLE_STARTED,
+    ENERGY_STORAGE_KEY,
+    ENERGY_STORAGE_VERSION,
+    async_mark,
+    is_valid,
+)
 from custom_components.adaptive_areas.helpers.brightness import (
     light_policy_config_from_feature,
 )
@@ -107,7 +117,13 @@ BRIGHTNESS_ISSUE_TRANSLATION_KEYS = (
     "brightness_limits_legacy_and_source",
     "brightness_source_missing",
 )
+ENERGY_DATA_TRANSLATION_KEYS = (
+    "energy_data_missing",
+    "energy_data_damaged",
+    "energy_data_unclear",
+)
 REPAIR_ISSUE_TRANSLATION_KEYS = (
+    *ENERGY_DATA_TRANSLATION_KEYS,
     *(c for c in REPAIR_ISSUE_CATEGORIES if c != ISSUE_BRIGHTNESS_CONFIGURATION),
     ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION,
     *BRIGHTNESS_ISSUE_TRANSLATION_KEYS,
@@ -162,6 +178,120 @@ async def async_evaluate_single_global_entry_migration(hass: HomeAssistant) -> N
     )
 
 
+def _energy_issue_id(key: str) -> str:
+    return f"energy_data_{key}"
+
+
+@callback
+def async_report_energy_data(
+    hass: HomeAssistant, area: AdaptiveArea, key: str, problem: str
+) -> None:
+    """Offer the confirmed restart for an energy total that cannot be used."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        _energy_issue_id(key),
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=f"energy_data_{problem}",
+        translation_placeholders={"area": area.name, "key": key},
+        data={
+            "entry_id": area.hass_config.entry_id,
+            "area_id": area.id,
+            "area": area.name,
+            "key": key,
+        },
+    )
+
+
+@callback
+def async_clear_energy_data(hass: HomeAssistant, key: str) -> None:
+    """Remove the issue of a total that is usable again or no longer loaded."""
+    ir.async_delete_issue(hass, DOMAIN, _energy_issue_id(key))
+
+
+async def _async_restart_energy_count(
+    hass: HomeAssistant, data: dict[str, Any]
+) -> str | None:
+    """Write a total of 0 in a new cycle. Return why nothing was written."""
+    # helpers.area imports the Area classes, which import this module.
+    from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+
+    key = data["key"]
+    area = next(
+        (
+            area
+            for area in iter_runtime_areas(hass)
+            if area.id == data["area_id"]
+            and area.storage_key(ENERGY_STORAGE_KEY) == key
+        ),
+        None,
+    )
+    if area is None:
+        return "area_changed"
+    store: Store[Any] = Store(hass, ENERGY_STORAGE_VERSION, key, atomic_writes=True)
+    try:
+        stored = await store.async_load()
+    except HomeAssistantError, NotImplementedError:
+        return "unreadable"
+    if is_valid(stored):
+        # The file came back: it wins over a new count.
+        await hass.config_entries.async_reload(data["entry_id"])
+        return "data_available"
+    now = dt_util.utcnow().isoformat()
+    if stored is not None:
+        # Keep the damaged content for a later look.
+        await Store(hass, ENERGY_STORAGE_VERSION, f"{key}.damaged.{now}").async_save(
+            stored
+        )
+    await store.async_save({"total": 0.0, "sources": {}, CYCLE_STARTED: now})
+    written: Store[Any] = Store(hass, ENERGY_STORAGE_VERSION, key)
+    if not is_valid(await written.async_load()):
+        return "write_failed"
+    await async_mark(hass, key)
+    await hass.config_entries.async_reload(data["entry_id"])
+    return None
+
+
+class EnergyDataRepairFlow(RepairsFlow):
+    """Start the energy count of one Area at 0, after an explicit confirmation."""
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        """Remember which total the issue is about."""
+        self._issue_data = data
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Show the consequences first."""
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Restart only with the box ticked."""
+        placeholders = {
+            "area": str(self._issue_data["area"]),
+            "key": str(self._issue_data["key"]),
+        }
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input.get("confirm"):
+                problem = await _async_restart_energy_count(self.hass, self._issue_data)
+                if problem is not None:
+                    return self.async_abort(
+                        reason=problem, description_placeholders=placeholders
+                    )
+                return self.async_create_entry(data={})
+            errors["base"] = "confirm_required"
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+
 class SingleGlobalEntryMigrationRepairFlow(RepairsFlow):
     """Require explicit confirmation before the destructive migration starts."""
 
@@ -191,7 +321,9 @@ async def async_create_fix_flow(
     issue_id: str,
     data: dict[str, str | int | float | None] | None,
 ) -> RepairsFlow:
-    """Create a fix flow only for the explicit migration Repair issue."""
+    """Create the fix flow of the migration or of an unusable energy total."""
+    if issue_id.startswith(_energy_issue_id("")) and data is not None:
+        return EnergyDataRepairFlow(dict(data))
     if issue_id != _migration_issue_id():
         raise ValueError(f"unsupported repair issue: {issue_id}")
     return SingleGlobalEntryMigrationRepairFlow()
