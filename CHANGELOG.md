@@ -6,6 +6,7 @@
 
 ### Added
 
+- Removing an Area also writes a checked copy of its cleaning and energy data. The originals stay; there is no function yet to restore or delete them.
 - Meta Areas (Global, Interior, Exterior and floors) can be added and removed in the panel. Their members follow the floor and the Area type; the Area editor lists them.
 
 ### Changed

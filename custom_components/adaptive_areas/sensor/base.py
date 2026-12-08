@@ -352,9 +352,12 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         self._publish()
 
     async def async_will_remove_from_hass(self) -> None:
-        """Release the source listener."""
+        """Release the source listener and write what is still pending."""
         self._remove_member_listener and self._remove_member_listener()
         self._remove_member_listener = None
+        if self._initialized:
+            # A delayed save would otherwise be missed by the next reader.
+            await self._store.async_save(self._serialize())
 
     @callback
     def _refresh_member_listener(self) -> None:

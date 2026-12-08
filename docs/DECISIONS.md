@@ -197,3 +197,8 @@ Decided (user decision); apart from the checks named below not yet implemented.
 - Only `storage: generation` in the lifecycle record selects the keys `<base>.<area_id>.<lifecycle_id>`; it is never derived from `created_at`. Deleting an Area records its generation in `options["retained_generations"]` and touches no data.
 - A new generation starts its energy total at 0 and reports `last_reset` (its creation time). Confirmed by the user (2026-12-08): without it the recorder books the former total as negative consumption.
 - Implemented ahead of the raise: the integration never lowers a higher major version, legacy entries are pinned to version 2, and the aggregate selection migration is pinned to 2.12. Tests: `tests/test_config_entry_version_boundary.py`.
+
+## Copies of kept data (2026-12-08)
+
+- Deleting an Area writes a copy of its generation's cleaning and energy data to `adaptive_areas.archive.<archive_id>.<kind>` and lists it in `adaptive_areas.archive_index` by lifecycle id, only after reading it back and comparing a SHA-256. An id is used once. Originals are neither changed nor removed; a failed copy does not stop the deletion of the Area and is only logged.
+- No restore function and no permanent deletion yet; both need their own approval.
