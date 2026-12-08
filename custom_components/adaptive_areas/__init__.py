@@ -69,6 +69,7 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
     SIGNAL_AREAS_CHANGED,
     AdaptiveConfigEntryVersion,
+    LEGACY_ENTRY_MAJOR_VERSION,
 )
 from custom_components.adaptive_areas.helpers.sources import area_registry_entries
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
@@ -944,7 +945,11 @@ async def async_migrate_entry(
     hass: HomeAssistant, config_entry: ConfigEntry[Any]
 ) -> bool:
     """Migrate old entry."""
-    if config_entry.version > AdaptiveConfigEntryVersion.MAJOR:
+    is_container = config_entry.data.get(CONF_GLOBAL_ENTRY)
+    supported_major = (
+        AdaptiveConfigEntryVersion.MAJOR if is_container else LEGACY_ENTRY_MAJOR_VERSION
+    )
+    if config_entry.version > supported_major:
         # The user has downgraded from a future version: write nothing.
         _LOGGER.warning(
             "%s: Major version downgrade detection, skipping migration.",
@@ -952,7 +957,7 @@ async def async_migrate_entry(
         )
         return False
 
-    if config_entry.data.get(CONF_GLOBAL_ENTRY):
+    if is_container:
         # The container intentionally has no legacy Area name or feature schema. Its
         # Areas only receive the explicit aggregate selection of minor version 12.
         update: dict[str, Any] = {}
@@ -1035,7 +1040,7 @@ async def async_migrate_entry(
 
     update = {
         "minor_version": AdaptiveConfigEntryVersion.MINOR,
-        "version": AdaptiveConfigEntryVersion.MAJOR,
+        "version": LEGACY_ENTRY_MAJOR_VERSION,
     }
     if data_changed:
         update["data"] = migrated_data

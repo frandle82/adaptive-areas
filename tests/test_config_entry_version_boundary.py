@@ -9,8 +9,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState, OperationNotAllowed
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 
 import custom_components.adaptive_areas as integration
+from custom_components.adaptive_areas import migration
 from custom_components.adaptive_areas.config_flow import ConfigFlow
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
@@ -19,6 +21,9 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
     AdaptiveConfigEntryVersion,
 )
+
+from tests.const import MockAreaIds
+from tests.helpers import get_basic_config_entry_data
 
 MAJOR = int(AdaptiveConfigEntryVersion.MAJOR)
 MINOR = int(AdaptiveConfigEntryVersion.MINOR)
@@ -162,3 +167,66 @@ async def test_a_later_major_version_does_not_repeat_the_aggregate_migration(
     assert area[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION] == {
         CONF_AGGREGATES_MIN_ENTITIES: 1
     }
+
+
+@pytest.mark.parametrize("minor", [11, MINOR])
+async def test_a_later_major_version_leaves_a_legacy_entry_on_version_2(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, minor: int
+) -> None:
+    """Only the GlobalEntry moves to a later major version."""
+    entry = _entry("legacy", MAJOR, minor)
+    entry.add_to_hass(hass)
+    _raise_major(monkeypatch)
+
+    assert await integration.async_migrate_entry(hass, entry)
+    assert (entry.version, entry.minor_version) == (2, MINOR)
+
+
+async def test_a_later_major_version_still_refuses_a_legacy_entry_above_2(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No release writes a legacy entry above version 2."""
+    entry = _entry("legacy", MAJOR + 1)
+    entry.add_to_hass(hass)
+    stored = _snapshot(entry)
+    _raise_major(monkeypatch)
+
+    assert not await integration.async_migrate_entry(hass, entry)
+    assert _snapshot(entry) == stored
+
+
+async def test_a_later_major_version_loads_a_legacy_entry_unchanged(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Home Assistant accepts a legacy entry below the handler version on each setup."""
+    ar.async_get(hass).async_create("Kitchen")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        minor_version=MINOR,
+        data=get_basic_config_entry_data(MockAreaIds.KITCHEN),
+        unique_id="kitchen",
+    )
+    entry.add_to_hass(hass)
+    _raise_major(monkeypatch)
+
+    for _ in range(2):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        assert (entry.version, entry.minor_version) == (2, MINOR)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_a_later_major_version_does_not_widen_the_migration_precheck(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The transfer into the GlobalEntry accepts legacy sources up to version 2."""
+    monkeypatch.setattr(
+        migration,
+        "AdaptiveConfigEntryVersion",
+        SimpleNamespace(MAJOR=MAJOR + 1, MINOR=MINOR),
+    )
+
+    with pytest.raises(migration.MigrationPrecheckError, match="unsupported"):
+        migration.precheck([_entry("legacy", MAJOR + 1)])
