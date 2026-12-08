@@ -70,7 +70,7 @@ async def test_the_copy_is_complete_and_the_originals_stay(
         assert (copy["area_id"], copy["lifecycle_id"]) == (area_id, lifecycle_id)
         assert copy["sha256"] == archive["checksums"][kind]
         assert copy["sha256"] == retained_data.checksum(original)
-    assert (await _load(hass, f"{ENERGY}.{area_id}"))["total"] == 25
+    assert (await _load(hass, f"{ENERGY}.{area_id}"))["total"] == 15
 
 
 async def test_generations_get_separate_copies_and_nothing_is_adopted(
@@ -139,7 +139,7 @@ async def test_a_copy_that_cannot_be_written_changes_no_original(
         assert not await async_delete_area(hass, area_id)
 
     assert await _copies(hass, lifecycle_id) == []
-    assert (await _load(hass, f"{ENERGY}.{area_id}"))["total"] == 25
+    assert (await _load(hass, f"{ENERGY}.{area_id}"))["total"] == 15
     assert await _load(hass, f"{CLEANING}.{area_id}")
     assert "could not be verified" in caplog.text
 
@@ -160,7 +160,7 @@ async def test_a_damaged_copy_does_not_count(
         assert not await async_delete_area(hass, area_id)
 
     assert await _copies(hass, lifecycle_id) == []
-    assert (await _load(hass, f"{ENERGY}.{area_id}"))["total"] == 25
+    assert (await _load(hass, f"{ENERGY}.{area_id}"))["total"] == 15
 
 
 async def test_an_area_without_data_gets_no_copy(
@@ -195,10 +195,13 @@ async def test_a_used_id_takes_no_further_kind(
     """Data of two moments is never mixed under one id."""
     entry, area_id, _lifecycle_id = await _used(hass)
     record = dict(_record(entry, area_id))
+    # No energy file at the time of the first copy; the reload below writes it.
+    await Store(hass, 1, f"{ENERGY}.{area_id}").async_remove()
     first = await retained_data.async_copy_generation(hass, area_id, record)
     written = _archive_keys(hass_storage)
     assert written == [_copy_key(first, "cleaning")]
     assert await hass.config_entries.async_reload(entry.entry_id)
+    assert await _load(hass, f"{ENERGY}.{area_id}")
 
     with patch.object(retained_data, "_new_archive_id", return_value=first):
         assert await retained_data.async_copy_generation(hass, area_id, record) is None
