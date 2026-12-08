@@ -24,6 +24,7 @@ from tests.test_area_data_generations import (
     _with_trackers,
 )
 from tests.test_area_lifecycle import _house, _record
+from tests.test_energy_repair_failures import _failing_writes
 
 INDEX = "adaptive_areas.archive_index"
 
@@ -207,3 +208,21 @@ async def test_a_used_id_takes_no_further_kind(
         assert await retained_data.async_copy_generation(hass, area_id, record) is None
 
     assert _archive_keys(hass_storage) == written
+
+
+async def test_a_copy_missing_from_the_index_is_no_success(
+    hass: HomeAssistant, hass_storage: dict[str, Any], caplog
+) -> None:
+    """The index write fails: no id is returned and the originals stay."""
+    entry, area_id, lifecycle_id = await _used(hass)
+    record = dict(_record(entry, area_id))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    original = await _load(hass, f"{ENERGY}.{area_id}")
+
+    with _failing_writes(INDEX):
+        assert await retained_data.async_copy_generation(hass, area_id, record) is None
+
+    assert await _copies(hass, lifecycle_id) == []
+    assert await _load(hass, f"{ENERGY}.{area_id}") == original
+    assert "could not be listed" in caplog.text

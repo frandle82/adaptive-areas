@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from custom_components.adaptive_areas.const import DOMAIN
+from custom_components.adaptive_areas.helpers.energy_data import async_write
 from custom_components.adaptive_areas.helpers.lifecycle import (
     LIFECYCLE_ID,
     storage_key,
@@ -125,9 +126,13 @@ async def async_copy_generation(
                 "created_at": created_at,
                 "checksums": checksums,
             }
-            await index_store.async_save(
-                {**index, lifecycle_id: [*index.get(lifecycle_id, []), entry]}
-            )
+            listed = {**index, lifecycle_id: [*index.get(lifecycle_id, []), entry]}
+            if not await async_write(hass, index_store, listed):
+                _LOGGER.error(
+                    "The copy of Area %s could not be listed; the originals are kept",
+                    area_id,
+                )
+                return None
         except HomeAssistantError, OSError, TypeError, ValueError:
             _LOGGER.exception(
                 "The data of Area %s could not be copied; the originals are kept",
