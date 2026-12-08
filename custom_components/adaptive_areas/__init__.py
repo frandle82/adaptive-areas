@@ -957,6 +957,14 @@ async def async_migrate_entry(
         )
         return False
 
+    if not is_container and (config_entry.version, config_entry.minor_version) == (
+        LEGACY_ENTRY_MAJOR_VERSION,
+        AdaptiveConfigEntryVersion.MINOR,
+    ):
+        # A current legacy entry. Once the handler has a higher major version, Home
+        # Assistant calls this on every setup: no step may run again.
+        return True
+
     if is_container:
         # The container intentionally has no legacy Area name or feature schema. Its
         # Areas only receive the explicit aggregate selection of minor version 12.

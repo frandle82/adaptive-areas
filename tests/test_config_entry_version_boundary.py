@@ -230,3 +230,27 @@ def test_a_later_major_version_does_not_widen_the_migration_precheck(
 
     with pytest.raises(migration.MigrationPrecheckError, match="unsupported"):
         migration.precheck([_entry("legacy", MAJOR + 1)])
+
+
+async def test_a_later_major_version_does_not_migrate_a_current_legacy_entry_again(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Home Assistant then calls the migration on every setup: nothing may change."""
+    calls: list[str] = []
+    for name in (
+        "migrate_light_groups_in_config",
+        "_migrate_area_evaluation_config",
+        "_remove_manual_pollutant_config",
+        "_migrate_room_usage_feature",
+    ):
+        monkeypatch.setattr(
+            integration, name, lambda *args, _name=name, **kwargs: calls.append(_name)
+        )
+    entry = _entry("legacy", 2)
+    entry.add_to_hass(hass)
+    stored = _snapshot(entry)
+    _raise_major(monkeypatch)
+
+    assert await integration.async_migrate_entry(hass, entry)
+    assert calls == []
+    assert _snapshot(entry) == stored
