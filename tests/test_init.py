@@ -6,7 +6,7 @@ from unittest.mock import patch
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
-from homeassistant.const import STATE_OFF
+from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 from homeassistant.helpers.entity_registry import (
@@ -53,7 +53,8 @@ async def test_init_default_config(
         f"{BINARY_SENSOR_DOMAIN}.adaptive_areas_presence_tracking_kitchen_area_state"
     )
 
-    assert_state(area_binary_sensor, STATE_OFF)
+    # No presence source: nothing can tell whether the Area is vacant.
+    assert_state(area_binary_sensor, STATE_UNKNOWN)
 
 
 async def test_global_entry_sets_up_all_runtime_areas(

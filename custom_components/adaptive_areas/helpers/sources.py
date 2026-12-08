@@ -39,9 +39,14 @@ from custom_components.adaptive_areas.helpers.light_ownership import (
     expand_members,
     resolve_group_tree,
 )
+from custom_components.adaptive_areas.helpers.entity_identity import (
+    resolve_generated_entity_id,
+)
 from custom_components.adaptive_areas.const import (
     AREA_TYPE_META,
     CONF_AREA_ILLUMINANCE_SENSOR,
+    CONF_BLE_TRACKER_ENTITIES,
+    CONF_FEATURE_BLE_TRACKERS,
     CONF_ACCENT_LIGHTS,
     CONF_ACCENT_LIGHTS_ACTIVATION,
     CONF_EXCLUDE_ENTITIES,
@@ -65,6 +70,9 @@ from custom_components.adaptive_areas.const import (
     DEFAULT_PRESENCE_DEVICE_PLATFORMS,
     DEFAULT_PRESENCE_DEVICE_SENSOR_CLASS,
     DOMAIN,
+    AdaptiveAreasFeatureInfoBLETrackers,
+    AdaptiveAreasFeatureInfoPresenceHold,
+    AdaptiveAreasFeatureInfoWaspInABox,
 )
 
 if TYPE_CHECKING:
@@ -425,6 +433,35 @@ def area_presence_available(area: AdaptiveArea) -> bool:
     return any(
         _state_available(area.hass.states.get(entity_id))
         for entity_id in sorted(set(area.get_presence_sensors()))
+    )
+
+
+def area_absence_measurable(area: AdaptiveArea) -> bool:
+    """Return True when a measuring source of a regular Area has a usable state.
+
+    Presence Hold, Wasp in a Box and the BLE monitor report `off` also while
+    nothing is measured; the BLE monitor counts through the sensors it reads.
+    Used for the published presence only: the light control keeps
+    area_presence_available().
+    """
+    generated = {
+        resolve_generated_entity_id(area.hass, feature, domain, area.slug)
+        for feature, domain in (
+            (AdaptiveAreasFeatureInfoPresenceHold, SWITCH_DOMAIN),
+            (AdaptiveAreasFeatureInfoWaspInABox, BINARY_SENSOR_DOMAIN),
+            (AdaptiveAreasFeatureInfoBLETrackers, BINARY_SENSOR_DOMAIN),
+        )
+    }
+    sources = set(area.get_presence_sensors())
+    measuring = sources - generated
+    if area.has_feature(CONF_FEATURE_BLE_TRACKERS):
+        measuring.update(
+            area.feature_config(CONF_FEATURE_BLE_TRACKERS).get(
+                CONF_BLE_TRACKER_ENTITIES, []
+            )
+        )
+    return any(
+        _state_available(area.hass.states.get(entity_id)) for entity_id in measuring
     )
 
 

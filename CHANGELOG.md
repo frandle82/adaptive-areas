@@ -10,6 +10,7 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 ### Changed
 
+- **Check your automations:** the presence sensor of an Area is `unknown` instead of `off` while no presence source can tell (no source, or all `unavailable`/`unknown`; Presence Hold, Wasp in a Box and the BLE monitor alone do not count). A Meta Area is `off` only when every member is `off`. Triggers and conditions on `off` do not act on `unknown`. The built-in control is unchanged. The `clear_area_count` attribute of Meta Areas no longer counts members with unknown presence.
 - The state of a loaded entry is kept in Home Assistant's `ConfigEntry.runtime_data` instead of a shared dictionary (code quality; no change for users).
 - The `areas` attribute of Meta presence sensors lists the Areas in a stable order (by Area id), independent of the order in which entries were set up.
 - The options flow of an Area that is not loaded shows its stored settings read-only and ends with a clear message instead of an error. Nothing is written.

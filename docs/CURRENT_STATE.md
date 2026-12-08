@@ -1,5 +1,8 @@
 # Current state
 
+## Presence `unknown` without a usable source (2026-12-07, pull request not merged)
+
+- The published state of the presence sensors follows the panel: `on`, `off` (measured absence) or `unknown`. `area.states`, which drives the built-in control, is unchanged. Tests: `tests/test_presence_unknown_state.py`. Not verified on HAOS.
 ## Clear timeout over reload (2026-12-07, pull request not merged)
 
 - A started clear timeout has one deadline. The stored `clear_at` is used after a reload or restart, capped at the timeout configured now; only a source whose activity ends moves it. No new stored data. Tests: `tests/test_clear_timeout_reload.py`. Not verified on HAOS.
