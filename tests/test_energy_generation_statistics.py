@@ -43,10 +43,16 @@ class Recording:
     """Five minute statistics periods under a controlled clock."""
 
     def __init__(self, hass: HomeAssistant, freezer: Any) -> None:
-        """Start at a full hour, with microseconds in every later timestamp."""
+        """Start at a full hour of tomorrow, with microseconds in every timestamp.
+
+        On startup the recorder marks all past periods as compiled; a later request
+        for one of them does nothing.
+        """
         self.hass = hass
         self.freezer = freezer
-        self.start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+        self.start = dt_util.utcnow().replace(
+            minute=0, second=0, microsecond=0
+        ) + timedelta(days=1)
         self.period = 0
         freezer.move_to(self.start + timedelta(seconds=61, microseconds=123457))
 
