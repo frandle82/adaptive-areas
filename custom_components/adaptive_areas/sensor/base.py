@@ -31,6 +31,7 @@ from custom_components.adaptive_areas.helpers.energy_data import (
     EnergyData,
     async_assess,
     async_mark,
+    async_write,
     was_registered,
 )
 from custom_components.adaptive_areas.repairs import (
@@ -347,13 +348,19 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         self._process_current_states(initializing=True)
         if self._cycle_started is not None:
             self._attr_last_reset = dt_util.parse_datetime(self._cycle_started)
+        if stored is None and not await async_write(
+            self.hass, self._store, self._serialize()
+        ):
+            # Nothing is stored, so nothing is counted or marked.
+            self._attr_available = False
+            _LOGGER.error("Energy total of Area %s cannot be written", self.area.name)
+            async_report_energy_data(self.hass, self.area, key, EnergyData.UNCLEAR)
+            return
         self._initialized = True
         self._refresh_member_listener()
-        if stored is None:
-            # Written at once, then marked: from here on a missing file is a loss.
-            await self._store.async_save(self._serialize())
-        else:
+        if stored is not None:
             self._store.async_delay_save(self._serialize, 1)
+        # Marked only now that the data is on disk: from here on its absence is a loss.
         await async_mark(self.hass, key)
         self._publish()
 

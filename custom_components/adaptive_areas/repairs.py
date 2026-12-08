@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Iterable
 from collections.abc import Mapping
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -17,6 +18,7 @@ from homeassistant.helpers.entity_registry import async_get as async_get_entity_
 from homeassistant.helpers.floor_registry import async_get as async_get_floor_registry
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
@@ -74,6 +76,7 @@ from custom_components.adaptive_areas.helpers.energy_data import (
     ENERGY_STORAGE_KEY,
     ENERGY_STORAGE_VERSION,
     async_mark,
+    async_write,
     is_valid,
 )
 from custom_components.adaptive_areas.helpers.brightness import (
@@ -210,47 +213,58 @@ def async_clear_energy_data(hass: HomeAssistant, key: str) -> None:
     ir.async_delete_issue(hass, DOMAIN, _energy_issue_id(key))
 
 
+_ENERGY_REPAIR_LOCK: HassKey[asyncio.Lock] = HassKey(f"{DOMAIN}_energy_repair_lock")
+
+
+def _energy_area_unchanged(hass: HomeAssistant, data: dict[str, Any]) -> bool:
+    """Return whether the Area still counts into the key of the issue.
+
+    The key of an added Area contains its lifecycle id, so a successor never matches.
+    """
+    # Imported here: the runtime registry imports the Area, which imports this module.
+    from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+
+    return any(
+        area.id == data["area_id"]
+        and area.storage_key(ENERGY_STORAGE_KEY) == data["key"]
+        for area in iter_runtime_areas(hass)
+    )
+
+
 async def _async_restart_energy_count(
     hass: HomeAssistant, data: dict[str, Any]
 ) -> str | None:
-    """Write a total of 0 in a new cycle. Return why nothing was written."""
-    # helpers.area imports the Area classes, which import this module.
-    from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
-
-    key = data["key"]
-    area = next(
-        (
-            area
-            for area in iter_runtime_areas(hass)
-            if area.id == data["area_id"]
-            and area.storage_key(ENERGY_STORAGE_KEY) == key
-        ),
-        None,
-    )
-    if area is None:
-        return "area_changed"
-    store: Store[Any] = Store(hass, ENERGY_STORAGE_VERSION, key, atomic_writes=True)
-    try:
-        stored = await store.async_load()
-    except HomeAssistantError, NotImplementedError:
-        return "unreadable"
-    if is_valid(stored):
-        # The file came back: it wins over a new count.
+    """Start one count at 0. Return why nothing was done, or None."""
+    async with hass.data.setdefault(_ENERGY_REPAIR_LOCK, asyncio.Lock()):
+        if not _energy_area_unchanged(hass, data):
+            return "area_changed"
+        key = data["key"]
+        store: Store[Any] = Store(hass, ENERGY_STORAGE_VERSION, key, atomic_writes=True)
+        try:
+            stored = await store.async_load()
+        except HomeAssistantError, NotImplementedError:
+            return "unreadable"
+        if is_valid(stored):
+            # The file came back: it wins over a new count.
+            await hass.config_entries.async_reload(data["entry_id"])
+            return "data_available"
+        now = dt_util.utcnow().isoformat()
+        if stored is not None:
+            # Without a verified copy of the unusable content nothing replaces it.
+            aside: Store[Any] = Store(
+                hass, ENERGY_STORAGE_VERSION, f"{key}.damaged.{now}"
+            )
+            if not await async_write(hass, aside, stored):
+                return "write_failed"
+        # Checked again right before the write: the awaits above let the Area change.
+        if not _energy_area_unchanged(hass, data):
+            return "area_changed"
+        total = {"total": 0.0, "sources": {}, CYCLE_STARTED: now}
+        if not await async_write(hass, store, total):
+            return "write_failed"
+        await async_mark(hass, key)
         await hass.config_entries.async_reload(data["entry_id"])
-        return "data_available"
-    now = dt_util.utcnow().isoformat()
-    if stored is not None:
-        # Keep the damaged content for a later look.
-        await Store(hass, ENERGY_STORAGE_VERSION, f"{key}.damaged.{now}").async_save(
-            stored
-        )
-    await store.async_save({"total": 0.0, "sources": {}, CYCLE_STARTED: now})
-    written: Store[Any] = Store(hass, ENERGY_STORAGE_VERSION, key)
-    if not is_valid(await written.async_load()):
-        return "write_failed"
-    await async_mark(hass, key)
-    await hass.config_entries.async_reload(data["entry_id"])
-    return None
+        return None
 
 
 class EnergyDataRepairFlow(RepairsFlow):
