@@ -32,7 +32,7 @@ FEATURES = {
 }
 
 
-def _meter(hass: HomeAssistant, value: float) -> None:
+def _meter(hass: HomeAssistant, value: float | str) -> None:
     hass.states.async_set(
         METER,
         str(value),
@@ -63,8 +63,10 @@ def _seed(hass_storage: dict[str, Any], area_id: str) -> dict[str, Any]:
     return stored
 
 
-async def _with_trackers(hass: HomeAssistant, area_id: str) -> None:
-    _meter(hass, 10)
+async def _with_trackers(
+    hass: HomeAssistant, area_id: str, reading: float | str = 10
+) -> None:
+    _meter(hass, reading)
     assert not await async_update_area(
         hass, area_id, {"include_entities": [METER], "features": FEATURES}
     )

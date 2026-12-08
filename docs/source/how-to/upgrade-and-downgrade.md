@@ -20,7 +20,13 @@ Create a Home Assistant backup. It is the way back.
 
 The data of the deleted Area stays stored and is not taken over. The new Area starts
 without cleaning history and with an energy total of 0. Home Assistant's history and
-long-term statistics are not deleted; the energy statistics continue without a drop.
+long-term statistics are not deleted.
+
+The energy sensor of the new Area keeps its entity ID and therefore its statistic: the
+Energy dashboard shows the former and the new Area as one series. It continues without
+a drop or a jump, because the new Area reports a new meter cycle (`last_reset`). The
+sensor value itself starts at 0, so automations or templates that read the value see the
+step.
 
 The same applies if you remove the whole integration and set it up again.
 

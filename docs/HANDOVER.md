@@ -1,5 +1,10 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Datengenerationen (2026-12-08, nicht gemergt)
+
+- Der Generations-PR enthält #58, #60 und #61. #58 nie ohne ihn ausliefern; die Anhebung auf 3.12 nur mit ihm.
+- Als Nächstes: geprüfte Sicherungskopien, danach Löschfunktion und Dialog (eigene Freigabe nötig). HAOS-Nachtest offen.
+
 ## Worktree-Orientierung (Stand 2026-12-05)
 
 | Worktree-Ordner | Branch | Zweck |

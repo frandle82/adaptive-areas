@@ -1,12 +1,18 @@
 # Current state
 
+## Storage generations and config entry 3.12 (2026-12-08, pull request not merged)
+
+- An added Area stores cleaning and energy data under keys with its lifecycle id; existing and transferred Areas keep their keys. The GlobalEntry moves to 3.12, legacy entries stay on 2.12. Tests: `tests/test_area_data_generations.py`, `tests/test_energy_generation_statistics.py` (recorder), `tests/test_config_entry_version_boundary.py`.
+- The energy statistic of a reused entity ID is one series across generations; `last_reset` and a total from 0 keep its sum free of drops and jumps.
+- Not implemented: permanent deletion, its dialog and the verified copies. Not verified on HAOS; no downgrade was performed on a running installation.
+
 ## Presence `unknown` without a usable source (2026-12-07, pull request not merged)
 
 - The published state of the presence sensors follows the panel: `on`, `off` (measured absence) or `unknown`. `area.states`, which drives the built-in control, is unchanged. Tests: `tests/test_presence_unknown_state.py`. Not verified on HAOS.
 
 ## Meta Area management (2026-12-07, pull request not merged)
 
-- Every Area of the GlobalEntry has a lifecycle identity (`helpers/lifecycle.py`); an explicitly added Area restores no entity state of a predecessor (`tests/test_area_lifecycle.py`). Cleaning and energy data are keyed by Area ID and are still taken over. Not verified on HAOS.
+- Every Area of the GlobalEntry has a lifecycle identity (`helpers/lifecycle.py`); an explicitly added Area restores no entity state of a predecessor (`tests/test_area_lifecycle.py`). Cleaning and energy data: see the storage generations below. Not verified on HAOS.
 - The panel adds and removes Meta Areas in the GlobalEntry (admin command `adaptive_areas/create_meta_area`); stored format unchanged, no migration. Tests: `tests/test_meta_area_management.py`. Not verified on HAOS.
 - Empty Meta Areas are refused at creation only. A Meta Area that loses its members later stays configured and shows "no members". Its presence sensor is `unknown` at once: no restored occupancy and no clear timeout (`MetaAreaStateBinarySensor`, `tests/test_meta_area_empty.py`). With legacy per-Area entries a Meta Area is also unknown until its member entries are loaded.
 - Regular Areas whose ID equals a floor or Meta type ID are recognised by their stored type (pull request #56, merged). Such an ID is not offered as a Meta Area.

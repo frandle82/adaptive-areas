@@ -271,4 +271,14 @@ async def test_the_upgrade_raises_the_global_entry_and_moves_no_data(
     assert (entry.version, entry.minor_version) == (3, MINOR)
     assert dict(entry.options) == STORED["global"]["options"]
     assert {key: hass_storage[key] for key in STORES} == stores
+
+    # Reload and restart of the upgraded entry change nothing either.
+    upgraded = _snapshot(entry)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _snapshot(entry) == upgraded
+    assert {key: hass_storage[key] for key in STORES} == stores
     assert await hass.config_entries.async_unload(entry.entry_id)
