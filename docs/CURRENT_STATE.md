@@ -6,6 +6,7 @@
 
 ## Meta Area management (2026-12-07, pull request not merged)
 
+- The panel is removed when the last config entry is removed, disabled or unloaded (`panel.py`, `tests/test_panel_lifecycle.py`). Not verified on HAOS.
 - The panel adds and removes Meta Areas in the GlobalEntry (admin command `adaptive_areas/create_meta_area`); stored format unchanged, no migration. Tests: `tests/test_meta_area_management.py`. Not verified on HAOS.
 - Empty Meta Areas are refused at creation only. A Meta Area that loses its members later stays configured and shows "no members". Its presence sensor is `unknown` at once: no restored occupancy and no clear timeout (`MetaAreaStateBinarySensor`, `tests/test_meta_area_empty.py`). With legacy per-Area entries a Meta Area is also unknown until its member entries are loaded.
 - Regular Areas whose ID equals a floor or Meta type ID are recognised by their stored type (pull request #56, merged). Such an ID is not offered as a Meta Area.
