@@ -1,5 +1,9 @@
 # Current state
 
+## Presence `unknown` without a usable source (2026-12-07, pull request not merged)
+
+- The published state of the presence sensors follows the panel: `on`, `off` (measured absence) or `unknown`. `area.states`, which drives the built-in control, is unchanged. Tests: `tests/test_presence_unknown_state.py`. Not verified on HAOS.
+
 ## Meta Area management (2026-12-07, pull request not merged)
 
 - An Area without a device at entry setup counts as newly created (`_mark_new_areas`); its presence entities ignore the stored state (`tests/test_recreated_area_presence.py`). Stored cleaning and energy data are keyed by Area ID and are still taken over by a re-created Area. Not verified on HAOS.

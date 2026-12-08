@@ -7,7 +7,7 @@ that still exists must keep restoring.
 
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import floor_registry as fr
@@ -86,18 +86,23 @@ async def test_recreated_area_starts_from_its_current_sources(
     # With the same sensor still active the new Area is rightly occupied.
     expected = STATE_ON if sources == "same" and before == "occupied" else STATE_OFF
 
+    if sources == "none":
+        expected = STATE_UNKNOWN  # no presence source: nothing can tell
+
     await _recreate(hass, area_id, include_entities=include)
 
     assert _state(hass, HALL) == expected
-    if expected == STATE_OFF:
+    if sources == "none":
+        assert hass.states.get(HALL).attributes["configured_source_count"] == 0
+    if expected != STATE_ON:
         assert not [call for call in calls if call[0] == "turn_on"]
         # The old sensor of an Area that no longer uses it has no listener left.
         if sources != "same":
             await _motion(hass, motion, STATE_OFF)
             await _motion(hass, motion, STATE_ON)
-            assert _state(hass, HALL) == STATE_OFF
+            assert _state(hass, HALL) == expected
         await _advance(hass, 150)
-        assert _state(hass, HALL) == STATE_OFF
+        assert _state(hass, HALL) == expected
 
 
 async def test_recreated_after_another_reload(hass: HomeAssistant) -> None:
@@ -111,7 +116,8 @@ async def test_recreated_after_another_reload(hass: HomeAssistant) -> None:
     assert (await async_create_area(hass, area_id, {"clear_timeout": 2}))[0]
     await hass.async_block_till_done()
 
-    assert _state(hass, HALL) == STATE_OFF
+    assert _state(hass, HALL) == STATE_UNKNOWN
+    assert hass.states.get(HALL).attributes["configured_source_count"] == 0
 
 
 async def test_recreated_after_restart(hass: HomeAssistant) -> None:
@@ -123,7 +129,8 @@ async def test_recreated_after_restart(hass: HomeAssistant) -> None:
     assert (await async_create_area(hass, hall.id, {"clear_timeout": 2}))[0]
     await hass.async_block_till_done()
 
-    assert _state(hass, HALL) == STATE_OFF
+    assert _state(hass, HALL) == STATE_UNKNOWN
+    assert hass.states.get(HALL).attributes["configured_source_count"] == 0
 
 
 async def test_recreated_area_does_not_take_over_presence_hold(
@@ -138,7 +145,8 @@ async def test_recreated_area_does_not_take_over_presence_hold(
     await _recreate(hass, area_id, **hold)
 
     assert _state(hass, HOLD) == STATE_OFF
-    assert _state(hass, HALL) == STATE_OFF
+    # Presence Hold alone measures nothing.
+    assert _state(hass, HALL) == STATE_UNKNOWN
 
 
 async def test_reload_of_an_existing_area_still_restores(
