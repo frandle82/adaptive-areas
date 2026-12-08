@@ -133,6 +133,23 @@ async def test_damaged_content_is_kept_and_books_nothing(
     assert {row["sum"] for row in await recording.rows()} == {700}
 
 
+async def test_the_repair_keeps_the_damaged_content(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer
+) -> None:
+    """Starting anew sets the unusable content aside instead of dropping it."""
+    _recording, entry, _area_id, key = await _counted(hass, freezer, False)
+    content = {"total": "broken", "sources": {}}
+    await _restart(
+        hass, entry, lambda: hass_storage[key].__setitem__("data", deepcopy(content))
+    )
+
+    assert (await _repair(hass, key))["type"] == FlowResultType.CREATE_ENTRY
+
+    (aside,) = [k for k in hass_storage if k.startswith(f"{key}.damaged.")]
+    assert hass_storage[aside]["data"] == content
+    assert hass_storage[key]["data"]["total"] == 0
+
+
 async def test_an_unreadable_file_is_damaged_and_not_overwritten(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer
 ) -> None:
