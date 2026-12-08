@@ -47,7 +47,7 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
 )
 from custom_components.adaptive_areas.helpers.meta_summary import meta_area_summary
 from custom_components.adaptive_areas.helpers.sources import (
-    area_presence_available,
+    area_absence_measurable,
     entity_device_class,
     is_presence_source_active,
 )
@@ -1248,7 +1248,7 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
         """
         if self.area.is_occupied():
             return True
-        return False if area_presence_available(self.area) else None
+        return False if area_absence_measurable(self.area) else None
 
 
 class MetaAreaStateBinarySensor(AreaStateBinarySensor):

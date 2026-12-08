@@ -6,6 +6,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import floor_registry as fr
 
+from custom_components.adaptive_areas.dashboard import (
+    _presence_state,
+    _source_coverage,
+)
 from tests.test_global_entry_lifecycle import (
     DARK_LUX,
     _area_config,
@@ -118,3 +122,50 @@ async def test_unknown_switches_no_light_on(hass: HomeAssistant) -> None:
     await _set(hass, motions["hall"], STATE_OFF)
 
     assert not [call for call in calls if call[0] == "turn_on"]
+
+
+@pytest.mark.parametrize(
+    "features",
+    [
+        {"presence_hold": {}},
+        {"ble_trackers": {"ble_tracker_entities": ["sensor.ble"]}},
+        {"aggregates": {}, "wasp_in_a_box": {}},
+    ],
+    ids=["presence_hold", "ble", "wasp"],
+)
+async def test_a_generated_source_does_not_measure_absence(
+    hass: HomeAssistant, features: dict
+) -> None:
+    """A switch or derived sensor that is off cannot replace a lost sensor."""
+    hall = ar.async_get(hass).async_create("Hall")
+    (lamp,), (motion,) = await _devices(hass, ["hall"], {"hall": hall.id})
+    hass.states.async_set("sensor.ble", STATE_UNAVAILABLE)
+    config = _area_config(
+        hall.id, "Hall", lamp, motion, clear_timeout=0, features=features
+    )
+    entry = _global_entry({hall.id: config})
+    await _setup(hass, entry)
+    assert _state(hass) == STATE_OFF
+
+    await _set(hass, motion, STATE_UNAVAILABLE)
+
+    assert _state(hass) == STATE_UNKNOWN
+    area = entry.runtime_data.areas[hall.id]
+    coverage = _source_coverage(hass, area.get_presence_sensors())
+    assert _presence_state(hass, area, coverage) == "unknown"
+
+
+async def test_a_usable_ble_sensor_measures_absence(hass: HomeAssistant) -> None:
+    """The BLE monitor counts through the sensors it reads."""
+    hall = ar.async_get(hass).async_create("Hall")
+    (lamp,), (motion,) = await _devices(hass, ["hall"], {"hall": hall.id})
+    hass.states.async_set("sensor.ble", "kitchen")
+    features = {"ble_trackers": {"ble_tracker_entities": ["sensor.ble"]}}
+    config = _area_config(
+        hall.id, "Hall", lamp, motion, clear_timeout=0, features=features
+    )
+    await _setup(hass, _global_entry({hall.id: config}))
+
+    await _set(hass, motion, STATE_UNAVAILABLE)
+
+    assert _state(hass) == STATE_OFF

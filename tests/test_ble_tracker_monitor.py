@@ -112,7 +112,8 @@ async def test_ble_tracker_presence_sensor(
 
     area_sensor_state = hass.states.get(area_sensor_entity_id)
     assert area_sensor_state is not None
-    assert area_sensor_state.state == STATE_OFF
+    # The only measuring source is unknown: nothing can tell.
+    assert area_sensor_state.state == STATE_UNKNOWN
     assert ble_tracker_entity_id in area_sensor_state.attributes[ATTR_PRESENCE_SENSORS]
 
     # Set BLE sensor to DEFAULT_MOCK_AREA
@@ -140,4 +141,4 @@ async def test_ble_tracker_presence_sensor(
     assert_state(ble_tracker_state, STATE_OFF)
 
     area_sensor_state = hass.states.get(area_sensor_entity_id)
-    assert_state(area_sensor_state, STATE_OFF)
+    assert_state(area_sensor_state, STATE_UNKNOWN)

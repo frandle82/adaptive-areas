@@ -84,6 +84,8 @@ presence by itself.
 | `off` | Absence is detected: at least one presence source has a usable state and none keeps the Area occupied. |
 | `unknown` | Nothing can tell: no presence source, every source `unavailable` or `unknown`, or a Meta Area without members. |
 
+Presence Hold, Wasp in a Box and the BLE monitor can make an Area `on`, but being off they do not prove absence: they report off also while nothing is measured. For the BLE monitor, the sensors it reads count.
+
 A Meta Area is `on` while it is occupied, `off` only when every loaded member is `off`, and `unknown` otherwise.
 
 Automations that trigger or check for `off` do not act on `unknown`. If an Area should also count as vacant while its sensors are unreachable, add `unknown` to the trigger or condition. The built-in light, fan and climate control is not affected by this distinction.

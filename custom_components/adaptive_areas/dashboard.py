@@ -57,6 +57,7 @@ from custom_components.adaptive_areas.helpers.area import (
 )
 from custom_components.adaptive_areas.helpers.light_transition import TransitionReason
 from custom_components.adaptive_areas.helpers.sources import (
+    area_absence_measurable,
     light_illuminance_entity_id,
     light_source_snapshot,
 )
@@ -383,7 +384,7 @@ def _presence_state(
     if area.is_occupied():
         return "occupied"
     if not area.is_meta():
-        return "clear" if coverage["available"] > 0 else "unknown"
+        return "clear" if area_absence_measurable(area) else "unknown"
     member_ids = set(_meta_members(hass, area))
     if not member_ids:
         return "unknown"
