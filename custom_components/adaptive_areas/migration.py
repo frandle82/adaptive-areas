@@ -23,6 +23,7 @@ from custom_components.adaptive_areas.const import (
     CONF_MIGRATION,
     GLOBAL_ENTRY_UNIQUE_ID,
     AdaptiveConfigEntryVersion,
+    LEGACY_ENTRY_MAJOR_VERSION,
 )
 from custom_components.adaptive_areas.helpers.light_groups import (
     preserve_legacy_brightness_behaviour,
@@ -228,7 +229,7 @@ def precheck(entries: list[ConfigEntry]) -> MigrationPlan:
         raise MigrationPrecheckError("no legacy entries")
     areas: dict[str, dict[str, Any]] = {}
     for entry in sources:
-        if entry.version > AdaptiveConfigEntryVersion.MAJOR:
+        if entry.version > LEGACY_ENTRY_MAJOR_VERSION:
             raise MigrationPrecheckError("unsupported legacy version")
         config = effective_area_config(entry)
         area_id = config.get(CONF_ID)

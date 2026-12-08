@@ -171,3 +171,13 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - Home Assistant Areas and floors have separate ID spaces. Whether a stored configuration is a Meta Area follows its `type`, never the ID alone (`helpers/sources.py`: `area_config_is_meta`). A configuration without a type is a Meta Area only if no Area uses its ID.
 - No migration and no change of stored data. A stored `type: meta` stays a Meta Area, also when the former config flow wrote it for an Area whose ID equals a floor ID; removing and adding that Area again makes it regular.
 - Tests: `tests/test_area_meta_id_collision.py`.
+
+## Config entry version boundary and data generations (2026-12-08)
+
+Decided (user decision); apart from the checks named below not yet implemented.
+
+- Only the GlobalEntry moves to config entry major version 3, as the downgrade boundary. Single-Area (legacy) entries stay on version 2.
+- The raise ships only together with generation-based Cleaning Tracker and energy storage. Existing Areas keep their storage keys; a new Area generation uses keys based on its lifecycle id.
+- Removing an Area keeps its data by default. Permanent deletion removes only the chosen generation and its copies.
+- Removing and setting up the integration again does not adopt data of former Areas.
+- Implemented ahead of the raise: the integration never lowers a higher major version, legacy entries are pinned to version 2, and the aggregate selection migration is pinned to 2.12. Tests: `tests/test_config_entry_version_boundary.py`.
