@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_NAME
+from homeassistant.const import ATTR_DEVICE_CLASS
 from homeassistant.core import Event, HomeAssistant, callback
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -920,10 +920,9 @@ async def async_remove_entry(
 
 def _needs_aggregate_selection_migration(config_entry: ConfigEntry) -> bool:
     """Return whether the entry predates the explicit aggregate selection (12)."""
-    return (config_entry.version, config_entry.minor_version) < (
-        AdaptiveConfigEntryVersion.MAJOR,
-        12,
-    )
+    # Pinned to the version that introduced the selection: a later major version
+    # must not write the former defaults into current entries again.
+    return (config_entry.version, config_entry.minor_version) < (2, 12)
 
 
 def _migrate_aggregate_selection_in_areas(areas: Any) -> tuple[Any, bool]:
@@ -945,6 +944,14 @@ async def async_migrate_entry(
     hass: HomeAssistant, config_entry: ConfigEntry[Any]
 ) -> bool:
     """Migrate old entry."""
+    if config_entry.version > AdaptiveConfigEntryVersion.MAJOR:
+        # The user has downgraded from a future version: write nothing.
+        _LOGGER.warning(
+            "%s: Major version downgrade detection, skipping migration.",
+            config_entry.title,
+        )
+        return False
+
     if config_entry.data.get(CONF_GLOBAL_ENTRY):
         # The container intentionally has no legacy Area name or feature schema. Its
         # Areas only receive the explicit aggregate selection of minor version 12.
@@ -972,15 +979,6 @@ async def async_migrate_entry(
         config_entry.minor_version,
         str(config_entry.data),
     )
-
-    if config_entry.version > AdaptiveConfigEntryVersion.MAJOR:
-        # This means the user has downgraded from a future version
-        _LOGGER.warning(
-            "%s: Major version downgrade detection, skipping migration.",
-            config_entry.data[ATTR_NAME],
-        )
-
-        return False
 
     migrated_data, data_changed = migrate_light_groups_in_config(
         dict(config_entry.data)
