@@ -43,8 +43,6 @@ ATTR_WASP = "wasp"
 class AreaWaspInABoxBinarySensor(AdaptiveEntity, BinarySensorEntity):
     """Wasp In The Box logic tracking sensor for the area."""
 
-    _skips_restore_when_new = True
-
     feature_info = AdaptiveAreasFeatureInfoWaspInABox()
 
     def __init__(self, area: AdaptiveArea) -> None:

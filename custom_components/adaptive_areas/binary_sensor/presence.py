@@ -1055,8 +1055,6 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
 class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
     """Create an area presence sensor entity that tracks the current occupied state."""
 
-    _skips_restore_when_new = True
-
     feature_info: AdaptiveAreasFeatureInfo = AdaptiveAreasFeatureInfoPresenceTracking()
 
     # Init & Teardown

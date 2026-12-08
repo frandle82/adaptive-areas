@@ -173,10 +173,12 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - No migration and no change of stored data. A stored `type: meta` stays a Meta Area, also when the former config flow wrote it for an Area whose ID equals a floor ID; removing and adding that Area again makes it regular.
 - Tests: `tests/test_area_meta_id_collision.py`.
 
-## An added Area starts fresh (2026-12-07, changed 2026-12-08)
+## Lifecycle identity of an Area (2026-12-08, decision by Andreas)
 
-- Only the explicit creation of an Area or Meta Area marks it as new (`fresh_start` in its configuration). A missing device proves nothing (decision by Andreas).
-- The marker stays until a setup succeeds; retries behave the same. Before it is removed, the current states are written, so a crash cannot bring back the predecessor's states. Removing it does not reload the entry. Additive optional key, no migration; older versions ignore it.
-- While it is set, presence entities and switches restore nothing.
-- Known gap: an entity created later (a function enabled after adding the Area) can restore the predecessor's state for up to seven days. Cleaning and energy data are not covered.
-- Tests: `tests/test_area_fresh_start.py`, `tests/test_recreated_area_presence.py`.
+- Replaces the device registry check and the `fresh_start` marker. `options["lifecycles"][area_id]` holds `id` and, for an explicitly added Area or Meta Area, `created_at`. Delete removes the record; every addition creates a new one. A missing device changes nothing.
+- It lives beside the Area configuration because versions up to 1.7.0-rc.19 drop unknown keys of an Area when they save it, but keep other options (verified against rc.19 and `main` at 1c68e46).
+- Existing Areas are given an `id` without `created_at` once, at setup, before the update listener exists (no reload). They restore as before. Additive optional key, no version change.
+- Entities store the `id` as extra restore data. For an Area with `created_at`, a stored state is used only if its identity matches, or, without one (written by an older version), if it is newer than `created_at`.
+- Cleaning and energy stores stay keyed by Area ID. Separating them is not implemented: an older version keeps writing to those keys, so retained data could be changed by a downgrade.
+- Known limit: an Area deleted and added again by an older version keeps the previous record after the upgrade.
+- Tests: `tests/test_area_lifecycle.py`, `tests/test_recreated_area_presence.py`.

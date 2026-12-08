@@ -884,10 +884,6 @@ CONF_FEATURE_LIGHT_GROUPS = "light_groups"
 CONF_FEATURE_SWITCH_GROUPS = "switch_groups"
 CONF_FEATURE_COVER_GROUPS = "cover_groups"
 CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER = "area_aware_media_player"
-# Set only by the explicit creation of an Area and removed after its first successful
-# setup. Until then nothing is restored from an Area that used the same ID before.
-CONF_FRESH_START = "fresh_start"
-
 CONF_FEATURE_AGGREGATION = "aggregates"
 CONF_FEATURE_HEALTH = "health"
 CONF_FEATURE_PRESENCE_HOLD = "presence_hold"

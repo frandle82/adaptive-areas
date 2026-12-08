@@ -34,10 +34,15 @@ from homeassistant.helpers.entity_registry import (
     RegistryEntry,
     async_get as entityreg_async_get,
 )
+from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
+from custom_components.adaptive_areas.helpers.lifecycle import (
+    LIFECYCLE_CREATED_AT,
+    LIFECYCLE_ID,
+    lifecycle_of,
+)
 from custom_components.adaptive_areas.const import (
-    CONF_FRESH_START,
     AREA_STATE_OCCUPIED,
     AREA_TYPE_EXTERIOR,
     AREA_TYPE_INTERIOR,
@@ -141,6 +146,13 @@ class AdaptiveArea:
         self.id: str = area.id
         self.slug: str = slugify(self.name)
         self.hass_config: ConfigEntry = config
+        # Captured at setup: entities removed by a later change still belong to this
+        # generation of the Area.
+        record = lifecycle_of(config.options, self.id)
+        self.lifecycle_id: str | None = record.get(LIFECYCLE_ID)
+        self.lifecycle_created_at = dt_util.parse_datetime(
+            record.get(LIFECYCLE_CREATED_AT) or ""
+        )
         self.initialized: bool = False
         self.floor_id: str | None = area.floor_id
         self.logger = logging.getLogger(__name__)
@@ -242,14 +254,6 @@ class AdaptiveArea:
     def trace_decision(self, **kwargs: Any) -> None:
         """Safely add an entry to this area's in-memory decision trace."""
         safe_record(self.decision_trace, area_state=self.states, **kwargs)
-
-    @property
-    def is_new(self) -> bool:
-        """Return True until the first successful setup after the explicit creation.
-
-        A stored state under the IDs of such an Area belongs to a removed predecessor.
-        """
-        return bool(self.config.get(CONF_FRESH_START))
 
     def is_occupied(self) -> bool:
         """Return if area is occupied."""

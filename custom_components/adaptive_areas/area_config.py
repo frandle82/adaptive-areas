@@ -13,6 +13,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.floor_registry import async_get as async_get_floor_registry
 
+from custom_components.adaptive_areas.helpers.lifecycle import (
+    CONF_LIFECYCLES,
+    with_added_area,
+    without_area,
+)
 from custom_components.adaptive_areas.const import (
     MetaAreaType,
     AREA_STATE_EXTENDED,
@@ -20,7 +25,6 @@ from custom_components.adaptive_areas.const import (
     AREA_STATE_SLEEP,
     CONF_FAN_GROUPS_REQUIRED_STATE,
     CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
-    CONF_FRESH_START,
     CONF_FEATURE_AGGREGATION,
     CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER,
     CONF_FEATURE_BLE_TRACKERS,
@@ -440,15 +444,15 @@ async def async_create_area(
             if details is not None:
                 details[key] = placeholders
             return None, {key: error}
-    data = {
-        **defaults,
-        CONF_ID: area_id,
-        CONF_NAME: area.name,
-        CONF_FRESH_START: True,
-    }
+    data = {**defaults, CONF_ID: area_id, CONF_NAME: area.name}
     areas[area_id] = data
     hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_AREAS: areas}
+        entry,
+        options={
+            **entry.options,
+            CONF_AREAS: areas,
+            CONF_LIFECYCLES: with_added_area(entry.options, area_id),
+        },
     )
     await async_wait_for_entry_reload(entry)
     return entry, {}
@@ -666,7 +670,6 @@ async def async_update_area(
             **validated,
             CONF_ID: area_id,
             CONF_NAME: current[CONF_NAME],
-            **({CONF_FRESH_START: True} if current.get(CONF_FRESH_START) else {}),
         }
         hass.config_entries.async_update_entry(
             entry, options={**entry.options, CONF_AREAS: areas}
@@ -787,14 +790,14 @@ async def async_create_meta_area(
     if defaults is None:
         return None, errors
     areas = dict(entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {})))
-    areas[meta_id] = {
-        **defaults,
-        CONF_ID: meta_id,
-        CONF_NAME: candidate["name"],
-        CONF_FRESH_START: True,
-    }
+    areas[meta_id] = {**defaults, CONF_ID: meta_id, CONF_NAME: candidate["name"]}
     hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_AREAS: areas}
+        entry,
+        options={
+            **entry.options,
+            CONF_AREAS: areas,
+            CONF_LIFECYCLES: with_added_area(entry.options, meta_id),
+        },
     )
     await async_wait_for_entry_reload(entry)
     return entry, {}
@@ -819,7 +822,12 @@ async def async_delete_area(hass: HomeAssistant, area_id: str) -> dict[str, str]
     was_loaded = entry.state is ConfigEntryState.LOADED
     areas.pop(area_id)
     hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_AREAS: areas}
+        entry,
+        options={
+            **entry.options,
+            CONF_AREAS: areas,
+            CONF_LIFECYCLES: without_area(entry.options, area_id),
+        },
     )
     await async_wait_for_entry_reload(entry)
     if was_loaded and entry.state is not ConfigEntryState.LOADED:

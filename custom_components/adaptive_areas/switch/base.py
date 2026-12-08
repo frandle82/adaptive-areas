@@ -18,8 +18,6 @@ from custom_components.adaptive_areas.const import ONE_MINUTE
 class SwitchBase(AdaptiveEntity, SwitchEntity):
     """The base class for all the switches."""
 
-    _skips_restore_when_new = True
-
     # ToggleEntity declares `_attr_state` as None; this class stores the on/off text there.
     _attr_state: str  # type: ignore[assignment]
 
