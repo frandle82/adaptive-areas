@@ -245,7 +245,8 @@ async def _async_restart_energy_count(
             stored
         )
     await store.async_save({"total": 0.0, "sources": {}, CYCLE_STARTED: now})
-    if not is_valid(await Store(hass, ENERGY_STORAGE_VERSION, key).async_load()):
+    written: Store[Any] = Store(hass, ENERGY_STORAGE_VERSION, key)
+    if not is_valid(await written.async_load()):
         return "write_failed"
     await async_mark(hass, key)
     await hass.config_entries.async_reload(data["entry_id"])
