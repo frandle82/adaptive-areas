@@ -47,9 +47,7 @@ SLEEP = "binary_sensor.reload_sleep"
 class House:
     """Hall and Office share one lamp; both have a spare lamp available."""
 
-    async def build(
-        self, hass: HomeAssistant, *, shared: int = 1, restart: bool = False
-    ) -> House:
+    async def build(self, hass: HomeAssistant, *, shared: int = 1) -> House:
         """Set up both Areas with their automation enabled."""
         areas = ar.async_get(hass)
         self.hass = hass
@@ -66,7 +64,7 @@ class House:
                 self.office: self.config(self.office, "Office", self.motions[1]),
             }
         )
-        await _setup(hass, self.entry, restart=restart)
+        await _setup(hass, self.entry)
         await _enable(hass, _switch("hall"))
         await _enable(hass, _switch("office"))
         return self

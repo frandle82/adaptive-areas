@@ -37,6 +37,7 @@ from homeassistant.helpers.entity_registry import (
 from homeassistant.util import slugify
 
 from custom_components.adaptive_areas.const import (
+    CONF_FRESH_START,
     AREA_STATE_OCCUPIED,
     AREA_TYPE_EXTERIOR,
     AREA_TYPE_INTERIOR,
@@ -141,9 +142,6 @@ class AdaptiveArea:
         self.slug: str = slugify(self.name)
         self.hass_config: ConfigEntry = config
         self.initialized: bool = False
-        # Set by the entry setup: this Area has no device yet, so it was just created
-        # and a stored state under its IDs belongs to a removed predecessor.
-        self.is_new: bool = False
         self.floor_id: str | None = area.floor_id
         self.logger = logging.getLogger(__name__)
 
@@ -244,6 +242,14 @@ class AdaptiveArea:
     def trace_decision(self, **kwargs: Any) -> None:
         """Safely add an entry to this area's in-memory decision trace."""
         safe_record(self.decision_trace, area_state=self.states, **kwargs)
+
+    @property
+    def is_new(self) -> bool:
+        """Return True until the first successful setup after the explicit creation.
+
+        A stored state under the IDs of such an Area belongs to a removed predecessor.
+        """
+        return bool(self.config.get(CONF_FRESH_START))
 
     def is_occupied(self) -> bool:
         """Return if area is occupied."""

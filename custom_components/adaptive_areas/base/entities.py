@@ -29,7 +29,7 @@ class AdaptiveEntity(RestoreEntity):
     _extra_identifiers: list[str] | None = None
     _attr_has_entity_name = True
     # Entities that make up the presence of an Area set this.
-    _restores_presence: bool = False
+    _skips_restore_when_new: bool = False
 
     async def async_get_last_state(self) -> State | None:
         """Return the stored state, unless it is the presence of a removed Area.
@@ -37,7 +37,7 @@ class AdaptiveEntity(RestoreEntity):
         Home Assistant keeps the last state of a removed entity for seven days and
         hands it to a new entity with the same entity ID.
         """
-        if self._restores_presence and self.area.is_new:
+        if self._skips_restore_when_new and self.area.is_new:
             return None
         return await super().async_get_last_state()
 

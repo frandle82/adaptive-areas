@@ -173,8 +173,10 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 - No migration and no change of stored data. A stored `type: meta` stays a Meta Area, also when the former config flow wrote it for an Area whose ID equals a floor ID; removing and adding that Area again makes it regular.
 - Tests: `tests/test_area_meta_id_collision.py`.
 
-## A re-created Area takes over no presence (2026-12-07)
+## An added Area starts fresh (2026-12-07, changed 2026-12-08)
 
-- Home Assistant hands the stored state of a removed entity to a new one with the same ID. An Area without a device at entry setup is new: its presence entities (Area state, BLE monitor, Wasp in a Box, presence hold) start from the current sources.
-- The device registry is the only marker; no new stored data and no migration. Switches for automation, settings, cleaning and energy data are not covered.
-- Tests: `tests/test_recreated_area_presence.py`; restart tests register the Area devices (`tests/helpers.py`: `register_area_devices`).
+- Only the explicit creation of an Area or Meta Area marks it as new (`fresh_start` in its configuration). A missing device proves nothing (decision by Andreas).
+- The marker stays until a setup succeeds; retries behave the same. Before it is removed, the current states are written, so a crash cannot bring back the predecessor's states. Removing it does not reload the entry. Additive optional key, no migration; older versions ignore it.
+- While it is set, presence entities and switches restore nothing.
+- Known gap: an entity created later (a function enabled after adding the Area) can restore the predecessor's state for up to seven days. Cleaning and energy data are not covered.
+- Tests: `tests/test_area_fresh_start.py`, `tests/test_recreated_area_presence.py`.

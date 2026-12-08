@@ -12,7 +12,7 @@ unload and therefore stay in ``hass.data``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +37,9 @@ class AdaptiveAreasRuntime:
 
     legacy_area: AdaptiveArea | None = None
     """The single Area of a legacy entry that has no ``areas`` configuration."""
+
+    settled_options: Mapping[str, Any] | None = None
+    """Options the setup wrote itself: that change must not reload the entry."""
 
 
 type AdaptiveAreasConfigEntry = ConfigEntry[AdaptiveAreasRuntime]

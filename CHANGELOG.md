@@ -17,9 +17,10 @@ No migration; entity IDs and the stored configuration are unchanged.
 
 ### Fixed
 
-- A deleted and re-created Area no longer takes over the presence of its predecessor (occupancy, presence hold, BLE
-  monitor, Wasp in a Box). Home Assistant keeps the state of a removed entity for seven days. Reload and restart of an
-  existing Area restore as before.
+- An Area that is added again after being deleted no longer takes over the presence of its predecessor, and its
+  automation switches that exist from the start begin switched off. Home Assistant keeps the state of a removed entity
+  for seven days. Reload and restart of an existing Area restore as before. A function enabled only later can still
+  restore the former state within that time.
 - A Meta Area without members is `unknown` at once. Before, it could stay occupied until its clear timeout ended, because the last state was restored after the reload; otherwise it was shown as off.
 - The editor of a Meta Area no longer shows the misleading type "Interior".
 - A regular Area whose ID equals a floor ID (or `global`, `interior`, `exterior`) is no longer built as a Meta Area. It uses its own sensors and features again, so its lights may start to follow the configured automation. Meta Areas are now recognised by their stored type.

@@ -165,7 +165,7 @@ async def test_restart_with_stored_occupied_state(hass: HomeAssistant, freezer) 
         }
     )
     seen = _watch(hass)
-    await _setup(hass, entry, restart=True)
+    await _setup(hass, entry)
 
     _assert_empty(hass, entry)
     assert STATE_ON not in seen and STATE_OFF not in seen

@@ -1,6 +1,6 @@
 """Adaptive Areas component for Home Assistant."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 import inspect
 import logging
@@ -14,6 +14,7 @@ from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_NAME
 from homeassistant.core import Event, HomeAssistant, callback
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers.restore_state import async_get as async_get_restore_state
 from homeassistant.helpers.device_registry import (
     EVENT_DEVICE_REGISTRY_UPDATED,
     EventDeviceRegistryUpdatedData,
@@ -36,6 +37,7 @@ from custom_components.adaptive_areas.base.adaptive import (
     AdaptiveMetaArea,
 )
 from custom_components.adaptive_areas.const import (
+    CONF_FRESH_START,
     AREA_TYPE_META,
     AREA_TYPE_INTERIOR,
     CONF_AREA_HUMIDITY_SENSOR,
@@ -246,18 +248,38 @@ def _remove_orphaned_area_devices(
         device_registry.async_remove_device(device.id)
 
 
-def _mark_new_areas(
-    hass: HomeAssistant, config_entry: ConfigEntry, areas: list[AdaptiveArea]
+async def _async_complete_fresh_start(
+    hass: HomeAssistant,
+    config_entry: AdaptiveAreasConfigEntry,
+    loaded_options: Mapping[str, Any],
 ) -> None:
-    """Mark the Areas that no device of this entry stands for yet."""
-    known = {
-        area_id_from_device_identifiers(device.identifiers)
-        for device in async_entries_for_config_entry(
-            async_get_device_registry(hass), config_entry.entry_id
-        )
+    """Remove the creation marker of the Areas this setup initialised."""
+    fresh = {
+        area_id
+        for area_id, area in loaded_options.get(CONF_AREAS, {}).items()
+        if area.get(CONF_FRESH_START) and area_id in config_entry.runtime_data.areas
     }
-    for area in areas:
-        area.is_new = area.id not in known
+    if not fresh:
+        return
+    # Write the current states first. Otherwise a crash could bring back the states of
+    # the predecessor that are still stored, with the marker already gone.
+    await async_get_restore_state(hass).async_dump_states()
+    unchanged = config_entry.options == loaded_options
+    options = {
+        **config_entry.options,
+        CONF_AREAS: {
+            area_id: (
+                {k: v for k, v in area.items() if k != CONF_FRESH_START}
+                if area_id in fresh
+                else area
+            )
+            for area_id, area in config_entry.options.get(CONF_AREAS, {}).items()
+        },
+    }
+    if unchanged:
+        # Removing the marker is no configuration change: no reload.
+        config_entry.runtime_data.settled_options = options
+    hass.config_entries.async_update_entry(config_entry, options=options)
 
 
 def _eligible_primary_sources(
@@ -631,6 +653,7 @@ async def async_setup_entry(  # noqa: C901
         """Load integration when Hass has finished starting."""
         nonlocal reloading
         total_start = monotonic()
+        loaded_options = dict(config_entry.options)
         _LOGGER.debug("Setting up entry for %s", config_entry.title)
         is_container = (
             CONF_AREAS in config_entry.data or CONF_AREAS in config_entry.options
@@ -700,10 +723,6 @@ async def async_setup_entry(  # noqa: C901
             await async_evaluate_config_entry(hass, config_entry)
         # Stable, entry-unique slugs before children and entities are derived from them.
         assign_area_slugs(hass, config_entry, adaptive_areas)
-
-        # Before the platforms register devices: a reload or restart finds the device of
-        # an Area, a new or re-created Area has none.
-        _mark_new_areas(hass, config_entry, adaptive_areas)
 
         runtime = AdaptiveAreasRuntime(areas={area.id: area for area in adaptive_areas})
         config_entry.runtime_data = runtime
@@ -823,6 +842,7 @@ async def async_setup_entry(  # noqa: C901
                 hass, config_entry, runtime, platforms=platforms, error=err
             )
             raise
+        await _async_complete_fresh_start(hass, config_entry, loaded_options)
         _LOGGER.debug(
             "Adaptive Areas [%s]: platform setup: %.0f ms",
             config_entry.title,
@@ -842,6 +862,10 @@ async def async_setup_entry(  # noqa: C901
 
 async def async_update_options(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
     """Update options."""
+    runtime = getattr(config_entry, "runtime_data", None)
+    if runtime is not None and runtime.settled_options == config_entry.options:
+        runtime.settled_options = None
+        return
     _LOGGER.debug(
         "Detected options change for entry %s, reloading", config_entry.entry_id
     )

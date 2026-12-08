@@ -20,6 +20,7 @@ from custom_components.adaptive_areas.const import (
     AREA_STATE_SLEEP,
     CONF_FAN_GROUPS_REQUIRED_STATE,
     CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
+    CONF_FRESH_START,
     CONF_FEATURE_AGGREGATION,
     CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER,
     CONF_FEATURE_BLE_TRACKERS,
@@ -439,7 +440,12 @@ async def async_create_area(
             if details is not None:
                 details[key] = placeholders
             return None, {key: error}
-    data = {**defaults, CONF_ID: area_id, CONF_NAME: area.name}
+    data = {
+        **defaults,
+        CONF_ID: area_id,
+        CONF_NAME: area.name,
+        CONF_FRESH_START: True,
+    }
     areas[area_id] = data
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_AREAS: areas}
@@ -660,6 +666,7 @@ async def async_update_area(
             **validated,
             CONF_ID: area_id,
             CONF_NAME: current[CONF_NAME],
+            **({CONF_FRESH_START: True} if current.get(CONF_FRESH_START) else {}),
         }
         hass.config_entries.async_update_entry(
             entry, options={**entry.options, CONF_AREAS: areas}
@@ -780,7 +787,12 @@ async def async_create_meta_area(
     if defaults is None:
         return None, errors
     areas = dict(entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {})))
-    areas[meta_id] = {**defaults, CONF_ID: meta_id, CONF_NAME: candidate["name"]}
+    areas[meta_id] = {
+        **defaults,
+        CONF_ID: meta_id,
+        CONF_NAME: candidate["name"],
+        CONF_FRESH_START: True,
+    }
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_AREAS: areas}
     )

@@ -15,8 +15,6 @@ from custom_components.adaptive_areas.switch.base import ResettableSwitchBase
 class PresenceHoldSwitch(ResettableSwitchBase):
     """Switch to enable/disable presence hold."""
 
-    _restores_presence = True
-
     feature_info = AdaptiveAreasFeatureInfoPresenceHold()
     _attr_entity_category = EntityCategory.CONFIG
 

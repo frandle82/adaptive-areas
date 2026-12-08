@@ -66,7 +66,6 @@ from custom_components.adaptive_areas.dashboard import (
 )
 from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from custom_components.adaptive_areas.helpers.light_origin import request_for_context
-from tests.helpers import register_area_devices
 
 LUX = "sensor.lux"
 BOOL = "input_boolean.licht"
@@ -223,7 +222,6 @@ async def _setup(
         },
     )
     entry.add_to_hass(hass)
-    register_area_devices(hass, entry)
     assert await async_setup_component(hass, DOMAIN, {})
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED

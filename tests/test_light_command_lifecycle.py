@@ -678,7 +678,7 @@ async def test_a_restored_occupancy_is_not_extended_after_a_restart(
             )
         ],
     )
-    house = await Extended().build(hass, restart=True)
+    house = await Extended().build(hass)
     await _sense(house, STATE_ON)
     await _later(house, freezer, 5)
 
