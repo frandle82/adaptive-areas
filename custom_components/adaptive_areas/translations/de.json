@@ -204,20 +204,24 @@
           "sleep_switches_states": "Zustände, in denen Schlaf-Schalter eingeschaltet sind",
           "sleep_switches_act_on": "Wann sollen Schlaf-Schalter gesteuert werden?",
           "sleep_switches_action": "Aktion für Schlaf-Schalter",
+          "sleep_switches_inverse_action": "Gegenaktion für Schlaf-Schalter ausführen",
           "task_switches": "Aufgaben-Schalter",
           "task_switches_states": "Zustände, in denen Aufgaben-Schalter eingeschaltet sind",
           "task_switches_act_on": "Wann sollen Aufgaben-Schalter gesteuert werden?",
-          "task_switches_action": "Aktion für Aufgaben-Schalter"
+          "task_switches_action": "Aktion für Aufgaben-Schalter",
+          "task_switches_inverse_action": "Gegenaktion für Aufgaben-Schalter ausführen"
         },
         "data_description": {
           "sleep_switches": "Die Schalter der Gruppe Schlaf. Schalter aus jedem Home-Assistant-Bereich können gewählt werden; ihre Bereichszuordnung bleibt unverändert.",
           "sleep_switches_states": "Bereichszustände, in denen die Aktion ausgeführt wird: belegt, erweitert, Schlaf oder Akzent. Ohne Zustand reagiert die Gruppe nur darauf, dass der Bereich frei wird.",
           "sleep_switches_act_on": "Auf welche Änderungen des Bereichszustands die Gruppe reagiert: Belegungsänderungen, Zustandsänderungen oder beides.",
           "sleep_switches_action": "Ob die Gruppe eingeschaltet oder ausgeschaltet wird, solange ein gewählter Zustand gilt. Wird der Bereich frei, tut die Gruppe das Gegenteil.",
+          "sleep_switches_inverse_action": "Ob die Schlafgruppe die entgegengesetzte Schaltaktion ausführt, wenn die Voraussetzungen wegfallen oder der Bereich frei wird. Ist die Option aus, behalten die Schalter ihren Zustand.",
           "task_switches": "Die Schalter der Gruppe Aufgaben. Schalter aus jedem Home-Assistant-Bereich können gewählt werden; ihre Bereichszuordnung bleibt unverändert.",
           "task_switches_states": "Bereichszustände, in denen die Aktion ausgeführt wird: belegt, erweitert, Schlaf oder Akzent. Ohne Zustand reagiert die Gruppe nur darauf, dass der Bereich frei wird.",
           "task_switches_act_on": "Auf welche Änderungen des Bereichszustands die Gruppe reagiert: Belegungsänderungen, Zustandsänderungen oder beides.",
-          "task_switches_action": "Ob die Gruppe eingeschaltet oder ausgeschaltet wird, solange ein gewählter Zustand gilt. Wird der Bereich frei, tut die Gruppe das Gegenteil."
+          "task_switches_action": "Ob die Gruppe eingeschaltet oder ausgeschaltet wird, solange ein gewählter Zustand gilt. Wird der Bereich frei, tut die Gruppe das Gegenteil.",
+          "task_switches_inverse_action": "Ob die Aufgabengruppe die entgegengesetzte Schaltaktion ausführt, wenn die Voraussetzungen wegfallen oder der Bereich frei wird. Ist die Option aus, behalten die Schalter ihren Zustand."
         }
       },
       "feature_conf_presence_hold": {

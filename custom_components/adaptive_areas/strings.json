@@ -231,20 +231,24 @@
           "sleep_switches_states": "States which sleep switches are turned on",
           "sleep_switches_act_on": "When should sleep switches be controlled?",
           "sleep_switches_action": "Action for sleep switches",
+          "sleep_switches_inverse_action": "Run the opposite action for sleep switches",
           "task_switches": "Task switches",
           "task_switches_states": "States which task switches are turned on",
           "task_switches_act_on": "When should task switches be controlled?",
-          "task_switches_action": "Action for task switches"
+          "task_switches_action": "Action for task switches",
+          "task_switches_inverse_action": "Run the opposite action for task switches"
         },
         "data_description": {
           "sleep_switches": "The switches of the sleep group. Switches of any Home Assistant area can be chosen; their area assignment is not changed.",
           "sleep_switches_states": "Area states in which the action is carried out: occupied, extended, sleep or accented. Without a state, the group only reacts to the area becoming clear.",
           "sleep_switches_act_on": "Which changes of the area state the group reacts to: occupancy changes, state changes, or both.",
           "sleep_switches_action": "Whether the group is turned on or off while a selected state applies. When the area becomes clear, the group does the opposite.",
+          "sleep_switches_inverse_action": "Whether the sleep group switches the opposite way when its conditions end or the area becomes clear. If off, the switches keep their current state.",
           "task_switches": "The switches of the task group. Switches of any Home Assistant area can be chosen; their area assignment is not changed.",
           "task_switches_states": "Area states in which the action is carried out: occupied, extended, sleep or accented. Without a state, the group only reacts to the area becoming clear.",
           "task_switches_act_on": "Which changes of the area state the group reacts to: occupancy changes, state changes, or both.",
-          "task_switches_action": "Whether the group is turned on or off while a selected state applies. When the area becomes clear, the group does the opposite."
+          "task_switches_action": "Whether the group is turned on or off while a selected state applies. When the area becomes clear, the group does the opposite.",
+          "task_switches_inverse_action": "Whether the task group switches the opposite way when its conditions end or the area becomes clear. If off, the switches keep their current state."
         }
       },
       "feature_conf_area_aware_media_player": {

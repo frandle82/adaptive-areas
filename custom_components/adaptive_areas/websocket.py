@@ -14,7 +14,9 @@ from homeassistant.components.websocket_api.decorators import (
     websocket_command,
 )
 from homeassistant.components.climate.const import ClimateEntityFeature
+from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -55,9 +57,15 @@ from custom_components.adaptive_areas.area_config import (
     meta_area_name,
     update_global_options,
 )
+from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+from custom_components.adaptive_areas.helpers.entity_identity import (
+    resolve_generated_entity_id,
+)
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
 from custom_components.adaptive_areas.const import (
     AREA_TYPE_META,
+    AdaptiveAreasFeatureInfoSwitchGroups,
+    AdaptiveAreasFeatures,
     CONF_GLOBAL_LIGHT_SENSOR,
     CONF_WEATHER_ENTITY,
     DOMAIN,
@@ -193,6 +201,29 @@ async def websocket_get_diagnostics(
     connection.send_result(msg["id"], build_diagnostics(hass, integration.version))
 
 
+def switch_group_control_states(hass: HomeAssistant) -> dict[str, str]:
+    """Return {area_id: "on" | "off"} of the Switch group control of loaded Areas.
+
+    Areas without the feature, without a registered control or with an unavailable or
+    unknown control are missing; the panel then shows no notice.
+    """
+    states: dict[str, str] = {}
+    for area in iter_runtime_areas(hass):
+        if area.is_meta() or not area.has_feature(AdaptiveAreasFeatures.SWITCH_GROUPS):
+            continue
+        entity_id = resolve_generated_entity_id(
+            hass,
+            AdaptiveAreasFeatureInfoSwitchGroups,
+            SWITCH_DOMAIN,
+            area.slug,
+            "switch_group_control",
+        )
+        state = hass.states.get(entity_id) if entity_id else None
+        if state is not None and state.state in (STATE_ON, STATE_OFF):
+            states[str(area.id)] = state.state
+    return states
+
+
 @require_admin
 @websocket_command({vol.Required("type"): "adaptive_areas/get_area_configuration"})
 @async_response
@@ -232,6 +263,8 @@ async def websocket_get_area_configuration(
             "aggregate_selection": aggregate_selection_dto({}),
             # Suitable sources per loaded Area and device class (runtime, read-only).
             "aggregate_sources": aggregate_source_counts(hass),
+            # State of the "Switch group control" switch per loaded Area (runtime, read-only).
+            "switch_group_control": switch_group_control_states(hass),
         },
     )
 
