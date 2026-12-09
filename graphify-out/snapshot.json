@@ -1,6 +1,6 @@
 {
   "graphify_version": "0.9.115",
-  "source_commit": "80715d8f9ee9801412a968b276300b0fa34d02cf",
+  "source_commit": "2f0debc2372280d3b70e350ad9a963cfd51aec92",
   "graph_sha256": "9562d79f7c672cda1c7e22f644cb50cd0e250f3487bcb251433e3e084dff6637",
   "graph_html_sha256": "35f21a0e015a9551ecdd478cd168a1aba3e28ccfd1a8be8a7e85b7d74b40f47b",
   "nodes": 9266,
@@ -90,7 +90,7 @@
     "tests/frontend/cold-start.mjs": "fc959ef38975caf6cf4e20857807b81fb4b8e9733ba7d5c887bf72abc3392f6d",
     "tests/frontend/graph-html.mjs": "b35b4769817a999a3ae3e16f7127297b145693652351aecf0ad589f5d9deb981",
     "tests/frontend/harness/harness.js": "9f41126f49081f5e98a023aeaadd319d80da68a5b31dc52edd5766c309132d5f",
-    "tests/frontend/run.mjs": "c1d0d049b86f8d4ef36d7a51c71375819b36d65c76eee2166856a9f31551f16e",
+    "tests/frontend/run.mjs": "ea1cdd8e092490f4d50df137dd2ef25554d427c40d57f4ded43386c8fdd9ac5b",
     "tests/frontend/runner-selftest.mjs": "d4412047c1931a8b5737cf6161cc81469721882a2bc61b3bf9bf1982a535aae7",
     "tests/helpers.py": "e292016d9557e8f8ace02df43c2a63c4c7cb17bfae6a48cc0dac73e7d1a550e8",
     "tests/mocks.py": "e285802b26d3296a09bca39438c3af7c587c808580fb435582eae56a40eb3fc5",
