@@ -12,6 +12,21 @@ Enable **Switch groups** in the Adaptive Areas panel (**Configuration**, choose 
 | **Active in these states** | none | Area states in which the action is carried out: occupied, extended, sleep, accented. |
 | **React to changes of** | occupancy, state | Which changes of the Area state the group reacts to. |
 | **Action** | turn on | Turn on or turn off. |
+| **Run the opposite action automatically** | yes | Whether the group switches the opposite way when its conditions end or the Area becomes clear (see below). |
+
+### The panel editor
+
+The panel shows two group choices, **Sleep** and **Tasks**, each with its number of switches and its action. Choosing one opens its editor; unsaved input is kept when you switch between the groups. Each editor has the same sections:
+
+1. **Select switches**: the members. Excluded members stay visible and are marked.
+2. **When should it switch?**: occupied, extended, sleep, accent (several allowed).
+3. **Which action should run?**: turn on or turn off.
+4. **Opposite action**: yes or no.
+5. **Advanced settings** (collapsed): **Change of occupancy** and **Change of the Area state**. These are the stored triggers of the former "React to changes of" setting; the second one stands for the dark, extended and sleep changes together.
+
+Below the sections, **Check behaviour** describes the current settings in words. It only states what the group does; it does not simulate transitions. The panel also shows a notice while the **Switch group control** switch of the Area is off. That switch is separate from enabling the feature: enabling decides whether the groups exist, the control switch pauses the automation.
+
+The options flow offers the same stored values in a plainer form. Both write the same keys (`sleep_switches_inverse_action`, `task_switches_inverse_action` next to the existing ones).
 
 ## Disabling, emptying, removing
 
@@ -27,7 +42,16 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 ## Behaviour
 
 * Nothing happens while the **Switch group control** switch of the Area is off.
-* While the Area is occupied and one of the selected states applies, the group carries out its action; otherwise it does the opposite. Without a selected state it only reacts to the Area becoming clear.
-* When the Area becomes clear, each group does the opposite of its action (a group set to **turn off** is therefore turned on), and the combined group is turned off.
+* While the Area is occupied and one of the selected states applies, the group carries out its **main action**. When that no longer holds, or when the Area becomes clear, it carries out the **opposite action** (a group set to **turn off** is therefore turned on). Without a selected state it only reacts to the Area becoming clear.
+* With **Run the opposite action automatically** set to **no**, a group never carries out the opposite action by itself: the switches keep their state when the conditions end and when the Area becomes clear. The main action, the manual override and the Switch group control switch are not affected, and the other group is independent. Existing installations have no stored value, which counts as **yes**.
+* When the Area becomes clear, the combined group is turned off, but only if the opposite action is on for both groups. If one group opted out, the combined group does nothing at that point; the groups that still have the opposite action switch their own members.
 * Switching a group by hand while the Area is occupied pauses its automation until the Area is clear.
+* A switch that belongs to both groups follows each group's own setting.
 * Selected switches that are excluded, disabled or unknown to Home Assistant are not used. Unavailable switches stay selected; Home Assistant skips them.
+
+## Known limits
+
+* The panel always offers the four states; the options flow offers the states the Area can currently detect.
+* "Change of the Area state" in the panel stands for the dark, extended and sleep changes together. A stored partial selection (for example only extended) is shown as ticked; unticking and ticking it again stores all three.
+* After a restart or reload the stored setting applies at once.
+* The summary describes the settings; whether a switch actually reacts still depends on the device.
