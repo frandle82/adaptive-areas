@@ -97,6 +97,17 @@ Make a full Home Assistant backup before the update; restoring it is the only co
 - After an update again, an Area that was created or saved without touching the aggregate selection receives the former default selection (up to 22 sensor and 20 binary sensor types), because the migration treats it like an Area from before the update.
 - 1.6.18 cannot read the GlobalEntry of 1.7.0; downgrading below 1.7.0 needs the backup.
 
+## 🔌 Energy sources that start late or change
+
+The energy total keeps the last reading of every source it counted, together with the entity registry ID of that source (an optional key; older files simply lack it).
+
+- **A source that is not readable at start** (its integration loads later, or it is `unavailable`) keeps its stored reading, however long it stays away. When it reports again, the difference is counted once. Nothing expires.
+- **A new source** only sets its current reading as baseline; earlier consumption is never added.
+- **A renamed entity** keeps its reading: the registry ID stays the same when the entity ID changes. This also works if the rename happened while Adaptive Areas was not running.
+- **An entity ID that another entity now uses** (different registry ID) does not inherit the old reading: the new source starts from its current reading, the counted total stays, and the aggregate's `source_identity_changes` attribute counts it.
+- **A removed source** (registry entry deleted, moved to another Area, disabled or excluded) is forgotten; the counted total stays. If it is added again it starts as a new source.
+- **Limits:** the registry ID does not change when the physical meter behind an entity is swapped; a meter reset is the only protection then. Readings stored before this version have no registry ID and stay with their entity ID; an entity ID that was already reused before the update cannot be told apart. Entities without a registry entry (some template sensors) are identified by their entity ID only.
+
 ## 💡 Example use cases
 
 - **Climate:** use `sensor.adaptive_areas_aggregates_{area}_aggregate_temperature` for heating automations or to compare rooms.

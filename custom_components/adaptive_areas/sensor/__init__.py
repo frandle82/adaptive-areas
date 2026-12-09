@@ -411,14 +411,22 @@ class AreaAggregateSensorManager:
             and isinstance(changes, dict)
             and bool({"area_id", "disabled_by"} & set(changes))
         )
-        if moved and not isinstance(self.area, AdaptiveMetaArea):
+        # Only the entity of this very event can have been moved: another entity's
+        # update says nothing about a source that merely has no Area yet.
+        if (
+            moved
+            and isinstance(entity_id, str)
+            and entity_id in stored
+            and not isinstance(self.area, AdaptiveMetaArea)
+        ):
             registry = er.async_get(self.area.hass)
-            candidates = aggregate_candidate_ids(self.area)
             explicit = set(self.area.config.get(CONF_INCLUDE_ENTITIES, []))
-            for source in stored - candidates - explicit:
-                entry = registry.async_get(source)
-                if entry is not None:
-                    removed.add(source)
+            if (
+                entity_id not in aggregate_candidate_ids(self.area)
+                and entity_id not in explicit
+                and registry.async_get(entity_id) is not None
+            ):
+                removed.add(entity_id)
         if removed:
             sensor.async_forget_sources(removed & stored)
 
