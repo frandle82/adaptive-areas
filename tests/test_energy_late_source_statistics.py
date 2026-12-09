@@ -198,3 +198,35 @@ async def test_removed_re_added_and_reset_sources_in_the_statistics(
 
 def _area_of(hass: HomeAssistant, entity_id: str) -> str:
     return er.async_get(hass).async_get(entity_id).area_id
+
+
+async def test_a_member_source_that_returns_late_counts_in_the_meta_statistics(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Restart with one member source missing: its consumption arrives once."""
+    from custom_components.adaptive_areas.const import DOMAIN
+    from tests.test_global_entry_lifecycle import _reload
+
+    recording, early, late, _registry = await _two_sources(hass, freezer)
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    _reading(hass, early, 6)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 1
+
+    # Restart: the integration of `late` is not up yet.
+    await _save(hass, freezer)
+    hass.states.async_remove(late)
+    await _reload(hass, entry)
+    assert (_total(hass), _total(hass, GLOBAL)) == (11, 1)
+    _reading(hass, early, 7)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 2
+    assert (await recording.close(GLOBAL))["sum"] == 2
+
+    # It returns at 9: 4 kWh since its stored 5, counted once, nothing negative.
+    _reading(hass, late, 9)
+    await hass.async_block_till_done()
+    assert (_total(hass), _total(hass, GLOBAL)) == (16, 6)
+    assert (await recording.close(GLOBAL))["sum"] == 6
+    assert await _sums(recording, TOTAL) == [0, 1, 2, 2, 6]
+    assert await _sums(recording, GLOBAL) == [0, 1, 2, 2, 6]
