@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-rc.20 - 2026-12-09
 
 **Migration:** the GlobalEntry moves to config entry version 3.12. Entity IDs, Area settings and stored cleaning and energy data are unchanged; single-Area entries stay on 2.12. An older release cannot load the GlobalEntry afterwards: create a Home Assistant backup before updating. To go back, restore that backup.
 
@@ -41,6 +41,13 @@
 - The cleanup of devices left behind by removed Areas no longer reads `DeviceEntry.config_entries`, which Home Assistant has deprecated.
 - A setup that fails halfway now releases everything it created (listeners, Areas, platforms) and tells other Areas to refresh, so a failed entry no longer keeps its Areas listed.
 - Removing an entry whose unload had failed now releases its Areas, timers and listeners and tells other Areas to refresh, instead of leaving them running until a restart.
+
+### Known limits
+
+- Replacing the physical meter behind the same entity registry entry is not detected by the energy aggregate.
+- Energy readings stored before this version have no registry ID; an entity ID that was reused before the update cannot be told apart.
+- Not yet accepted on Home Assistant OS: restoring a full Home Assistant backup, the panel lifecycle in a browser, and the UI confirmation of the "start again at 0" repair for the energy data.
+- Compatibility with the Home Assistant beta is not claimed: the beta job cannot install its test environment, so no test has run against it.
 
 ## 1.7.0-rc.19 - 2026-12-05
 
