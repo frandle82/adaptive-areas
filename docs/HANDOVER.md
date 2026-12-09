@@ -1,5 +1,11 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Control Center (Phase 15, 2026-12-09, Branch `feat/area-control-center`, nicht gemergt)
+
+- Panel: Hauptreiter Übersicht | Raumdetails | Konfiguration; Raumdetails schreibgeschützt (Funktionen | Entscheidungen); Konfiguration in vier Gruppen. Analyse im Menü „Weitere Aktionen“. Kein Backend geändert.
+- Grenzen: Laufzeitstatus nur für Licht und Klima; Bedingungen nur dort auswertbar, sonst „Unbekannt“; kein Browser-Zurück. HAOS-Abnahme offen.
+- Als Nächstes: Review und CI des PR; Merge nur nach ausdrücklicher Freigabe.
+
 ## Datengenerationen (2026-12-08, nicht gemergt)
 
 - Energie-Speicherverlust (Variante A): Sensor `unavailable` plus Reparatur, kein automatischer Start bei 0; Merkdatei `adaptive_areas.energy_index`. HAOS-Test nur auf einer getrennten Kopie, nie auf der laufenden Testinstanz.

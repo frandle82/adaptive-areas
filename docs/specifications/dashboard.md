@@ -61,13 +61,15 @@ Genau drei Hauptreiter (`MAIN_TABS`):
 
 | Reiter | Schlüssel | Sichtbar für | Inhalt |
 |---|---|---|---|
-| Übersicht | `dashboard` | alle | Kennzahlen als Filter, Suche, Bereiche nach Etage, Bereichsdetail |
-| Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration eines Bereichs |
-| Analyse | `analysis` | Admin | Status, aktuelle Probleme, Entscheidungsverlauf, native Verweise |
+| Übersicht | `dashboard` | alle | Kennzahlen (aktivierte, aktuell arbeitende Funktionen, Belegung, technische Probleme) als Filter, Suche, Bereichskarten nach Etage; Karte öffnet Raumdetails |
+| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Schreibgeschützt: Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; Ansichten „Funktionen“ und „Entscheidungen“ |
+| Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration in vier Gruppen: Allgemein; Präsenz & Zustände; Geräte & Automationen; Sensorik & Auswertung |
 
-Menü „Weitere Aktionen“: Reinigung und Raumnutzung (nur bei aktiver Funktion); für Admins Bereich hinzufügen, Meta-Bereich hinzufügen, Globale Einstellungen und Integrationsseite. Eigene Ansichten für Licht, Klima, Entscheidungsverlauf, Diagnose oder Umwelt gibt es nicht.
+Raumdetails trennen je Funktion strikt: konfiguriert, Laufzeitstatus, Auslöser, Bedingung, Entscheidung, Aktion. Unbekannte Bedingungen zeigen „Unbekannt“. Entscheidungen stammen nur aus `get_decision_trace`; „ausgeführt“ heißt, dass ein Dienstaufruf gesendet wurde, nicht dass das Gerät reagiert hat. Der Laufzeitstatus wird nur für Licht und Klima aus den Automatikschaltern abgeleitet; alle anderen Funktionen zeigen „Unbekannt“ oder „informativ“. Jede Funktion verlinkt auf ihren Konfigurationsabschnitt desselben Bereichs. Der Wechsel von Reiter, Bereich oder Editor speichert nie und verwirft keine ungespeicherte Eingabe. Browser-Zurück/Vorwärts wird nicht unterstützt, weil das Panel kein Routing hat.
 
-Zuordnung: Licht- und Klimakonfiguration unter „Konfiguration“; Laufzeitstatus, Probleme, Diagnose und Entscheidungsverlauf unter „Analyse“; Umweltwerte auf Bereichskarten und im Bereichsdetail.
+Menü „Weitere Aktionen“: Analyse (Admin, wenn verfügbar), Reinigung und Raumnutzung (nur bei aktiver Funktion); für Admins Bereich hinzufügen, Meta-Bereich hinzufügen, Globale Einstellungen und Integrationsseite. Eigene Ansichten für Licht, Klima, Entscheidungsverlauf, Diagnose oder Umwelt gibt es nicht.
+
+Zuordnung: Licht- und Klimakonfiguration unter „Konfiguration“; Laufzeitstatus und Entscheidungsverlauf je Bereich unter „Raumdetails“; Probleme und Diagnose unter „Analyse“ (Menü); Umweltwerte auf Bereichskarten und im Bereichsdetail.
 
 Regeln:
 - Ein Eintrag erscheint nur, wenn Berechtigung und Feature/Daten vorliegen. Verschwindet ein aktiver Eintrag: Fallback auf Übersicht.

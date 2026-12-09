@@ -1,5 +1,10 @@
 # Current state
 
+## Control center in the panel (2026-12-09, pull request not merged)
+
+- Main tabs Overview, Room details, Configuration (`adaptive-areas-panel.js`, texts under `rd.*`). Room details is read-only: function rows separate configured, runtime status, trigger, condition, configured reaction and last traced decision. Decisions come only from `get_decision_trace`; "executed" means a service call was sent, not that the device reacted. No backend DTO or websocket command was added.
+- Known limits: runtime status exists only for light and climate (from the automation switches); conditions of other functions show "Unknown"; no browser back/forward (the panel has no routing). Harness checks only (`tests/frontend/run.mjs`); not verified on HAOS.
+
 ## Storage generations and config entry 3.12 (2026-12-08, pull request not merged)
 
 - An added Area stores cleaning and energy data under keys with its lifecycle id; existing and transferred Areas keep their keys. The GlobalEntry moves to 3.12, legacy entries stay on 2.12. Tests: `tests/test_area_data_generations.py`, `tests/test_energy_generation_statistics.py` (recorder), `tests/test_config_entry_version_boundary.py`.

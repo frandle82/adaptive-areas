@@ -4,6 +4,29 @@ Adaptive Areas configuration is divided into four main sections, plus additional
 
 Each section allows you to fine-tune how areas behave, how presence is detected, and how states are managed.
 
+## 🧭 Using the panel
+
+The panel has three main views.
+
+- **Overview:** one card per Area with counters for enabled functions, functions that are working now, occupied Areas and technical problems. A card opens the room details.
+- **Room details** (read-only): the header shows the name, presence, state and the number of enabled functions. **Functions** lists every function as an expandable row; **Decisions** shows the recent decision trace of the Area. Each function has a link to its configuration.
+- **Configuration** (administrators): the editors, grouped into General, Presence & states, Devices & automations and Sensors & evaluation. Nothing is saved until you press Save; a hint shows unsaved changes.
+
+A function row keeps these things apart, because they are not the same:
+
+| Term | Meaning |
+|------|---------|
+| Configured | The function is switched on in the configuration. |
+| Runtime status | Whether its automation is switched on now. Shown only for light and climate; other functions show "Unknown". |
+| Trigger | What starts the function (for example presence or a brightness change). |
+| Condition | What must hold for the action. A condition the panel cannot evaluate shows "Unknown". |
+| Decision | The last traced decision (from the Decision Trace, newest 20 per Area, kept in memory only). |
+| Action executed | A service call was sent. It does not prove that the device reacted. |
+| Action suppressed | The decision chose not to act; the reason is shown. |
+| Unknown / unavailable | Data is missing. It is never replaced by a default. |
+
+The browser's back and forward buttons do not switch views.
+
 ## 🏠 Basic Area Options
 
 These options control the general behavior of the area.

@@ -12,6 +12,9 @@ Nothing here is shipped with the integration. No npm packages are needed; the ru
     # 2. Regression checks (exit code 1 on failure)
     node tests/frontend/run.mjs
 
+    # 2b. One group only, optional screenshots (harness stage, not a real Home Assistant theme)
+    AA_SCREENSHOT_DIR=/path/to/dir node tests/frontend/run.mjs --only=controlCenterRegression
+
     # 3. Baseline measurements as JSON (written next to this file)
     node tests/frontend/run.mjs --measure
 
