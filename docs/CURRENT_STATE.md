@@ -33,6 +33,7 @@
 - Implemented: setup and options flow keep stored switch groups; editor in the panel and the options flow on the existing keys; partial saves keep what they do not send; disabling parks the settings in both; excluded switches are marked in the panel; former group objects no longer react after a reload; the panel picker inherits the Area of a parent device. Tests: `tests/test_switch_group_configuration.py`, SW1 to SW17 in `tests/frontend/run.mjs`.
 - Already deleted switch groups cannot be restored.
 - Implemented (not released): switch group editor in the panel (Sleep and Tasks) and the optional opposite action (`*_switches_inverse_action`, default on). Tests: `tests/test_switch_group_inverse_action.py`, SG1 to SG19 in `tests/frontend/run.mjs`.
+  - Open verification (not done in a real Home Assistant, PR #69): the editor in real light and dark themes; keyboard focus rings; screenshots exist only locally (harness without Home Assistant theme variables, not attached to the PR). The new options flow labels of the opposite action exist in English and German only; other languages fall back to English. The combined group keeps the conservative rule (acts at clear only if every category group has the opposite action on), see `docs/DECISIONS.md`.
 - Not verified in a running Home Assistant. That a cleared selector is sent as an empty list was checked in the frontend source only.
 - The options flow selector shows a stored excluded switch without a mark. Light group pickers are unchanged.
 
