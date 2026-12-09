@@ -970,5 +970,203 @@
   "metaMembersHint": "Mitglieder änderst du über die Etage in Home Assistant oder den Typ eines Bereichs.",
   "metaCreate": "Anlegen",
   "metaCreateFailed": "Der Meta-Bereich konnte nicht angelegt werden.",
-  "confirmDeleteMeta": "Diesen Meta-Bereich löschen? Seine Entitäten werden entfernt, Automationen damit funktionieren dann nicht mehr. Die Mitgliedsbereiche bleiben unverändert."
+  "confirmDeleteMeta": "Diesen Meta-Bereich löschen? Seine Entitäten werden entfernt, Automationen damit funktionieren dann nicht mehr. Die Mitgliedsbereiche bleiben unverändert.",
+  "rd": {
+    "roomData": "Messwerte und Quellen",
+    "navRoom": "Raumdetails",
+    "viewsLabel": "Ansichten der Raumdetails",
+    "tabFunctions": "Funktionen",
+    "tabDecisions": "Entscheidungen",
+    "pickArea": "Bereich",
+    "functionsEnabled": "{n} Funktionen aktiviert",
+    "functionsEnabledOne": "1 Funktion aktiviert",
+    "featuresUnknown": "Die Liste der aktivierten Funktionen ist nicht verfügbar. Es wird nur die Präsenzfunktion angezeigt.",
+    "configured": "Konfiguriert",
+    "runtimeLabel": "Laufzeitstatus",
+    "expandHint": "Regeln anzeigen",
+    "sectionSources": "Konfigurierte Quellen",
+    "sectionTriggers": "Auslöser",
+    "sectionConditions": "Bedingungen",
+    "sectionReaction": "Konfigurierte Reaktion",
+    "sectionControl": "Laufzeitsteuerung",
+    "sectionLast": "Letzte nachvollziehbare Entscheidung",
+    "triggerNote": "Ein Auslöser ist ein Ereignis oder Zustand, auf den die Funktion reagieren kann. Er bedeutet nicht, dass die Funktion gehandelt hat.",
+    "reactionNote": "Das ist die konfigurierte Reaktion, keine ausgeführte Aktion. Ausgeführte Aktionen stehen unter Entscheidungen.",
+    "openConfig": "Konfiguration öffnen",
+    "sourcesCount": "{total} Quellen, {available} verfügbar",
+    "sourcesNone": "Keine Quellen konfiguriert",
+    "lightGroupsOn": "{name}: {on} von {total} an",
+    "runtime": {
+      "allowed": "Steuerung erlaubt",
+      "paused": "Steuerung pausiert",
+      "unavailable": "Steuerung nicht verfügbar",
+      "unknown": "Unbekannt",
+      "info": "Nur Information, steuert keine Geräte",
+      "noThermostat": "Kein Thermostat konfiguriert",
+      "noSource": "In den Dashboard-Daten nicht verfügbar",
+      "presenceOccupied": "Aktueller Zustand: belegt",
+      "presenceClear": "Aktueller Zustand: nicht belegt",
+      "presenceUnknown": "Aktueller Zustand: unbekannt"
+    },
+    "cond": {
+      "met": "Erfüllt",
+      "notMet": "Nicht erfüllt",
+      "unknown": "Unbekannt"
+    },
+    "val": {
+      "dark": "dunkel",
+      "bright": "hell",
+      "unknown": "unbekannt",
+      "none": "keiner aktiv",
+      "overrideNone": "keine manuelle Übersteuerung",
+      "overrideManual": "manuelle Übersteuerung aktiv",
+      "thermostatOk": "Thermostat verfügbar",
+      "thermostatDown": "Thermostat nicht verfügbar"
+    },
+    "last": {
+      "loading": "Aufgezeichnete Entscheidungen werden geladen",
+      "none": "Seit dem letzten Start wurde keine Entscheidung aufgezeichnet.",
+      "adminOnly": "Aufgezeichnete Entscheidungen sind für Administratoren sichtbar.",
+      "error": "Die aufgezeichneten Entscheidungen konnten nicht geladen werden."
+    },
+    "decisions": {
+      "intro": "Neueste zuerst. Es erscheinen nur Entscheidungen, die die Automatik seit dem letzten Start aufgezeichnet hat. Nichts wird rekonstruiert, und eine aufgezeichnete Entscheidung beweist nicht, dass das Gerät den gewünschten Zustand erreicht hat.",
+      "empty": "Seit dem letzten Start wurde keine Entscheidung aufgezeichnet.",
+      "adminOnly": "Der Entscheidungsverlauf ist für Administratoren sichtbar.",
+      "count": "{n} aufgezeichnete Entscheidungen (höchstens 20 werden gehalten)",
+      "suppressed": "Aktion unterdrückt",
+      "resultLabel": "Ergebnis",
+      "functionLabel": "Funktion"
+    },
+    "outExecuted": "Dienstaufruf gesendet",
+    "outSkipped": "Aktion unterdrückt",
+    "outFailed": "Aktion fehlgeschlagen",
+    "groups": {
+      "general": "Allgemein",
+      "presence": "Präsenz & Zustände",
+      "devices": "Geräte & Automationen",
+      "sensors": "Sensorik & Auswertung"
+    },
+    "cfgFor": "Bereich: {name}",
+    "kpiAreasTotal": "Bereiche",
+    "kpiFunctions": "Funktionen aktiviert",
+    "kpiAutomations": "{on} Automationsschalter an, {off} aus",
+    "kpiAutomationsNone": "kein Automationsschalter gemeldet",
+    "card": {
+      "functions": "{n} Funktionen",
+      "functionsOne": "1 Funktion",
+      "automationOn": "Automatik an",
+      "automationOff": "Automatik pausiert",
+      "automationUnknown": "Automatik-Zustand unbekannt",
+      "trigger": "Aktiv: {states}",
+      "unavailableValue": "Nicht verfügbar"
+    },
+    "fn": {
+      "presence": {
+        "name": "Präsenz",
+        "desc": "Fasst die konfigurierten Präsenzquellen zum Zustand „belegt“ oder „nicht belegt“ des Bereichs zusammen.",
+        "trig1": "Konfigurierte Präsenzquellen",
+        "react1": "Setzt den Bereich auf belegt, solange eine Quelle aktiv ist, und nach der Nachlaufzeit zurück auf nicht belegt."
+      },
+      "presence_hold": {
+        "name": "Präsenz halten",
+        "desc": "Ein Schalter, der den Bereich belegt hält, bis er ausgeschaltet wird.",
+        "trig1": "Der Schalter „Präsenz halten“",
+        "react1": "Hält den Bereich belegt, solange der Schalter an ist."
+      },
+      "ble_trackers": {
+        "name": "BLE-Tracking",
+        "desc": "Wandelt Bluetooth-Raumsensoren (ESPresense, Bermuda, Room Assistant) in Präsenzsensoren um.",
+        "trig1": "Raummeldungen der konfigurierten Tracker",
+        "react1": "Meldet den Bereich als belegt, solange ein Tracker ihm zugeordnet ist."
+      },
+      "wasp_in_a_box": {
+        "name": "Wasp in a Box",
+        "desc": "Hält den Bereich belegt, solange ein Tür- oder Garagensensor zeigt, dass noch jemand im Raum ist.",
+        "trig1": "Tür- oder Garagensensor",
+        "cond1": "Ein Tür- oder Garagensensor meldet, dass der Raum betreten wurde",
+        "react1": "Hält den Bereich belegt, bis der Raum verlassen wird."
+      },
+      "light": {
+        "name": "Lichtsteuerung",
+        "desc": "Schaltet die Lichtgruppen des Bereichs aus Bereichszustand und Helligkeit ein und aus.",
+        "trig1": "Der Bereich wird belegt oder frei",
+        "trig2": "Ein Zusatzzustand (Schlafen, Verlängert, Akzent) beginnt oder endet",
+        "cond1": "Der Bereich ist dunkel (nur wo eine Gruppe Dunkelheit verlangt)",
+        "cond2": "Die Lichtsteuerung ist erlaubt (Automationsschalter)",
+        "cond3": "Keine manuelle Übersteuerung aktiv",
+        "react1": "Schaltet die konfigurierten Lichtgruppen ein oder aus (Dienstaufruf)."
+      },
+      "climate_control": {
+        "name": "Klimasteuerung",
+        "desc": "Wendet das Klimaprofil des aktiven Bereichszustands auf das konfigurierte Thermostat an.",
+        "trig1": "Der Bereichszustand ändert sich",
+        "trig2": "Die Belegungsschwelle ist erreicht",
+        "cond1": "Das Thermostat ist verfügbar",
+        "cond2": "Die Klimasteuerung ist erlaubt (Automationsschalter)",
+        "react1": "Setzt Preset oder Werte des Profils am Thermostat (Dienstaufruf)."
+      },
+      "fan_groups": {
+        "name": "Lüfter",
+        "desc": "Schaltet Lüftergruppen anhand aggregierter Sensorwerte wie Temperatur, Luftfeuchte oder CO₂.",
+        "trig1": "Ein aggregierter Sensorwert überschreitet seinen Sollwert",
+        "cond1": "Der benötigte Sensorwert ist verfügbar",
+        "react1": "Schaltet die Lüfter ein oder aus (Dienstaufruf)."
+      },
+      "switch_groups": {
+        "name": "Schaltergruppen",
+        "desc": "Schaltet Gruppen von Schaltern für Schlaf- und Aufgabensituationen.",
+        "trig1": "Der Bereichszustand ändert sich",
+        "trig2": "Ein konfigurierter Aktivierungszustand beginnt oder endet",
+        "cond1": "Der Aktivierungszustand ist aktiv",
+        "react1": "Schaltet die Gruppe ein und, falls konfiguriert, die Gegenaktion, wenn der Zustand endet (Dienstaufruf)."
+      },
+      "area_aware_media_player": {
+        "name": "Bereichsabhängiger Media-Player",
+        "desc": "Spielt Medien in dem Bereich ab, in dem jemand anwesend ist.",
+        "trig1": "Medienwiedergabe wird angefordert",
+        "trig2": "Präsenz im Bereich",
+        "cond1": "Der Bereich ist belegt",
+        "react1": "Leitet die Wiedergabe an die konfigurierten Player des belegten Bereichs."
+      },
+      "media_player_groups": {
+        "name": "Media-Player-Gruppen",
+        "desc": "Gruppiert die Media-Player des Bereichs.",
+        "trig1": "Die konfigurierten Media-Player",
+        "react1": "Stellt die Gruppen-Entität bereit; sie startet keine Wiedergabe von selbst."
+      },
+      "cover_groups": {
+        "name": "Rollladengruppen",
+        "desc": "Gruppiert die Rollläden des Bereichs.",
+        "trig1": "Die konfigurierten Rollläden",
+        "react1": "Stellt die Gruppen-Entität bereit; sie bewegt Rollläden nicht von selbst."
+      },
+      "aggregates": {
+        "name": "Raumsensoren",
+        "desc": "Fasst Sensoren des Bereichs nach Geräteklasse und Einheit zu aggregierten Werten zusammen.",
+        "trig1": "Änderungen der Mitgliedssensoren",
+        "cond1": "Genügend Mitgliedssensoren sind verfügbar",
+        "react1": "Aktualisiert die aggregierten Sensoren. Steuert nie Geräte."
+      },
+      "environment": {
+        "name": "Bereichsklima",
+        "desc": "Bewertet Komfort, Luftfeuchte, Luftqualität und Schimmelrisiko aus den verfügbaren Messwerten.",
+        "trig1": "Änderungen von Temperatur, Luftfeuchte und verwandten Sensoren",
+        "cond1": "Die benötigten Messwerte sind verfügbar",
+        "react1": "Meldet die Bewertung. Fehlende Größen bleiben unbekannt. Steuert nie Geräte."
+      },
+      "room_usage": {
+        "name": "Reinigungstracker",
+        "desc": "Erfasst, wie lange der Bereich seit der letzten Reinigung genutzt wurde.",
+        "trig1": "Präsenz im Bereich",
+        "react1": "Meldet, wann eine Reinigung fällig ist. Steuert nie Geräte."
+      },
+      "health": {
+        "name": "Gesundheit",
+        "desc": "Meldet Gas-, Rauch-, Feuchtigkeits-, Problem- und Sicherheitssensoren des Bereichs.",
+        "trig1": "Änderungen der Gesundheitssensoren",
+        "react1": "Meldet den zusammengefassten Zustand. Steuert nie Geräte."
+      }
+    }
+  }
 }
