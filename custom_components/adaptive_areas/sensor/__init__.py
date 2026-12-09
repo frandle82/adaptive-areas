@@ -23,7 +23,10 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
-from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.base.adaptive import (
+    AdaptiveArea,
+    AdaptiveMetaArea,
+)
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
@@ -105,17 +108,8 @@ async def _async_setup_area(
         )
 
 
-def aggregate_source_candidates(
-    area: AdaptiveArea, allowed: list[str]
-) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """Return the suitable sources and their units per allowed device class.
-
-    A suitable source has the device class and a unit of measurement. The minimum
-    number of sources is not applied here; the panel counts sources with this too.
-    """
-    eligible_entities: dict[str, list[str]] = {}
-    unit_of_measurement_map: dict[str, list[str]] = {}
-
+def aggregate_candidate_ids(area: AdaptiveArea) -> set[str]:
+    """Return every sensor that may become a source, with or without a state yet."""
     entity_ids = area_entity_ids(
         area.hass, area.hass_config, area.config, domain=SENSOR_DOMAIN
     )
@@ -130,6 +124,21 @@ def aggregate_source_candidates(
             ),
         )
     )
+    return entity_ids
+
+
+def aggregate_source_candidates(
+    area: AdaptiveArea, allowed: list[str]
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Return the suitable sources and their units per allowed device class.
+
+    A suitable source has the device class and a unit of measurement. The minimum
+    number of sources is not applied here; the panel counts sources with this too.
+    """
+    eligible_entities: dict[str, list[str]] = {}
+    unit_of_measurement_map: dict[str, list[str]] = {}
+
+    entity_ids = aggregate_candidate_ids(area)
 
     for entity_id in sorted(entity_ids):
         device_class = entity_device_class(area.hass, entity_id)
@@ -291,17 +300,29 @@ class AreaAggregateSensorManager:
                 self._registry_changed,
             )
         )
+        if isinstance(self.area, AdaptiveMetaArea):
+            # The children of a Meta Area are loaded after their entities register,
+            # which can be after the registry event: look again once they are known.
+            self.area.hass_config.async_on_unload(
+                self.area.async_add_sources_listener(self._sources_loaded)
+            )
         self._schedule_refresh(async_add_entities)
+
+    @callback
+    def _sources_loaded(self) -> None:
+        """Watch the sources a Meta Area has just learned about."""
+        self._refresh_known_source_ids()
+        self._schedule_refresh(prune_missing=False)
 
     @callback
     def _refresh_known_source_ids(self) -> None:
         """Refresh all registry-known Area sensor candidates."""
-        self._known_source_ids = area_entity_ids(
-            self.area.hass,
-            self.area.hass_config,
-            self.area.config,
-            domain=SENSOR_DOMAIN,
-        )
+        # The same candidates discovery looks at: a sensor that has no state yet is
+        # watched too, so its first state completes the aggregate.
+        known = aggregate_candidate_ids(self.area)
+        if known == self._known_source_ids and self._remove_source_listener:
+            return
+        self._known_source_ids = known
         self._refresh_source_listener()
 
     @callback
