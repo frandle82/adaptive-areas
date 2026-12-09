@@ -57,4 +57,26 @@ A Meta-Area's dark and bright state follows its child Areas. It is dark when any
 
 The existing Meta-Area presence entity also publishes child summaries. These include child, occupied, clear, dark, sleeping, extended, and accented Area counts. Cleaning-enabled children are summarized through due, soon-due, and overdue counts and Area lists plus a deterministic most-due result. Global, Interior, Exterior, and floor Meta-Areas all use their existing child hierarchy; no summary entity is added.
 
+## Presence and clear times
+
+A Meta-Area's presence follows its member Areas: it is `on` as soon as one member is `on`. Each member keeps its own clear timeout. The Meta-Area adds its own clear time on top, which starts when the last occupied member becomes clear.
+
+| Setting | Unit | Default | Meaning |
+| --- | --- | --- | --- |
+| `clear_timeout` | minutes | **0** for a Meta-Area (1 for a regular Area) | How long the Meta-Area stays `on` after its members are clear. |
+| `extended_time` | minutes | 5 | The Meta-Area counts as `extended` once it has been occupied this long. |
+| `extended_timeout` | minutes | 10 | While `extended`, this time applies **instead of** `clear_timeout`. |
+
+* **Short use:** the Meta-Area becomes `off` after the member's own clear timeout plus the Meta-Area's `clear_timeout`. With the default of 0 it follows the member at once. Example: a member waits 1 minute and the Meta-Area has `clear_timeout` 0, so the Meta-Area turns `off` about one minute after the last motion.
+* **Long use:** after `extended_time` the Meta-Area is `extended`. When it then frees up, `extended_timeout` (10 minutes by default) replaces `clear_timeout`, in addition to the member's own timeout. This is why a Meta-Area that was occupied for a long time stays `on` longer than one that was used briefly, even with `clear_timeout` 0.
+* **Running deadline:** a reload carries the remaining time over; it does not start again. A member that becomes active again makes the Meta-Area `on` at once and the time starts anew when it clears. A source that turns `unavailable`, repeated `off` reports and a changed membership do not move a running deadline.
+
+### `on`, `off` and `unknown`
+
+* `on`: at least one member is `on`, or the Meta-Area is still inside its clear time.
+* `off`: every loaded member is `off` and the clear time is over.
+* `unknown`: a member has no presence source that can tell (no source configured, or every source `unavailable` or `unknown`), and no member is `on`. The Meta-Area never guesses `off` for such a member. It also is `unknown` while it has no members.
+
+A Meta-Area with one occupied member is `on` whatever the other members report.
+
 When the integration is unloaded or reloaded, every Meta-Area presence entity stops its clear and extended timers and any pending evaluation, including one started by the removal of its children. Nothing of an unloaded Area runs later or affects the next setup.
