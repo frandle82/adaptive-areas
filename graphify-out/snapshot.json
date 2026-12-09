@@ -1,6 +1,6 @@
 {
   "graphify_version": "0.9.115",
-  "source_commit": "7290bb60b8c16a67bf503644e454b97a7f2d3211",
+  "source_commit": "80715d8f9ee9801412a968b276300b0fa34d02cf",
   "graph_sha256": "9562d79f7c672cda1c7e22f644cb50cd0e250f3487bcb251433e3e084dff6637",
   "graph_html_sha256": "35f21a0e015a9551ecdd478cd168a1aba3e28ccfd1a8be8a7e85b7d74b40f47b",
   "nodes": 9266,
@@ -27,7 +27,7 @@
     "custom_components/adaptive_areas/fan.py": "dac3672237ae4863251e139917fedd988ebeef771983f1f9e049c46f72de6f34",
     "custom_components/adaptive_areas/frontend/aa-entity-picker.js": "21ba9b8255039b69a6b7ba2c25e7ac69bd5ec64ee8bc8251a39441b9d01487cd",
     "custom_components/adaptive_areas/frontend/adaptive-areas-loader.js": "5af9de00c8dd564a8f262252dc0935ac3df1b2345f5ff6d81821515a0c3b06fe",
-    "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js": "29580c89017e237edbd6db24881f21097782fb5c694ee410dca9004813e70dfe",
+    "custom_components/adaptive_areas/frontend/adaptive-areas-panel.js": "3b16de925837ae1a049d8abe8cc6d6e101ad36c106674fa52863ae6561f0e393",
     "custom_components/adaptive_areas/helpers/__init__.py": "72fafaae9b541451a000411e6a27f54e1345562df848c59e977b4da5a27d8c7b",
     "custom_components/adaptive_areas/helpers/aggregate_catalog.py": "f06a5a3863122f3ca638765ff624390581bf597d2d0721eaab11f48138cf1799",
     "custom_components/adaptive_areas/helpers/aggregate_selection.py": "2c135b5e427a5d96327e6031343a560a4e410aa5fecd1a34699a81d2cc85da55",
