@@ -446,7 +446,7 @@ details.agg-category>small{margin:0 0 8px}
 .sg-summary p{margin:0 0 6px;overflow-wrap:anywhere}
 .sg-summary p:empty{display:none}
 @media(max-width:600px){.sg-picks{grid-template-columns:minmax(0,1fr)}.sg-segmented .sg-seg{min-width:0}}
-.cfg-head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;min-width:0}
+.cfg-head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;min-width:0}.cfg-head>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .cfg-head h2{font-size:20px;line-height:28px}
 .cfg-area-name{color:var(--secondary-text-color);overflow-wrap:anywhere}
 .cfg-head .dirty-label{margin-left:auto;color:var(--warning-color,var(--primary-text-color))}
