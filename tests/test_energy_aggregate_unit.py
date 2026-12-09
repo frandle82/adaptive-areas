@@ -40,6 +40,7 @@ from custom_components.adaptive_areas.const import (
 from custom_components.adaptive_areas.helpers.entity_identity import generated_ids
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
+    async_settle_meta_area_reloads,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -378,7 +379,22 @@ async def test_meta_area_sums_member_energy_in_kwh(
             for area in ("kitchen", "living_room")
         ),
     )
-    await init_integration(hass, entries, non_meta)
+    # Members first, Meta Areas afterwards. Set up together (`init_integration` starts all
+    # entries at once) a Meta Area can be built before a member's aggregate exists; that
+    # member is then a late source, which only sets a baseline, so its 1 kWh is not counted
+    # (seen as "2.0 != 3.0" under CPU load).
+    members = [
+        entry
+        for area, entry in zip(MockAreaIds, entries, strict=True)
+        if area in non_meta
+    ]
+    metas = [entry for entry in entries if entry not in members]
+    await init_integration(hass, members, non_meta)
+    for entry in metas:
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await async_settle_meta_area_reloads(hass)
     try:
         await hass.async_block_till_done()
         kitchen = hass.states.get(
