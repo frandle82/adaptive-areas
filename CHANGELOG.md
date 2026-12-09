@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- An energy aggregate (Area or Meta Area) no longer loses the stored reading of a source that is not readable when Home Assistant starts, for example because its integration loads later. Before, the stored reading was dropped and saved away, so the source's later value only became a new baseline and its consumption since the last stored reading was missing from the total (10 kWh stored, source back at 8 after 5: the total stayed 10 instead of 13). The stored reading is kept until the source is proven removed (registry entry deleted or moved to another Area, disabled, or excluded). Each stored source now also records its entity registry ID (an optional key; older files are read as before and get it on the next save). A renamed entity keeps its reading; a different entity that reuses an entity ID does not inherit it and starts from its current reading (`source_identity_changes` attribute, warning in the log). Readings stored before this version have no registry ID and keep their entity ID; an entity ID reused before the update cannot be told apart. No migration.
 - A Meta Area (for example Global) now counts the energy aggregate of an Area that was added again, without a reload. The new
   sensor publishes its first state only after its first total is written; until then the Meta Area did not watch it and
   never looked again. It now watches every candidate source and rereads its children once they are known.
