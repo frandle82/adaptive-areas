@@ -1,10 +1,10 @@
 {
   "graphify_version": "0.9.115",
-  "source_commit": "849e6e4e890e9ab63965c6ccfdfff6468dc7d4bb",
-  "graph_sha256": "8fcae33e56a695cedb73874307a1237098f75d47afe66f286c3f8ade32812448",
-  "graph_html_sha256": "4795caa2b5350cb110e5393988abd18caa91d7b6052da6c19246945cd07145ad",
-  "nodes": 9039,
-  "links": 26279,
+  "source_commit": "3cd6b4e88d0e9a17ca759c255e8c961a7b19fd0b",
+  "graph_sha256": "f2b3581795f39f47c8cfeb314a7a1c444dd0b38239ceeec65b7e4cb6dabdcad7",
+  "graph_html_sha256": "5ceb534ba203ace134200f266fbec2cca6daf4974186994b4ece09f6e11390dc",
+  "nodes": 9087,
+  "links": 26448,
   "sources": {
     "custom_components/adaptive_areas/__init__.py": "99e7caffdecc3eddbd177ff1c8d9dd44adbc9f5bd882a274bb2fddb41fb40171",
     "custom_components/adaptive_areas/aggregate_sources.py": "c02b9f46848b1b8fb777edb69cb28e628e4b50d89fee02ff11d88df1a362b330",
@@ -234,6 +234,7 @@
     "tests/test_meta_area_state.py": "031341132a5635b9cc997262e12f419d1aca0d9c0d05b90c685cae7691945ee3",
     "tests/test_meta_energy_late_source.py": "171f0d70fd4b832ed59fd27811093ddb6e00d184afc0b9f73e1cba4ee8bb86f4",
     "tests/test_meta_energy_lifecycle.py": "9017f77e6b5817237c7e358f45263f8568faf8e7bcc705603146d34588496927",
+    "tests/test_meta_presence_trail.py": "47c440550214aa13f2f50a27605e89824af12131760732c2c35ee36e90a0e394",
     "tests/test_migration.py": "117a2e6ddba481bfd337043f8244007747a2f0dd6a77c4dcf432d8cb906802eb",
     "tests/test_migration_dashboard_e2e.py": "13f32e5c18ca11f5f05d3285097f5733d8f98a4d4a1a900b43c3e8d71b35d239",
     "tests/test_migration_diagnostics_e2e.py": "ecdea4aedc68f37d4406887c132917fc1e3f8374954324aff65b5007810b0384",
