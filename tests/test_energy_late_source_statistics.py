@@ -12,8 +12,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from custom_components.adaptive_areas.area_config import async_update_area
+from custom_components.adaptive_areas.area_config import (
+    async_create_meta_area,
+    async_update_area,
+)
 from tests.test_area_data_generations import FEATURES
+from tests.test_meta_energy_late_source import FEATURES as META_FEATURES
 from tests.test_energy_generation_statistics import (
     TOTAL,
     _save,
@@ -92,3 +96,105 @@ async def test_a_late_source_adds_what_it_consumed_to_the_recorder_sum(
     stored = await Store(hass, 1, f"energy_aggregate.{area_id}").async_load()
     assert stored["total"] == 15
     assert set(stored["sources"]) == {early, late}
+
+
+GLOBAL = "sensor.adaptive_areas_aggregates_global_aggregate_energy"
+
+
+async def _two_sources(
+    hass, freezer, *, late_id: str | None = "own", late_reading: float = 5
+):
+    """Area with two sources stored at 5 kWh (total 10) plus a Global Meta Area."""
+    recording, entry, area_id = await _setup(hass, freezer)
+    early = _source(hass, area_id, "meter_early")
+    late = _source(hass, area_id, "meter_late")
+    registry = er.async_get(hass)
+    identity = registry.async_get(late).id if late_id == "own" else late_id
+    stored_late = {"last_value_kwh": 5.0}
+    if identity:
+        stored_late["registry_id"] = identity
+    await Store(hass, 1, f"energy_aggregate.{area_id}").async_save(
+        {
+            "total": 10.0,
+            "sources": {
+                early: {
+                    "last_value_kwh": 5.0,
+                    "registry_id": registry.async_get(early).id,
+                },
+                late: stored_late,
+            },
+        }
+    )
+    _reading(hass, early, 5)
+    _reading(hass, late, late_reading)
+    assert not await async_update_area(hass, area_id, {"features": FEATURES})
+    assert (await async_create_meta_area(hass, "global"))[0]
+    assert not await async_update_area(hass, "global", {"features": META_FEATURES})
+    await hass.async_block_till_done()
+    assert (await recording.close())["sum"] == 0
+    return recording, early, late, registry
+
+
+async def _sums(recording, statistic_id: str) -> list[float]:
+    rows = await recording.rows(statistic_id)
+    assert all(row["change"] >= 0 for row in rows[1:])
+    return [row["sum"] for row in rows]
+
+
+async def test_a_renamed_source_adds_only_its_consumption(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Rename: no gap and no jump, in the Area and in the Meta Area."""
+    recording, _early, late, registry = await _two_sources(hass, freezer)
+    registry.async_update_entity(late, new_entity_id="sensor.meter_renamed")
+    hass.states.async_remove(late)
+    _reading(hass, "sensor.meter_renamed", 6)  # 1 kWh while it was renamed
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 1
+    _reading(hass, "sensor.meter_renamed", 8)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 3
+    assert await _sums(recording, TOTAL) == [0, 1, 3]
+    assert await _sums(recording, GLOBAL) == [0, 1, 3]
+
+
+async def test_a_reused_entity_id_causes_no_jump_in_the_statistics(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Another source under a known entity ID starts at its own reading."""
+    recording, _early, late, _registry = await _two_sources(
+        hass, freezer, late_id="a-different-source", late_reading=500
+    )
+    _reading(hass, late, 501)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 1
+    assert (await _sums(recording, TOTAL))[-1] == 1
+    assert _total(hass) == 11
+
+
+async def test_removed_re_added_and_reset_sources_in_the_statistics(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Removal keeps the sum, a re-added meter is a baseline, a reset counts anew."""
+    recording, early, late, registry = await _two_sources(hass, freezer)
+    _reading(hass, late, 8)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 3
+    registry.async_remove(late)
+    hass.states.async_remove(late)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 3
+    again = _source(hass, _area_of(hass, early), "meter_late")
+    _reading(hass, again, 500)
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 3
+    _reading(hass, again, 501)
+    _reading(hass, early, 2)  # reset of the other meter: counts from 0
+    await hass.async_block_till_done()
+    assert (await recording.close(GLOBAL))["sum"] == 6
+    assert (await _sums(recording, TOTAL))[-1] == 6
+    assert _total(hass) == 16
+
+
+def _area_of(hass: HomeAssistant, entity_id: str) -> str:
+    return er.async_get(hass).async_get(entity_id).area_id

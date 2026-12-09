@@ -18,6 +18,7 @@ from homeassistant.const import (
     UnitOfEnergy,
 )
 from homeassistant.core import Event, EventStateChangedData, State, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -272,6 +273,11 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         # sources of this aggregate. Kept until their removal is proven, so a source
         # that only starts late is not mistaken for a new one.
         self._pending_values: dict[str, float] = {}
+        # Entity registry ID (stable across a rename; a new entity under a reused
+        # entity ID has another one) of every source whose entry was seen. Optional
+        # in the store: files without it are read as before and get it stamped.
+        self._identities: dict[str, str] = {}
+        self._identity_changes = 0
         self._aggregate_total = 0.0
         self._reset_count = 0
         self._last_reset_source: str | None = None
@@ -345,6 +351,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         async_clear_energy_data(self.hass, key)
         if stored is not None:
             self._restore(stored)
+            self._reconcile_identities()
         else:
             # The first count starts at 0 with the current readings as baseline, in a
             # new cycle: the entity ID may carry statistics already.
@@ -387,6 +394,9 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
                 continue
             if not math.isfinite(value):
                 continue
+            registry_id = source.get("registry_id")
+            if isinstance(registry_id, str):
+                self._identities[entity_id] = registry_id
             if entity_id in self._entity_ids:
                 self._source_values[entity_id] = value
             else:
@@ -432,6 +442,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         old_value = self._source_values.get(entity_id)
         if old_value is None:
             self._source_values[entity_id] = new_value
+            self._note_identity(entity_id)
             return True
         elif new_value >= old_value - _ENERGY_RESET_TOLERANCE:
             delta = max(0.0, new_value - old_value)
@@ -455,6 +466,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
                 continue
             if entity_id not in self._source_values:
                 self._source_values[entity_id] = value
+                self._note_identity(entity_id)
             elif initializing:
                 self._apply_value(entity_id, value)
             else:
@@ -475,7 +487,14 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             **cycle,
             "total": self._aggregate_total,
             "sources": {
-                entity_id: {"last_value_kwh": value}
+                entity_id: {
+                    "last_value_kwh": value,
+                    **(
+                        {"registry_id": self._identities[entity_id]}
+                        if entity_id in self._identities
+                        else {}
+                    ),
+                }
                 for entity_id, value in {
                     **self._pending_values,
                     **self._source_values,
@@ -509,6 +528,8 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             if value is not None:
                 self._source_values.setdefault(added, value)
         self._entity_ids = ordered
+        if self._initialized and self._reconcile_identities():
+            self._store.async_delay_save(self._serialize, 1)
         if self._initialized:
             self._refresh_member_listener()
             self._process_current_states()
@@ -517,6 +538,86 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             # The source counts change even when the total does not.
             self.async_write_ha_state()
         return True
+
+    def _note_identity(self, entity_id: str) -> bool:
+        """Remember the registry ID of a source; return whether it was new."""
+        entry = er.async_get(self.hass).async_get(entity_id)
+        if entry is None or self._identities.get(entity_id) == entry.id:
+            return False
+        self._identities[entity_id] = entry.id
+        return True
+
+    def _move_source(self, old: str, new: str) -> None:
+        """Hand the stored reading of a renamed source over to its new entity ID."""
+        value = self._source_values.pop(old, None)
+        if value is None:
+            value = self._pending_values.pop(old, None)
+        else:
+            self._pending_values.pop(old, None)
+        if value is not None:
+            target = (
+                self._source_values if new in self._entity_ids else self._pending_values
+            )
+            target[new] = value
+        identity = self._identities.pop(old, None)
+        if identity is not None:
+            self._identities[new] = identity
+
+    @callback
+    def async_rename_source(self, old: str, new: str) -> None:
+        """Follow a renamed entity: same registry ID, no new baseline, no gap."""
+        if old == new or old not in self.stored_source_ids:
+            return
+        self._move_source(old, new)
+        if self._initialized:
+            self._store.async_delay_save(self._serialize, 1)
+
+    def _reconcile_identities(self) -> bool:
+        """Compare stored identities with the registry; return whether data changed.
+
+        - Same registry ID under the entity ID: the same source.
+        - Another registry ID under it: a different source reuses the entity ID. The
+          old reading is dropped; the new source starts from its current reading.
+        - The entity ID has no entry but its registry ID lives under another entity ID:
+          the entity was renamed while Adaptive Areas was not running.
+        - No entry at all, or no stored identity: nothing is concluded (a stored
+          reading without identity keeps counting for its entity ID, as before, and
+          is stamped as soon as the entry is seen).
+        """
+        registry = er.async_get(self.hass)
+        changed = False
+        by_id: dict[str, str] | None = None
+        for entity_id in list(self.stored_source_ids):
+            entry = registry.async_get(entity_id)
+            known = self._identities.get(entity_id)
+            if entry is None:
+                if known is None:
+                    continue
+                if by_id is None:
+                    by_id = {
+                        item.id: item.entity_id for item in registry.entities.values()
+                    }
+                renamed = by_id.get(known)
+                if renamed is not None and renamed != entity_id:
+                    self._move_source(entity_id, renamed)
+                    changed = True
+                continue
+            if known is None:
+                self._identities[entity_id] = entry.id
+                changed = True
+            elif known != entry.id:
+                _LOGGER.warning(
+                    "Energy source %s of Area %s is another entity than before; its "
+                    "stored reading is dropped and the source starts anew",
+                    entity_id,
+                    self.area.name,
+                )
+                self._source_values.pop(entity_id, None)
+                self._pending_values.pop(entity_id, None)
+                self._identities[entity_id] = entry.id
+                self._identity_changes += 1
+                changed = True
+        return changed
 
     @callback
     def async_forget_sources(self, entity_ids: Iterable[str]) -> None:
@@ -529,6 +630,7 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         for entity_id in entity_ids:
             changed |= self._pending_values.pop(entity_id, None) is not None
             changed |= self._source_values.pop(entity_id, None) is not None
+            self._identities.pop(entity_id, None)
         if changed and self._initialized:
             self._store.async_delay_save(self._serialize, 1)
 
@@ -555,4 +657,5 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             "reset_count": self._reset_count,
             "last_reset_source": self._last_reset_source,
             "restored": self._restored,
+            "source_identity_changes": self._identity_changes,
         }

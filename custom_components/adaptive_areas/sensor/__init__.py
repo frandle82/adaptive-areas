@@ -384,7 +384,7 @@ class AreaAggregateSensorManager:
 
     @callback
     def _forget_removed_sources(self, event: Event[Any]) -> None:
-        """Drop stored energy readings of sources whose removal is proven.
+        """Follow renames and drop stored energy readings of sources whose removal is proven.
 
         A source without a state is not removed. Proof is a deleted registry entry, a
         configured exclusion, or (for an Area, not a Meta Area, whose list is loaded
@@ -394,6 +394,10 @@ class AreaAggregateSensorManager:
         sensor = self._sensors.get(SensorDeviceClass.ENERGY)
         if not isinstance(sensor, AreaEnergyAggregateSensor):
             return
+        old_id = event.data.get("old_entity_id")
+        new_id = event.data.get(ATTR_ENTITY_ID)
+        if isinstance(old_id, str) and isinstance(new_id, str):
+            sensor.async_rename_source(old_id, new_id)
         removed: set[str] = set()
         entity_id = event.data.get(ATTR_ENTITY_ID)
         if event.data.get("action") == "remove" and isinstance(entity_id, str):

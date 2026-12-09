@@ -163,9 +163,9 @@ async def test_a_source_that_stays_unavailable_keeps_its_baseline(
     await hass.async_block_till_done()
     for _ in range(3):
         await _cycle(hass, freezer)
-    assert (await _stored(hass, area_id))["sources"][names["b"]] == {
-        "last_value_kwh": 5.0
-    }
+    assert (await _stored(hass, area_id))["sources"][names["b"]][
+        "last_value_kwh"
+    ] == 5.0
     _read(hass, names["b"], 8)
     await hass.async_block_till_done()
     assert float(hass.states.get(AREA_TOTAL).state) == 13
@@ -236,3 +236,153 @@ async def test_a_source_moved_to_another_area_is_forgotten(
     await _cycle(hass, freezer)
     assert names["b"] not in (await _stored(hass, area_id))["sources"]
     assert float(hass.states.get(AREA_TOTAL).state) == 10
+
+
+# --- Source identity: the registry ID tells a renamed source from a reused entity ID
+
+
+async def _area_with_identities(hass: HomeAssistant, sources: dict[str, dict]):
+    """Build an Area; `sources` maps a name to its stored data (id: "own" or text)."""
+    entry, area_id, _lamp = await _house(hass)
+    registry = er.async_get(hass)
+    names, stored = {}, {}
+    for name, data in sources.items():
+        names[name] = _source(hass, area_id, name)
+        identity = data.get("id")
+        if identity == "own":
+            identity = registry.async_get(names[name]).id
+        key = data.get("as", names[name])
+        stored[key] = {"last_value_kwh": data["kwh"]}
+        if identity:
+            stored[key]["registry_id"] = identity
+    await Store(hass, 1, f"energy_aggregate.{area_id}").async_save(
+        {"total": 10.0, "sources": stored}
+    )
+    return entry, area_id, names
+
+
+async def _enable(hass: HomeAssistant, area_id: str) -> None:
+    assert not await async_update_area(hass, area_id, {"features": FEATURES})
+    await hass.async_block_till_done()
+
+
+async def test_a_renamed_entity_keeps_its_baseline(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Same registry ID under a new entity ID: no gap, no new baseline."""
+    _entry, area_id, names = await _area_with_identities(
+        hass, {"a": {"kwh": 5, "id": "own"}, "b": {"kwh": 5, "id": "own"}}
+    )
+    for name in names:
+        _read(hass, names[name], 5)
+    await _enable(hass, area_id)
+    assert float(hass.states.get(AREA_TOTAL).state) == 10
+    registry = er.async_get(hass)
+    registry.async_update_entity(names["b"], new_entity_id="sensor.b_renamed")
+    # A real entity moves its state itself; these test states are set by hand.
+    hass.states.async_remove(names["b"])
+    await hass.async_block_till_done()
+    _read(hass, "sensor.b_renamed", 8)
+    await hass.async_block_till_done()
+    assert float(hass.states.get(AREA_TOTAL).state) == 13
+    attributes = hass.states.get(AREA_TOTAL).attributes
+    assert (attributes["source_count"], attributes["tracked_source_count"]) == (2, 2)
+    await _cycle(hass, freezer)
+    assert set((await _stored(hass, area_id))["sources"]) == {
+        names["a"],
+        "sensor.b_renamed",
+    }
+
+
+async def test_a_rename_while_stopped_is_recognised_at_start(
+    hass: HomeAssistant,
+) -> None:
+    """The store knows the source under its old entity ID."""
+    _entry, area_id, names = await _area_with_identities(
+        hass,
+        {
+            "a": {"kwh": 5, "id": "own"},
+            "b": {"kwh": 5, "id": "own", "as": "sensor.b_before"},
+        },
+    )
+    _read(hass, names["a"], 5)
+    _read(hass, names["b"], 8)
+    await _enable(hass, area_id)
+    assert float(hass.states.get(AREA_TOTAL).state) == 13
+    assert hass.states.get(AREA_TOTAL).attributes["source_identity_changes"] == 0
+
+
+async def test_a_reused_entity_id_does_not_inherit_the_baseline(
+    hass: HomeAssistant,
+) -> None:
+    """Another registry entry under a known entity ID is a new source."""
+    _entry, area_id, names = await _area_with_identities(
+        hass,
+        {"a": {"kwh": 5, "id": "own"}, "b": {"kwh": 5, "id": "another-source"}},
+    )
+    _read(hass, names["a"], 5)
+    _read(hass, names["b"], 500)
+    await _enable(hass, area_id)
+    assert float(hass.states.get(AREA_TOTAL).state) == 10
+    assert hass.states.get(AREA_TOTAL).attributes["source_identity_changes"] == 1
+    _read(hass, names["b"], 501)
+    await hass.async_block_till_done()
+    assert float(hass.states.get(AREA_TOTAL).state) == 11
+
+
+async def test_a_reading_without_identity_is_kept_and_stamped(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Files written before the identity existed: baseline kept, identity added."""
+    _entry, area_id, names = await _area_with_identities(
+        hass, {"a": {"kwh": 5}, "b": {"kwh": 5}}
+    )
+    _read(hass, names["a"], 5)
+    _read(hass, names["b"], 8)
+    await _enable(hass, area_id)
+    assert float(hass.states.get(AREA_TOTAL).state) == 13
+    await _cycle(hass, freezer)
+    registry = er.async_get(hass)
+    stored = (await _stored(hass, area_id))["sources"]
+    for entity_id in names.values():
+        assert stored[entity_id]["registry_id"] == registry.async_get(entity_id).id
+
+
+async def test_an_unresolvable_registry_entry_changes_nothing(
+    hass: HomeAssistant, freezer
+) -> None:
+    """No entry (yet) for a stored source: the reading stays, nothing is guessed."""
+    _entry, area_id, names = await _area_with_identities(
+        hass, {"a": {"kwh": 5, "id": "own"}}
+    )
+    ghost = {"last_value_kwh": 5.0, "registry_id": "not-in-the-registry"}
+    store = await _stored(hass, area_id)
+    store["sources"]["sensor.ghost"] = ghost
+    await Store(hass, 1, f"energy_aggregate.{area_id}").async_save(store)
+    _read(hass, names["a"], 5)
+    await _enable(hass, area_id)
+    await _cycle(hass, freezer)
+    assert (await _stored(hass, area_id))["sources"]["sensor.ghost"] == ghost
+
+
+async def test_an_explicit_source_without_registry_entry_keeps_its_baseline(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A template-like entity (state only) is identified by its entity ID."""
+    entry, area_id, _lamp = await _house(hass)
+    await Store(hass, 1, f"energy_aggregate.{area_id}").async_save(
+        {"total": 10.0, "sources": {"sensor.template_meter": {"last_value_kwh": 5.0}}}
+    )
+    _read(hass, "sensor.template_meter", 8)
+    assert not await async_update_area(
+        hass,
+        area_id,
+        {"include_entities": ["sensor.template_meter"], "features": FEATURES},
+    )
+    await hass.async_block_till_done()
+    assert float(hass.states.get(AREA_TOTAL).state) == 13
+    await _cycle(hass, freezer)
+    source = (await _stored(hass, area_id))["sources"]["sensor.template_meter"]
+    assert source == {"last_value_kwh": 8.0}
+    await _reload(hass, entry)
+    assert float(hass.states.get(AREA_TOTAL).state) == 13
