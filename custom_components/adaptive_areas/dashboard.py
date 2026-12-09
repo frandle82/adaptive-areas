@@ -723,6 +723,7 @@ TRACE_REASON_CODES = frozenset(
         "cleaning_presence_stopped",
         "control_action_in_progress",
         "control_disabled",
+        "inverse_action_disabled",
         "darkness_requirement_not_met",
         "eligible_area_active",
         "manual_override_active",

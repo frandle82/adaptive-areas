@@ -507,7 +507,7 @@
         "switch_groups",
         "wasp_in_a_box"
       ],
-      "entry_id": "01M98HTF2WQW2DEQ14TZ578RA5",
+      "entry_id": "01M9DWMNJ1SACGKJ42E7DSADB8",
       "name": "Arbeitszimmer",
       "options": {
         "area_humidity_sensor": "",
@@ -806,6 +806,7 @@
           "sleep"
         ],
         "sleep_switches_action": "turn_on",
+        "sleep_switches_inverse_action": true,
         "sleep_switches_states": [],
         "task_switches": [],
         "task_switches_act_on": [
@@ -815,6 +816,7 @@
           "sleep"
         ],
         "task_switches_action": "turn_on",
+        "task_switches_inverse_action": true,
         "task_switches_states": []
       }
     },
@@ -835,5 +837,6 @@
         "wasp_timeout": 0
       }
     }
-  }
+  },
+  "switch_group_control": {}
 }

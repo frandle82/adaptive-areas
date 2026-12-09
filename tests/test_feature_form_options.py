@@ -52,10 +52,12 @@ PANEL_VALUES = {
         "sleep_switches_states": ["sleep"],
         "sleep_switches_act_on": ["sleep"],
         "sleep_switches_action": "turn_off",
+        "sleep_switches_inverse_action": False,
         "task_switches": ["switch.elsewhere"],
         "task_switches_states": ["occupied", "accented"],
         "task_switches_act_on": ["occupancy", "dark"],
         "task_switches_action": "turn_on",
+        "task_switches_inverse_action": True,
     },
 }
 

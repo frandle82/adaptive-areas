@@ -124,10 +124,12 @@ CONF_SLEEP_SWITCHES = "sleep_switches"
 CONF_SLEEP_SWITCHES_STATES = "sleep_switches_states"
 CONF_SLEEP_SWITCHES_ACT_ON = "sleep_switches_act_on"
 CONF_SLEEP_SWITCHES_ACTION = "sleep_switches_action"
+CONF_SLEEP_SWITCHES_INVERSE_ACTION = "sleep_switches_inverse_action"
 CONF_TASK_SWITCHES = "task_switches"
 CONF_TASK_SWITCHES_STATES = "task_switches_states"
 CONF_TASK_SWITCHES_ACT_ON = "task_switches_act_on"
 CONF_TASK_SWITCHES_ACTION = "task_switches_action"
+CONF_TASK_SWITCHES_INVERSE_ACTION = "task_switches_inverse_action"
 
 SWITCH_GROUP_ACTION_TURN_ON = "turn_on"
 SWITCH_GROUP_ACTION_TURN_OFF = "turn_off"
@@ -309,6 +311,16 @@ SWITCH_GROUP_ACT_ON = {
 SWITCH_GROUP_ACTION = {
     CONF_SLEEP_SWITCHES: CONF_SLEEP_SWITCHES_ACTION,
     CONF_TASK_SWITCHES: CONF_TASK_SWITCHES_ACTION,
+}
+
+
+# Whether a group carries out the opposite action itself when its conditions end or the Area
+# becomes clear. A missing value means True, so stored configurations keep their behaviour.
+DEFAULT_SWITCH_GROUP_INVERSE_ACTION = True
+
+SWITCH_GROUP_INVERSE_ACTION = {
+    CONF_SLEEP_SWITCHES: CONF_SLEEP_SWITCHES_INVERSE_ACTION,
+    CONF_TASK_SWITCHES: CONF_TASK_SWITCHES_INVERSE_ACTION,
 }
 
 
@@ -1567,6 +1579,10 @@ SWITCH_GROUP_FEATURE_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_SLEEP_SWITCHES_ACTION, default=SWITCH_GROUP_ACTION_TURN_ON
         ): vol.In(SWITCH_GROUP_ACTION_OPTIONS),
+        vol.Optional(
+            CONF_SLEEP_SWITCHES_INVERSE_ACTION,
+            default=DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
+        ): cv.boolean,
         vol.Optional(CONF_TASK_SWITCHES, default=[]): cv.entity_ids,
         vol.Optional(CONF_TASK_SWITCHES_STATES, default=[]): cv.ensure_list,
         vol.Optional(
@@ -1575,6 +1591,10 @@ SWITCH_GROUP_FEATURE_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_TASK_SWITCHES_ACTION, default=SWITCH_GROUP_ACTION_TURN_ON
         ): vol.In(SWITCH_GROUP_ACTION_OPTIONS),
+        vol.Optional(
+            CONF_TASK_SWITCHES_INVERSE_ACTION,
+            default=DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
+        ): cv.boolean,
     },
     extra=vol.REMOVE_EXTRA,
 )
@@ -1968,6 +1988,11 @@ OPTIONS_SWITCH_GROUP = [
         SWITCH_GROUP_ACTION_TURN_ON,
         vol.In(SWITCH_GROUP_ACTION_OPTIONS),
     ),
+    (
+        CONF_SLEEP_SWITCHES_INVERSE_ACTION,
+        DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
+        cv.boolean,
+    ),
     (CONF_TASK_SWITCHES, [], cv.entity_ids),
     (CONF_TASK_SWITCHES_STATES, [], cv.ensure_list),
     (CONF_TASK_SWITCHES_ACT_ON, DEFAULT_LIGHT_GROUP_ACT_ON, cv.ensure_list),
@@ -1975,6 +2000,11 @@ OPTIONS_SWITCH_GROUP = [
         CONF_TASK_SWITCHES_ACTION,
         SWITCH_GROUP_ACTION_TURN_ON,
         vol.In(SWITCH_GROUP_ACTION_OPTIONS),
+    ),
+    (
+        CONF_TASK_SWITCHES_INVERSE_ACTION,
+        DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
+        cv.boolean,
     ),
 ]
 

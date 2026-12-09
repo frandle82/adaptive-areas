@@ -2601,7 +2601,7 @@ const RETAINED_FORM = `document.querySelector("adaptive-areas-panel form[data-ar
 const setFeature = (key, on) => `(async () => { const box = ${RETAINED_FORM}.elements.namedItem("feature:${key}"); if (box.checked !== ${on}) { box.checked = ${on}; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); } await new Promise((r) => setTimeout(r, 60)); return box.checked; })()`;
 const setField = (name, value) => `(async () => { const f = ${RETAINED_FORM}.elements.namedItem(${JSON.stringify(name)}); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); return f.value; })()`;
 // Values shown in one feature section, including the hidden inputs of entity pickers.
-const sectionValues = (key) => `(() => { const sec = ${RETAINED_FORM}.querySelector('[data-feature-section="${key}"]'); if (!sec) return null; const out = {}; sec.querySelectorAll("input[name], select[name]").forEach((el) => { const v = el.multiple ? [...el.selectedOptions].map((o) => o.value) : el.value; if (el.type === "hidden") { (out[el.name] = out[el.name] || []).push(v); } else out[el.name] = v; }); return { hidden: sec.hidden, values: out }; })()`;
+const sectionValues = (key) => `(() => { const sec = ${RETAINED_FORM}.querySelector('[data-feature-section="${key}"]'); if (!sec) return null; const out = {}; sec.querySelectorAll("input[name], select[name]").forEach((el) => { if (el.type === "radio" && !el.checked) return; const v = el.multiple ? [...el.selectedOptions].map((o) => o.value) : el.value; if (el.type === "hidden") { (out[el.name] = out[el.name] || []).push(v); } else out[el.name] = v; }); return { hidden: sec.hidden, values: out }; })()`;
 const submitRetained = async (browser) => {
   await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; ${RETAINED_FORM}.requestSubmit(); true`);
   await sleep(400);
@@ -3529,7 +3529,142 @@ async function switchGroupRegression(browser) {
 
   await open({ language: "de" });
   const german = await browser.evaluate(`${RETAINED_FORM}.querySelector('[data-feature-section="switch_groups"]').textContent`);
-  check("SW9 the editor is translated (German)", german.includes("Schlaf-Schalter") && german.includes("Ausschalten") && !german.includes("sleep_switches") && !german.includes("turn_off"), german.slice(0, 400));
+  check("SW9 the editor is translated (German)", german.includes("Schlafen") && german.includes("Ausschalten") && german.includes("Gegenaktion") && !german.includes("sleep_switches") && !german.includes("turn_off"), german.slice(0, 400));
+
+  // SG: the switch groups editor (group choice, sections, opposite action, summary).
+  const SEC = `${RETAINED_FORM}.querySelector('[data-feature-section="switch_groups"]')`;
+  const click = (selector) => browser.evaluate(`(() => { const el = ${SEC}.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`);
+  const read = (code) => browser.evaluate(`(() => { const sec = ${SEC}; return ${code}; })()`);
+  const named = (group, field) => `ff:switch_groups:${group}_switches${field}`;
+  await open({ features: { switch_groups: { ...stored, sleep_switches_inverse_action: true } } });
+  const picks = await read(`({ n: sec.querySelectorAll("[data-sg-pick]").length, pressed: [...sec.querySelectorAll("[data-sg-pick]")].map((b) => b.getAttribute("aria-pressed")), sleepHidden: sec.querySelector('[data-sg-panel="sleep"]').hidden, taskHidden: sec.querySelector('[data-sg-panel="task"]').hidden, sleepCard: sec.querySelector('[data-sg-pick="sleep"]').textContent, taskCard: sec.querySelector('[data-sg-pick="task"]').textContent })`);
+  check("SG1 two group choices; the sleep group is open and shows count and action", picks && picks.n === 2 && picks.pressed.join() === "true,false" && picks.sleepHidden === false && picks.taskHidden === true && picks.sleepCard.includes("1 switch") && picks.sleepCard.includes("Turns off") && picks.taskCard.includes("0 switches") && picks.taskCard.includes("Turns on"), JSON.stringify(picks));
+  const sections = await read(`({ legends: [...sec.querySelectorAll('[data-sg-panel="sleep"] legend, [data-sg-panel="sleep"] h4, [data-sg-panel="sleep"] summary')].map((n) => n.textContent.trim()), states: [...sec.querySelectorAll('input[name="${named("sleep", "_states")}"]')].map((i) => i.value), advancedOpen: sec.querySelector('[data-sg-advanced="sleep"]').open })`);
+  check("SG2 the editor shows the five sections in order, advanced settings collapsed", sections && sections.legends.slice(0, 4).join("|") === "Select switches|When should it switch?|Which action should run?|Opposite action" && sections.legends[4] === "Advanced settings" && sections.advancedOpen === false && sortedJson(sections.states) === sortedJson(["occupied", "extended", "sleep", "accented"]), JSON.stringify(sections));
+
+  await click('[data-sg-pick="task"]');
+  const switched = await read(`({ pressed: [...sec.querySelectorAll("[data-sg-pick]")].map((b) => b.getAttribute("aria-pressed")), sleepHidden: sec.querySelector('[data-sg-panel="sleep"]').hidden, taskHidden: sec.querySelector('[data-sg-panel="task"]').hidden })`);
+  check("SG3 choosing the task group opens its editor", switched && switched.pressed.join() === "false,true" && switched.sleepHidden === true && switched.taskHidden === false, JSON.stringify(switched));
+
+  await click('[data-sg-pick="sleep"]');
+  await click(`input[name="${named("sleep", "_states")}"][value="occupied"]`);
+  await click('[data-sg-pick="task"]');
+  await click(`input[name="${named("task", "_action")}"][value="turn_off"]`);
+  await click('[data-sg-pick="sleep"]');
+  await sleep(100);
+  const kept = await read(`({ occupied: sec.querySelector('input[name="${named("sleep", "_states")}"][value="occupied"]').checked, taskOff: sec.querySelector('input[name="${named("task", "_action")}"][value="turn_off"]').checked, dirty: ${RETAINED_FORM}.querySelector("[data-dirty-label]").textContent })`);
+  check("SG4 unsaved input survives switching between the groups and marks the form as changed", kept && kept.occupied && kept.taskOff && kept.dirty !== "", JSON.stringify(kept));
+  const changed = await submitRetained(browser);
+  const cg = changed?.features?.switch_groups;
+  check("SG5 the changed states and action are saved; the untouched opposite action stays unset", cg && sortedJson([...cg.sleep_switches_states].sort()) === sortedJson(["occupied", "sleep"]) && cg.task_switches_action === "turn_off" && !("task_switches_inverse_action" in cg), JSON.stringify(cg));
+
+  await open({ features: { switch_groups: { ...stored, sleep_switches_inverse_action: false } } });
+  const noChecked = await read(`({ sleepNo: sec.querySelector('input[name="${named("sleep", "_inverse_action")}"][value="false"]').checked, taskYes: sec.querySelector('input[name="${named("task", "_inverse_action")}"][value="true"]').checked })`);
+  check("SG6 a stored No is shown as No; a missing value is shown as Yes", noChecked && noChecked.sleepNo === true && noChecked.taskYes === true, JSON.stringify(noChecked));
+  const keptFalse = await submitRetained(browser);
+  check("SG7 saving does not overwrite a stored No", keptFalse?.features?.switch_groups?.sleep_switches_inverse_action === false, JSON.stringify(keptFalse?.features?.switch_groups));
+  await open();
+  await click('[data-sg-pick="task"]');
+  await click(`input[name="${named("task", "_inverse_action")}"][value="false"]`);
+  const chosenNo = await submitRetained(browser);
+  check("SG8 choosing No saves false for that group only", chosenNo?.features?.switch_groups?.task_switches_inverse_action === false && !("sleep_switches_inverse_action" in chosenNo.features.switch_groups), JSON.stringify(chosenNo?.features?.switch_groups));
+
+  const trig = (group, value) => `input[name="${named(group, "_act_on")}"][value="${value}"]`;
+  const trigState = (group) => read(`[...sec.querySelectorAll('input[name="${named(group, "_act_on")}"]')].filter((i) => i.checked).map((i) => i.value)`);
+  await open();
+  const acts = await read(`({ labels: [...sec.querySelectorAll('[data-sg-advanced="sleep"] .sg-chip')].map((n) => n.textContent.trim()), values: [...sec.querySelectorAll('[data-sg-advanced="sleep"] input[type=checkbox]')].map((i) => i.value) })`);
+  check("SG9 advanced settings list every supported trigger on its own with its own label", acts && acts.values.join() === "occupancy,dark,extended,sleep" && acts.labels.join("|") === "Change of occupancy|Change of brightness (dark)|Change of extended|Change of sleep", JSON.stringify(acts));
+  check("SG9b the legacy value 'state' is shown as the three state triggers it stands for", sortedJson(await trigState("sleep")) === sortedJson(["occupancy", "dark", "extended", "sleep"]), JSON.stringify(await trigState("sleep")));
+  const legacySaved = await submitRetained(browser);
+  check("SG9c opening and saving unchanged keeps the stored legacy triggers exactly", sortedJson(legacySaved?.features?.switch_groups?.sleep_switches_act_on) === sortedJson(["occupancy", "state"]) && sortedJson(legacySaved.features.switch_groups.task_switches_act_on) === sortedJson(["occupancy", "state"]), JSON.stringify(legacySaved?.features?.switch_groups));
+  const partial = { ...stored, sleep_switches_act_on: ["extended"], task_switches_act_on: ["occupancy", "sleep"] };
+  await open({ features: { switch_groups: partial } });
+  check("SG10 a partial selection is shown exactly, per group", sortedJson(await trigState("sleep")) === sortedJson(["extended"]) && sortedJson(await trigState("task")) === sortedJson(["occupancy", "sleep"]), JSON.stringify([await trigState("sleep"), await trigState("task")]));
+  const partialSaved = await submitRetained(browser);
+  check("SG10b saving a partial selection unchanged keeps it exactly", partialSaved && sortedJson(partialSaved.features.switch_groups.sleep_switches_act_on) === sortedJson(["extended"]) && sortedJson(partialSaved.features.switch_groups.task_switches_act_on) === sortedJson(["occupancy", "sleep"]), JSON.stringify(partialSaved?.features?.switch_groups));
+  await click(trig("sleep", "dark"));
+  await click(trig("sleep", "dark"));
+  const roundTrip = await submitRetained(browser);
+  check("SG10c unticking and ticking one trigger again changes no other trigger", roundTrip && sortedJson(roundTrip.features.switch_groups.sleep_switches_act_on) === sortedJson(["extended"]) && sortedJson(roundTrip.features.switch_groups.task_switches_act_on) === sortedJson(["occupancy", "sleep"]), JSON.stringify(roundTrip?.features?.switch_groups));
+  await open({ features: { switch_groups: partial } });
+  await click(trig("sleep", "occupancy"));
+  const oneAdded = await submitRetained(browser);
+  check("SG10d ticking one trigger adds exactly that one; the other group is untouched", oneAdded && sortedJson([...oneAdded.features.switch_groups.sleep_switches_act_on].sort()) === sortedJson(["extended", "occupancy"]) && sortedJson(oneAdded.features.switch_groups.task_switches_act_on) === sortedJson(["occupancy", "sleep"]), JSON.stringify(oneAdded?.features?.switch_groups));
+  await open({ features: { switch_groups: partial } });
+  await click('[data-sg-pick="task"]');
+  await click(trig("task", "occupancy"));
+  await click(trig("task", "sleep"));
+  const noneLeft = await read(`sec.querySelector('[data-sg-notes="task"]').textContent`);
+  const noneSaved = await submitRetained(browser);
+  check("SG10e clearing every trigger of a group is saved as empty and the summary says so", noneSaved && sortedJson(noneSaved.features.switch_groups.task_switches_act_on) === "[]" && sortedJson(noneSaved.features.switch_groups.sleep_switches_act_on) === sortedJson(["extended"]) && noneLeft.includes("No trigger is selected"), JSON.stringify([noneSaved?.features?.switch_groups, noneLeft]));
+
+  await open();
+  const summary = await read(`({ met: sec.querySelector('[data-sg-met="sleep"]').textContent, unmet: sec.querySelector('[data-sg-unmet="sleep"]').textContent, notes: sec.querySelector('[data-sg-notes="sleep"]').textContent, title: sec.querySelector('[data-sg-panel="sleep"] .sg-summary h4').textContent })`);
+  check("SG11 the summary states the stored rule", summary && summary.title === "Check behaviour" && summary.met.includes("Sleep") && summary.met.includes("1 switch") && summary.met.includes("turned off") && summary.unmet.includes("turned on") && summary.notes.includes("by hand"), JSON.stringify(summary));
+  await click(`input[name="${named("sleep", "_inverse_action")}"][value="false"]`);
+  const keep = await read(`sec.querySelector('[data-sg-unmet="sleep"]').textContent`);
+  check("SG12 with No the summary says the switches stay unchanged", keep.includes("leaves the switches unchanged") && !keep.includes("turned on"), keep);
+  await click(`input[name="${named("sleep", "_states")}"][value="sleep"]`);
+  const none = await read(`({ met: sec.querySelector('[data-sg-met="sleep"]').textContent, unmet: sec.querySelector('[data-sg-unmet="sleep"]').textContent })`);
+  check("SG13 without a state the summary says the group only reacts to the Area becoming clear", none && none.met.includes("No state is selected") && none.unmet.startsWith("When the Area becomes clear") && none.unmet.includes("leaves the switches unchanged"), JSON.stringify(none));
+
+  await open({ language: "de" });
+  const de = await read(`({ met: sec.querySelector('[data-sg-met="sleep"]').textContent, unmet: sec.querySelector('[data-sg-unmet="sleep"]').textContent, picks: sec.querySelector(".sg-picks").textContent, yes: sec.textContent.includes("Gegenaktion automatisch ausführen") })`);
+  check("SG14 the summary and labels are translated (German)", de && de.met.includes("Schlafen") && de.met.includes("1 Schalter") && de.unmet.includes("eingeschaltet") && de.picks.includes("Aufgaben") && de.yes, JSON.stringify(de));
+
+  await open();
+  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const config = JSON.parse(JSON.stringify(p._data.config)); config.switch_group_control = { kitchen: "off" }; window.__h.hass.__state.config = config; p._data.config = JSON.parse(JSON.stringify(config)); p._ui.editing = null; p._openArea(p._data.config.areas[0]); return true; })()`);
+  await waitFor(browser, `${RETAINED_FORM} !== null && ${SEC} !== null`);
+  const off = await read(`({ alert: sec.querySelector('ha-alert[data-sg-control="off"]')?.textContent || "", notes: sec.querySelector('[data-sg-notes="sleep"]').textContent })`);
+  check("SG15 a notice names the switched-off group control and the summary repeats it", off && off.alert.includes("Group control is currently off") && off.notes.includes("Group control is currently off"), JSON.stringify(off));
+
+  await open({ features: { switch_groups: { ...stored, sleep_switches: ["switch.foreign"] } } });
+  await exclude(["switch.foreign"]);
+  const excludedNote = await read(`({ notes: sec.querySelector('[data-sg-notes="sleep"]').textContent, met: sec.querySelector('[data-sg-met="sleep"]').textContent, chips: ${PICKER}.shadowRoot.querySelector(".chips").textContent })`);
+  check("SG16 a stored excluded switch stays visible, is marked and the summary does not count it as switched", excludedNote && excludedNote.chips.includes("excluded; not switched") && excludedNote.notes.includes("excluded") && excludedNote.met.includes("0 switches"), JSON.stringify(excludedNote));
+
+  await open();
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel")._goCfgSection("switch_groups"); return true; })()`);
+  await sleep(200);
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: false });
+  await sleep(150);
+  const phone = await read(`(() => { const rect = sec.getBoundingClientRect(); const targets = [...sec.querySelectorAll('[data-sg-pick], [data-sg-panel="sleep"] .sg-chip, [data-sg-panel="sleep"] .sg-seg, [data-sg-advanced="sleep"] > summary')].map((n) => Math.round(n.getBoundingClientRect().height)); const wide = [...sec.querySelectorAll("*")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1; }).length; return { fits: document.documentElement.scrollWidth <= window.innerWidth + 1, wide, minTarget: Math.min(...targets), columns: getComputedStyle(sec.querySelector(".sg-picks")).gridTemplateColumns.split(" ").length, right: Math.round(rect.right), cardOpen: sec.closest("details")?.open, vw: window.innerWidth, targets: targets.join() }; })()`);
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  check("SG17 on a phone the editor is one column, fits the width and has 44 px targets", phone && phone.fits && phone.wide === 0 && phone.minTarget >= 44 && phone.columns === 1, JSON.stringify(phone));
+
+  await open();
+  await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel")._goCfgSection("switch_groups"); return true; })()`);
+  await sleep(200);
+  const keyboard = await read(`(() => { const button = sec.querySelector('[data-sg-pick="task"]'); button.focus(); return { tag: button.tagName, focused: document.activeElement === button || sec.contains(document.activeElement) || ${RETAINED_FORM}.contains(document.activeElement), tabbable: button.tabIndex >= 0, pressedLabel: button.getAttribute("aria-pressed") }; })()`);
+  check("SG18 the group choice is a keyboard-operable button", keyboard && keyboard.tag === "BUTTON" && keyboard.tabbable && keyboard.focused && keyboard.pressedLabel === "false", JSON.stringify(keyboard));
+
+  await open();
+  const errorGroup = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const text = p._saveErrorText({ errors: { task_switches_states: "bad" } }); return { text, group: p._ui.swGroup }; })()`);
+  check("SG19 a validation error of the task group opens the task group and names it", errorGroup && errorGroup.group === "task" && errorGroup.text.startsWith("Tasks:"), JSON.stringify(errorGroup));
+  // Optional visual evidence: AA_SCREENSHOT_DIR=<dir> writes desktop and phone screenshots of the editor.
+  if (process.env.AA_SCREENSHOT_DIR) {
+    for (const [name, width, height] of [["desktop", 1280, 1100], ["phone", 390, 1500]]) {
+      for (const language of ["en", "de"]) {
+        await open({ language, features: { switch_groups: { ...stored, sleep_switches_inverse_action: false, sleep_switches_states: ["sleep", "occupied"] } } });
+        await browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._goCfgSection("switch_groups"); return true; })()`);
+        await sleep(300);
+        await browser.evaluate(`(() => { ${SEC}.querySelector(".sg-editor").scrollIntoView({ block: "start" }); return true; })()`);
+        await sleep(200);
+        const shot = await browser.send("Page.captureScreenshot", { format: "png" });
+        writeFileSync(join(process.env.AA_SCREENSHOT_DIR, `switch-groups-${name}-${language}.png`), Buffer.from(shot.data, "base64"));
+      }
+    }
+    for (const [name, width, height] of [["desktop", 1280, 1100], ["phone", 390, 1500]]) {
+      await open({ language: "en", features: { switch_groups: { ...stored, sleep_switches_states: ["sleep"], sleep_switches_act_on: ["occupancy", "sleep"] } } });
+      await browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await browser.evaluate(`(() => { document.querySelector("adaptive-areas-panel")._goCfgSection("switch_groups"); const details = ${SEC}.querySelector('[data-sg-advanced="sleep"]'); details.open = true; details.scrollIntoView({ block: "center" }); return true; })()`);
+      await sleep(300);
+      const shot = await browser.send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(process.env.AA_SCREENSHOT_DIR, `switch-groups-advanced-triggers-${name}-en.png`), Buffer.from(shot.data, "base64"));
+    }
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
 }
 
 const viewport = { width: 1280, height: 900 };

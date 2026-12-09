@@ -26,6 +26,7 @@ from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
     DEFAULT_LIGHT_GROUP_ACT_ON,
+    DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
     EMPTY_STRING,
     EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED,
     LIGHT_GROUP_ACT_ON_DARK_CHANGE,
@@ -40,6 +41,7 @@ from custom_components.adaptive_areas.const import (
     SWITCH_GROUP_CATEGORIES,
     SWITCH_GROUP_DEFAULT_ICON,
     SWITCH_GROUP_ICONS,
+    SWITCH_GROUP_INVERSE_ACTION,
     SWITCH_GROUP_STATES,
     AreaStates,
     AdaptiveAreasFeatureInfoLightGroups,
@@ -288,6 +290,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         self.assigned_states = []
         self.act_on = []
         self.action = SWITCH_GROUP_ACTION_TURN_ON
+        self.inverse_action = DEFAULT_SWITCH_GROUP_INVERSE_ACTION
         self.controlling = True
         self.controlled = False
 
@@ -309,10 +312,23 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             self.action = feature_config.get(
                 SWITCH_GROUP_ACTION[self.category], SWITCH_GROUP_ACTION_TURN_ON
             )
+            self.inverse_action = bool(
+                feature_config.get(
+                    SWITCH_GROUP_INVERSE_ACTION[self.category],
+                    DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
+                )
+            )
+        elif self.category == SwitchGroupCategory.ALL:
+            # The combined group never switches a member off on its own when a
+            # category group opted out of the opposite action.
+            self.inverse_action = all(
+                child.inverse_action for child in self._child_groups
+            )
 
         self._attr_extra_state_attributes["switches"] = self._group_entities
         self._attr_extra_state_attributes["controlling"] = self.controlling
         self._attr_extra_state_attributes["action"] = self.action
+        self._attr_extra_state_attributes["inverse_action"] = self.inverse_action
 
         if self.category == SwitchGroupCategory.ALL:
             self._attr_extra_state_attributes["child_ids"] = []
@@ -442,7 +458,20 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         return self._apply_action(False)
 
     def _apply_action(self, state_active: bool) -> bool:
-        """Apply configured action or inverse action."""
+        """Apply configured action or inverse action.
+
+        The inverse action (``state_active`` False) is skipped when the group opted out.
+        """
+        if not state_active and not self.inverse_action:
+            self.area.trace_decision(
+                feature="switch_groups",
+                trigger="area_state_changed",
+                decision="no_action",
+                outcome="skipped",
+                reason_codes=["inverse_action_disabled"],
+                target_count=len(self._group_entities),
+            )
+            return False
         should_turn_on = (
             self.action == SWITCH_GROUP_ACTION_TURN_ON and state_active
         ) or (self.action != SWITCH_GROUP_ACTION_TURN_ON and not state_active)

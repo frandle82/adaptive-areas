@@ -134,6 +134,7 @@ from .const import (
     CONF_SLEEP_SWITCHES_ACT_ON,
     CONF_SLEEP_SWITCHES_STATES,
     CONF_SLEEP_SWITCHES_ACTION,
+    CONF_SLEEP_SWITCHES_INVERSE_ACTION,
     CONF_SLEEP_TIMEOUT,
     CONF_TASK_LIGHTS,
     CONF_TASK_LIGHTS_ACTIVATION,
@@ -143,6 +144,7 @@ from .const import (
     CONF_TASK_SWITCHES_ACT_ON,
     CONF_TASK_SWITCHES_STATES,
     CONF_TASK_SWITCHES_ACTION,
+    CONF_TASK_SWITCHES_INVERSE_ACTION,
     CONF_TYPE,
     CONF_AREAS,
     CONF_GLOBAL_ENTRY,
@@ -1592,10 +1594,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 CONF_SLEEP_SWITCHES_STATES: cv.multi_select(available_states),
                 CONF_SLEEP_SWITCHES_ACT_ON: cv.multi_select(LIGHT_GROUP_ACT_ON_OPTIONS),
                 CONF_SLEEP_SWITCHES_ACTION: vol.In(SWITCH_GROUP_ACTION_OPTIONS),
+                CONF_SLEEP_SWITCHES_INVERSE_ACTION: cv.boolean,
                 CONF_TASK_SWITCHES: cv.multi_select(all_switches),
                 CONF_TASK_SWITCHES_STATES: cv.multi_select(available_states),
                 CONF_TASK_SWITCHES_ACT_ON: cv.multi_select(LIGHT_GROUP_ACT_ON_OPTIONS),
                 CONF_TASK_SWITCHES_ACTION: vol.In(SWITCH_GROUP_ACTION_OPTIONS),
+                CONF_TASK_SWITCHES_INVERSE_ACTION: cv.boolean,
             },
             selectors={
                 CONF_SLEEP_SWITCHES: self._build_selector_entity_simple(
@@ -1614,6 +1618,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 CONF_SLEEP_SWITCHES_ACTION: self._build_selector_select(
                     SWITCH_GROUP_ACTION_OPTIONS
                 ),
+                CONF_SLEEP_SWITCHES_INVERSE_ACTION: self._build_selector_boolean(),
                 CONF_TASK_SWITCHES: self._build_selector_entity_simple(
                     all_switches, multiple=True
                 ),
@@ -1630,6 +1635,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow, ConfigBase):
                 CONF_TASK_SWITCHES_ACTION: self._build_selector_select(
                     SWITCH_GROUP_ACTION_OPTIONS
                 ),
+                CONF_TASK_SWITCHES_INVERSE_ACTION: self._build_selector_boolean(),
             },
             user_input=user_input,
         )

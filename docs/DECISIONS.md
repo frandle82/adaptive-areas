@@ -203,3 +203,10 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 
 - Deleting an Area writes a copy of its generation's cleaning and energy data to `adaptive_areas.archive.<archive_id>.<kind>` and lists it in `adaptive_areas.archive_index` by lifecycle id, only after reading it back and comparing a SHA-256. An id is used once. Originals are neither changed nor removed; a failed copy does not stop the deletion of the Area and is only logged.
 - No restore function and no permanent deletion yet; both need their own approval.
+
+## Switch group opposite action (2026-12-09)
+
+- Each switch group (`sleep_switches`, `task_switches`) has an optional boolean `*_inverse_action`, default `true`. A missing value counts as `true`, so stored configurations keep their behaviour. The key is optional and additive: no config entry migration; the validated panel DTO and a saved options flow store the default explicitly, an explicit `false` is kept.
+- `false` removes the automatic opposite action of that group in both places it exists: the state no longer matches while occupied, and the Area becomes clear. The main action, the manual override, the Switch group control switch and the other group are unaffected.
+- Combined group (decision for the unclear case): it switches all members off when the Area becomes clear only if every category group has the opposite action on. If one group opted out it does nothing, so a member of an opted-out group is never switched off behind its back; the other group still switches its own members.
+- The panel receives the state of each Area's Switch group control as a read-only runtime field (`switch_group_control` in `get_area_configuration`) to show a notice; it is not stored.
