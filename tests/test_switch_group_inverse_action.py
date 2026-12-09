@@ -8,6 +8,7 @@ the Switch group control switch are not touched by it.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 import pytest
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
@@ -444,3 +445,195 @@ async def test_conditions_ending_while_occupied(
 def test_normalisation_is_unchanged() -> None:
     """The act_on normalisation used by the groups is untouched."""
     assert AreaSwitchGroup._normalize_act_on(None) == []
+
+
+# Combined group and shared switches ------------------------------------------------------
+
+
+def _both(
+    sleep_inverse: bool,
+    task_inverse: bool,
+    sleep_members: list[str] | None = None,
+    task_members: list[str] | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    """Sleep turns its members off, tasks turns its members on, both while occupied."""
+    return {
+        CONF_SLEEP_SWITCHES: sleep_members if sleep_members is not None else [OWN],
+        CONF_SLEEP_SWITCHES_STATES: ["occupied"],
+        CONF_SLEEP_SWITCHES_ACTION: SWITCH_GROUP_ACTION_TURN_OFF,
+        CONF_SLEEP_SWITCHES_INVERSE_ACTION: sleep_inverse,
+        "task_switches": task_members if task_members is not None else [FOREIGN],
+        "task_switches_states": ["occupied"],
+        "task_switches_action": "turn_on",
+        CONF_TASK_SWITCHES_INVERSE_ACTION: task_inverse,
+        **extra,
+    }
+
+
+async def _run(hass, entries, groups: dict[str, Any], on: list[str]) -> dict:
+    """Set up, switch ``on`` members on, occupy and clear; return calls per phase."""
+    await _setup(hass, entries, _entry_with_hold(groups))
+    for entity_id in on:
+        await hass.services.async_call(
+            SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: entity_id}, blocking=True
+        )
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: CONTROL}, blocking=True
+    )
+    await _settle_calls(hass)
+    calls = _record_switch_calls(hass)
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: HOLD}, blocking=True
+    )
+    await _settle_calls(hass)
+    occupied = [call for call in calls if call[1] != HOLD]
+    calls.clear()
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: HOLD}, blocking=True
+    )
+    await _settle_calls(hass)
+    return {
+        "occupied": occupied,
+        "clear": [call for call in calls if call[1] != HOLD],
+    }
+
+
+async def _settle_calls(hass: HomeAssistant) -> None:
+    from tests.test_switch_group_configuration import _settle
+
+    await _settle(hass)
+
+
+@pytest.mark.parametrize(
+    ("sleep_inverse", "task_inverse"),
+    [(True, True), (False, True), (True, False), (False, False)],
+    ids=["both on", "sleep off", "tasks off", "both off"],
+)
+async def test_combined_group_calls_with_different_main_actions(
+    hass, switches, entries, sleep_inverse, task_inverse
+) -> None:
+    """Every service call at clear matches the settings; nothing goes through the combined group."""
+    result = await _run(hass, entries, _both(sleep_inverse, task_inverse), on=[OWN])
+    sleep = _group(hass, "sleep_switches").entity_id
+    task = _group(hass, "task_switches").entity_id
+    combined = _group(hass, "switch_group").entity_id
+
+    # Main actions are identical in all four cases.
+    assert (SERVICE_TURN_OFF, sleep) in result["occupied"]
+    assert (SERVICE_TURN_ON, task) in result["occupied"]
+    clear = result["clear"]
+
+    # The opposite action of a group appears only if that group has it on.
+    assert ((SERVICE_TURN_ON, sleep) in clear) is sleep_inverse
+    assert ((SERVICE_TURN_OFF, task) in clear) is task_inverse
+    # Group entity and member calls agree: an opted-out group's member is not touched.
+    assert ((SERVICE_TURN_ON, OWN) in clear) is sleep_inverse
+    assert ((SERVICE_TURN_OFF, FOREIGN) in clear) is task_inverse
+    # The combined group acts only if no category group opted out.
+    both_on = sleep_inverse and task_inverse
+    assert ((SERVICE_TURN_OFF, combined) in clear) is both_on
+    assert hass.states.get(combined).attributes["inverse_action"] is both_on
+    if not both_on:
+        assert not [call for call in clear if call[1] == combined]
+    if not task_inverse:
+        assert hass.states.get(FOREIGN).state == STATE_ON
+    if not sleep_inverse and task_inverse:
+        assert hass.states.get(OWN).state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    ("sleep_inverse", "task_inverse"),
+    [(True, True), (False, True), (True, False), (False, False)],
+    ids=["both on", "sleep off", "tasks off", "both off"],
+)
+async def test_shared_switch_follows_each_group_setting(
+    hass, switches, entries, sleep_inverse, task_inverse
+) -> None:
+    """A switch in both groups is switched back only by a group that has the opposite action on."""
+    result = await _run(
+        hass,
+        entries,
+        _both(
+            sleep_inverse,
+            task_inverse,
+            sleep_members=[FOREIGN],
+            task_members=[FOREIGN],
+            task_switches_action="turn_off",
+        ),
+        on=[FOREIGN],
+    )
+    sleep = _group(hass, "sleep_switches").entity_id
+    task = _group(hass, "task_switches").entity_id
+    combined = _group(hass, "switch_group").entity_id
+    clear = result["clear"]
+
+    # Both groups turn it off while occupied; at clear each group acts for itself.
+    assert ((SERVICE_TURN_ON, sleep) in clear) is sleep_inverse
+    if not sleep_inverse:
+        assert ((SERVICE_TURN_ON, task) in clear) is task_inverse
+    else:
+        # The first acting group turns the shared member on; the second sees it on.
+        assert (SERVICE_TURN_ON, FOREIGN) in clear
+    # No call is made by an opted-out group, and the combined group is silent unless all opt in.
+    both_on = sleep_inverse and task_inverse
+    assert ((SERVICE_TURN_OFF, combined) in clear) is both_on
+    switched_by_opted_out_only = [
+        call
+        for call in clear
+        if call[1] == FOREIGN and not (sleep_inverse or task_inverse)
+    ]
+    assert switched_by_opted_out_only == []
+    if not sleep_inverse and not task_inverse:
+        assert clear == []
+
+
+async def test_combined_group_silent_with_control_switch_off(
+    hass, switches, entries
+) -> None:
+    """Without the Switch group control switch no group, including the combined one, switches."""
+    await _setup(hass, entries, _entry_with_hold(_both(False, True)))
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: CONTROL}, blocking=True
+    )
+    calls = _record_switch_calls(hass)
+    for service in (SERVICE_TURN_ON, SERVICE_TURN_OFF):
+        await hass.services.async_call(
+            SWITCH_DOMAIN, service, {ATTR_ENTITY_ID: HOLD}, blocking=True
+        )
+        await _settle_calls(hass)
+    assert [call for call in calls if call[1] != HOLD] == []
+
+
+async def test_manual_override_of_an_opted_out_group_pauses_it_until_clear(
+    hass, switches, entries
+) -> None:
+    """A manual switch pauses its group; at clear the other group still runs its opposite action."""
+    await _setup(hass, entries, _entry_with_hold(_both(True, False)))
+    sleep_id = _group(hass, "sleep_switches").entity_id
+    task_id = _group(hass, "task_switches").entity_id
+    entities = {e.entity_id: e for e in hass.data[SWITCH_DOMAIN].entities}
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: CONTROL}, blocking=True
+    )
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: HOLD}, blocking=True
+    )
+    await _settle_calls(hass)
+    # The task group turned its members on; switching it off by hand pauses it.
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: task_id}, blocking=True
+    )
+    await _settle_calls(hass)
+    assert entities[task_id].controlling is False
+    assert entities[sleep_id].controlling is True
+    calls = _record_switch_calls(hass)
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: HOLD}, blocking=True
+    )
+    await _settle_calls(hass)
+    clear = [call for call in calls if call[1] != HOLD]
+    assert (SERVICE_TURN_OFF, task_id) not in clear
+    assert (SERVICE_TURN_ON, sleep_id) in clear
+    assert entities[task_id].controlling is True
