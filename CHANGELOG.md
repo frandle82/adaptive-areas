@@ -18,6 +18,9 @@
 
 ### Fixed
 
+- A Meta Area (for example Global) now counts the energy aggregate of an Area that was added again, without a reload. The new
+  sensor publishes its first state only after its first total is written; until then the Meta Area did not watch it and
+  never looked again. It now watches every candidate source and rereads its children once they are known.
 - An Area that is added again after being deleted no longer takes over presence, switch or other stored entity
   states of its predecessor, also for functions enabled later. Home Assistant keeps the state of a removed entity for
   seven days. Existing Areas restore as before; each receives a lifecycle identity once. The same now holds for cleaning and

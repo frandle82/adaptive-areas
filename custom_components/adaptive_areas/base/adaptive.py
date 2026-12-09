@@ -171,6 +171,7 @@ class AdaptiveArea:
         self._remove_dispatcher_listener: Callable[[], None] | None = None
         self._remove_registry_listener: Callable[[], None] | None = None
         self._refresh_task: asyncio.Task[None] | None = None
+        self._source_listeners: list[Callable[[], None]] = []
         self._remove_reload_timer: Callable[[], None] | None = None
 
         # The container owns the lifecycle; a GlobalEntry supplies one local
@@ -245,6 +246,7 @@ class AdaptiveArea:
         if self._refresh_task is not None:
             self._refresh_task.cancel()
             self._refresh_task = None
+        self._source_listeners.clear()
         for remove_callback_name in (
             "_remove_load_listener",
             "_remove_dispatcher_listener",
@@ -375,6 +377,20 @@ class AdaptiveArea:
                     return True
 
         return False
+
+    @callback
+    def async_add_sources_listener(
+        self, listener: Callable[[], None]
+    ) -> Callable[[], None]:
+        """Call `listener` whenever the list of child entities was rebuilt."""
+        self._source_listeners.append(listener)
+
+        @callback
+        def _remove() -> None:
+            if listener in self._source_listeners:
+                self._source_listeners.remove(listener)
+
+        return _remove
 
     async def load_entities(self) -> None:
         """Load entities into entity list."""
@@ -917,6 +933,8 @@ class AdaptiveMetaArea(AdaptiveArea):
         self.logger.debug(
             "%s: Loaded entities for meta area: %s", self.name, str(self.entities)
         )
+        for listener in list(self._source_listeners):
+            listener()
 
     def finalize_init(self) -> None:
         """Finalize Meta-Area initialization."""
