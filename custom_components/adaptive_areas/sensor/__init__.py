@@ -19,6 +19,7 @@ from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
 )
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -29,7 +30,9 @@ from custom_components.adaptive_areas.base.adaptive import (
 )
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
+    CONF_EXCLUDE_ENTITIES,
     CONF_FEATURE_AGGREGATION,
+    CONF_INCLUDE_ENTITIES,
     AdaptiveAreasFeatureInfoAggregates,
     AdaptiveAreasFeatureInfoEnvironment,
 )
@@ -356,7 +359,12 @@ class AreaAggregateSensorManager:
         new_state = event.data.get("new_state")
         if new_state is None:
             return
-        if old_state is not None and (
+        if (
+            old_state is not None
+            # A source that was not readable and now is, may be a known source that
+            # starts late: look again even when its attributes did not change.
+            and old_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        ) and (
             old_state.attributes.get(ATTR_DEVICE_CLASS)
             == new_state.attributes.get(ATTR_DEVICE_CLASS)
             and old_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
@@ -371,7 +379,44 @@ class AreaAggregateSensorManager:
     def _registry_changed(self, _event: Event[Any]) -> None:
         """Refresh discovery after registry membership may have changed."""
         self._refresh_known_source_ids()
+        self._forget_removed_sources(_event)
         self._schedule_refresh(prune_missing=True)
+
+    @callback
+    def _forget_removed_sources(self, event: Event[Any]) -> None:
+        """Drop stored energy readings of sources whose removal is proven.
+
+        A source without a state is not removed. Proof is a deleted registry entry, a
+        configured exclusion, or (for an Area, not a Meta Area, whose list is loaded
+        later) an update that moved its registry entry elsewhere or disabled it. A
+        newly created entry is no proof: its Area is assigned right afterwards.
+        """
+        sensor = self._sensors.get(SensorDeviceClass.ENERGY)
+        if not isinstance(sensor, AreaEnergyAggregateSensor):
+            return
+        removed: set[str] = set()
+        entity_id = event.data.get(ATTR_ENTITY_ID)
+        if event.data.get("action") == "remove" and isinstance(entity_id, str):
+            removed.add(entity_id)
+        excluded = set(self.area.config.get(CONF_EXCLUDE_ENTITIES, []))
+        stored = set(sensor.stored_source_ids)
+        removed |= stored & excluded
+        changes = event.data.get("changes")
+        moved = (
+            event.data.get("action") == "update"
+            and isinstance(changes, dict)
+            and bool({"area_id", "disabled_by"} & set(changes))
+        )
+        if moved and not isinstance(self.area, AdaptiveMetaArea):
+            registry = er.async_get(self.area.hass)
+            candidates = aggregate_candidate_ids(self.area)
+            explicit = set(self.area.config.get(CONF_INCLUDE_ENTITIES, []))
+            for source in stored - candidates - explicit:
+                entry = registry.async_get(source)
+                if entry is not None:
+                    removed.add(source)
+        if removed:
+            sensor.async_forget_sources(removed & stored)
 
     @callback
     def _schedule_refresh(

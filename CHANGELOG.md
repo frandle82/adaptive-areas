@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- An energy aggregate (Area or Meta Area) no longer loses the stored reading of a source that is not readable when Home Assistant starts, for example because its integration loads later. Before, the stored reading was dropped and saved away, so the source's later value only became a new baseline and its consumption since the last stored reading was missing from the total (10 kWh stored, source back at 8 after 5: the total stayed 10 instead of 13). The stored reading is kept until the source is proven removed (registry entry deleted or moved to another Area, disabled, or excluded). The storage format is unchanged; no migration.
 - A Meta Area (for example Global) now counts the energy aggregate of an Area that was added again, without a reload. The new
   sensor publishes its first state only after its first total is written; until then the Meta Area did not watch it and
   never looked again. It now watches every candidate source and rereads its children once they are known.

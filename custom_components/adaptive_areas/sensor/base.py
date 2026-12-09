@@ -2,7 +2,7 @@
 
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.components.group.sensor import SensorGroup
@@ -268,6 +268,10 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         SensorEntity.__init__(self)
         self._entity_ids = sorted(dict.fromkeys(entity_ids))
         self._source_values: dict[str, float] = {}
+        # Last readings of sources that are stored but not (or no longer) readable
+        # sources of this aggregate. Kept until their removal is proven, so a source
+        # that only starts late is not mistaken for a new one.
+        self._pending_values: dict[str, float] = {}
         self._aggregate_total = 0.0
         self._reset_count = 0
         self._last_reset_source: str | None = None
@@ -375,14 +379,18 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         if not isinstance(sources, dict):
             return
         for entity_id, source in sources.items():
-            if entity_id not in self._entity_ids or not isinstance(source, dict):
+            if not isinstance(source, dict):
                 continue
             try:
                 value = float(source["last_value_kwh"])
             except KeyError, TypeError, ValueError:
                 continue
-            if math.isfinite(value):
+            if not math.isfinite(value):
+                continue
+            if entity_id in self._entity_ids:
                 self._source_values[entity_id] = value
+            else:
+                self._pending_values[entity_id] = value
 
     async def async_will_remove_from_hass(self) -> None:
         """Release the source listener and write what is still pending."""
@@ -468,9 +476,17 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             "total": self._aggregate_total,
             "sources": {
                 entity_id: {"last_value_kwh": value}
-                for entity_id, value in self._source_values.items()
+                for entity_id, value in {
+                    **self._pending_values,
+                    **self._source_values,
+                }.items()
             },
         }
+
+    @property
+    def stored_source_ids(self) -> list[str]:
+        """Return every source with a stored reading, readable now or not."""
+        return [*self._source_values, *self._pending_values]
 
     @property
     def source_entity_ids(self) -> list[str]:
@@ -484,7 +500,14 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
         if ordered == self._entity_ids:
             return False
         for removed in set(self._entity_ids) - set(ordered):
-            self._source_values.pop(removed, None)
+            # Not readable (any more) is no proof that the source is gone.
+            value = self._source_values.pop(removed, None)
+            if value is not None:
+                self._pending_values[removed] = value
+        for added in ordered:
+            value = self._pending_values.pop(added, None)
+            if value is not None:
+                self._source_values.setdefault(added, value)
         self._entity_ids = ordered
         if self._initialized:
             self._refresh_member_listener()
@@ -494,6 +517,20 @@ class AreaEnergyAggregateSensor(AdaptiveEntity, SensorEntity):
             # The source counts change even when the total does not.
             self.async_write_ha_state()
         return True
+
+    @callback
+    def async_forget_sources(self, entity_ids: Iterable[str]) -> None:
+        """Drop the stored readings of sources that are proven to be removed.
+
+        The counted total stays. A source added again later starts with its current
+        reading as baseline, like any new source.
+        """
+        changed = False
+        for entity_id in entity_ids:
+            changed |= self._pending_values.pop(entity_id, None) is not None
+            changed |= self._source_values.pop(entity_id, None) is not None
+        if changed and self._initialized:
+            self._store.async_delay_save(self._serialize, 1)
 
     def _publish(self) -> None:
         """Publish the current monotonic aggregate and diagnostics."""
