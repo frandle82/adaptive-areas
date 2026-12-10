@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Global entities** (Phase 20): the new setting "Enable global entities" in the global settings and a submenu with the selection of the kinds the Global Meta-Area provides (presence, aggregates, health, light groups, climate switch, cover groups, media player groups, area-aware media player). Stored as the optional keys `global_entities_enabled` and `global_entities` in `global_options`; the default keeps today's behaviour, so there is no migration and the entry version stays 3.12. Light groups and the climate switch require presence. Switching off suspends the entities (disabled by the integration, registry identity kept) instead of deleting them; Areas, other Meta-Areas, energy baselines and automatic light control are untouched and no device is commanded. See [Global Entities](docs/source/features/global-entities.md).
+- Specification for a Meta-Area light hierarchy (Phase 21, `docs/specifications/meta-area-light-hierarchy.md`). Specification only: no automation decision changed.
+
 ## 1.7.0-rc.21 - 2026-12-10
 
 **Migration:** this release has no migrations. It supports only the single "Adaptive Areas" entry at configuration version 3.12 (the GlobalEntry), which 1.7.0-rc.20 introduced. For such an entry, entity IDs, Area settings and stored cleaning and energy data are unchanged, and this release changes neither the entry version nor a stored format. An entry below 3.12 (single-Area entries, a GlobalEntry of a release before rc.20, the Magic Areas import) is refused unchanged and not deleted; **check the entry version before updating** and update such an installation to 1.7.0-rc.20 first. An older release cannot load a 3.12 entry: create a Home Assistant backup before updating; to go back, restore that backup.

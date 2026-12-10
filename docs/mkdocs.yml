@@ -91,6 +91,7 @@ nav:
       - Utilities:
           - Area-Aware Media Player: features/area-aware-media-player.md
           - Presence Hold: features/presence-hold.md
+          - Global Entities: features/global-entities.md
   - Community: community.md
 
 

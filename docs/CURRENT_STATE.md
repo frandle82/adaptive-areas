@@ -1,5 +1,12 @@
 # Current state
 
+## Global entities (Phase 20, 2026-12-10, branch `feat/global-entities-setting`, pull request not merged)
+
+- `global_options` has two optional keys: `global_entities_enabled` (default true) and `global_entities` (list of kinds, default all). The panel shows them in the global settings (card "Global entities"). Entry version unchanged (3.12).
+- Kinds: presence, aggregates, health, light groups, climate, cover groups, media player groups, area-aware media player. Dependencies: light groups and climate need presence.
+- Suspension: entities are disabled by the integration, never deleted; re-enabling restores the same IDs. Known caveats: suspended entities show as "disabled by integration"; with presence suspended the Global Meta-Area's `states` stay empty; a save reloads the whole entry. No test builds a real global light group, climate switch or cover group; that gating is covered by unit and dependency tests only.
+- Phase 21 (Meta-Area light hierarchy) is a specification only; see `specifications/meta-area-light-hierarchy.md`.
+
 ## Supported installation base (Phase 16, 2026-12-10, pull request not merged)
 
 - One installation shape: the GlobalEntry (config entry version 3.12), created by the config flow and edited in the panel. Entries of earlier versions are not migrated: separate single-Area entries (2.x), a GlobalEntry below 3.12 and the Magic Areas import are gone. `async_migrate_entry` accepts only a GlobalEntry at 3.12 and refuses everything else without writing; `async_setup_entry` refuses a non-GlobalEntry with `unsupported_legacy_entry`. A refused entry is left unchanged: nothing is converted, and no registry entry or `.storage` file is deleted. Description for users: [source/how-to/supported-installation.md](source/how-to/supported-installation.md). Tests: `tests/test_legacy_entry_rejection.py`, `tests/test_global_entry_configuration_access.py`, `tests/test_runtime_accessors.py`.

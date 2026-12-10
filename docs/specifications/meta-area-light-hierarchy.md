@@ -1,0 +1,208 @@
+# Meta-Area light hierarchy (Phase 21, specification only)
+
+**Status: specification, not implemented.** Nothing in this document changes the current
+behaviour. The current rule stays *first come, first served* per physical lamp
+(`../DECISIONS.md`, [shared-lamp-commands.md](shared-lamp-commands.md)) until an implementation
+phase is ordered and accepted.
+
+## 1. Goal and non-goals
+
+Goal: define a deterministic precedence for **automatic** light control when a normal Area and
+one or more Meta-Areas want to switch the same physical lamp.
+
+Target priority (highest first):
+
+1. Global Meta-Area
+2. Floor Meta-Area
+3. Interior / Exterior Meta-Area
+4. Normal Area
+
+Non-goals: no change to manual override rules, to light group membership, to the Home Assistant
+area rules or to the `AGENTS.md` product rule "the user's configuration is authoritative". The
+precedence only decides which *automatic command* is executed for a lamp; it never removes or
+reassigns a group member.
+
+## 2. Verified current state (source, `HEAD` 7ff33f8 plus Phase 20 working tree)
+
+| Topic | Where | Fact |
+| --- | --- | --- |
+| Per-lamp claims | `helpers/light_priority.py` (`LampPriority`) | `request`/`release`/`owners`/`claim`; queue per lamp; the Area whose automatic ON executed first owns the lamp until it releases. Ties on restore are ordered by Area id. |
+| Group resolution | `helpers/light_ownership.py` (`expand_members`, `resolve_group_tree`) | Nested `light.group` resolved to physical lamps, bounded by `MAX_GROUP_NODES=500` and `MAX_GROUP_DEPTH=16`; unresolved or unknown members are reported, never treated as conflict-free. |
+| Ownership save/runtime | `helpers/light_ownership_runtime.py` | Sharing detection on physical entity ids; findings are informational and never block a save. |
+| Command path | `light.py` `AreaLightGroup._run_group_command`, `_command_targets`, `_claimed_lamps`, `_manually_held_by` | ON leaves out lamps another Area owns; OFF releases the own need and leaves out lamps any group still needs or is about to switch on. With lamps left out, the remaining physical lamps are switched instead of the group entity. |
+| Meta lights | `light.py` `AdaptiveLightGroup` (ALL group), `_meta_member_lights` | A Meta-Area has an ALL group whose members are the groups its children created. It is a presentation aggregate; it has no automatic decision and no claim. |
+| Hierarchy | `base/adaptive.py` `get_child_areas` | Global: every non-Meta Area. Floor: Areas with the same `floor_id`. Interior/Exterior: Areas with that `type`. Sorted by Area id, deterministic. Meta-Areas are never children. |
+| Manual override | `light.py` `_set_manual_override`, `_manually_held` | Only switching a light on or off by hand starts an override; dimming, colour and colour temperature do not. |
+| Trace | `area.decision_trace`, `_trace_group` | Per Area, bounded, privacy-preserving; reason codes such as `held_by_other_group`, `stale_decision`, `manual_override_active`. |
+
+Consequence: today a Meta-Area **does not issue automatic light commands at all**. Meta
+precedence therefore needs a *new* source of control claims (Meta decision), not just a new
+ordering of existing ones. This is the central implementation risk (section 11).
+
+## 3. Hierarchy model
+
+- `level(area)`: Global = 0, Floor = 1, Interior/Exterior = 2, Normal Area = 3 (lower is
+  stronger).
+- A lamp is **affected** by a Meta-Area only if it is a physical member of one of the Meta-Area's
+  child Areas' light groups (resolved through `resolve_group_tree`) and is not in the Meta-Area's
+  `exclude_entities`. Unaffected lamps are never claimed, never switched.
+- Membership of a lamp in several Meta levels is normal (an Area is under Global, its Floor and
+  its type). The strongest level with an active claim on the lamp decides.
+- Meta levels are structural: independent of setup order, of the order of events and of the
+  Global entities setting of Phase 20. **The hierarchy must not read the global presence entity**
+  (it may be suspended); it reads the Area runtime state (`area.states`, `is_occupied`) of the
+  Meta-Area object, which exists whether or not global entities are provided.
+
+## 4. Vocabulary: three separate things
+
+| Term | Meaning | Where it lives |
+| --- | --- | --- |
+| **Desired state** | What the owner's automation wants for a lamp (on / off / no wish). Pure function of Area state and configuration. | Per Area (and per Meta-Area) |
+| **Control claim** | The right to execute a command for a lamp, with a level and a sequence number. Derived from the desired state, never from presence alone. | `LampPriority` (extended) |
+| **Service call** | The `light.turn_on` / `turn_off` actually sent for a lamp, with context. | `_run_group_command` |
+
+They must stay distinguishable in code, trace and Control Center: a desired state without a claim
+is "wanted but outranked", a claim without a call is "decided, not yet sent".
+
+## 5. Arbitration algorithm (target)
+
+Decided **per physical lamp**, not per group. Inputs per lamp `L`: the set of active wishes
+`W(L) = {(owner, level, action, seq)}` from all Areas and Meta-Areas for which `L` is affected.
+
+1. Drop wishes of owners whose control is disabled, whose automation is paused, or that hold a
+   manual override covering `L`.
+2. If `L` is currently under a manual hold, no automatic wish is executed (section 8).
+3. If group membership of any wish cannot be fully resolved (unknown, unavailable group,
+   depth/node limit), treat `L` as **possibly contested**: the unresolved owner still takes part
+   with its level. Unknown is never conflict-free.
+4. Pick the minimum `level` among the remaining wishes. If one wish: it wins.
+5. Several wishes at the same level:
+   - Normal Areas: keep first come, first served (existing `LampPriority` queue).
+   - Meta-Areas of the same level: deterministic order by `(level, area_id, entry_id)`, the same
+     key as `get_child_areas`; both ON and OFF are resolved by this order, never by arrival.
+6. The winner's `action` is executed **once** for `L`. Losing wishes are recorded as
+   `outranked` and kept as pending wishes (not as service calls).
+7. Different actions at different levels: the stronger level wins, ON or OFF alike
+   (a Meta OFF beats a normal ON, a Meta ON beats a normal OFF).
+8. Commands are grouped by action: all lamps of one decision that need `turn_on` go into one call,
+   all `turn_off` into another. Never one call per owner for the same lamp.
+9. Recompute for the affected lamps (not all lamps) whenever a claim appears, changes or is
+   released, a Meta-Area is added or removed, group membership changes, or a lamp's availability
+   changes.
+
+Order independence: the result of steps 4-7 depends only on the set of wishes, never on which
+request arrived first, except among equal-ranked normal Areas.
+
+## 6. Turn-on / turn-off rules
+
+- A Meta claim exists only while the Meta-Area's own automation currently needs the state
+  (same `releases_need` logic as for Areas). "Never infer a need from presence alone."
+- Meta ON claim: normal Areas' OFF for those lamps are suppressed (kept as pending, not sent).
+- Meta OFF claim: normal Areas' ON for those lamps are suppressed. The normal Area keeps its
+  desired state; when the Meta claim ends, the lamp is re-evaluated (section 7).
+- A suppressed command is never replayed blindly. On release the wish is **re-derived** from the
+  current Area state (the existing `release_check` trigger and `_wish_validity` pattern); a wish
+  whose state is gone is dropped as `stale_decision`.
+- Lamps that are excluded (`exclude_entities`) or not members are never in a call.
+- Dimming, colour and colour temperature are not part of the claim; they follow the winning
+  owner's configured scene.
+
+## 7. Lifecycle rules
+
+| Event | Rule |
+| --- | --- |
+| Claim released | Recompute the lamp; the next lower level's pending wish is re-validated, then executed or dropped. |
+| Reload / restart | Claims are runtime-only. No claim or pending wish survives; the initial evaluation runs with `trigger="initial"` and restored need ordering by `(level, area_id)`. No stale command is replayed. |
+| Meta-Area removed | Its claims are released first (before entity removal), then lamps are recomputed. No service call is issued only because a Meta-Area vanished. |
+| Meta-Area added | Becomes eligible after its first decision; no retroactive switching. |
+| Group membership change | Re-resolve the tree, recompute only the lamps whose membership changed; lamps no longer affected lose the claim silently (no switch). |
+| Global entities suspended (Phase 20) | No effect: hierarchy uses runtime Area objects. |
+| Unload | Release all claims and cancel timers (`async_on_remove`). |
+
+## 8. Manual override
+
+Unchanged. Only a manual on/off starts an override. During an override on lamp `L`:
+
+- no automatic wish of any level is executed for `L` (manual beats Meta);
+- the override ends by the existing rules (`reset_control`, presence cleared);
+- a Meta claim does not end or restart a normal Area's override, and a Meta-Area's own override
+  affects only its own lamps.
+
+## 9. Decision-trace requirements
+
+All new reason codes are strings from a fixed list, no entity ids of other users' data, no
+personal data (existing privacy rule). Needed codes (names provisional):
+`outranked_by_meta`, `claim_held_by_higher_level`, `claim_released_recompute`,
+`membership_unresolved_treated_as_contested`, `meta_removed_claims_released`,
+`stale_wish_dropped`.
+
+Each trace entry for a lamp decision must let the Control Center show: desired state, claim
+holder (level and Area id), whether a service call was sent, and the reason. The Control
+Center shows the three states of section 4 separately, with "Unknown" where a value is not
+derivable. It never claims that a device reacted.
+
+## 10. Conflict matrix (15 cases)
+
+`N` = normal Area, `M` = Meta-Area of any level, `G` Global, `F` Floor, `T` Interior/Exterior.
+"Expected" is the target behaviour; "Today" is the current first-come behaviour as verified in
+`light.py`/`light_priority.py`.
+
+| # | Case | Expected (target) | Today |
+| --- | --- | --- | --- |
+| 1 | N wants ON, M wants OFF for the same lamp | Meta OFF wins; N's ON is pending, not sent | Meta issues no command; N's ON runs |
+| 2 | N wants OFF, M wants ON | Meta ON wins; N's OFF suppressed for that lamp, other lamps of N still switched off | Meta issues no command; N's OFF runs unless another group needs the lamp |
+| 3 | F vs G | G wins | n/a |
+| 4 | F vs T | F wins | n/a |
+| 5 | Two Metas of the same level | Deterministic by `(level, area_id, entry_id)`, independent of arrival | n/a |
+| 6 | Two N with a shared lamp | Unchanged: first come, first served | Same |
+| 7 | Nested light groups | Resolve to physical lamps; claim per lamp; depth/node limits respected | Same resolution |
+| 8 | Unknown group members | Treated as possibly contested; never as conflict-free; no refusal to save | Reported, not conflict-free |
+| 9 | Unavailable lamp | Lamp skipped (HA ignores unavailable targets); claim kept; no failure counted as executed | Skipped, not reported as executed (`group_unavailable`) |
+| 10 | Manual operation during Meta control | Manual hold wins for that lamp; automatic wishes of all levels paused | Manual hold respected per group |
+| 11 | Release of a Meta claim | Lamp recomputed; N wish re-validated against current state, then executed or dropped | n/a for Meta; N: `release_check` |
+| 12 | Reload during competing claims | No claim or wish survives; fresh initial evaluation; no replay | Same for N claims |
+| 13 | Removal of a Meta-Area | Claims released first, lamps recomputed, no call solely due to removal | n/a |
+| 14 | Simultaneous ON and OFF requests | Resolved by level then by section 5 rule 5; one call per action per lamp | In-flight sets prevent double calls among N |
+| 15 | Group membership change during active control | Re-resolve, recompute changed lamps only; dropped lamps lose the claim without a switch | Re-resolved on next command |
+
+## 11. Known risks
+
+1. **Meta has no automatic decision today.** Introducing Meta claims is new behaviour, not a
+   reorder. It must be gated behind an explicit, off-by-default switch, otherwise existing
+   installations change behaviour.
+2. **Priority inversion with OFF.** A stronger Meta OFF can darken a room whose normal Area is
+   occupied. This must be a conscious product decision (section 6); it conflicts with the current
+   "an occupied Area's lamp stays on" outcome.
+3. **Reload ordering.** `LampPriority` restores by Area id; Meta levels must be part of that key.
+4. **Stale replay.** Pending wishes must always be re-derived; a stored command must never be
+   sent later.
+5. **Unresolved groups** can make many lamps "contested" and suppress automation; needs a
+   visible Control Center hint.
+6. **Performance.** Recompute must be per affected lamp; whole-hierarchy recompute on each
+   presence event is too costly in large installations (group tree bound is 500 nodes).
+7. **Global entities setting (Phase 20)** must not become an input of the arbitration.
+
+## 12. Test strategy
+
+- Unit: pure arbitration function (wishes in, winner and suppressed set out) with property tests:
+  order independence, determinism, idempotence.
+- One test per matrix case (15), asserting **executed service calls**, as required by
+  `AGENTS.md` for shared lamps: what is switched and what is left alone.
+- Lifecycle: reload with competing claims, Meta removal, membership change, unload leaves no
+  timers or claims.
+- Regression: all of `test_light_priority*.py`, `test_light_ownership*.py`,
+  `test_meta_area_hierarchy_regression.py` unchanged and green with the feature off.
+- Decision trace: new codes exist, contain no entity ids of others, bounded size.
+- Frontend: Control Center shows desired state, claim and call separately; DE and EN texts.
+
+## 13. Planned implementation order
+
+1. Pure arbitration function and `level` model, with tests, not wired.
+2. Extend `LampPriority` claims with a level; behaviour unchanged for level 3 only.
+3. Meta wishes derived from the Meta-Area state, behind an off-by-default option.
+4. Wire arbitration into `_command_targets`; matrix tests 1-5, 14.
+5. Lifecycle and recompute (cases 11-13, 15).
+6. Decision trace codes and Control Center display.
+7. Documentation and an acceptance plan on a copy of the HAOS installation.
+
+Each step is its own PR; none changes automation decisions while the option is off.
