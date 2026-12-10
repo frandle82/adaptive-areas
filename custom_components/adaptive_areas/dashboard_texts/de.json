@@ -423,6 +423,9 @@
       "manual_override_ended": "Manuelle Übersteuerung beendet"
     },
     "outcome": {
+      "claimed": "Anspruch gehalten",
+      "suppressed": "Zurückgehalten",
+      "released": "Anspruch beendet",
       "observed": "Beobachtet",
       "evaluated": "Ausgewertet",
       "considered": "Geprüft",
@@ -445,6 +448,14 @@
       "other": "Anderes Feature"
     },
     "reason": {
+      "meta_claim_on_state": "Meta-Bereich beansprucht diese Lampen: an (konfigurierter Zustand aktiv)",
+      "meta_claim_off_state": "Meta-Bereich beansprucht diese Lampen: aus (konfigurierter Zustand aktiv)",
+      "meta_claim_released": "Anspruch des Meta-Bereichs beendet; die Bereiche entscheiden wieder aus ihrem aktuellen Zustand",
+      "outranked_by_higher_level": "Zurückgehalten: ein übergeordneter Meta-Bereich entscheidet über diese Lampe",
+      "lost_to_same_level": "Zurückgehalten: ein anderer Meta-Bereich derselben Ebene entscheidet über diese Lampe",
+      "manual_override_holds_lamp": "Unverändert: die Lampe wurde von Hand geschaltet",
+      "membership_unresolved": "Mitglieder der Lichtgruppe unbekannt: nicht geschaltet",
+      "lamp_unavailable": "Lampe nicht verfügbar: nichts gesendet",
       "action_partial": "Teilweise ausgeführt",
       "climate_already_set": "Thermostat meldet diese Werte bereits",
       "entity_unavailable": "Thermostat nicht verfügbar",
@@ -511,6 +522,13 @@
       "brightness_state_inconsistent": "Helligkeitssensor und Lux-Grenzen in der Bereichskonfiguration prüfen."
     },
     "trigger": {
+      "meta_state_changed": "Zustand des Meta-Bereichs geändert",
+      "child_state_changed": "Zustand eines Mitgliedsbereichs geändert",
+      "membership_changed": "Mitglieder der Lichtgruppe geändert",
+      "lamp_available": "Lampe wieder verfügbar",
+      "group_added": "Lichtgruppe gestartet",
+      "registered": "Lichtsteuerung der Meta-Bereiche gestartet",
+      "unregistered": "Lichtsteuerung der Meta-Bereiche beendet",
       "area_state_changed": "Bereichszustand geändert",
       "presence_activity": "Präsenzaktivität",
       "aggregate_sensor_changed": "Aggregat-Sensor geändert",
@@ -1202,5 +1220,16 @@
   "geDesc_climate_control": "Schalter für die Klimasteuerung des ganzen Hauses. Entscheidet anhand der globalen Anwesenheit.",
   "geDesc_cover_groups": "Abdeckungsgruppen für die Abdeckungen aller Bereiche.",
   "geDesc_media_player_groups": "Eine Gruppe für die Mediaplayer aller Bereiche.",
-  "geDesc_area_aware_media_player": "Ein Mediaplayer, der dort spielt, wo sich jemand aufhält."
+  "geDesc_area_aware_media_player": "Ein Mediaplayer, der dort spielt, wo sich jemand aufhält.",
+  "metaHierarchy": "Hierarchische Lichtsteuerung der Meta-Bereiche",
+  "metaHierarchyIntro": "Meta-Bereiche können die Lampen ihrer Mitgliedsbereiche anhand ihrer eigenen Zustände ein- oder ausschalten. Je Lampe gewinnt die höhere Ebene: Global, dann Etage, dann Innen oder Außen, dann der Bereich selbst.",
+  "metaHierarchyEnabled": "Hierarchische Lichtsteuerung der Meta-Bereiche aktivieren",
+  "metaHierarchyWarning": "Standardmäßig aus. Ist sie an, kann der aktive Anspruch eines übergeordneten Meta-Bereichs Lampen aus- oder einschalten, obwohl der darunterliegende Bereich belegt ist. Ohne konfigurierte Zustände eines Meta-Bereichs wird nichts beansprucht. Eine von Hand geschaltete Lampe bleibt unberührt. Anwesenheit allein erzeugt nie einen Anspruch.",
+  "mlTitle": "Hierarchischer Lichtanspruch",
+  "mlIntro": "Gilt nur, solange die hierarchische Lichtsteuerung der Meta-Bereiche an ist. Solange einer dieser Zustände aktiv ist, entscheidet dieser Meta-Bereich über die Lampen seiner Mitgliedsbereiche.",
+  "mlOn": "Lampen einschalten, solange aktiv",
+  "mlOff": "Lampen ausschalten, solange aktiv",
+  "mlHelp": "Treffen beide Listen zu, gewinnt Aus. Ohne Auswahl beansprucht dieser Meta-Bereich nichts.",
+  "mlStateDark": "Dunkel",
+  "mlStateBright": "Hell"
 }

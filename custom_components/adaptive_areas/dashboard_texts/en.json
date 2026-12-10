@@ -423,6 +423,9 @@
       "manual_override_ended": "Manual override ended"
     },
     "outcome": {
+      "claimed": "Claim held",
+      "suppressed": "Held back",
+      "released": "Claim ended",
       "observed": "Observed",
       "evaluated": "Evaluated",
       "considered": "Considered",
@@ -445,6 +448,14 @@
       "other": "Other"
     },
     "reason": {
+      "meta_claim_on_state": "Meta Area claims these lamps: on (configured state active)",
+      "meta_claim_off_state": "Meta Area claims these lamps: off (configured state active)",
+      "meta_claim_released": "Meta Area claim ended; the Areas decide again from their current state",
+      "outranked_by_higher_level": "Held back: a higher-level Meta Area decides this lamp",
+      "lost_to_same_level": "Held back: another Meta Area of the same level decides this lamp",
+      "manual_override_holds_lamp": "Left alone: the lamp was switched by hand",
+      "membership_unresolved": "Light group members unknown: not switched",
+      "lamp_unavailable": "Lamp unavailable: nothing sent",
       "action_partial": "Partly applied",
       "climate_already_set": "Thermostat already reports these values",
       "entity_unavailable": "Thermostat not available",
@@ -511,6 +522,13 @@
       "brightness_state_inconsistent": "Check the brightness sensor and the Lux limits in the Area configuration."
     },
     "trigger": {
+      "meta_state_changed": "Meta Area state changed",
+      "child_state_changed": "State of a member Area changed",
+      "membership_changed": "Light group members changed",
+      "lamp_available": "Lamp available again",
+      "group_added": "Light group started",
+      "registered": "Meta Area light control started",
+      "unregistered": "Meta Area light control stopped",
       "area_state_changed": "Area state changed",
       "presence_activity": "Presence activity",
       "aggregate_sensor_changed": "Aggregate sensor changed",
@@ -1202,5 +1220,16 @@
   "geDesc_climate_control": "Switch for the climate control of the whole home. Decides from the global presence.",
   "geDesc_cover_groups": "Cover groups for the covers of all areas.",
   "geDesc_media_player_groups": "One group for the media players of all areas.",
-  "geDesc_area_aware_media_player": "A media player that plays in the area where someone is."
+  "geDesc_area_aware_media_player": "A media player that plays in the area where someone is.",
+  "metaHierarchy": "Hierarchical Meta Area light control",
+  "metaHierarchyIntro": "Meta Areas can switch the lamps of their member Areas on or off by their own states. The higher level wins per lamp: Global, then Floor, then Interior or Exterior, then the Area itself.",
+  "metaHierarchyEnabled": "Enable hierarchical Meta Area light control",
+  "metaHierarchyWarning": "Off by default. When on, an active claim of a higher-level Meta Area can switch lamps off or on although the Area below is occupied. Nothing is claimed until a Meta Area has states configured. A lamp you switch by hand is left alone. Presence alone never creates a claim.",
+  "mlTitle": "Hierarchical light claim",
+  "mlIntro": "Used only while the hierarchical Meta Area light control is on. While one of these states is active, this Meta Area decides the lamps of its member Areas.",
+  "mlOn": "Switch the lamps on while active",
+  "mlOff": "Switch the lamps off while active",
+  "mlHelp": "If both lists match, off wins. Without a selection this Meta Area claims nothing.",
+  "mlStateDark": "Dark",
+  "mlStateBright": "Bright"
 }
