@@ -28,6 +28,10 @@ from custom_components.adaptive_areas.base.adaptive import (
     AdaptiveArea,
     AdaptiveMetaArea,
 )
+from custom_components.adaptive_areas.helpers.global_entities import (
+    KIND_AGGREGATES,
+    area_provides,
+)
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_EXCLUDE_ENTITIES,
@@ -92,7 +96,9 @@ async def _async_setup_area(
     entities_to_add: list[Entity] = []
 
     aggregate_manager: AreaAggregateSensorManager | None = None
-    if area.has_feature(CONF_FEATURE_AGGREGATION):
+    if area.has_feature(CONF_FEATURE_AGGREGATION) and area_provides(
+        area, KIND_AGGREGATES
+    ):
         aggregate_manager = AreaAggregateSensorManager(area)
         entities_to_add.extend(aggregate_manager.create_sensors())
 

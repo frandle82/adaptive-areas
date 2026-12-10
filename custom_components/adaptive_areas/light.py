@@ -27,6 +27,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.global_entities import (
+    KIND_LIGHT_GROUPS,
+    area_provides,
+)
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
     CONF_EXCLUDE_ENTITIES,
@@ -551,7 +555,9 @@ async def _async_setup_area(
     """Set up lights for one runtime Area and return the groups it created."""
 
     # Check feature availability
-    if not area.has_feature(AdaptiveAreasFeatures.LIGHT_GROUPS):
+    if not area.has_feature(AdaptiveAreasFeatures.LIGHT_GROUPS) or not area_provides(
+        area, KIND_LIGHT_GROUPS
+    ):
         return []
 
     # Lights found through the Home Assistant Area. For a regular Area they are not a

@@ -61,6 +61,9 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
     area_id_from_device_identifiers,
 )
 from custom_components.adaptive_areas.global_entry import is_global_entry
+from custom_components.adaptive_areas.helpers.global_entities import (
+    async_reconcile_global_entities,
+)
 from custom_components.adaptive_areas.repairs import (
     async_evaluate_config_entry,
     async_remove_config_entry_issues,
@@ -528,6 +531,7 @@ async def async_setup_entry(  # noqa: C901
                 )
             )
             platforms = wanted_platforms
+            await async_reconcile_global_entities(hass, config_entry)
             await hass.config_entries.async_forward_entry_setups(
                 config_entry, platforms
             )
