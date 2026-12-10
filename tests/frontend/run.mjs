@@ -3956,7 +3956,7 @@ async function controlCenterVisual(browser) {
     for (const language of ["en", "de"]) {
       for (const [view, setup] of Object.entries(VIEWS)) {
         await ccOpen(browser, { language, twoAreas: true, tab: "dashboard" });
-        await browser.evaluate(`(() => { const r = document.documentElement; for (const [k, v] of Object.entries(${JSON.stringify(HA_THEMES[theme])})) { if (k === "color-scheme") r.style.colorScheme = v; else r.style.setProperty(k, v); } document.body.style.background = "var(--primary-background-color)"; document.body.style.color = "var(--primary-text-color)"; return true; })()`);
+        await browser.evaluate(`(() => { const r = document.documentElement; for (const [k, v] of Object.entries(${JSON.stringify(HA_THEMES[theme])})) { if (k === "color-scheme") r.style.colorScheme = v; else r.style.setProperty(k, v); } ${process.env.AA_WIDE_FONT ? `{ const wide = document.createElement("style"); wide.textContent = ${JSON.stringify("*{font-family:" + process.env.AA_WIDE_FONT + " !important}")}; document.head.append(wide); }` : ""} document.body.style.background = "var(--primary-background-color)"; document.body.style.color = "var(--primary-text-color)"; return true; })()`);
         for (const width of WIDTHS) {
           await browser.send("Emulation.setDeviceMetricsOverride", { width, height: width < 600 ? 1400 : 1000, deviceScaleFactor: 1, mobile: false });
           try { await setup(); } catch (error) { throw new Error(`${theme}/${language}/${view}/${width}: ${error.message}`); }
