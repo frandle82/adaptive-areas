@@ -56,6 +56,10 @@ The JavaScript panel is presentation and configuration UI. Python runtime object
 
 The Global Meta-Area is always a runtime Area. Whether it *provides* entities of a kind is decided by `helpers/global_entities.py` (`area_provides`) from `global_options`. Platform setups skip suspended kinds; before platforms are forwarded, `async_reconcile_global_entities` marks the registry entries of suspended kinds `disabled_by=INTEGRATION` (and re-enables only those it disabled), and `cleanup_removed_entries` never deletes them. Dependencies (`GLOBAL_ENTITY_DEPENDENCIES`): light groups and climate need presence. Normal Areas are never affected.
 
+## Meta-Area light hierarchy
+
+Optional (`global_options.meta_light_hierarchy_enabled`, default off). `helpers/light_hierarchy.py` is the pure arbitration core (levels, wishes, verdict per physical lamp, call plan). `helpers/meta_light_control.py` is one controller per `hass`: it collects claims from Meta Areas (configured states only), arbitrates, calls `light.turn_on/turn_off` once per action and releases claims on unload. `AreaLightGroup._command_targets` / `_released_targets` subtract the lamps a Meta claim holds (`hold_for`); `LampPriority` is unchanged. Claims are runtime data. Spec: `specifications/meta-area-light-hierarchy.md` section 14.
+
 ## Compatibility boundaries
 
 Entity IDs, unique IDs, Config Entry options, translations, and user automations are compatibility-sensitive. Changes to persisted configuration require an explicit migration path and tests; the config entry version is 3.12 and earlier formats are not migrated. Inputs from Home Assistant may be `None`, `unknown`, or `unavailable` and must remain safely handled.

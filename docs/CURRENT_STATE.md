@@ -5,7 +5,13 @@
 - `global_options` has two optional keys: `global_entities_enabled` (default true) and `global_entities` (list of kinds, default all). The panel shows them in the global settings (card "Global entities"). Entry version unchanged (3.12).
 - Kinds: presence, aggregates, health, light groups, climate, cover groups, media player groups, area-aware media player. Dependencies: light groups and climate need presence.
 - Suspension: entities are disabled by the integration, never deleted; re-enabling restores the same IDs. Known caveats: suspended entities show as "disabled by integration"; with presence suspended the Global Meta-Area's `states` stay empty; a save reloads the whole entry. No test builds a real global light group, climate switch or cover group; that gating is covered by unit and dependency tests only.
-- Phase 21 (Meta-Area light hierarchy) is a specification only; see `specifications/meta-area-light-hierarchy.md`.
+
+## Meta-Area light hierarchy (Phase 21, 2026-12-10, branch `feat/meta-area-light-hierarchy`, pull request not merged)
+
+- Optional global switch `global_options.meta_light_hierarchy_enabled` (default off, no migration, entry version 3.12). Off: the former first come, first served rule is unchanged (no Meta controller is registered).
+- On: Global > Floor > Interior/Exterior > Area, arbitrated per physical lamp (`helpers/light_hierarchy.py`, `helpers/meta_light_control.py`). A Meta Area claims only for states the user configured (`meta_light_on_states` / `meta_light_off_states`); presence alone never claims. Manual ON/OFF still wins. Unresolved groups are treated conservatively. Details: [specifications/meta-area-light-hierarchy.md](specifications/meta-area-light-hierarchy.md).
+- Trace group `hierarchy` with stable reason codes (translated EN/DE). Panel: switch card in the global settings, rule block for Meta Areas in the light group configuration.
+- Gaps: not verified on a real installation; no live claim view beyond the decision trace; dimming/colour are not part of a claim.
 
 ## Supported installation base (Phase 16, 2026-12-10, pull request not merged)
 

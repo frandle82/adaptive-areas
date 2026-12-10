@@ -57,6 +57,19 @@ A Meta-Area's dark and bright state follows its child Areas. It is dark when any
 
 The existing Meta-Area presence entity also publishes child summaries. These include child, occupied, clear, dark, sleeping, extended, and accented Area counts. Cleaning-enabled children are summarized through due, soon-due, and overdue counts and Area lists plus a deterministic most-due result. Global, Interior, Exterior, and floor Meta-Areas all use their existing child hierarchy; no summary entity is added.
 
+## Hierarchical light control (optional)
+
+By default Meta-Areas only aggregate; they make no automatic light decisions. The global setting **Hierarchical Meta-Area light control** is **off by default** and independent of "Global entities". When you switch it on, Meta-Areas can coordinate the automatic light commands of their child Areas:
+
+* Priority: **Global**, then **Floor**, then **Interior/Exterior**, then the normal **Area**. The higher level wins, for ON and for OFF. A higher OFF can therefore switch off a lamp in an occupied Area, and a higher ON can keep a lamp on in a vacant one.
+* A Meta-Area claims a lamp only for the states you configure in its light group settings ("Switch on in these states" / "Switch off in these states": extended, sleep, accented, dark, bright). Presence alone never creates a claim, and a Meta-Area never switches lamps off because nobody is present. A Meta-Area without configured states does nothing.
+* Conflicts are decided **per physical lamp**, not per group. Nested groups are resolved to their lamps; a group that cannot be resolved is treated conservatively (its members are not switched by a lower level).
+* **Manual ON/OFF stays first**: a lamp you switched by hand is not touched by a Meta claim and is not switched straight back. Dimming and colour changes do not count as manual.
+* Equal Meta levels are decided deterministically by the Area id; equal normal Areas keep "first come, first served".
+* When a claim ends (state gone, reload, Meta-Area removed or the switch turned off) the lower Areas decide again from their **current** state; nothing stored is replayed.
+
+The decision trace of the Meta-Area (group "hierarchy") shows claims, suppressed wishes, released claims and whether a call was sent. A sent call is not a confirmed physical change.
+
 ## Presence and clear times
 
 A Meta-Area's presence follows its member Areas: it is `on` as soon as one member is `on`. Each member keeps its own clear timeout. The Meta-Area adds its own clear time on top, which starts when the last occupied member becomes clear.

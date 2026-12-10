@@ -118,6 +118,10 @@ Light groups are tied to area states:
 
 You decide which lamps a light group contains. The same physical lamp may be used in several light groups and in several Areas; saving never refuses that, and nothing is reassigned or removed automatically.
 
+### Meta-Area hierarchy (optional)
+
+If you enable **Hierarchical Meta-Area light control** in the global settings (off by default), Meta-Areas (Global, Floor, Interior/Exterior) can claim physical lamps for states you configure and win against normal Areas, for ON and for OFF. Manual ON/OFF still wins, and without the setting nothing below changes. See [Meta-Areas](../concepts/meta-areas.md).
+
 ### First come, first served
 
 The Area whose automatic **on** is executed first has priority for that physical lamp. It keeps it while its own automation needs the lamp. Other Areas that also need it wait in the order of their requests.
