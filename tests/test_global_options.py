@@ -6,6 +6,9 @@ from unittest.mock import patch
 from homeassistant import config_entries
 from homeassistant.components.sensor.const import SensorDeviceClass
 
+from custom_components.adaptive_areas.helpers.global_entities import (
+    GLOBAL_ENTITY_KINDS,
+)
 from custom_components.adaptive_areas.area_config import (
     get_global_options,
     update_global_options,
@@ -88,11 +91,14 @@ async def test_global_options_websocket_is_partial_and_read_only(
         "async_reload",
         wraps=hass.config_entries.async_reload,
     ) as reload:
+        # The entity setting is part of the view; absent means the former default.
         assert (await _call(hass, "adaptive_areas/get_global_configuration"))[
             "options"
         ] == {
             "weather_entity": None,
             "global_light_sensor": None,
+            "global_entities_enabled": True,
+            "global_entities": list(GLOBAL_ENTITY_KINDS),
         }
         assert reload.await_count == 0
         assert (
@@ -111,6 +117,8 @@ async def test_global_options_websocket_is_partial_and_read_only(
         assert result["options"] == {
             "weather_entity": "weather.home",
             "global_light_sensor": "sensor.outdoor_lux",
+            "global_entities_enabled": True,
+            "global_entities": list(GLOBAL_ENTITY_KINDS),
         }
         assert reload.await_count == 2
         assert (

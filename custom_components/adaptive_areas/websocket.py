@@ -66,6 +66,8 @@ from custom_components.adaptive_areas.const import (
     AREA_TYPE_META,
     AdaptiveAreasFeatureInfoSwitchGroups,
     AdaptiveAreasFeatures,
+    CONF_GLOBAL_ENTITIES,
+    CONF_GLOBAL_ENTITIES_ENABLED,
     CONF_GLOBAL_LIGHT_SENSOR,
     CONF_WEATHER_ENTITY,
     DOMAIN,
@@ -73,6 +75,11 @@ from custom_components.adaptive_areas.const import (
 )
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
 from custom_components.adaptive_areas.global_entry import get_global_entries
+from custom_components.adaptive_areas.helpers.global_entities import (
+    global_entities_overview,
+    read_global_entity_settings,
+    validate_global_entity_options,
+)
 
 
 def _validate_global_options(
@@ -86,6 +93,7 @@ def _validate_global_options(
             errors[CONF_WEATHER_ENTITY] = "Expected an existing weather entity"
         elif hass.states.get(weather) is None:
             errors[CONF_WEATHER_ENTITY] = "Unknown weather entity"
+    errors.update(validate_global_entity_options(updates))
     light_sensor = updates.get(CONF_GLOBAL_LIGHT_SENSOR)
     if CONF_GLOBAL_LIGHT_SENSOR in updates and light_sensor is not None:
         state = hass.states.get(light_sensor) if isinstance(light_sensor, str) else None
@@ -96,6 +104,17 @@ def _validate_global_options(
         elif not is_illuminance_state(state):
             errors[CONF_GLOBAL_LIGHT_SENSOR] = "Expected an illuminance sensor"
     return errors
+
+
+def _global_options_view(options: dict[str, Any]) -> dict[str, Any]:
+    """Return the global options the panel edits, with the entity setting resolved."""
+    settings = read_global_entity_settings(options)
+    return {
+        CONF_WEATHER_ENTITY: options.get(CONF_WEATHER_ENTITY),
+        CONF_GLOBAL_LIGHT_SENSOR: options.get(CONF_GLOBAL_LIGHT_SENSOR),
+        CONF_GLOBAL_ENTITIES_ENABLED: settings.enabled,
+        CONF_GLOBAL_ENTITIES: settings.effective_selection(),
+    }
 
 
 def _is_admin(connection: ActiveConnection) -> bool:
@@ -323,10 +342,8 @@ async def websocket_get_global_configuration(
         {
             "ok": True,
             "errors": {},
-            "options": {
-                CONF_WEATHER_ENTITY: options.get(CONF_WEATHER_ENTITY),
-                CONF_GLOBAL_LIGHT_SENSOR: options.get(CONF_GLOBAL_LIGHT_SENSOR),
-            },
+            "options": _global_options_view(options),
+            "global_entities": global_entities_overview(hass, entries[0]),
         },
     )
 
@@ -344,7 +361,12 @@ async def websocket_update_global_configuration(
 ) -> None:
     """Persist partial global options and reload only for a real mutation."""
     updates = msg["options"]
-    allowed = {CONF_WEATHER_ENTITY, CONF_GLOBAL_LIGHT_SENSOR}
+    allowed = {
+        CONF_WEATHER_ENTITY,
+        CONF_GLOBAL_LIGHT_SENSOR,
+        CONF_GLOBAL_ENTITIES_ENABLED,
+        CONF_GLOBAL_ENTITIES,
+    }
     if not updates or set(updates) - allowed:
         connection.send_result(
             msg["id"], {"ok": False, "errors": {"base": "Unsupported global option"}}
@@ -359,23 +381,44 @@ async def websocket_update_global_configuration(
         return
     entry = entries[0]
     current = get_global_options(entry)
+    # The panel works with the effective entity setting (a missing value means the
+    # former default), so a value equal to it is no change and writes nothing.
+    effective = _global_options_view(current)
     # Only new or changed values are validated; unchanged stored entities are kept
     # even when they are currently unavailable. Explicit None still clears a field.
     changed = {
-        key: value for key, value in updates.items() if current.get(key) != value
+        key: value
+        for key, value in updates.items()
+        if current.get(key) != value
+        and (
+            key not in (CONF_GLOBAL_ENTITIES_ENABLED, CONF_GLOBAL_ENTITIES)
+            or effective.get(key) != value
+        )
     }
     if errors := _validate_global_options(hass, changed):
         connection.send_result(msg["id"], {"ok": False, "errors": errors})
         return
     if not changed:
         connection.send_result(
-            msg["id"], {"ok": True, "errors": {}, "options": current}
+            msg["id"],
+            {
+                "ok": True,
+                "errors": {},
+                "options": effective,
+                "global_entities": global_entities_overview(hass, entry),
+            },
         )
         return
     update_global_options(hass, entry, changed)
     await async_wait_for_entry_reload(entry)
     connection.send_result(
-        msg["id"], {"ok": True, "errors": {}, "options": get_global_options(entry)}
+        msg["id"],
+        {
+            "ok": True,
+            "errors": {},
+            "options": _global_options_view(get_global_options(entry)),
+            "global_entities": global_entities_overview(hass, entry),
+        },
     )
 
 

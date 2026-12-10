@@ -39,6 +39,12 @@ from custom_components.adaptive_areas.binary_sensor.presence import (
 from custom_components.adaptive_areas.binary_sensor.wasp_in_a_box import (
     AreaWaspInABoxBinarySensor,
 )
+from custom_components.adaptive_areas.helpers.global_entities import (
+    KIND_AGGREGATES,
+    KIND_HEALTH,
+    KIND_PRESENCE,
+    area_provides,
+)
 from custom_components.adaptive_areas.const import (
     CONF_BLE_TRACKER_ENTITIES,
     CONF_ENABLED_FEATURES,
@@ -362,12 +368,15 @@ async def _async_setup_area(
 
     # Create main presence sensor
     if area.is_meta() and isinstance(area, AdaptiveMetaArea):
-        entities.append(MetaAreaStateBinarySensor(area))
+        if area_provides(area, KIND_PRESENCE):
+            entities.append(MetaAreaStateBinarySensor(area))
     else:
         entities.append(AreaStateBinarySensor(area))
 
     # Create extra sensors
-    if area.has_feature(CONF_FEATURE_AGGREGATION):
+    if area.has_feature(CONF_FEATURE_AGGREGATION) and area_provides(
+        area, KIND_AGGREGATES
+    ):
         aggregate_manager = AreaAggregateBinarySensorManager(area)
         entities.extend(aggregate_manager.create_sensors())
         illuminance_threshold_sensor = create_illuminance_threshold(hass, area)
@@ -378,7 +387,7 @@ async def _async_setup_area(
         if area.has_feature(CONF_FEATURE_WASP_IN_A_BOX) and not area.is_meta():
             entities.extend(create_wasp_in_a_box_sensor(area))
 
-    if area.has_feature(CONF_FEATURE_HEALTH):
+    if area.has_feature(CONF_FEATURE_HEALTH) and area_provides(area, KIND_HEALTH):
         entities.extend(create_health_sensors(area))
 
     if area.has_feature(CONF_FEATURE_BLE_TRACKERS):

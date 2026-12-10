@@ -3027,6 +3027,48 @@ async function globalSettingsRegression(browser) {
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
 }
 
+// GE-series (Phase 20): the global entities card inside the global settings.
+async function globalEntitiesRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { window.__geSent = []; const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_global_configuration") window.__geSent.push(msg.options); return orig(msg); }; ${P}._setTab("settings"); return true; })()`);
+  await waitFor(browser, `Boolean(${P}.querySelector("[data-global-entities-card]"))`);
+  const state = `(() => { const card = ${P}.querySelector("[data-global-entities-card]"); const rows = [...card.querySelectorAll("[data-global-kind-row]")]; return { open: card.open, tone: card.dataset.tone, title: card.querySelector(".cfg-title").textContent, master: card.querySelector("[data-global-entities-enabled]").checked, hidden: card.querySelector("[data-global-kinds]").hidden, rows: rows.length, checked: rows.filter((r) => r.querySelector("[data-global-kind]").checked).map((r) => r.dataset.globalKindRow), meta: card.querySelector("[data-global-entities-meta]").textContent, save: ${P}.querySelector("[data-save-global]").disabled, dirty: ${P}.querySelector("[data-global-dirty]").textContent, status: rows.map((r) => r.querySelector("[data-ge-status]").textContent) }; })()`;
+  const ge1 = await browser.evaluate(state);
+  check("GE1 the card lists every group of the Global Meta Area, all provided, master on, Save inactive", ge1.open && ge1.rows === 8 && ge1.checked.length === 8 && ge1.master && !ge1.hidden && ge1.save && ge1.dirty === "" && ge1.title.length > 0, JSON.stringify(ge1));
+  check("GE1b status shows 'provided' and the registered/available counts separately", ge1.status.every((t) => t.includes(" · ")) && ge1.status.some((t) => /needs|Benötigt/i.test(t)), JSON.stringify(ge1.status));
+  await browser.evaluate(`(() => { const box = ${P}.querySelector("[data-global-entities-enabled]"); box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  await sleep(60);
+  const ge2 = await browser.evaluate(state);
+  check("GE2 turning the master off hides the selection, marks the change, writes nothing yet", ge2.hidden && !ge2.master && !ge2.save && ge2.dirty.length > 0 && ge2.meta === (await browser.evaluate(`${P}._t.geOff`)) && (await browser.evaluate(`window.__geSent.length`)) === 0, JSON.stringify(ge2));
+  await browser.evaluate(`(() => { ${P}.querySelector("[data-cancel-global]").click(); return true; })()`);
+  await sleep(80);
+  const ge3 = await browser.evaluate(state);
+  check("GE3 Cancel restores master and selection without a write", ge3.master && !ge3.hidden && ge3.checked.length === 8 && ge3.save && ge3.dirty === "" && (await browser.evaluate(`window.__geSent.length`)) === 0, JSON.stringify(ge3));
+  const click = (kind, on) => browser.evaluate(`(() => { const box = ${P}.querySelector('[data-global-kind][name="${kind}"]'); box.checked = ${on}; box.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  await click("presence_tracking", false);
+  await sleep(60);
+  const ge4 = await browser.evaluate(state);
+  check("GE4 switching presence off also switches off the groups that need it", !ge4.checked.includes("presence_tracking") && !ge4.checked.includes("light_groups") && !ge4.checked.includes("climate_control") && ge4.checked.includes("aggregates"), JSON.stringify(ge4));
+  await click("light_groups", true);
+  await sleep(60);
+  const ge5 = await browser.evaluate(state);
+  check("GE5 switching a dependent group on also switches on its requirement", ge5.checked.includes("light_groups") && ge5.checked.includes("presence_tracking"), JSON.stringify(ge5));
+  await click("health", false);
+  await sleep(60);
+  await browser.evaluate(`(() => { ${P}.querySelector("[data-save-global]").click(); return true; })()`);
+  await sleep(250);
+  const sent = await browser.evaluate(`window.__geSent`);
+  const ge6 = await browser.evaluate(state);
+  check("GE6 Save sends only the changed entity fields (no master change) and then shows nothing unsaved", sent.length === 1 && Array.isArray(sent[0].global_entities) && !sent[0].global_entities.includes("health") && !("global_entities_enabled" in sent[0]) && ge6.save && ge6.dirty === "", JSON.stringify({ sent, ge6 }));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 2, mobile: true });
+  await sleep(120);
+  const ge7 = await browser.evaluate(`(() => { const card = ${P}.querySelector("[data-global-entities-card]"); return { card: card.scrollWidth <= card.clientWidth + 1, page: document.documentElement.scrollWidth <= window.innerWidth + 1, targets: [...card.querySelectorAll("input[type=checkbox]")].every((b) => (b.closest("label")?.getBoundingClientRect().height || 0) >= 40) }; })()`);
+  check("GE7 on a phone width the card does not overflow horizontally and the boxes are touch sized", ge7.card && ge7.page && ge7.targets, JSON.stringify(ge7));
+  await browser.send("Emulation.clearDeviceMetricsOverride", {});
+}
+
 // LK-series (1.7.0-rc.16): overview, detail, analysis, cleaning and room usage share the
 // card design; contents are unchanged.
 async function sharedLookRegression(browser) {
@@ -3992,7 +4034,7 @@ async function controlCenterVisual(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, controlCenterVisual];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, controlCenterVisual];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

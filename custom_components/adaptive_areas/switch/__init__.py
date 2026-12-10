@@ -24,6 +24,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.global_entities import (
+    KIND_CLIMATE_CONTROL,
+    area_provides,
+)
 from custom_components.adaptive_areas.const import (
     DEFAULT_LIGHT_GROUP_ACT_ON,
     DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
@@ -134,7 +138,9 @@ async def _async_setup_area(
         except Exception as e:  # pylint: disable=broad-exception-caught
             _LOGGER.error("%s: Error loading switch groups: %s", area.name, str(e))
 
-    if area.has_feature(AdaptiveAreasFeatures.CLIMATE_CONTROL):
+    if area.has_feature(AdaptiveAreasFeatures.CLIMATE_CONTROL) and area_provides(
+        area, KIND_CLIMATE_CONTROL
+    ):
         try:
             switch_entities.append(ClimateControlSwitch(area))
         except Exception as e:  # pylint: disable=broad-exception-caught

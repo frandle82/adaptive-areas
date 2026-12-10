@@ -52,6 +52,10 @@ The JavaScript panel is presentation and configuration UI. Python runtime object
 - Meta Areas aggregate the generated entities of their child Areas and have no registry Area.
 - Registry events: the per-Area filters in `base/adaptive.py` decide from the membership before and after a change (area, device, disabled, rename, create, remove) and trigger one debounced entry reload; unload removes every listener. The aggregate managers also refresh on registry events.
 
+## Global entities
+
+The Global Meta-Area is always a runtime Area. Whether it *provides* entities of a kind is decided by `helpers/global_entities.py` (`area_provides`) from `global_options`. Platform setups skip suspended kinds; before platforms are forwarded, `async_reconcile_global_entities` marks the registry entries of suspended kinds `disabled_by=INTEGRATION` (and re-enables only those it disabled), and `cleanup_removed_entries` never deletes them. Dependencies (`GLOBAL_ENTITY_DEPENDENCIES`): light groups and climate need presence. Normal Areas are never affected.
+
 ## Compatibility boundaries
 
 Entity IDs, unique IDs, Config Entry options, translations, and user automations are compatibility-sensitive. Changes to persisted configuration require an explicit migration path and tests; the config entry version is 3.12 and earlier formats are not migrated. Inputs from Home Assistant may be `None`, `unknown`, or `unavailable` and must remain safely handled.

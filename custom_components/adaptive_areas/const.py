@@ -59,6 +59,10 @@ CONF_AREAS = "areas"
 CONF_GLOBAL_OPTIONS = "global_options"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_GLOBAL_LIGHT_SENSOR = "global_light_sensor"
+# Which entities of the Global Meta Area Home Assistant gets (global_options). A missing
+# value keeps the former behaviour: everything the Global Meta Area can create.
+CONF_GLOBAL_ENTITIES_ENABLED = "global_entities_enabled"
+CONF_GLOBAL_ENTITIES = "global_entities"
 CONF_GLOBAL_ENTRY = "global_entry"
 GLOBAL_ENTRY_UNIQUE_ID = "adaptive_areas_global"
 

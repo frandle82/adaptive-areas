@@ -1175,5 +1175,32 @@
         "react1": "Meldet den zusammengefassten Zustand. Steuert nie Geräte."
       }
     }
-  }
+  },
+  "globalEntities": "Globale Entitäten",
+  "globalEntitiesIntro": "Legt fest, welche Home-Assistant-Entitäten des globalen Bereichs bereitgestellt werden. Der globale Bereich selbst, seine Einstellungen und die anderen Bereiche bleiben unverändert.",
+  "globalEntitiesEnabled": "Globale Entitäten bereitstellen",
+  "globalEntitiesDisableHint": "Wird eine Gruppe ausgeschaltet, werden ihre Entitäten in Home Assistant von der Integration deaktiviert. Nichts wird gelöscht: Entitäts-IDs, Namen, Verlauf und Einstellungen bleiben erhalten, und Automationen, die diese Entitäten nutzen, sehen sie als nicht verfügbar. Beim erneuten Einschalten kommen dieselben Entitäten zurück. Das Speichern lädt Adaptive Areas neu; es wird kein Gerät geschaltet.",
+  "geOff": "Aus",
+  "geAvailable": "verfügbar",
+  "geNoEntities": "noch keine Entitäten registriert",
+  "geProvided": "Bereitgestellt",
+  "geNotProvided": "Nicht bereitgestellt",
+  "geNeeds": "Benötigt",
+  "saveErrGlobalEntities": "Diese Auswahl globaler Entitäten ist ungültig. Es wurde nichts gespeichert.",
+  "geKind_presence_tracking": "Globale Anwesenheit",
+  "geKind_aggregates": "Aggregate",
+  "geKind_health": "Gesundheitssensoren",
+  "geKind_light_groups": "Globale Lichtgruppe",
+  "geKind_climate_control": "Klimasteuerungs-Schalter",
+  "geKind_cover_groups": "Abdeckungsgruppen",
+  "geKind_media_player_groups": "Mediaplayer-Gruppe",
+  "geKind_area_aware_media_player": "Bereichsbezogener Mediaplayer",
+  "geDesc_presence_tracking": "Belegt oder frei für das ganze Haus, aus allen Bereichen.",
+  "geDesc_aggregates": "Bewegung, Belegung, Messwerte und Helligkeitsschwellen über alle Bereiche.",
+  "geDesc_health": "Gas-, Rauch-, Feuchte-, Problem- und Sicherheitsstatus über alle Bereiche.",
+  "geDesc_light_groups": "Eine Lichtgruppe für die Lampen aller Bereiche. Entscheidet anhand der globalen Anwesenheit.",
+  "geDesc_climate_control": "Schalter für die Klimasteuerung des ganzen Hauses. Entscheidet anhand der globalen Anwesenheit.",
+  "geDesc_cover_groups": "Abdeckungsgruppen für die Abdeckungen aller Bereiche.",
+  "geDesc_media_player_groups": "Eine Gruppe für die Mediaplayer aller Bereiche.",
+  "geDesc_area_aware_media_player": "Ein Mediaplayer, der dort spielt, wo sich jemand aufhält."
 }

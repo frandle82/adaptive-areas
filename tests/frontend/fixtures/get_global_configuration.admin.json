@@ -1,7 +1,88 @@
 {
   "errors": {},
+  "global_entities": [
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "presence_tracking",
+      "registered": 0,
+      "requires": [],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "aggregates",
+      "registered": 0,
+      "requires": [],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "health",
+      "registered": 0,
+      "requires": [],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "light_groups",
+      "registered": 0,
+      "requires": [
+        "presence_tracking"
+      ],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "climate_control",
+      "registered": 0,
+      "requires": [
+        "presence_tracking"
+      ],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "cover_groups",
+      "registered": 0,
+      "requires": [],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "media_player_groups",
+      "registered": 0,
+      "requires": [],
+      "selected": true
+    },
+    {
+      "available": 0,
+      "disabled": 0,
+      "kind": "area_aware_media_player",
+      "registered": 0,
+      "requires": [],
+      "selected": true
+    }
+  ],
   "ok": true,
   "options": {
+    "global_entities": [
+      "presence_tracking",
+      "aggregates",
+      "health",
+      "light_groups",
+      "climate_control",
+      "cover_groups",
+      "media_player_groups",
+      "area_aware_media_player"
+    ],
+    "global_entities_enabled": true,
     "global_light_sensor": "sensor.outdoor_lux",
     "weather_entity": "weather.home"
   }

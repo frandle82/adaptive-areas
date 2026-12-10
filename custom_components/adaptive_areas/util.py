@@ -11,6 +11,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_registry import async_get as entityreg_async_get
 
+from custom_components.adaptive_areas.helpers.global_entities import (
+    is_suspended_global_entity,
+)
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -34,6 +38,9 @@ def cleanup_removed_entries(
         entity_id = entity_dict[ATTR_ENTITY_ID]
         entry = entity_registry.async_get(entity_id)
         if entry is None or entry.unique_id in new_unique_ids:
+            continue
+        if is_suspended_global_entity(hass, entry):
+            # Deliberately not provided by the global entities setting: keep the entry.
             continue
         _LOGGER.debug("Cleaning up old entity %s", entity_id)
         entity_registry.async_remove(entity_id)

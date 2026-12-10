@@ -10,6 +10,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.global_entities import (
+    KIND_AREA_AWARE_MEDIA_PLAYER,
+    KIND_MEDIA_PLAYER_GROUPS,
+    area_provides,
+)
 from custom_components.adaptive_areas.const import (
     CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER,
     CONF_FEATURE_MEDIA_PLAYER_GROUPS,
@@ -57,12 +62,18 @@ async def _async_setup_area(
     entities_to_add: list[AreaAwareMediaPlayer | AreaMediaPlayerGroup] = []
 
     # Media Player Groups
-    if area.has_feature(CONF_FEATURE_MEDIA_PLAYER_GROUPS):
+    if area.has_feature(CONF_FEATURE_MEDIA_PLAYER_GROUPS) and area_provides(
+        area, KIND_MEDIA_PLAYER_GROUPS
+    ):
         _LOGGER.debug("%s: Setting up media player groups.", area.name)
         entities_to_add.extend(setup_media_player_group(area))
 
     # Check if we are the Global Meta Area
-    if area.is_meta() and area.id == META_AREA_GLOBAL.lower():
+    if (
+        area.is_meta()
+        and area.id == META_AREA_GLOBAL.lower()
+        and area_provides(area, KIND_AREA_AWARE_MEDIA_PLAYER)
+    ):
         # Try to setup AAMP
         _LOGGER.debug("%s: Setting up Area-Aware media player", area.name)
         entities_to_add.extend(setup_area_aware_media_player(area))

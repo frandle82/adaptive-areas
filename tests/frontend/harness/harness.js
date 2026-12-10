@@ -70,7 +70,7 @@
             state.lastGlobalUpdate = clone(message.options);
             const merged = { ...state.global.options, ...message.options };
             state.global = { ...state.global, options: merged };
-            return respond(message.type, { ok: true, errors: {}, options: merged });
+            return respond(message.type, { ok: true, errors: {}, options: merged, global_entities: state.global.global_entities });
           }
           case "adaptive_areas/update_area":
             state.lastAreaUpdate = clone(message.options);

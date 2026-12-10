@@ -13,6 +13,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from custom_components.adaptive_areas.base.entities import AdaptiveEntity
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.global_entities import (
+    KIND_COVER_GROUPS,
+    area_provides,
+)
 from custom_components.adaptive_areas.const import (
     CONF_FEATURE_COVER_GROUPS,
     EMPTY_STRING,
@@ -50,7 +54,9 @@ async def _async_setup_area(
     """Set up covers for one runtime Area."""
 
     # Check feature availability
-    if not area.has_feature(CONF_FEATURE_COVER_GROUPS):
+    if not area.has_feature(CONF_FEATURE_COVER_GROUPS) or not area_provides(
+        area, KIND_COVER_GROUPS
+    ):
         return
 
     # Check if there are any covers

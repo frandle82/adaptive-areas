@@ -1,5 +1,11 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Globale Entitäten (Phase 20/21, 2026-12-10, Branch `feat/global-entities-setting`, nicht gemergt)
+
+- Phase 20 umgesetzt: Einstellung „Globale Entitäten“ (Hauptschalter und Auswahl) in den globalen Einstellungen; Suspendierung statt Löschung, Abhängigkeiten Licht/Klima → Präsenz. Kein Versions-Bump, keine Migration. Details: `CURRENT_STATE.md`, `DECISIONS.md`.
+- Phase 21 ist nur eine Spezifikation (`specifications/meta-area-light-hierarchy.md`): keine Änderung der Lichtpriorität. Zentrales Risiko: Meta-Areas treffen heute keine automatischen Lichtentscheidungen.
+- Als Nächstes: Review und CI des PR; Merge nur nach ausdrücklicher Freigabe. Graphify-Snapshot als eigener Commit nach dem Code. HAOS nicht verändert.
+
 ## Legacy-Bereinigung (Phase 16, 2026-12-10, Branch `refactor/remove-legacy-baseline`, nicht gemergt)
 
 - Unterstützt wird nur der GlobalEntry in Version 3.12 (Referenzbasis 1.7.0-rc.20). Ältere Einträge (Einzel-Area 2.x, GlobalEntry unter 3.12) werden unverändert abgelehnt: keine Migration, keine Konvertierung, keine automatische Löschung. `migration.py`, der Einzel-Area-Options-Flow und der Magic-Areas-Import sind entfernt; `global_entry.py` hält `is_global_entry` und `get_global_entries`. Beschreibung: `docs/source/how-to/supported-installation.md`, Entscheidung: `DECISIONS.md` („Supported installation base“).
