@@ -344,3 +344,60 @@ async def test_global_options_stale_entities_follow_explicit_change_rules(hass) 
             "weather_entity": "weather.city",
             "global_light_sensor": None,
         }
+
+
+async def test_meta_light_hierarchy_option_is_validated_and_idempotent(hass) -> None:
+    """The hierarchy switch accepts only booleans and an unchanged value writes nothing."""
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    entry = flow["result"]
+    await hass.async_block_till_done()
+    areas_before = dict(entry.options[CONF_AREAS])
+
+    with patch.object(
+        hass.config_entries,
+        "async_reload",
+        wraps=hass.config_entries.async_reload,
+    ) as reload:
+        for bad in ("true", 1, ["x"]):
+            result = await _call(
+                hass,
+                "adaptive_areas/update_global_configuration",
+                options={"meta_light_hierarchy_enabled": bad},
+            )
+            assert not result["ok"]
+        assert reload.await_count == 0
+        assert (
+            entry.options[CONF_GLOBAL_OPTIONS].get(
+                "meta_light_hierarchy_enabled", False
+            )
+            is False
+        )
+
+        # An unchanged default does not rewrite or reload.
+        result = await _call(
+            hass,
+            "adaptive_areas/update_global_configuration",
+            options={"meta_light_hierarchy_enabled": False},
+        )
+        assert result["ok"]
+        assert reload.await_count == 0
+
+        result = await _call(
+            hass,
+            "adaptive_areas/update_global_configuration",
+            options={"meta_light_hierarchy_enabled": True},
+        )
+        assert result["ok"]
+        assert result["options"]["meta_light_hierarchy_enabled"] is True
+        assert reload.await_count == 1
+
+        result = await _call(
+            hass,
+            "adaptive_areas/update_global_configuration",
+            options={"meta_light_hierarchy_enabled": True},
+        )
+        assert result["ok"]
+        assert reload.await_count == 1
+    assert entry.options[CONF_AREAS] == areas_before

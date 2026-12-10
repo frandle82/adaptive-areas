@@ -163,3 +163,29 @@ def test_levels_follow_the_structure(
 ) -> None:
     """Levels follow the structure."""
     assert level_of_area(is_meta=is_meta, area_id=area_id, floor_id=floor) is level
+
+
+def test_meta_light_rule_keys_accept_only_claimable_states() -> None:
+    """The Meta rule keys are optional lists restricted to the offered states."""
+    import pytest
+    import voluptuous as vol
+
+    from custom_components.adaptive_areas.const import (
+        LIGHT_GROUP_FEATURE_SCHEMA,
+        META_LIGHT_CLAIM_STATE_OPTIONS,
+    )
+
+    base = LIGHT_GROUP_FEATURE_SCHEMA({})
+    assert "meta_light_on_states" not in base
+    assert "meta_light_off_states" not in base
+    ok = LIGHT_GROUP_FEATURE_SCHEMA(
+        {
+            "meta_light_on_states": [META_LIGHT_CLAIM_STATE_OPTIONS[0]],
+            "meta_light_off_states": [],
+        }
+    )
+    assert ok["meta_light_off_states"] == []
+    for bad in ("occupied", "presence", "clear"):
+        with pytest.raises(vol.Invalid):
+            LIGHT_GROUP_FEATURE_SCHEMA({"meta_light_on_states": [bad]})
+    assert "occupied" not in META_LIGHT_CLAIM_STATE_OPTIONS
