@@ -451,6 +451,8 @@
       "meta_claim_on_state": "Meta Area claims these lamps: on (configured state active)",
       "meta_claim_off_state": "Meta Area claims these lamps: off (configured state active)",
       "meta_claim_released": "Meta Area claim ended; the Areas decide again from their current state",
+      "claim_transferred": "Lamp now belongs to another Meta Area claim (holder, level or action changed)",
+      "call_in_flight": "Not sent yet: a call of an Area is still switching this lamp; the claim is judged again when it ends",
       "outranked_by_higher_level": "Held back: a higher-level Meta Area decides this lamp",
       "lost_to_same_level": "Held back: another Meta Area of the same level decides this lamp",
       "manual_override_holds_lamp": "Left alone: the lamp was switched by hand",

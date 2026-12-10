@@ -1312,6 +1312,11 @@ class AreaLightGroup(AdaptiveLightGroup):
         self._meta_holding = held
         return held
 
+    def _meta_call_ended(self) -> None:
+        """Tell the Meta Area control that one of this group's calls ended."""
+        if (control := self.hass.data.get(_META_CONTROL)) is not None:
+            control.in_flight_ended()
+
     @callback
     def async_meta_claim_released(self) -> None:
         """Decide again from the current state after a Meta Area claim ended.
@@ -1857,6 +1862,8 @@ class AreaLightGroup(AdaptiveLightGroup):
             self._in_flight = {
                 key: value for key, value in self._in_flight.items() if key != seq
             }
+            # A Meta Area claim may be waiting for exactly this call to end.
+            self._meta_call_ended()
         if turn_on:
             self._need_proven = True
         if seq == self._decision_seq:

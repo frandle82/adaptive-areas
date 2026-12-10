@@ -451,6 +451,8 @@
       "meta_claim_on_state": "Meta-Bereich beansprucht diese Lampen: an (konfigurierter Zustand aktiv)",
       "meta_claim_off_state": "Meta-Bereich beansprucht diese Lampen: aus (konfigurierter Zustand aktiv)",
       "meta_claim_released": "Anspruch des Meta-Bereichs beendet; die Bereiche entscheiden wieder aus ihrem aktuellen Zustand",
+      "claim_transferred": "Lampe gehört jetzt zu einem anderen Meta-Anspruch (Inhaber, Ebene oder Aktion gewechselt)",
+      "call_in_flight": "Noch nicht gesendet: ein Aufruf eines Bereichs schaltet diese Lampe noch; der Anspruch wird nach dessen Ende neu bewertet",
       "outranked_by_higher_level": "Zurückgehalten: ein übergeordneter Meta-Bereich entscheidet über diese Lampe",
       "lost_to_same_level": "Zurückgehalten: ein anderer Meta-Bereich derselben Ebene entscheidet über diese Lampe",
       "manual_override_holds_lamp": "Unverändert: die Lampe wurde von Hand geschaltet",

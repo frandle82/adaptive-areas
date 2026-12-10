@@ -79,10 +79,16 @@ REASON_UNRESOLVED = "membership_unresolved"
 REASON_UNAVAILABLE = "lamp_unavailable"
 REASON_FAILED = "action_failed"
 REASON_EXECUTED = "action_executed"
+REASON_TRANSFERRED = "claim_transferred"
+REASON_BUSY = "call_in_flight"
 
-# Bounded wait for calls of normal Areas that are still on their way to the same lamps.
-_QUIESCE_STEP = 0.05
-_QUIESCE_LIMIT = 100
+# The identity of an active claim on a lamp: who holds it, at which level, for which action.
+ClaimKey = tuple[str, int, WishAction]
+
+
+def claim_key(wish: Wish) -> ClaimKey:
+    """Return the identity of a claim; a different key is a new claim lifecycle."""
+    return (wish.owner, int(wish.level), wish.action)
 
 
 class MetaLightHost(Protocol):
@@ -155,9 +161,15 @@ class MetaLightControl:
         self._entries: dict[str, Callable[[], None]] = {}
         self._winners: dict[str, Wish] = {}
         self._areas: dict[str, Any] = {}
-        # (lamp, action) pairs already executed for the current claim: a manual choice
-        # afterwards is not switched back until the claim ended and starts again.
-        self._applied: dict[str, WishAction] = {}
+        # Claim identity already attempted per lamp: a manual choice afterwards is not
+        # switched back, and a failed call is not repeated, until the claim ended or
+        # another holder / level / action takes the lamp over (a new lifecycle).
+        self._applied: dict[str, ClaimKey] = {}
+        # Lamps a claim wants to switch but a call of a normal Area still occupies. There
+        # is no timeout: the end of that call asks for a new evaluation.
+        self._blocked: frozenset[str] = frozenset()
+        # Bumped when the controller is reset, so a late answer of an old call is dropped.
+        self._generation = 0
         self._traced: set[tuple[str, str, str]] = set()
         self._task: asyncio.Task[None] | None = None
         self._dirty = False
@@ -196,11 +208,13 @@ class MetaLightControl:
             self.request("unregistered")
             return
         self._dirty = False
+        self._generation += 1
         if self._task is not None and not self._task.done():
             self._task.cancel()
         self._task = None
         self._set_watch(frozenset())
         self._winners = {}
+        self._blocked = frozenset()
         self._applied = {}
         self._areas = {}
         self._traced = set()
@@ -233,6 +247,12 @@ class MetaLightControl:
         return held
 
     # Triggers
+
+    @callback
+    def in_flight_ended(self) -> None:
+        """Judge again if a claim was waiting for a call of a normal Area that ended."""
+        if self._blocked:
+            self.request("in_flight_done")
 
     @callback
     def _area_state_changed(self, area_id: str, _states: Any) -> None:
@@ -391,12 +411,16 @@ class MetaLightControl:
         }
         for lamp in released:
             self._applied.pop(lamp, None)
-        # A winner of another action than before starts a new claim for the lamp.
+        # Any other holder, level or action starts a new claim for the lamp: what was
+        # attempted for the former claim says nothing about the new one.
+        transferred: dict[str, int] = {}
         for lamp, wish in winners.items():
             previous = self._winners.get(lamp)
-            if previous is None or previous.action is not wish.action:
+            if previous is not None and claim_key(previous) != claim_key(wish):
                 self._applied.pop(lamp, None)
+                transferred[wish.owner] = transferred.get(wish.owner, 0) + 1
         self._winners = winners
+        self._trace_transferred(transferred, trigger)
         if released:
             self._trace_released(released, trigger)
             self._host.reevaluate(frozenset(released))
@@ -413,24 +437,35 @@ class MetaLightControl:
         pending = {
             lamp: wish
             for lamp, wish in plan.holders.items()
-            if self._applied.get(lamp) is not wish.action
+            if self._applied.get(lamp) != claim_key(wish)
         }
+        # A lamp an automatic call of a normal Area is still switching is left alone. A
+        # timeout never frees it: the end of that call asks for a new evaluation, which
+        # reads the then current claims and states. Other lamps are not held back.
+        # Every claimed lamp counts, also one that looks settled: the running call changes
+        # its state, and only the end of the call asks for the next evaluation.
+        busy = self._host.in_flight_lamps() & frozenset(winners)
+        self._blocked = busy
+        self._trace_busy(winners, busy, trigger)
+        pending = {lamp: wish for lamp, wish in pending.items() if lamp not in busy}
         if not pending:
             self._trace_unavailable(winners, states, trigger)
-            return
-        await self._async_quiesce(pending)
-        # Judged again after the wait: the claims may have changed meanwhile.
-        if self._dirty:
             return
         for action, service, wanted in (
             (WishAction.TURN_OFF, SERVICE_TURN_OFF, STATE_OFF),
             (WishAction.TURN_ON, SERVICE_TURN_ON, STATE_ON),
         ):
+            # Judged again right before every call: a call that was awaited before may
+            # have let claims, manual choices or running calls change.
+            if self._dirty:
+                return
             lamps = sorted(
                 lamp
                 for lamp, wish in pending.items()
                 if wish.action is action
+                and self._winners.get(lamp) == wish
                 and lamp not in self._host.manual_lamps()
+                and lamp not in self._host.in_flight_lamps()
                 and self.hass.states.is_state(
                     lamp, STATE_ON if action is WishAction.TURN_OFF else STATE_OFF
                 )
@@ -438,12 +473,6 @@ class MetaLightControl:
             if lamps:
                 await self._async_call(service, wanted, lamps, pending, trigger)
         self._trace_unavailable(winners, states, trigger)
-
-    async def _async_quiesce(self, pending: Mapping[str, Wish]) -> None:
-        for _ in range(_QUIESCE_LIMIT):
-            if not (self._host.in_flight_lamps() & frozenset(pending)):
-                return
-            await asyncio.sleep(_QUIESCE_STEP)
 
     async def _async_call(
         self,
@@ -453,6 +482,34 @@ class MetaLightControl:
         pending: Mapping[str, Wish],
         trigger: str,
     ) -> None:
+        """Send one call; a failed list is tried once per lamp so one device cannot block the rest."""
+        if await self._async_send(service, wanted, lamps, pending, trigger):
+            return
+        if len(lamps) < 2:
+            return
+        for lamp in lamps:
+            if self._dirty:
+                return
+            if (
+                self._winners.get(lamp) == pending[lamp]
+                and lamp not in self._host.manual_lamps()
+                and lamp not in self._host.in_flight_lamps()
+                and self.hass.states.is_state(
+                    lamp, STATE_ON if wanted == STATE_OFF else STATE_OFF
+                )
+            ):
+                await self._async_send(service, wanted, [lamp], pending, trigger)
+
+    async def _async_send(
+        self,
+        service: str,
+        wanted: str,
+        lamps: list[str],
+        pending: Mapping[str, Wish],
+        trigger: str,
+    ) -> bool:
+        """Call the service once for these lamps; return whether it succeeded."""
+        generation = self._generation
         on = wanted == STATE_ON
         before_on = {
             lamp for lamp in lamps if self.hass.states.is_state(lamp, STATE_ON)
@@ -463,6 +520,7 @@ class MetaLightControl:
             self._host.mark_automatic(set(lamps) - before_on, True)
         else:
             self._host.mark_automatic(lamps, False)
+        failure: Exception | None = None
         try:
             await self.hass.services.async_call(
                 LIGHT_DOMAIN,
@@ -471,19 +529,33 @@ class MetaLightControl:
                 blocking=True,
                 context=context,
             )
-        except Exception as err:  # noqa: BLE001 - reported, never retried
+        except asyncio.CancelledError:
             self._host.forget(lamps, wanted)
             if on:
                 self._host.mark_automatic(set(lamps) - before_on, False)
-            # Attempted once per claim: the same claim does not repeat a failing call.
-            for lamp in lamps:
-                self._applied[lamp] = pending[lamp].action
-            self._trace_call(lamps, pending, service, "failed", REASON_FAILED, trigger)
-            _LOGGER.warning("Meta Area light call %s failed: %s", service, err)
-            return
+            raise
+        except Exception as err:  # noqa: BLE001 - reported, never retried
+            failure = err
+        if failure is not None:
+            self._host.forget(lamps, wanted)
+            if on:
+                self._host.mark_automatic(set(lamps) - before_on, False)
+        if generation != self._generation:
+            # The controller was reset while the call ran: its answer is not ours to keep.
+            return failure is None
+        # Attempted once for this claim: neither success nor failure repeats the call.
+        # A lamp whose claim changed meanwhile keeps the key of its new claim untouched.
         for lamp in lamps:
-            self._applied[lamp] = pending[lamp].action
+            if (winner := self._winners.get(lamp)) is not None and winner == pending[
+                lamp
+            ]:
+                self._applied[lamp] = claim_key(winner)
+        if failure is not None:
+            self._trace_call(lamps, pending, service, "failed", REASON_FAILED, trigger)
+            _LOGGER.warning("Meta Area light call %s failed: %s", service, failure)
+            return False
         self._trace_call(lamps, pending, service, "executed", REASON_EXECUTED, trigger)
+        return True
 
     # Decision trace (reason codes only; no entity ids, no names of people)
 
@@ -568,6 +640,30 @@ class MetaLightControl:
             if signature not in self._traced and (area := self._areas.get(owner)):
                 self._trace(area, trigger, "no_action", "suppressed", [reason], count)
         self._traced = active
+
+    def _trace_transferred(self, transferred: Mapping[str, int], trigger: str) -> None:
+        """Trace that a lamp now belongs to another claim (holder, level or action)."""
+        for owner, count in sorted(transferred.items()):
+            if (area := self._areas.get(owner)) is not None:
+                self._trace(
+                    area, trigger, "no_action", "claimed", [REASON_TRANSFERRED], count
+                )
+
+    def _trace_busy(
+        self, claims: Mapping[str, Wish], busy: frozenset[str], trigger: str
+    ) -> None:
+        """Trace lamps held back because a call of a normal Area is still running."""
+        per_owner: dict[str, int] = {}
+        for lamp in busy:
+            owner = claims[lamp].owner
+            per_owner[owner] = per_owner.get(owner, 0) + 1
+        for owner, count in sorted(per_owner.items()):
+            signature = (owner, "busy", str(count))
+            if signature in self._traced:
+                continue
+            self._traced.add(signature)
+            if (area := self._areas.get(owner)) is not None:
+                self._trace(area, trigger, "no_action", "skipped", [REASON_BUSY], count)
 
     def _trace_released(self, released: Mapping[str, Wish], trigger: str) -> None:
         """Trace the end of a claim once per previous holder."""

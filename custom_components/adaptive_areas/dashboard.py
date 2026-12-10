@@ -790,6 +790,8 @@ TRACE_REASON_CODES = frozenset(
         "meta_claim_on_state",
         "meta_claim_off_state",
         "meta_claim_released",
+        "claim_transferred",
+        "call_in_flight",
         "outranked_by_higher_level",
         "lost_to_same_level",
         "manual_override_holds_lamp",
