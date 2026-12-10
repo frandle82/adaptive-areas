@@ -24,7 +24,7 @@ Status: Entscheidungen festgelegt (DECIDED / CLOSED, 2026-11-22, siehe `docs/DEC
 
 ### Bestehende Spezifikation
 
-- `docs/specifications/dashboard-migration-matrix.md`, Abschnitt „Hysteresis definition“, legt die **absolute** Hysterese in lx fest (Beispiel T 100, H 20 → 90/110).
+- `docs/specifications/dashboard-function-matrix.md`, Abschnitt „Hysteresis definition“, legt die **absolute** Hysterese in lx fest (Beispiel T 100, H 20 → 90/110).
 - Diese Festlegung widerspricht der gewünschten Prozentdefinition. Die Änderung ist daher eine Produktentscheidung, keine reine Implementierungsdetail-Änderung.
 
 ### Verwandte, andere Hysterese
@@ -57,7 +57,7 @@ Beispiel: T = 100 lx, H = 20 % → 90 / 110 lx. Dieses Beispiel stimmt mit dem b
 
 ## 4. Umsetzungsschritte (nach Freigabe)
 
-1. **Entscheidung dokumentieren:** `docs/DECISIONS.md` und `dashboard-migration-matrix.md` (Abschnitt „Hysteresis definition“) auf Prozent umstellen. Bestehende Abschnitte nicht stillschweigend überschreiben, sondern als ersetzt kennzeichnen.
+1. **Entscheidung dokumentieren:** `docs/DECISIONS.md` und `dashboard-function-matrix.md` (Abschnitt „Hysteresis definition“) auf Prozent umstellen. Bestehende Abschnitte nicht stillschweigend überschreiben, sondern als ersetzt kennzeichnen.
 2. **Backend:** keine Änderung am Datenmodell. `LightPolicyConfig` und die Auswertung bleiben unverändert. Optional: Hilfsfunktionen `percent_pair_from_limits` und `limits_from_percent_pair` in `helpers/light_policy.py`, rein rechnerisch, ohne Persistenz.
 3. **Frontend:** `_lightPairState` auf Prozentformel umstellen. Eingabelabels und Hilfetext auf „Hysterese in %“ ändern. Validierung: T > 0, 0 < H ≤ 200. Anzeige berechneter Lux-Grenzen als Hinweis.
 4. **Anzeige bestehender Werte:** gespeicherte symmetrische Paare als T und H % zeigen. Asymmetrische Paare unverändert mit Hinweis anzeigen.

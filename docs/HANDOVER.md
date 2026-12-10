@@ -1,5 +1,13 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Legacy-Bereinigung (Phase 16, 2026-12-10, Branch `refactor/remove-legacy-baseline`, nicht gemergt)
+
+- Unterstützt wird nur der GlobalEntry in Version 3.12 (Referenzbasis 1.7.0-rc.20). Ältere Einträge (Einzel-Area 2.x, GlobalEntry unter 3.12) werden unverändert abgelehnt: keine Migration, keine Konvertierung, keine automatische Löschung. `migration.py`, der Einzel-Area-Options-Flow und der Magic-Areas-Import sind entfernt; `global_entry.py` hält `is_global_entry` und `get_global_entries`. Beschreibung: `docs/source/how-to/supported-installation.md`, Entscheidung: `DECISIONS.md` („Supported installation base“).
+- Bewusst erhalten: Energie-Baselines und Verlustschutz, Registry-Quellenidentität, Lifecycle-Adoption, Orphan-Bereinigung, `migrate_light_group_feature_config`, gespeicherte Legacy-Aggregatklassen.
+- Offen, eigene Aufgabe: native GlobalEntry-Diagnostics für Presence-Evaluation und Decision Trace (existierten nur im Einzel-Area-Zweig; `get_decision_trace` ist unverändert).
+- HAOS-Testinstallation: nicht verändert. Vor einem Update die tatsächliche Entry-Version prüfen (nur lesen, `core.config_entries` nicht ändern): Ein GlobalEntry unter 3.12 oder ein Einzel-Area-Eintrag lädt nicht mehr; dann Neuinstallation nach `supported-installation.md`, Sicherung vorher.
+- Als Nächstes: Review und CI des PR; Merge nur nach ausdrücklicher Freigabe. Die Graphify-Snapshot-Aktualisierung gehört erst zum finalen Code.
+
 ## Control Center (Phase 15, 2026-12-09, Branch `feat/area-control-center`, nicht gemergt)
 
 - Panel: Hauptreiter Übersicht | Raumdetails | Konfiguration; Raumdetails schreibgeschützt (Funktionen | Entscheidungen); Konfiguration in vier Gruppen. Analyse im Menü „Weitere Aktionen“. Kein Backend geändert.
@@ -333,7 +341,7 @@ Stand 2026-11-20: Schritte 4 bis 6 im Implementierungsstand abgeschlossen (Archi
 
 ### Schritt 6 – Stand
 
-- **6.1 und Abschnitt 11:** erledigt (siehe `dashboard-migration-matrix.md` §13). Der Semantik-Prüfpunkt zu `unavailable_source_count` ist geschlossen: einziger Verbraucher ist `get_diagnostics`.
+- **6.1 und Abschnitt 11:** erledigt (siehe `dashboard-function-matrix.md` §13). Der Semantik-Prüfpunkt zu `unavailable_source_count` ist geschlossen: einziger Verbraucher ist `get_diagnostics`.
 - **Umwelt-Vokabular (Auftrag 1):** Für acht der zwölf Felder gibt es Bezeichnungen, Beschreibungen und Optionen in `translations/en.json` und `de.json` (Konfigurationsablauf „feature_conf_environment“). Die Raumkategorie hat sechs Optionen (`RoomCategory`). Übernommen wurden nur diese Texte; keine Einheiten oder Schwellenwerte erfunden.
 - **Schritt 6.6 (2026-11-20):** keine weiteren Feature-Konfigurationen nötig; die übrigen Features sind nur Schalter. Dokumentiert in der Matrix §16.
 - **Schritt 6.7 (2026-11-20):** Konfigurationsvollständigkeit und Speichersemantik in der Matrix §16 belegt (Merge-Tests, Null-Werte, leere Eingaben, entfernte Schlüssel). Domänenfilter der globalen Felder: bereits umgesetzt und getestet (GL1). Navigation nach dem Speichern: ausdrücklich getestet (N1). Terminologie korrigiert: Die Schwellen sind Beleuchtungsstärken in lx; „Thermistor-Schwellen“ im früheren Bericht war falsch. Negative Gegenproben für die neuen administrativen Tests stehen noch aus.
@@ -351,7 +359,7 @@ Stand 2026-11-20: Schritte 4 bis 6 im Implementierungsstand abgeschlossen (Archi
   - Passive Kühlung: Label „Temperaturdifferenz für passive Kühlung (K)“, belegt durch den Vergleich `outdoor <= temperature - delta`.
   - Entitätsfilter über die vorhandenen Home-Assistant-Registries: Bereichsbezogene Felder nur für Entitäten des Bereichs (direkt oder über das Gerät), Außenquellen bereichsübergreifend. Gespeicherte Werte außerhalb bleiben erhalten und sind gekennzeichnet.
   - **Blocker: Lüfter** (Lüftungs-, Umluft-, ausgeschlossene Ventilatoren). Kein Laufzeitverbraucher im Repository; die Funktion ist im Code nicht bestimmbar. Nicht integriert, bis der Eigentümer die Funktion festlegt. Die Felder bleiben beim Speichern erhalten.
-  - Tests G1–G5 (Browser), die Umrechnung und Feldwerte sind dokumentiert in `dashboard-migration-matrix.md` §14.
+  - Tests G1–G5 (Browser), die Umrechnung und Feldwerte sind dokumentiert in `dashboard-function-matrix.md` §14.
 - **6.2 Globale Einstellungen:** Das Backend kennt nur zwei globale Optionen (Wetter-Entität, Helligkeitssensor). Entwurf, Konfliktbestätigung, Sperre gegen Mehrfachübermittlung, Rollen- und Sitzungsschutz sind vorhanden und getestet (S17, S18, B05, B02). Ergänzung der Gruppierung entfällt, weil es keine weiteren Optionen gibt.
 - **6.3 Zentraler Bereichseditor (begonnen):**
   - Im Bereichsformular gibt es jetzt den Abschnitt „Raumklima“ mit Raumkategorie, Bereichs-Temperatursensor, Bereichs-Feuchtesensor, Außentemperatur, Außenfeuchte, Oberflächentemperatur, relevanten Fenstern und der passiven Kühlung.
@@ -489,7 +497,7 @@ Siehe „Fortsetzungspunkt“ oben (Schritt 4.2). Zu erhaltende Vorgaben aus der
 
 - Stand: Entitätslisten eingeklappt; Präsenz-Domänen als Checkbox-Dropdown mit genau `binary_sensor`, `device_tracker`, `media_player`, `remote`; gespeicherte Altwerte bleiben sichtbar und werden nicht gelöscht.
 - Backend: `area_config.py` lehnt eine Domäne nur ab, wenn ein Speichern sie neu hinzufügt. Bereits gespeicherte Werte bleiben, bewusstes Entfernen ist erlaubt. Tests: `tests/test_presence_domain_selection.py`.
-- **DECIDED / CLOSED (verbindlich, keine offene Frage):** Gespeicherte, nicht unterstützte Präsenzdomänen bleiben erhalten (keine automatische Löschung, keine Migration, keine Bereinigung beim Speichern). Eine leere Präsenzdomänenauswahl ist ausdrücklich erlaubt (keine Pflichtauswahl, keine blockierende Validierung, keine automatische Ergänzung). Festgelegt in `docs/DECISIONS.md` und `docs/specifications/dashboard-migration-matrix.md`.
+- **DECIDED / CLOSED (verbindlich, keine offene Frage):** Gespeicherte, nicht unterstützte Präsenzdomänen bleiben erhalten (keine automatische Löschung, keine Migration, keine Bereinigung beim Speichern). Eine leere Präsenzdomänenauswahl ist ausdrücklich erlaubt (keine Pflichtauswahl, keine blockierende Validierung, keine automatische Ergänzung). Festgelegt in `docs/DECISIONS.md` und `docs/specifications/dashboard-function-matrix.md`.
 - Warnung bei fehlender Quelle: erscheint nur bei `presence.total == 0`. Dieser Wert zählt bereits Presence Hold, BLE und Wasp in a Box, wenn die Funktion aktiv ist.
 - Lux-Felder: kompakt (höchstens 9 rem), getestet mit BR11.
 - Nicht geprüft: reale Home-Assistant-Instanz (Dropdown, eingeklappte Listen, Speichern mit echtem Präsenzsensor), 200-%-Zoom, geöffnetes Domänen-Dropdown bei langen IDs.
@@ -574,7 +582,7 @@ Die folgenden Punkte stammen aus Praxistests des Benutzers in einer realen Home-
 ### Vorschläge (ohne Umsetzung)
 
 - Beta-CI-Modernisierung: `docs/specifications/beta-ci-modernisation.md`.
-- Prozent-Hysterese für Lichtautomatik: Entscheidung DECIDED / CLOSED (2026-11-22). Plan und Entscheidungen: `docs/specifications/light-percent-hysteresis-plan.md`. Die frühere absolute Festlegung in `dashboard-migration-matrix.md` ist ersetzt.
+- Prozent-Hysterese für Lichtautomatik: Entscheidung DECIDED / CLOSED (2026-11-22). Plan und Entscheidungen: `docs/specifications/light-percent-hysteresis-plan.md`. Die frühere absolute Festlegung in `dashboard-function-matrix.md` ist ersetzt.
 
 ## Helligkeitsdiagnose (lokal, 2026-11-22, nicht committet)
 

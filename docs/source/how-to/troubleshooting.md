@@ -9,13 +9,13 @@ If you’ve followed our [Installation](installation.md) and [Getting Started](g
 In Home Assistant, open **Settings → Devices & services → Adaptive Areas**. Open
 the relevant config entry's menu and select **Download diagnostics**.
 
-The downloaded file contains a privacy-safe configuration summary, current area
-states, a presence-source summary, enabled feature status, generated-entity
-counts, active Repair findings, and the recent automated Decision Trace. Entity
-object IDs, person and device-tracker identifiers, BLE identifiers, hardware
-unique IDs, exact locations, media content, tokens, and credentials are not
-exported. Entity references are reduced to structural details such as domain,
-device class, availability, and active status.
+The downloaded file contains a privacy-safe summary: the integration and entry
+version, whether the entry is loaded, the number of configured and running Areas,
+for each Area its name, type, enabled features and generated-entity count, and the
+active Repair findings. Entity object IDs, person and device-tracker identifiers, BLE
+identifiers, hardware unique IDs, exact locations, media content, tokens, and
+credentials are not exported. Presence evaluation and the Decision Trace are not part
+of the download; read them in the panel (Room details).
 
 Device diagnostics are also available because every Adaptive Areas device maps
 to exactly one Adaptive Areas config entry. They contain the same redacted entry
@@ -54,8 +54,8 @@ Area, floor or Meta ID. That device owns the Area's generated entities.
 - Deleting an Area in the Adaptive Areas panel removes its device and generated
   entities. Physical devices and other integrations' entities are never removed.
 - On setup, devices of Areas that are no longer configured are removed with their
-  generated entities. Nothing is removed while a migration is unfinished, while
-  the stored Area configuration is inconsistent, or when such a device also holds
+  generated entities. Nothing is removed while the stored Area configuration is
+  inconsistent, or when such a device also holds
   an entity of another integration. Generated entities without an Area device
   are left unchanged.
 - An Area whose Home Assistant Area or floor was deleted is skipped; it keeps its
@@ -75,8 +75,9 @@ IDs, device IDs, or location information.
 
 ### Decision Trace
 
-Diagnostics include the oldest-to-newest history of up to 20 recent presence
-transitions and automatic decisions for each loaded area. Entries explain why an
+The panel shows the oldest-to-newest history of up to 20 recent presence
+transitions and automatic decisions for each loaded area (Room details). The native
+Home Assistant diagnostics download does not include the trace. Entries explain why an
 action executed, was skipped, or failed using stable reason codes and target
 counts without storing target entity IDs or service payloads.
 

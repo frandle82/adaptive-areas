@@ -139,7 +139,7 @@ must fail.
 
 ## Meta Area reloads in tests (2026-11-30)
 
-Config entries are set up concurrently. Since the logbook texts are read in the executor during the first entry's setup, the setup order of legacy single-Area entries varies between runs: a child Area can finish after its Meta Areas. Production handles that with a debounced Meta Area reload (`AdaptiveMetaArea.schedule_reload`), which `async_block_till_done` does not wait for. `tests/helpers.py` (`init_integration`) therefore calls `async_settle_meta_area_reloads`: while a Meta Area has a reload pending, it advances the clock past the debounce and waits, and it fails the setup if the reloads do not settle within a few rounds. Tests that set up an entry later (for example `tests/test_meta_area_late_child.py`) call it themselves. Reloads that settle in the last allowed round count as settled (`tests/test_settle_meta_area_reloads.py`). Late floor children, other floors, Areas without a floor, several late children, a child set up while the reload runs and the GlobalEntry (no Meta Area reload) are covered in `tests/test_meta_area_late_child.py`.
+Areas of the one GlobalEntry are set up together; a child Area can finish after its Meta Areas, for example because the logbook texts are read in the executor during setup. Production handles that with a debounced Meta Area reload (`AdaptiveMetaArea.schedule_reload`), which `async_block_till_done` does not wait for. `tests/helpers.py` (`init_integration`) therefore calls `async_settle_meta_area_reloads`: while a Meta Area has a reload pending, it advances the clock past the debounce and waits, and it fails the setup if the reloads do not settle within a few rounds. Tests that set up an entry later (for example `tests/test_meta_area_late_child.py`) call it themselves. Reloads that settle in the last allowed round count as settled (`tests/test_settle_meta_area_reloads.py`). Late floor children, other floors, Areas without a floor, several late children, a child set up while the reload runs and the GlobalEntry (no Meta Area reload) are covered in `tests/test_meta_area_late_child.py`.
 
 Stability evidence at `9e7af8b` (2026-11-30): the formerly unstable test groups (`test_meta_aggregates`, `test_media_player`, `test_presence_control_activity`, `test_migration_dashboard_e2e`, `test_dashboard_presence_state`) together with the late-child, brightness-lifecycle, Wasp and settle tests passed 30 consecutive serial runs (74 tests each); five consecutive full serial runs passed with 1180 tests each; the browser harness passed 445/445 (one earlier harness run hung without output and was stopped; the rerun passed). The assertions of the five formerly unstable tests are unchanged since `031b9b0`.
 
@@ -148,7 +148,7 @@ Known limit (not investigated): under parallel execution (`pytest -n auto`) a li
 ## Selection rules
 
 - Behavior changes require affected tests and, for broad changes, `scripts/test stable`.
-- Config Flow, persisted options, or migrations require config/migration regression coverage.
+- Config Flow, persisted options, or changes of the stored format require regression coverage (`tests/test_legacy_entry_rejection.py` pins which entries are accepted and that refused ones stay unchanged).
 - Panel, frontend, or flow changes require interactive UI verification when a Home Assistant test instance is available.
 - Documentation-only changes need link/path and diff review; they do not require Home Assistant integration tests.
 - Report commands actually run and any checks skipped, including the reason.
@@ -274,7 +274,7 @@ Results: RC.3 = `2298f59`, Phase E = `8009f9d`, now = branch head. F = fails, P 
 
 Not covered automatically: a real Home Assistant restart with persisted storage (simulated by cold start and unload/setup), Hassfest and HACS validation.
 
-Most older light tests use legacy single-Area entries; new lifecycle tests should use a GlobalEntry.
+All tests build a current GlobalEntry (`tests/helpers.py`: `global_config_entry`, `area_config`, `update_area_config`, `sole_area_id`); there are no tests with single-Area entries except the rejection tests.
 
 Verified 2026-11-26 on the branch head: see the Phase F report in [HANDOVER.md](HANDOVER.md).
 
@@ -307,3 +307,11 @@ the design (listener registration, platform discovery, initialisation, forward, 
 cancellation, failed cleanup steps and `FAILED_UNLOAD`, and asserts the results that can be seen:
 the runtime, the Areas the iterators list, bus listeners, entities, stores and the change signal.
 `tests/test_runtime_registry_during_setup.py` changes the entity, device and Area registry at three points of a running setup (before the first Area initialises, before and after the platform forward), once with a successful and once with a failing setup, and covers a partial platform forward. `tests/test_light_all_group_fcfs.py` pins the first-come-first-served behaviour of two Areas that share a lamp, including the ALL group.
+
+## Supported installation base in tests (Phase 16)
+
+- Tests never create entries of earlier formats, except `tests/test_legacy_entry_rejection.py`, which checks the refusal: single-Area entries (1.1, 2.8, 2.12) and an older GlobalEntry end in a migration error, stay unchanged and leave the registries untouched; the user flow never replaces an existing entry; a fresh install creates the 3.12 structure and offers no options flow.
+- `tests/helpers.py` builds one GlobalEntry for several Areas (`global_config_entry(*area_configs, global_options=...)`; a `global_options` key inside an Area configuration moves to the entry). Operations on "one Area" act on the entry: a reload rebuilds all Areas, `async_delete_area` removes one. Light priority tests merge their per-Area entries through `merged_entry` in `tests/test_light_ownership_runtime.py`.
+- Access to the configuration of several Areas (right Area, isolation, missing ids, invalid values, reload, stable registry identity, lifecycle adoption, no cross-Area effect): `tests/test_global_entry_configuration_access.py`; runtime accessors: `tests/test_runtime_accessors.py`.
+- Removed with the code they tested: `test_migration*.py`, `test_area_options_migration.py`, `test_config_flow_paths.py`, `test_light_ownership_options.py`, `test_presence_evaluation_diagnostics.py`, `test_config_entry_version_boundary.py`, and the options flow, migration and legacy-entry tests inside other files.
+- Home Assistant 2026.8.0 (`ha-min`) and 2026.10.4 (`ha-stable`) run the same suite.

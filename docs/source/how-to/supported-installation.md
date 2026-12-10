@@ -1,21 +1,56 @@
-# Upgrading and going back
+# Supported installation
 
-From the release that introduces separate data per added Area, the Adaptive Areas
-configuration uses version 3.12.
+Adaptive Areas supports one installation shape: a single "Adaptive Areas" entry that holds
+all your Areas and that you set up and configure in the Adaptive Areas panel. Its
+configuration version is 3.12.
 
-## Before updating
+Installations of earlier versions are not migrated. This release starts from a fresh
+installation of this shape.
+
+## Before you install or update
 
 Create a Home Assistant backup. It is the way back.
 
-## What the update does
+## What is supported
 
-| | Effect |
+| | |
 | --- | --- |
-| Your single "Adaptive Areas" entry | moves from version 2.12 to 3.12 |
-| Older entries with one Area each | stay on version 2.12 |
-| Areas you already have | keep their settings, entities, cleaning data and energy total |
-| Areas you add afterwards | store cleaning and energy data of their own |
+| One "Adaptive Areas" entry for all Areas (version 3.12) | supported |
+| Settings, Areas and Meta Areas of that entry | configured in the panel; kept across restarts and reloads |
+| Areas you add | store cleaning and energy data of their own |
 | Areas whose energy is recorded for the first time | start at 0; the current meter readings are the baseline |
+
+## What is not supported
+
+| | What happens |
+| --- | --- |
+| An older entry with one Area each (versions up to 2.12) | not loaded |
+| An "Adaptive Areas" entry of version 3 below 3.12 | not loaded |
+| The import from Magic Areas | no longer offered |
+
+An unsupported entry is **not changed and not deleted**. Home Assistant shows it as failed
+("Migration error"), and the log says: "Configuration version ... is not supported any
+more. The entry is left unchanged; remove it and set up Adaptive Areas anew." A
+single-Area entry that carries the current version number fails to set up with the message
+"This Adaptive Areas entry uses a configuration format of an earlier version, which is no
+longer supported. It was not changed." Its Areas and entities are missing, and automations
+that use them do not work. Adaptive Areas does not convert its settings, does not move its
+entities and does not remove anything from the entity registry, the device registry or
+`.storage`.
+
+Settings of an unsupported entry are not carried over. Create the Areas again in the panel.
+Data stored for an earlier installation stays on disk. A new Area starts with data of its
+own, so it does not pick up the old cleaning history or energy total.
+
+## Starting anew
+
+1. Create a Home Assistant backup.
+2. Remove the unsupported "Adaptive Areas" entries (**Settings → Devices & services**).
+   Adaptive Areas never does this for you.
+3. Add **Adaptive Areas** once. The integration creates the single entry.
+4. Open the Adaptive Areas panel and create your Areas and Meta Areas.
+
+Add the integration only once: a second entry is refused ("already configured").
 
 ## If the energy data of an Area is lost
 

@@ -2,7 +2,7 @@
 
 **Climate Control** applies a **climate profile** to one climate entity when the presence state of an Area changes. Adaptive Areas only decides which profile applies and sends it through Home Assistant's own climate actions. The temperature regulation stays entirely with the device and its integration.
 
-The climate entity is required while Climate Control is enabled: a save without it is refused (options flow and Area editor). Disabling Climate Control keeps its settings; enabling it again shows and restores them.
+The climate entity is required while Climate Control is enabled: a save without it is refused (Area editor). Disabling Climate Control keeps its settings; enabling it again shows and restores them.
 
 ## ⚙️ General settings
 
@@ -40,7 +40,7 @@ Notes:
 - A save is refused if a new or changed profile does not fit the device (unsupported setting, outside the limits, wrong step, incomplete or reversed range). While the device is unavailable, only the values themselves can be checked.
 - Stored values that the selected device does not offer stay visible and marked; nothing is replaced or removed automatically.
 
-The panel edits all control types. The options flow edits preset assignments and the delay only; it does not list states that use "No change" or individual settings and leaves them unchanged. Devices without presets only show the delay there.
+The panel edits all control types.
 
 ## 🚀 Which profile applies
 

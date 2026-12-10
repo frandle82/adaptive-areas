@@ -12,7 +12,7 @@ An aggregate is created only when the Area has enough matching source sensors: t
 
 ## 🗂️ Offered sensor types
 
-The selection is limited to a fixed catalog, grouped by function. It is configured in the Adaptive Areas panel (Area editor → section **Room sensors**, called "Aggregated sensors" before 1.7.0-rc.14); legacy single-Area entries use the options flow, which offers the same types.
+The selection is limited to a fixed catalog, grouped by function. It is configured in the Adaptive Areas panel (Area editor → section **Room sensors**, called "Aggregated sensors" before 1.7.0-rc.14).
 
 | Category | Type (device class) | Combined as | Selected by default |
 |---|---|---|---|
