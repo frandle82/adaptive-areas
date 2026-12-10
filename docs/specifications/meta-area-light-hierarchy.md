@@ -243,9 +243,37 @@ its decision from the current state (`async_meta_claim_released`); nothing store
 call; a failed call counts as attempted for that claim and is traced as `action_failed`, not
 retried.
 
-**Simultaneity.** Evaluations are coalesced (one task, dirty flag, waits for the entry setup
-lock). Before calling, a bounded wait lets in-flight lamps settle. Claims are recomputed from
-current state on every run, so a stale decision cannot be executed.
+**Simultaneity and blocked service calls (Phase 21a).** Evaluations are coalesced (one task,
+dirty flag, waits for the entry setup lock). Every claimed lamp that a call of a normal Area is
+still switching is *withheld*: it is left out of the Meta call and traced as `call_in_flight`;
+all other lamps are switched normally. There is **no timer and no polling**. The end of the
+running call (`AreaLightGroup._run_group_command`, `finally`) calls
+`MetaLightControl.in_flight_ended()`, which asks for a new evaluation only if a claim was
+waiting. That evaluation reads the claims, manual choices and lamp states of that moment, so a
+claim that ended meanwhile sends nothing and no stored command is replayed. A timeout must never
+free a lamp: a slow service (or an ON that is still on its way) is exactly the case where a
+contradicting OFF would end up in the wrong order. Judged again right before every call: still
+the winner, not manually held, no call running, lamp still in the opposite state. Normal Areas
+are safe against Meta calls by construction: `_winners` stays unchanged while a Meta call is
+awaited (it changes only in the next evaluation), so `hold_for` keeps them away from those lamps.
+The decision of an Area and the claim cannot interleave: an Area sets `_in_flight` and computes
+its targets in one synchronous step, and the controller updates `_winners` and decides in one
+synchronous step, so in either order of the same event-loop cycle exactly one of them sees the
+other.
+
+**Claim identity.** A claim is identified per lamp by `(owner, level, action)`
+(`claim_key`). `_applied` stores the key that was attempted. A different owner, level or action
+is a new lifecycle: `_applied` is dropped and the transfer is traced (`claim_transferred`). A new
+claim does not imply a service call: the call plan still only contains lamps whose state differs
+from the wished one, so Floor ON to Global ON on lit lamps sends nothing. A late answer of a
+call is stored only for a lamp whose current winner is still the claim the call was made for and
+only if the controller was not reset (`_generation`), so it never marks a newer claim as done.
+
+**Failed calls.** One attempt per claim, success or failure; `action_failed` is traced. A failed
+list is retried once *per lamp* so one broken device does not hold back the others; each lamp is
+therefore tried at most twice per claim. A new holder, level or action is a new claim and is
+tried again once. Release and re-activation of a claim also start a new lifecycle. There is no
+timer-based or unbounded retry.
 
 **Lifecycle.** Claims are runtime data. Registration follows the entry (`async_on_unload`);
 reload rebuilds claims; removing a Meta Area or turning the switch off releases its claims
@@ -254,7 +282,7 @@ silently; membership changes and lamps becoming available again trigger an evalu
 **Trace.** Group `hierarchy` on the claiming Meta Area. Reason codes: `meta_claim_on_state`,
 `meta_claim_off_state`, `meta_claim_released`, `outranked_by_higher_level`,
 `lost_to_same_level`, `manual_override_holds_lamp`, `membership_unresolved`, `lamp_unavailable`,
-`action_failed`, `action_executed`. Outcomes `claimed`, `suppressed`, `released`. A sent call is
+`action_failed`, `action_executed`, `claim_transferred`, `call_in_flight`. Outcomes `claimed`, `suppressed`, `released`. A sent call is
 not a confirmed physical change. No entity ids or personal data are traced.
 
 **Tests.** `tests/test_light_hierarchy_core.py` (core), `tests/test_meta_light_hierarchy.py`

@@ -11,6 +11,7 @@
 - Optional global switch `global_options.meta_light_hierarchy_enabled` (default off, no migration, entry version 3.12). Off: the former first come, first served rule is unchanged (no Meta controller is registered).
 - On: Global > Floor > Interior/Exterior > Area, arbitrated per physical lamp (`helpers/light_hierarchy.py`, `helpers/meta_light_control.py`). A Meta Area claims only for states the user configured (`meta_light_on_states` / `meta_light_off_states`); presence alone never claims. Manual ON/OFF still wins. Unresolved groups are treated conservatively. Details: [specifications/meta-area-light-hierarchy.md](specifications/meta-area-light-hierarchy.md).
 - Trace group `hierarchy` with stable reason codes (translated EN/DE). Panel: switch card in the global settings, rule block for Meta Areas in the light group configuration.
+- Phase 21a: blocked service calls of normal Areas withhold only the affected lamps until the call ends (no timer); claim hand-over (owner, level or action) starts a new lifecycle and is traced (`claim_transferred`, `call_in_flight`); failed calls are tried once per claim and once per lamp for a failed list. Tests: `tests/test_meta_light_race.py`.
 - Gaps: not verified on a real installation; no live claim view beyond the decision trace; dimming/colour are not part of a claim.
 
 ## Supported installation base (Phase 16, 2026-12-10, pull request not merged)

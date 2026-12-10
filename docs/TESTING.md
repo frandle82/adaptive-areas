@@ -64,7 +64,7 @@ The changed files are those of the whole pull request against its base (the merg
 
 ### Meta-Area light hierarchy
 
-`tests/test_light_hierarchy_core.py` tests the pure arbitration (order independence, levels, ties, manual hold, call plan). `tests/test_meta_light_hierarchy.py` builds a real GlobalEntry (floor, two Areas, Floor/Global/Interior Meta) and asserts the executed `light.*` service calls for the matrix cases, reload, Meta removal, membership change, excluded and unavailable lamps, a failed call and unload. `tests/test_global_options.py` covers the option's validation. Panel: group `metaHierarchyRegression` in `tests/frontend/run.mjs`.
+`tests/test_light_hierarchy_core.py` tests the pure arbitration (order independence, levels, ties, manual hold, call plan). `tests/test_meta_light_hierarchy.py` builds a real GlobalEntry (floor, two Areas, Floor/Global/Interior Meta) and asserts the executed `light.*` service calls for the matrix cases, reload, Meta removal, membership change, excluded and unavailable lamps, a failed call and unload. `tests/test_global_options.py` covers the option's validation. `tests/test_meta_light_race.py` gates the real `light.*` services (a slow Area call, a failing device) and checks sent versus withheld calls for blocked calls, claim hand-overs (Floor/Global ON/OFF), failures and reload. Panel: group `metaHierarchyRegression` in `tests/frontend/run.mjs`.
 
 ## Graphify snapshot
 

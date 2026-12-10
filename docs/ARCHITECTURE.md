@@ -58,7 +58,7 @@ The Global Meta-Area is always a runtime Area. Whether it *provides* entities of
 
 ## Meta-Area light hierarchy
 
-Optional (`global_options.meta_light_hierarchy_enabled`, default off). `helpers/light_hierarchy.py` is the pure arbitration core (levels, wishes, verdict per physical lamp, call plan). `helpers/meta_light_control.py` is one controller per `hass`: it collects claims from Meta Areas (configured states only), arbitrates, calls `light.turn_on/turn_off` once per action and releases claims on unload. `AreaLightGroup._command_targets` / `_released_targets` subtract the lamps a Meta claim holds (`hold_for`); `LampPriority` is unchanged. Claims are runtime data. Spec: `specifications/meta-area-light-hierarchy.md` section 14.
+Optional (`global_options.meta_light_hierarchy_enabled`, default off). `helpers/light_hierarchy.py` is the pure arbitration core (levels, wishes, verdict per physical lamp, call plan). `helpers/meta_light_control.py` is one controller per `hass`: it collects claims from Meta Areas (configured states only), arbitrates, calls `light.turn_on/turn_off` once per action and releases claims on unload. `AreaLightGroup._command_targets` / `_released_targets` subtract the lamps a Meta claim holds (`hold_for`); `LampPriority` is unchanged. Calls of normal Areas that are still running withhold the affected lamps from a Meta call; their end (`in_flight_ended`) triggers a fresh evaluation, never a timeout. Claim identity is `(owner, level, action)`. Claims are runtime data. Spec: `specifications/meta-area-light-hierarchy.md` section 14.
 
 ## Compatibility boundaries
 

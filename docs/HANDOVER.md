@@ -4,6 +4,7 @@
 
 - Phase 20 umgesetzt: Einstellung „Globale Entitäten“ (Hauptschalter und Auswahl) in den globalen Einstellungen; Suspendierung statt Löschung, Abhängigkeiten Licht/Klima → Präsenz. Kein Versions-Bump, keine Migration. Details: `CURRENT_STATE.md`, `DECISIONS.md`.
 - Phase 21 (Branch `feat/meta-area-light-hierarchy`, nicht gemergt): hierarchische Meta-Area-Lichtsteuerung hinter dem Schalter `meta_light_hierarchy_enabled` (Standard aus). Aus = altes Verhalten unverändert. Ein = Global > Etage > Innen/Außen > Area pro physischer Lampe; Meta-Claims nur aus konfigurierten Zuständen, nie aus Präsenz allein. Spezifikation Abschnitt 14.
+- Phase 21a: blockierte Service-Calls normaler Areas halten nur die betroffenen Lampen zurück (ereignisgesteuert, kein Timeout); Claim-Identität (Inhaber, Ebene, Aktion); Fehlerversuche begrenzt. Tests `tests/test_meta_light_race.py`.
 - Offen: Abnahme auf einer echten Installation, kein Live-Claim-Panel.
 - Als Nächstes: Review und CI des PR; Merge nur nach ausdrücklicher Freigabe. Graphify-Snapshot als eigener Commit nach dem Code. HAOS nicht verändert.
 
