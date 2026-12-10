@@ -1,0 +1,603 @@
+"""Runtime of the hierarchical Meta Area light control (off unless switched on globally).
+
+A Meta Area claims lamps while one of the Meta states the user configured for it is active
+(`meta_light_on_states` / `meta_light_off_states` of its light group feature). Presence never
+creates a claim. The claims are runtime data only: nothing is stored, a reload rebuilds them
+from the current states, and a stale command is never replayed.
+
+Per physical lamp the claims are arbitrated by `light_hierarchy.arbitrate`. The winning Meta
+claim is executed once, as one call per action with the lamp list (never a group entity), for
+lamps that are not in the wanted state yet and not held by a manual choice. Normal Areas ask
+`hold_for` before every automatic command: a lamp a Meta claim holds is left out, and the
+Area decides again from its current state when the claim ends.
+
+See `docs/specifications/meta-area-light-hierarchy.md`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+import logging
+from typing import Any, Protocol
+
+from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
+    STATE_OFF,
+    STATE_ON,
+)
+from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_state_change_event
+
+from custom_components.adaptive_areas.const import (
+    ATTR_STATES,
+    AdaptiveAreasFeatureInfoPresenceTracking,
+    CONF_EXCLUDE_ENTITIES,
+    CONF_FEATURE_LIGHT_GROUPS,
+    CONF_GLOBAL_OPTIONS,
+    CONF_META_LIGHT_OFF_STATES,
+    CONF_META_LIGHT_ON_STATES,
+    EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED,
+)
+from custom_components.adaptive_areas.binary_sensor.presence import (
+    meta_secondary_states,
+)
+from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+from custom_components.adaptive_areas.helpers.entity_identity import (
+    resolve_generated_entity_id,
+)
+from custom_components.adaptive_areas.helpers.light_hierarchy import (
+    LampVerdict,
+    Wish,
+    WishAction,
+    arbitrate,
+    arbitrate_lamp,
+    level_of_area,
+    meta_light_hierarchy_enabled,
+    plan_calls,
+)
+from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
+    resolve_lamps,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+# Reason codes of the decision trace. Stable: the panel translates them.
+REASON_CLAIM_ON = "meta_claim_on_state"
+REASON_CLAIM_OFF = "meta_claim_off_state"
+REASON_CLAIM_RELEASED = "meta_claim_released"
+REASON_OUTRANKED = "outranked_by_higher_level"
+REASON_SAME_LEVEL = "lost_to_same_level"
+REASON_MANUAL = "manual_override_holds_lamp"
+REASON_UNRESOLVED = "membership_unresolved"
+REASON_UNAVAILABLE = "lamp_unavailable"
+REASON_FAILED = "action_failed"
+REASON_EXECUTED = "action_executed"
+
+# Bounded wait for calls of normal Areas that are still on their way to the same lamps.
+_QUIESCE_STEP = 0.05
+_QUIESCE_LIMIT = 100
+
+
+class MetaLightHost(Protocol):
+    """What the controller needs from the light platform (kept out of this module)."""
+
+    def manual_lamps(self) -> frozenset[str]:
+        """Lamps a person's on/off choice protects at the moment."""
+
+    def in_flight_lamps(self) -> frozenset[str]:
+        """Lamps an automatic call of a normal Area is still switching."""
+
+    def child_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
+        """Lamps the light groups of these Areas control (raw entries, not resolved)."""
+
+    def new_context(self, service: str) -> Context:
+        """Return the registered Context of one automatic call (so it is not manual)."""
+
+    def expect(self, lamps: Iterable[str], state: str) -> None:
+        """Remember the result an own call is about to produce."""
+
+    def forget(self, lamps: Iterable[str], state: str) -> None:
+        """Drop the expectation of a call that failed."""
+
+    def mark_automatic(self, lamps: Iterable[str], on: bool) -> None:
+        """Mark lamps as under (or released from) automatic control."""
+
+    def reevaluate(self, lamps: Iterable[str]) -> None:
+        """Let the normal Areas whose lamps these are decide again from their state."""
+
+
+@dataclass(frozen=True, slots=True)
+class MetaSource:
+    """One Meta Area that may claim lamps right now."""
+
+    area: Any
+    level_wish: Wish | None  # None: no active claim
+    lamps: frozenset[str]
+    doubtful: frozenset[str]
+    reason: str
+
+
+def desired_action(area: Any) -> tuple[WishAction | None, str]:
+    """Return what a Meta Area wants from its current states, and the reason code.
+
+    Only the configured Meta states count. An OFF state wins over an ON state of the same
+    Area. Without a configured state, or with none active, there is no claim.
+    """
+    config = area.feature_config(CONF_FEATURE_LIGHT_GROUPS)
+    off_states = list(config.get(CONF_META_LIGHT_OFF_STATES) or [])
+    on_states = list(config.get(CONF_META_LIGHT_ON_STATES) or [])
+    if not off_states and not on_states:
+        return None, ""
+    # Calculated from the member Areas, exactly like the presence entity of the Meta Area
+    # does, but without it: switching the global entities off must not end a claim.
+    current = {str(state) for state in meta_secondary_states(area)}
+    if current.intersection(off_states):
+        return WishAction.TURN_OFF, REASON_CLAIM_OFF
+    if current.intersection(on_states):
+        return WishAction.TURN_ON, REASON_CLAIM_ON
+    return None, ""
+
+
+class MetaLightControl:
+    """Claims, arbitration and execution for all Meta Areas of the registered entries."""
+
+    def __init__(self, hass: HomeAssistant, host: MetaLightHost) -> None:
+        """Create an idle controller; entries are registered by the light platform."""
+        self.hass = hass
+        self._host = host
+        self._entries: dict[str, Callable[[], None]] = {}
+        self._winners: dict[str, Wish] = {}
+        self._areas: dict[str, Any] = {}
+        # (lamp, action) pairs already executed for the current claim: a manual choice
+        # afterwards is not switched back until the claim ended and starts again.
+        self._applied: dict[str, WishAction] = {}
+        self._traced: set[tuple[str, str, str]] = set()
+        self._task: asyncio.Task[None] | None = None
+        self._dirty = False
+        self._trigger = "registered"
+        self._watch: frozenset[str] = frozenset()
+        self._presence_watch: set[str] = set()
+        self._unwatch: Callable[[], None] | None = None
+
+    # Lifecycle
+
+    @property
+    def active(self) -> bool:
+        """Whether any entry has the hierarchy switched on."""
+        return bool(self._entries)
+
+    @callback
+    def register_entry(self, entry: Any) -> None:
+        """Start serving the Meta Areas of an entry whose hierarchy is on."""
+        if entry.entry_id in self._entries:
+            return
+        remove = async_dispatcher_connect(
+            self.hass, EVENT_ADAPTIVEAREAS_AREA_STATE_CHANGED, self._area_state_changed
+        )
+        self._entries[entry.entry_id] = remove
+        entry.async_on_unload(lambda: self.unregister_entry(entry.entry_id))
+        self.request("registered")
+
+    @callback
+    def unregister_entry(self, entry_id: str) -> None:
+        """Stop serving an entry: claims end silently, nothing is switched, nothing stored."""
+        remove = self._entries.pop(entry_id, None)
+        if remove is None:
+            return
+        remove()
+        if self._entries:
+            self.request("unregistered")
+            return
+        self._dirty = False
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+        self._task = None
+        self._set_watch(frozenset())
+        self._winners = {}
+        self._applied = {}
+        self._areas = {}
+        self._traced = set()
+
+    # Questions of the normal Areas
+
+    def holders(self) -> Mapping[str, Wish]:
+        """Return the Meta claim that currently decides each lamp."""
+        return self._winners
+
+    def hold_for(self, area_id: str, lamps: Iterable[str]) -> dict[str, LampVerdict]:
+        """Return, for the given lamps, the verdicts where a Meta claim decides.
+
+        The Area's own wish takes part in the same arbitration as a Meta claim would: a
+        lamp is left out of the Area's command whenever the winner is not the Area.
+        """
+        held: dict[str, LampVerdict] = {}
+        for lamp in lamps:
+            winner = self._winners.get(lamp)
+            if winner is None:
+                continue
+            own = Wish(
+                area_id,
+                level_of_area(is_meta=False, area_id=area_id, floor_id=None),
+                winner.action,
+            )
+            verdict = arbitrate_lamp([winner, own])
+            if verdict.winner is not None and verdict.winner != own:
+                held[lamp] = verdict
+        return held
+
+    # Triggers
+
+    @callback
+    def _area_state_changed(self, area_id: str, _states: Any) -> None:
+        if area_id in self._areas or any(
+            area.id == area_id for area in self._meta_areas()
+        ):
+            self.request("meta_state_changed")
+
+    @callback
+    def request(self, trigger: str) -> None:
+        """Ask for a new evaluation; requests of the same event loop cycle coalesce."""
+        if not self._entries:
+            return
+        self._trigger = trigger
+        self._dirty = True
+        if self._task is None or self._task.done():
+            self._task = self.hass.async_create_task(
+                self._async_run(), "adaptive_areas meta light control"
+            )
+
+    @callback
+    def _watched_changed(self, event: Event[Any]) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new is None:
+            return
+        if event.data.get("entity_id") in self._presence_watch:
+            if old is None or old.attributes.get(ATTR_STATES) != new.attributes.get(
+                ATTR_STATES
+            ):
+                self.request("child_state_changed")
+            return
+        if old is None or old.state != new.state:
+            if old is None or old.state in ("unavailable", "unknown"):
+                self.request("lamp_available")
+                return
+        if old is not None and old.attributes.get(ATTR_ENTITY_ID) != new.attributes.get(
+            ATTR_ENTITY_ID
+        ):
+            self.request("membership_changed")
+
+    def _set_watch(self, entities: frozenset[str]) -> None:
+        if entities == self._watch:
+            return
+        if self._unwatch is not None:
+            self._unwatch()
+            self._unwatch = None
+        self._watch = entities
+        if entities:
+            self._unwatch = async_track_state_change_event(
+                self.hass, sorted(entities), self._watched_changed
+            )
+
+    # Evaluation
+
+    def _meta_areas(self) -> list[Any]:
+        return [
+            area
+            for area in iter_runtime_areas(self.hass)
+            if area.is_meta() and area.hass_config.entry_id in self._entries
+        ]
+
+    def _sources(self) -> tuple[list[MetaSource], frozenset[str]]:
+        """Collect the Meta Areas that currently claim lamps, and every entity to watch."""
+        sources: list[MetaSource] = []
+        watch: set[str] = set()
+        self._presence_watch = set()
+        for area in self._meta_areas():
+            entry = area.hass_config
+            if not meta_light_hierarchy_enabled(
+                entry.options.get(CONF_GLOBAL_OPTIONS) or {}
+            ):
+                continue
+            if not area.has_feature(CONF_FEATURE_LIGHT_GROUPS):
+                continue
+            action, reason = desired_action(area)
+            raw = self._host.child_lamps(getattr(area, "child_areas", []) or [])
+            resolution = resolve_lamps(self.hass, raw)
+            excluded = set(area.config.get(CONF_EXCLUDE_ENTITIES, []) or [])
+            watch |= resolution.groups | resolution.doubtful
+            presence = {
+                resolve_generated_entity_id(
+                    self.hass,
+                    AdaptiveAreasFeatureInfoPresenceTracking,
+                    BINARY_SENSOR_DOMAIN,
+                    slug,
+                )
+                for slug in area.get_child_areas()
+            }
+            self._presence_watch |= presence
+            watch |= presence
+            lamps = frozenset(
+                lamp
+                for lamp in resolution.lamps - resolution.doubtful
+                if lamp not in excluded
+            )
+            watch |= lamps
+            level = level_of_area(
+                is_meta=True,
+                area_id=str(area.id),
+                floor_id=getattr(area, "floor_id", None),
+            )
+            sources.append(
+                MetaSource(
+                    area=area,
+                    level_wish=(
+                        Wish(str(area.id), level, action)
+                        if action is not None
+                        else None
+                    ),
+                    lamps=lamps,
+                    doubtful=resolution.doubtful - excluded,
+                    reason=reason,
+                )
+            )
+        return sources, frozenset(watch)
+
+    async def _async_wait_for_setup(self) -> None:
+        for entry in self.hass.config_entries.async_entries("adaptive_areas"):
+            async with entry.setup_lock:
+                pass
+
+    async def _async_run(self) -> None:
+        """Evaluate until no request is left; every pass reads the current states."""
+        try:
+            while self._dirty and self._entries:
+                self._dirty = False
+                await self._async_wait_for_setup()
+                if not self._entries:
+                    return
+                await self._async_evaluate(self._trigger)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the automation must not break Home Assistant
+            _LOGGER.exception("Hierarchical Meta Area light control failed")
+
+    async def _async_evaluate(self, trigger: str) -> None:
+        sources, watch = self._sources()
+        self._set_watch(watch)
+        wishes: dict[str, list[Wish]] = {}
+        for source in sources:
+            self._areas[str(source.area.id)] = source.area
+            if source.level_wish is None:
+                continue
+            for lamp in source.lamps:
+                wishes.setdefault(lamp, []).append(source.level_wish)
+        verdicts = arbitrate(wishes, self._host.manual_lamps())
+        winners = {
+            lamp: verdict.winner
+            for lamp, verdict in verdicts.items()
+            if verdict.winner is not None
+        }
+        self._trace_claims(sources, verdicts, trigger)
+
+        released = {
+            lamp: wish for lamp, wish in self._winners.items() if lamp not in winners
+        }
+        for lamp in released:
+            self._applied.pop(lamp, None)
+        # A winner of another action than before starts a new claim for the lamp.
+        for lamp, wish in winners.items():
+            previous = self._winners.get(lamp)
+            if previous is None or previous.action is not wish.action:
+                self._applied.pop(lamp, None)
+        self._winners = winners
+        if released:
+            self._trace_released(released, trigger)
+            self._host.reevaluate(frozenset(released))
+
+        states = {
+            lamp: (
+                state.state
+                if (state := self.hass.states.get(lamp)) is not None
+                else None
+            )
+            for lamp in winners
+        }
+        plan = plan_calls(verdicts, states)
+        pending = {
+            lamp: wish
+            for lamp, wish in plan.holders.items()
+            if self._applied.get(lamp) is not wish.action
+        }
+        if not pending:
+            self._trace_unavailable(winners, states, trigger)
+            return
+        await self._async_quiesce(pending)
+        # Judged again after the wait: the claims may have changed meanwhile.
+        if self._dirty:
+            return
+        for action, service, wanted in (
+            (WishAction.TURN_OFF, SERVICE_TURN_OFF, STATE_OFF),
+            (WishAction.TURN_ON, SERVICE_TURN_ON, STATE_ON),
+        ):
+            lamps = sorted(
+                lamp
+                for lamp, wish in pending.items()
+                if wish.action is action
+                and lamp not in self._host.manual_lamps()
+                and self.hass.states.is_state(
+                    lamp, STATE_ON if action is WishAction.TURN_OFF else STATE_OFF
+                )
+            )
+            if lamps:
+                await self._async_call(service, wanted, lamps, pending, trigger)
+        self._trace_unavailable(winners, states, trigger)
+
+    async def _async_quiesce(self, pending: Mapping[str, Wish]) -> None:
+        for _ in range(_QUIESCE_LIMIT):
+            if not (self._host.in_flight_lamps() & frozenset(pending)):
+                return
+            await asyncio.sleep(_QUIESCE_STEP)
+
+    async def _async_call(
+        self,
+        service: str,
+        wanted: str,
+        lamps: list[str],
+        pending: Mapping[str, Wish],
+        trigger: str,
+    ) -> None:
+        on = wanted == STATE_ON
+        before_on = {
+            lamp for lamp in lamps if self.hass.states.is_state(lamp, STATE_ON)
+        }
+        context = self._host.new_context(service)
+        self._host.expect(lamps, wanted)
+        if on:
+            self._host.mark_automatic(set(lamps) - before_on, True)
+        else:
+            self._host.mark_automatic(lamps, False)
+        try:
+            await self.hass.services.async_call(
+                LIGHT_DOMAIN,
+                service,
+                {ATTR_ENTITY_ID: lamps},
+                blocking=True,
+                context=context,
+            )
+        except Exception as err:  # noqa: BLE001 - reported, never retried
+            self._host.forget(lamps, wanted)
+            if on:
+                self._host.mark_automatic(set(lamps) - before_on, False)
+            self._trace_call(lamps, pending, service, "failed", REASON_FAILED, trigger)
+            _LOGGER.warning("Meta Area light call %s failed: %s", service, err)
+            return
+        for lamp in lamps:
+            self._applied[lamp] = pending[lamp].action
+        self._trace_call(lamps, pending, service, "executed", REASON_EXECUTED, trigger)
+
+    # Decision trace (reason codes only; no entity ids, no names of people)
+
+    def _trace(
+        self,
+        area: Any,
+        trigger: str,
+        decision: str,
+        outcome: str,
+        reasons: list[str],
+        count: int,
+    ) -> None:
+        area.trace_decision(
+            feature="light_groups",
+            trigger=trigger,
+            decision=decision,
+            outcome=outcome,
+            reason_codes=reasons,
+            target_count=count,
+            group="hierarchy",
+        )
+
+    def _trace_call(
+        self,
+        lamps: list[str],
+        pending: Mapping[str, Wish],
+        service: str,
+        outcome: str,
+        reason: str,
+        trigger: str,
+    ) -> None:
+        per_owner: dict[str, int] = {}
+        for lamp in lamps:
+            owner = pending[lamp].owner
+            per_owner[owner] = per_owner.get(owner, 0) + 1
+        for owner, count in sorted(per_owner.items()):
+            if (area := self._areas.get(owner)) is not None:
+                self._trace(area, trigger, service, outcome, [reason], count)
+
+    def _trace_claims(
+        self,
+        sources: list[MetaSource],
+        verdicts: Mapping[str, LampVerdict],
+        trigger: str,
+    ) -> None:
+        """Trace a claim only when it starts or changes, so a stable claim is not repeated."""
+        suppressed: dict[tuple[str, str], int] = {}
+        for verdict in verdicts.values():
+            for item in verdict.suppressed:
+                key = (item.wish.owner, str(item.reason))
+                suppressed[key] = suppressed.get(key, 0) + 1
+        active: set[tuple[str, str, str]] = set()
+        for source in sources:
+            area_id = str(source.area.id)
+            if source.level_wish is not None:
+                signature = (area_id, "claim", f"{source.reason}:{len(source.lamps)}")
+                active.add(signature)
+                if signature not in self._traced:
+                    self._trace(
+                        source.area,
+                        trigger,
+                        str(source.level_wish.action),
+                        "claimed",
+                        [source.reason],
+                        len(source.lamps),
+                    )
+            if source.doubtful:
+                signature = (area_id, "doubtful", str(len(source.doubtful)))
+                active.add(signature)
+                if signature not in self._traced:
+                    self._trace(
+                        source.area,
+                        trigger,
+                        "no_action",
+                        "skipped",
+                        [REASON_UNRESOLVED],
+                        len(source.doubtful),
+                    )
+        for (owner, reason), count in sorted(suppressed.items()):
+            signature = (owner, f"suppressed:{reason}", str(count))
+            active.add(signature)
+            if signature not in self._traced and (area := self._areas.get(owner)):
+                self._trace(area, trigger, "no_action", "suppressed", [reason], count)
+        self._traced = active
+
+    def _trace_released(self, released: Mapping[str, Wish], trigger: str) -> None:
+        """Trace the end of a claim once per previous holder."""
+        per_owner: dict[str, int] = {}
+        for wish in released.values():
+            per_owner[wish.owner] = per_owner.get(wish.owner, 0) + 1
+        for owner, count in sorted(per_owner.items()):
+            if (area := self._areas.get(owner)) is not None:
+                self._trace(
+                    area,
+                    trigger,
+                    "no_action",
+                    "released",
+                    [REASON_CLAIM_RELEASED],
+                    count,
+                )
+
+    def _trace_unavailable(
+        self,
+        winners: Mapping[str, Wish],
+        states: Mapping[str, str | None],
+        trigger: str,
+    ) -> None:
+        per_owner: dict[str, int] = {}
+        for lamp, wish in winners.items():
+            if states.get(lamp) not in (STATE_ON, STATE_OFF):
+                per_owner[wish.owner] = per_owner.get(wish.owner, 0) + 1
+        for owner, count in sorted(per_owner.items()):
+            signature = (owner, "unavailable", str(count))
+            if signature in self._traced:
+                continue
+            self._traced.add(signature)
+            if (area := self._areas.get(owner)) is not None:
+                self._trace(
+                    area, trigger, "no_action", "skipped", [REASON_UNAVAILABLE], count
+                )

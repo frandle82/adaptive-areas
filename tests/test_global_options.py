@@ -99,6 +99,7 @@ async def test_global_options_websocket_is_partial_and_read_only(
             "global_light_sensor": None,
             "global_entities_enabled": True,
             "global_entities": list(GLOBAL_ENTITY_KINDS),
+            "meta_light_hierarchy_enabled": False,
         }
         assert reload.await_count == 0
         assert (
@@ -119,6 +120,7 @@ async def test_global_options_websocket_is_partial_and_read_only(
             "global_light_sensor": "sensor.outdoor_lux",
             "global_entities_enabled": True,
             "global_entities": list(GLOBAL_ENTITY_KINDS),
+            "meta_light_hierarchy_enabled": False,
         }
         assert reload.await_count == 2
         assert (

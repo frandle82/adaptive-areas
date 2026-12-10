@@ -32,6 +32,7 @@ from custom_components.adaptive_areas.helpers.global_entities import (
     area_provides,
 )
 from custom_components.adaptive_areas.const import (
+    CONF_GLOBAL_OPTIONS,
     CONF_AREAS,
     CONF_EXCLUDE_ENTITIES,
     LIGHT_GROUP_ACTIVATION_DEFAULTS,
@@ -63,6 +64,7 @@ from custom_components.adaptive_areas.helpers.area import (
 from custom_components.adaptive_areas.helpers.brightness import BrightnessState
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
+    resolve_lamps,
     excluded_members_by_group,
     light_group_configs_of_entry,
     physical_lamps,
@@ -98,6 +100,13 @@ from custom_components.adaptive_areas.helpers.light_origin import (
     request_for_context,
 )
 from custom_components.adaptive_areas.helpers.sources import area_presence_available
+from custom_components.adaptive_areas.helpers.light_hierarchy import (
+    meta_light_hierarchy_enabled,
+)
+from custom_components.adaptive_areas.helpers.meta_light_control import (
+    REASON_OUTRANKED,
+    MetaLightControl,
+)
 from custom_components.adaptive_areas.helpers.light_groups import (
     migrate_light_group_feature_config,
 )
@@ -296,6 +305,80 @@ def automatic_lamps(hass: HomeAssistant) -> AutomaticLamps:
     return lamps
 
 
+_META_CONTROL = f"{DOMAIN}_meta_light_control"
+
+
+class _LightHost:
+    """What the hierarchical Meta Area control needs from this platform."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    def manual_lamps(self) -> frozenset[str]:
+        """Lamps a person's choice protects (the same rule normal Areas apply to each other)."""
+        held: set[str] = set()
+        for group in _active_groups(self._hass):
+            if group._manually_held():
+                held |= physical_lamps(self._hass, group._entity_ids)
+            if group._carried_lamps and group.area.is_occupied():
+                held |= group._carried_lamps
+        return frozenset(held)
+
+    def in_flight_lamps(self) -> frozenset[str]:
+        """Lamps an automatic call of a normal Area is still switching."""
+        return frozenset(
+            lamp
+            for group in _active_groups(self._hass)
+            for _on, lamps in group._in_flight.values()
+            for lamp in lamps
+        )
+
+    def child_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
+        """Return the lamps the light groups of these Areas control."""
+        slugs = set(child_slugs)
+        return frozenset(
+            lamp
+            for group in _active_groups(self._hass)
+            if group.area.slug in slugs
+            for lamp in group._entity_ids
+        )
+
+    def new_context(self, service: str) -> Context:
+        """Register a call under the holder for calls without an Area."""
+        return new_light_group_context(
+            _orphan_calls(self._hass), service=service, target="", group="hierarchy"
+        )
+
+    def expect(self, lamps: Iterable[str], state: str) -> None:
+        own_reports(self._hass).expect(lamps, state)
+
+    def forget(self, lamps: Iterable[str], state: str) -> None:
+        own_reports(self._hass).forget(lamps, state)
+
+    def mark_automatic(self, lamps: Iterable[str], on: bool) -> None:
+        automatic = automatic_lamps(self._hass)
+        if on:
+            automatic.add(lamps)
+        else:
+            automatic.discard(lamps)
+
+    def reevaluate(self, lamps: Iterable[str]) -> None:
+        """Let every normal Area that owns one of the lamps decide again from its state."""
+        wanted = frozenset(lamps)
+        for group in list(_active_groups(self._hass)):
+            if group.category != LightGroupCategory.ALL and (
+                physical_lamps(self._hass, group._entity_ids) & wanted
+            ):
+                group.async_meta_claim_released()
+
+
+def meta_light_control(hass: HomeAssistant) -> MetaLightControl:
+    """Return the controller of the hierarchical Meta Area light control."""
+    if (control := hass.data.get(_META_CONTROL)) is None:
+        control = hass.data[_META_CONTROL] = MetaLightControl(hass, _LightHost(hass))
+    return control
+
+
 def _configured_lamps(
     hass: HomeAssistant, entry_id: str, area_id: str, category: str
 ) -> frozenset[str] | None:
@@ -462,6 +545,11 @@ async def async_setup_entry(
     entity registry.
     """
     _async_watch_reload(hass, config_entry)
+    if meta_light_hierarchy_enabled(
+        config_entry.options.get(CONF_GLOBAL_OPTIONS) or {}
+    ):
+        # Independent of which global entities are provided: it reads the Areas themselves.
+        meta_light_control(hass).register_entry(config_entry)
     created: dict[str, list[str]] = {}
     for area in get_runtime_areas_for_entry(hass, config_entry):
         groups = await _async_setup_area(hass, area, async_add_entities, created)
@@ -737,6 +825,8 @@ class AreaLightGroup(AdaptiveLightGroup):
     _carried_lamps: frozenset[str] = frozenset()
     # Set while Home Assistant adds this instance again under a new entity ID.
     _renaming: bool = False
+    # Lamps a Meta Area claim held back from the last automatic command (volatile).
+    _meta_holding: frozenset[str] = frozenset()
 
     def __init__(
         self,
@@ -844,6 +934,8 @@ class AreaLightGroup(AdaptiveLightGroup):
         """Set up listeners for area state chagne."""
         self._active = True
         _active_groups(self.hass).add(self)
+        if (control := self.hass.data.get(_META_CONTROL)) is not None:
+            control.request("group_added")
         self.async_on_remove(self._async_deactivate)
         # Enabling the automation is a relevant event: the current state is evaluated.
         # The Area's own switch reports it, whatever entity ID the registry gave it.
@@ -1185,6 +1277,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         for group in others:
             group._refresh_need()
         manual = self._manually_held_by(others)
+        meta_held = self._meta_held(own)
         if turn_on:
             owners = priority.owners()
             held = {
@@ -1199,10 +1292,42 @@ class AreaLightGroup(AdaptiveLightGroup):
             for group in others:
                 held |= group._switching_off
             self._set_wished_off(self._lit(own & claimed - manual))
-        held |= manual
+        held |= manual | meta_held
         if not own & held:
             return [self.entity_id], False
         return sorted(own - held), True
+
+    def _meta_held(self, own: frozenset[str]) -> frozenset[str]:
+        """Return the lamps a Meta Area claim holds against this Area's automatic command.
+
+        Only with the hierarchy switched on. A group that cannot be read might contain a
+        held lamp, so it is never switched as a group while any claim exists.
+        """
+        self._meta_holding = frozenset()
+        control = self.hass.data.get(_META_CONTROL)
+        if control is None or not control.active or not control.holders():
+            return frozenset()
+        held = frozenset(control.hold_for(str(self.area.id), own))
+        held |= resolve_lamps(self.hass, self._entity_ids).doubtful & own
+        self._meta_holding = held
+        return held
+
+    @callback
+    def async_meta_claim_released(self) -> None:
+        """Decide again from the current state after a Meta Area claim ended.
+
+        Nothing stored is replayed: the decision is derived from the Area's state now, as
+        for a presence activity, and the usual checks run right before any call.
+        """
+        if (
+            not self._active
+            or self.category == LightGroupCategory.ALL
+            or not self._initial_done
+            or not self.is_control_enabled()
+        ):
+            return
+        self._refresh_need()
+        self._apply_decision_event("presence_activity")
 
     def _claimed_lamps(self, others: Iterable[AreaLightGroup]) -> set[str]:
         """Return lamps some group needs, or has decided and not yet switched on."""
@@ -1324,6 +1449,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         for group in others:
             held |= group._switching_off
         manual = self._manually_held_by(others)
+        held |= self._meta_held(physical_lamps(self.hass, self._entity_ids))
         # A manual choice ends the wish; a claim only keeps it waiting.
         self._set_wished_off(self._wished_off - manual)
         own = physical_lamps(self.hass, self._entity_ids)
@@ -1671,7 +1797,10 @@ class AreaLightGroup(AdaptiveLightGroup):
         if held_back:
             wanted = STATE_OFF if turn_on else STATE_ON
             if not any(self.hass.states.is_state(item, wanted) for item in targets):
-                trace("skipped", "held_by_other_group")
+                trace(
+                    "skipped",
+                    REASON_OUTRANKED if self._meta_holding else "held_by_other_group",
+                )
                 return
 
         # Set before anything is awaited: other groups see which lamps are served.
@@ -1733,7 +1862,14 @@ class AreaLightGroup(AdaptiveLightGroup):
         if seq == self._decision_seq:
             self._failed_action = None
         left_out = held_back and trigger != "release_check"
-        trace("executed", "held_by_other_group" if left_out else "action_executed")
+        trace(
+            "executed",
+            (
+                REASON_OUTRANKED
+                if left_out and self._meta_holding
+                else "held_by_other_group" if left_out else "action_executed"
+            ),
+        )
 
     # Control Release
 

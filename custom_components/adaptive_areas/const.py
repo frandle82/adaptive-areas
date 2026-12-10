@@ -63,6 +63,8 @@ CONF_GLOBAL_LIGHT_SENSOR = "global_light_sensor"
 # value keeps the former behaviour: everything the Global Meta Area can create.
 CONF_GLOBAL_ENTITIES_ENABLED = "global_entities_enabled"
 CONF_GLOBAL_ENTITIES = "global_entities"
+# Hierarchical automatic light control of Meta Areas (off unless the user switches it on).
+CONF_META_LIGHT_HIERARCHY = "meta_light_hierarchy_enabled"
 CONF_GLOBAL_ENTRY = "global_entry"
 GLOBAL_ENTRY_UNIQUE_ID = "adaptive_areas_global"
 
@@ -673,6 +675,18 @@ LIGHT_GROUP_ROOM_STATE_OPTIONS = [
     AREA_STATE_EXTENDED,
     AREA_STATE_SLEEP,
 ]
+# Meta Area states a hierarchical light claim may follow. Presence (occupied, clear) is
+# deliberately not offered: presence alone never creates a claim.
+CONF_META_LIGHT_ON_STATES = "meta_light_on_states"
+CONF_META_LIGHT_OFF_STATES = "meta_light_off_states"
+META_LIGHT_CLAIM_STATE_OPTIONS = [
+    AREA_STATE_EXTENDED,
+    AREA_STATE_SLEEP,
+    AREA_STATE_ACCENT,
+    AREA_STATE_DARK,
+    AREA_STATE_BRIGHT,
+]
+
 LIGHT_GROUP_BLOCKING_STATE_OPTIONS = [
     AREA_STATE_EXTENDED,
     AREA_STATE_SLEEP,
@@ -1529,6 +1543,14 @@ LIGHT_GROUP_FEATURE_SCHEMA = vol.Schema(
             CONF_TASK_LIGHTS_BRIGHTNESS,
             default=LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
         ): vol.In(LIGHT_GROUP_BRIGHTNESS_OPTIONS),
+        # Meta Areas only, used only while the hierarchy is switched on. No default: an
+        # unchanged configuration stays exactly as stored and claims nothing.
+        vol.Optional(CONF_META_LIGHT_ON_STATES): vol.All(
+            cv.ensure_list, [vol.In(META_LIGHT_CLAIM_STATE_OPTIONS)]
+        ),
+        vol.Optional(CONF_META_LIGHT_OFF_STATES): vol.All(
+            cv.ensure_list, [vol.In(META_LIGHT_CLAIM_STATE_OPTIONS)]
+        ),
     },
     extra=vol.REMOVE_EXTRA,
 )
