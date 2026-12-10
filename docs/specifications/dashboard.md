@@ -86,6 +86,10 @@ Nach der praktischen Abnahme von 1.7.0-rc.15 (27 von 27 Punkten) gilt dieses Des
 - Bereichsauswahl nach Etagen; globale Einstellungen als Karte mit Abbrechen (setzt nur den Entwurf zurück). Die Analyse behält ihr eigenes Bereichs-Dropdown.
 - Native `ha-switch` (CSS-Ersatz nur, wenn nicht verfügbar), ohne optimistischen Zustand: der Schalter folgt dem Entitätszustand.
 - Keine zusätzlichen Requests, Listener, Timer oder Persistenz allein für die Darstellung.
+- Raumdetails (Phase 15a): Funktionskarten sind neutrale Flächen mit dezenter Statusmarkierung (grün nur bei „Steuerung erlaubt“, gelb bei Einschränkung, neutral bei rein informativen oder unbekannten Funktionen); zugeklappt stehen Name, Status, höchstens drei Bedingungen und die letzte aufgezeichnete Entscheidung da, „Details anzeigen“ öffnet den Rest. Entscheidungen sind ein kompaktes Ereignisprotokoll (Zeit und Funktion, Entscheidung und Ergebnis); Auslöser, Übergang und Zustände sowie die Erklärung der Trace-Semantik erscheinen auf Wunsch.
+- Farben: Text in Sekundär-, Link- und Fehlerfarbe wird aus Theme-Variablen abgeleitet (`--aa-muted`, `--aa-link`, `--aa-error`), damit WCAG AA in den Standard-Themes erreichbar ist; Statusfarben dienen als Markierung, nicht als Textfarbe.
+- Kopfzeile: Titel und Reiter liegen auf kleinen Breiten in getrennten Zeilen; Reiterbezeichnungen brechen erst unter 240 px innerhalb von Wörtern.
+- Konfiguration „Allgemein“: Raumeigenschaften, Entitäten und Analyse, Funktionen aktivieren (gleiche gespeicherte Werte wie zuvor).
 
 ---
 

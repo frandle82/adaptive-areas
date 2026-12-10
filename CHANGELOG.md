@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Control center layout (Phase 15a): function cards are neutral surfaces with a small status marker and show the name, the status, up to three conditions and the last traced decision first; **Show details** opens triggers, conditions, reaction, runtime control and the link to the configuration. The decision view is a compact event log (time and function, decision and result) with details on request and a short note instead of the long explanation. Area cards no longer reserve empty space and show no empty history chart. The general configuration is split into Room properties, Entities and analysis and Enable functions. Secondary text, links and error text use theme-derived colours that keep WCAG AA contrast in the default light and dark themes. No stored value, backend interface or automation decision changed.
 - Panel navigation: the former **Analysis** tab moved to the "more actions" menu; the per-Area runtime status and decision history are part of Room details. No backend interface, stored value or automation decision changed.
 - Switch groups: the panel has its own editor with a Sleep and a Tasks group, sections for switches, states, action and opposite action, collapsed advanced settings and a live summary of the resulting behaviour. Stored values and their meaning are unchanged.
 

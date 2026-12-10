@@ -9,7 +9,7 @@ Each section allows you to fine-tune how areas behave, how presence is detected,
 The panel has three main views.
 
 - **Overview:** one card per Area with counters for enabled functions, functions that are working now, occupied Areas and technical problems. A card opens the room details.
-- **Room details** (read-only): the header shows the name, presence, state and the number of enabled functions. **Functions** lists every function as an expandable row; **Decisions** shows the recent decision trace of the Area. Each function has a link to its configuration.
+- **Room details** (read-only): the header shows the name, presence, state and the number of enabled functions. **Functions** lists every function as a card with its status, up to three conditions and the last traced decision; **Show details** opens triggers, conditions, the configured reaction, runtime control and the link to the configuration. **Decisions** is a compact log of the recent decision trace (time and function, decision and result); trigger details and an explanation open on request.
 - **Configuration** (administrators): the editors, grouped into General, Presence & states, Devices & automations and Sensors & evaluation. Nothing is saved until you press Save; a hint shows unsaved changes.
 
 A function row keeps these things apart, because they are not the same:

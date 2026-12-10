@@ -3,6 +3,7 @@
 ## Control center in the panel (2026-12-09, pull request not merged)
 
 - Main tabs Overview, Room details, Configuration (`adaptive-areas-panel.js`, texts under `rd.*`). Room details is read-only: function rows separate configured, runtime status, trigger, condition, configured reaction and last traced decision. Decisions come only from `get_decision_trace`; "executed" means a service call was sent, not that the device reacted. No backend DTO or websocket command was added.
+- Layout (Phase 15a): collapsed function cards show name, status, at most three conditions and the last traced decision; details open on request. Decisions are a compact event log with details on request. Area cards follow their content. Colours for muted text, links and errors come from theme variables (`--aa-muted`, `--aa-link`, `--aa-error`, derived with `color-mix`). The harness checks light and dark simulated Home Assistant themes at 195 to 1280 px in English and German (overlap, clipping, horizontal scroll, WCAG AA contrast, focus rings, invisible buttons). It is a simulation, not a test in a real Home Assistant instance or with third-party themes.
 - Known limits: runtime status exists only for light and climate (from the automation switches); conditions of other functions show "Unknown"; no browser back/forward (the panel has no routing). Harness checks only (`tests/frontend/run.mjs`); not verified on HAOS.
 
 ## Storage generations and config entry 3.12 (2026-12-08, pull request not merged)
