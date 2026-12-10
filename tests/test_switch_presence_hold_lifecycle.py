@@ -12,11 +12,14 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_PRESENCE_HOLD,
     CONF_PRESENCE_HOLD_TIMEOUT,
-    DOMAIN,
 )
 from custom_components.adaptive_areas.switch.presence_hold import PresenceHoldSwitch
 from tests.const import DEFAULT_MOCK_AREA
-from tests.helpers import get_basic_config_entry_data, init_integration
+from tests.helpers import (
+    global_config_entry,
+    get_basic_config_entry_data,
+    init_integration,
+)
 
 TIMER = "custom_components.adaptive_areas.switch.base.async_call_later"
 
@@ -26,7 +29,7 @@ async def _setup(hass: HomeAssistant) -> tuple[MockConfigEntry, str]:
     data[CONF_ENABLED_FEATURES] = {
         CONF_FEATURE_PRESENCE_HOLD: {CONF_PRESENCE_HOLD_TIMEOUT: 1}
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data, options=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     registry = er.async_get(hass)
     (hold,) = [

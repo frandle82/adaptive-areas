@@ -15,7 +15,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
     async_fire_time_changed,
 )
 
@@ -29,11 +28,14 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_ENVIRONMENT,
     CONF_INCLUDE_ENTITIES,
-    DOMAIN,
 )
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
 from tests.const import MockAreaIds
-from tests.helpers import get_basic_config_entry_data, init_integration
+from tests.helpers import (
+    global_config_entry,
+    get_basic_config_entry_data,
+    init_integration,
+)
 
 FIXTURE_DIR = Path(__file__).parent / "frontend" / "fixtures"
 
@@ -104,7 +106,7 @@ async def _kitchen_with_environment(
     data[CONF_ENABLED_FEATURES] = {CONF_FEATURE_ENVIRONMENT: {}} if environment else {}
     data.update(sensors)
     data[CONF_INCLUDE_ENTITIES] = sorted(sensors.values())
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry], areas=[MockAreaIds.KITCHEN])
     await hass.async_block_till_done()
     # Debounced evaluation (helpers/environment.py, _schedule_evaluation): advance the clock.

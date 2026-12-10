@@ -20,13 +20,13 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_INCLUDE_ENTITIES,
     DOMAIN,
     LIGHT_GROUP_ACTIVATION_OCCUPIED,
 )
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -66,11 +66,7 @@ async def _setup(hass: HomeAssistant, activation: str | None) -> MockConfigEntry
         CONF_FEATURE_LIGHT: {"turn_on_below": 90.0, "turn_off_above": 110.0},
         CONF_FEATURE_LIGHT_GROUPS: groups,
     }
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-    )
+    entry = global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX})
     hass.states.async_set(MOTION, "off", {"device_class": "motion"})
     await init_integration(hass, [entry], areas=[])
     await hass.async_block_till_done()

@@ -33,11 +33,10 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DOMAIN,
-    AdaptiveConfigEntryVersion,
 )
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -73,12 +72,7 @@ async def _setup(hass: HomeAssistant, classes: list[str], *sensors) -> MockConfi
             CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: classes,
         }
     }
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        version=AdaptiveConfigEntryVersion.MAJOR,
-        minor_version=AdaptiveConfigEntryVersion.MINOR,
-    )
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     return entry
 

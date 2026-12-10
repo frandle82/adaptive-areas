@@ -16,8 +16,10 @@ from homeassistant.const import ATTR_DEVICE_CLASS, STATE_OFF, STATE_ON
 from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from tests.helpers import sole_area_id, area_config
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     AREA_STATE_OCCUPIED,
     AREA_TYPE_INTERIOR,
     CONF_ENABLED_FEATURES,
@@ -64,6 +66,8 @@ def _area(
         domain=DOMAIN,
         data={CONF_GLOBAL_ENTRY: True},
         options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: GLOBAL_LUX}},
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
     entry.add_to_hass(hass)
     hass.states.async_set("light.hall", STATE_OFF)
@@ -207,10 +211,12 @@ async def test_save_refuses_non_illuminance_sources(
         )
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
         errors = await async_update_area(
-            hass, basic_config_entry, {CONF_AREA_ILLUMINANCE_SENSOR: entity_id}
+            hass,
+            sole_area_id(basic_config_entry),
+            {CONF_AREA_ILLUMINANCE_SENSOR: entity_id},
         )
     assert errors == {CONF_AREA_ILLUMINANCE_SENSOR: expected}
-    assert CONF_AREA_ILLUMINANCE_SENSOR not in basic_config_entry.options
+    assert CONF_AREA_ILLUMINANCE_SENSOR not in area_config(basic_config_entry)
 
 
 async def test_save_accepts_lux_sensor_and_keeps_light_feature_unchanged(
@@ -220,12 +226,16 @@ async def test_save_accepts_lux_sensor_and_keeps_light_feature_unchanged(
     hass.states.async_set(AREA_LUX, "40", {"unit_of_measurement": "lx"})
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
         errors = await async_update_area(
-            hass, basic_config_entry, {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX}
+            hass,
+            sole_area_id(basic_config_entry),
+            {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX},
         )
     assert errors == {}
-    assert basic_config_entry.options.get(CONF_AREA_ILLUMINANCE_SENSOR) == AREA_LUX
-    light = basic_config_entry.options.get(CONF_ENABLED_FEATURES, {}).get(
-        CONF_FEATURE_LIGHT
+    assert area_config(basic_config_entry).get(CONF_AREA_ILLUMINANCE_SENSOR) == AREA_LUX
+    light = (
+        area_config(basic_config_entry)
+        .get(CONF_ENABLED_FEATURES, {})
+        .get(CONF_FEATURE_LIGHT)
     )
     assert light is None or set(light) <= {"turn_on_below", "turn_off_above"}
 
@@ -237,9 +247,11 @@ async def test_area_sensor_does_not_need_the_light_feature(
     hass.states.async_set(AREA_LUX, "40", {"unit_of_measurement": "lx"})
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
         await async_update_area(
-            hass, basic_config_entry, {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX}
+            hass,
+            sole_area_id(basic_config_entry),
+            {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX},
         )
-    assert CONF_FEATURE_LIGHT not in basic_config_entry.options.get(
+    assert CONF_FEATURE_LIGHT not in area_config(basic_config_entry).get(
         CONF_ENABLED_FEATURES, {}
     )
     area = _area(hass, feature={}, illuminance=AREA_LUX)
@@ -255,7 +267,7 @@ async def test_area_sensor_survives_reload_with_the_runtime_area(
     hass.states.async_set(AREA_LUX, "40", {"unit_of_measurement": "lx"})
     hass.states.async_set(GLOBAL_LUX, "500", {"unit_of_measurement": "lx"})
     await async_update_area(
-        hass, basic_config_entry, {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX}
+        hass, sole_area_id(basic_config_entry), {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX}
     )
     await hass.async_block_till_done()
     await hass.config_entries.async_reload(basic_config_entry.entry_id)
@@ -272,10 +284,14 @@ async def test_stored_sensor_that_is_temporarily_missing_does_not_block_other_sa
     hass.states.async_set(AREA_LUX, "40", {"unit_of_measurement": "lx"})
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
         await async_update_area(
-            hass, basic_config_entry, {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX}
+            hass,
+            sole_area_id(basic_config_entry),
+            {CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX},
         )
         hass.states.async_remove(AREA_LUX)
-        errors = await async_update_area(hass, basic_config_entry, {"clear_timeout": 3})
+        errors = await async_update_area(
+            hass, sole_area_id(basic_config_entry), {"clear_timeout": 3}
+        )
     assert errors == {}
-    assert basic_config_entry.options.get(CONF_AREA_ILLUMINANCE_SENSOR) == AREA_LUX
-    assert basic_config_entry.options.get("clear_timeout") == 3
+    assert area_config(basic_config_entry).get(CONF_AREA_ILLUMINANCE_SENSOR) == AREA_LUX
+    assert area_config(basic_config_entry).get("clear_timeout") == 3

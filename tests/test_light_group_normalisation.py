@@ -1,4 +1,4 @@
-"""Tests for light-group configuration migration."""
+"""Tests for the normalisation of the stored light-group configuration."""
 
 from custom_components.adaptive_areas.const import (
     AREA_STATE_ACCENT,
@@ -22,8 +22,18 @@ from custom_components.adaptive_areas.const import (
     LIGHT_GROUP_BRIGHTNESS_TURN_OFF,
 )
 from custom_components.adaptive_areas.helpers.light_groups import (
-    migrate_light_groups_in_config,
+    migrate_light_group_feature_config,
 )
+
+
+def migrate_light_groups_in_config(
+    config: dict,
+) -> tuple[dict, bool]:
+    """Normalise the light-group feature of a stored Area configuration."""
+    feature, changed = migrate_light_group_feature_config(
+        config[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+    )
+    return {CONF_ENABLED_FEATURES: {CONF_FEATURE_LIGHT_GROUPS: feature}}, changed
 
 
 def test_migrate_legacy_light_group_configuration() -> None:

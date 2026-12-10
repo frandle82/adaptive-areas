@@ -27,6 +27,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.util import dt as dt_util
 
+from tests.runtime_helpers import runtime_area
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import SIGNAL_AREAS_CHANGED
 from custom_components.adaptive_areas.runtime_data import iter_runtime_areas
@@ -144,7 +145,7 @@ async def test_registry_change_during_a_successful_setup(
     assert log == [point] and entry.state is ConfigEntryState.LOADED
 
     assert [a.id for a in iter_runtime_areas(hass)] == ["kitchen"]
-    assert entry.runtime_data.legacy_area is entry.runtime_data.areas["kitchen"]
+    assert runtime_area(hass, entry) is entry.runtime_data.areas["kitchen"]
     monkeypatch.undo()
 
     # A later event is handled exactly once, whatever happened during the setup.

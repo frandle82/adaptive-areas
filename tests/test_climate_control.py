@@ -36,13 +36,13 @@ from custom_components.adaptive_areas.const import (
     CONF_CLIMATE_CONTROL_PRESET_CLEAR,
     CONF_CLIMATE_CONTROL_PRESET_OCCUPIED,
     CONF_ENABLED_FEATURES,
-    DOMAIN,
     AdaptiveAreasFeatures,
 )
 from custom_components.adaptive_areas.switch.climate_control import ClimateControlSwitch
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     assert_attribute,
     assert_state,
     get_basic_config_entry_data,
@@ -83,7 +83,7 @@ def mock_config_entry_climate_control() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_climate_control")

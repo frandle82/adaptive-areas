@@ -37,7 +37,12 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util.dt import utcnow
 
 from custom_components.adaptive_areas.const import (
+    CONF_AREAS,
     CONF_CLEAR_TIMEOUT,
+    CONF_GLOBAL_ENTRY,
+    CONF_GLOBAL_OPTIONS,
+    GLOBAL_ENTRY_UNIQUE_ID,
+    AdaptiveConfigEntryVersion,
     CONF_ENABLED_FEATURES,
     CONF_EXCLUDE_ENTITIES,
     CONF_EXTENDED_TIMEOUT,
@@ -384,6 +389,67 @@ class VirtualClock:
 
 
 # Helpers
+
+
+def global_config_entry(
+    *area_configs: dict[str, Any],
+    global_options: dict[str, Any] | None = None,
+    **entry_kwargs: Any,
+) -> MockConfigEntry:
+    """Return a current GlobalEntry that holds the given Area configurations.
+
+    Global options belong to the entry, not to an Area: a ``CONF_GLOBAL_OPTIONS`` key
+    inside an Area configuration is moved to the entry options.
+    """
+    merged_global = dict(global_options or {})
+    cleaned: list[dict[str, Any]] = []
+    for config in area_configs:
+        if CONF_GLOBAL_OPTIONS in config:
+            config = dict(config)
+            merged_global.update(config.pop(CONF_GLOBAL_OPTIONS))
+        cleaned.append(config)
+    area_configs = tuple(cleaned)
+    global_options = merged_global
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_GLOBAL_ENTRY: True},
+        options={
+            CONF_GLOBAL_OPTIONS: dict(global_options or {}),
+            CONF_AREAS: {config[CONF_ID]: config for config in area_configs},
+        },
+        unique_id=GLOBAL_ENTRY_UNIQUE_ID,
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
+        **entry_kwargs,
+    )
+
+
+def area_config(entry: MockConfigEntry, area_id: str | None = None) -> dict[str, Any]:
+    """Return the stored configuration of one Area of a GlobalEntry (its only Area)."""
+    areas = entry.options[CONF_AREAS]
+    if area_id is None:
+        (config,) = areas.values()
+        return config
+    return areas[area_id]
+
+
+def update_area_config(
+    hass: HomeAssistant, entry: MockConfigEntry, **changes: Any
+) -> None:
+    """Change keys of the only Area of a GlobalEntry through a real entry update."""
+    areas = {
+        area_id: {**config, **changes}
+        for area_id, config in entry.options[CONF_AREAS].items()
+    }
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: areas}
+    )
+
+
+def sole_area_id(entry: MockConfigEntry) -> str:
+    """Return the ID of the only Area of a GlobalEntry."""
+    (area_id,) = entry.options[CONF_AREAS]
+    return str(area_id)
 
 
 def get_basic_config_entry_data(area_id: MockAreaIds) -> dict[str, Any]:

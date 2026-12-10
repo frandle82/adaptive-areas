@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_registry import async_get as async_get_entity_
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveMetaArea
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_AREAS,
     CONF_ENABLED_FEATURES,
@@ -25,8 +26,10 @@ from custom_components.adaptive_areas.helpers.area import (
     iter_runtime_areas,
     refresh_meta_area_sources,
 )
+from custom_components.adaptive_areas.area_config import async_delete_area
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -37,19 +40,20 @@ CHILD_AREAS = (MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM)
 META_AREAS = (MockAreaIds.FIRST_FLOOR, MockAreaIds.GLOBAL)
 
 
-def _entries() -> list[MockConfigEntry]:
-    entries = []
-    for area in (*CHILD_AREAS, *META_AREAS):
+def _entry_with(*areas: MockAreaIds) -> MockConfigEntry:
+    """One GlobalEntry that holds the given Areas, each with aggregation enabled."""
+    configs = []
+    for area in areas:
         data = get_basic_config_entry_data(area)
         data[CONF_ENABLED_FEATURES] = {
             CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1}
         }
-        entries.append(MockConfigEntry(domain=DOMAIN, data=data))
-    return entries
+        configs.append(data)
+    return global_config_entry(*configs)
 
 
-def _entry_for(entries: list[MockConfigEntry], area: MockAreaIds) -> MockConfigEntry:
-    return next(entry for entry in entries if entry.data["id"] == area.value)
+def _entries() -> list[MockConfigEntry]:
+    return [_entry_with(*CHILD_AREAS, *META_AREAS)]
 
 
 def _expected_child_aggregates(hass) -> list[str]:
@@ -182,8 +186,7 @@ async def test_meta_sources_unique_and_no_reload_after_child_reload(
         hass.config_entries, "async_schedule_reload", recording_schedule
     )
 
-    kitchen = _entry_for(entries, MockAreaIds.KITCHEN)
-    assert await hass.config_entries.async_reload(kitchen.entry_id)
+    assert await hass.config_entries.async_reload(entries[0].entry_id)
     await hass.async_block_till_done()
 
     assert scheduled == []
@@ -220,19 +223,15 @@ async def test_interior_and_exterior_meta_areas_list_only_their_children(hass) -
         for area in (interior_child, exterior_child)
     }
     await setup_mock_entities(hass, "binary_sensor", sources)
-    entries = []
-    for area in (
-        interior_child,
-        exterior_child,
-        MockAreaIds.INTERIOR,
-        MockAreaIds.EXTERIOR,
-        MockAreaIds.GLOBAL,
-    ):
-        data = get_basic_config_entry_data(area)
-        data[CONF_ENABLED_FEATURES] = {
-            CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1}
-        }
-        entries.append(MockConfigEntry(domain=DOMAIN, data=data))
+    entries = [
+        _entry_with(
+            interior_child,
+            exterior_child,
+            MockAreaIds.INTERIOR,
+            MockAreaIds.EXTERIOR,
+            MockAreaIds.GLOBAL,
+        )
+    ]
     await init_integration(hass, entries, areas=[interior_child, exterior_child])
     await hass.async_block_till_done()
 
@@ -244,29 +243,6 @@ async def test_interior_and_exterior_meta_areas_list_only_their_children(hass) -
     assert _meta_sources(hass, MockAreaIds.GLOBAL) == sorted(
         interior_expected + exterior_expected
     )
-
-
-async def test_child_refresh_after_meta_unload_is_harmless(hass, caplog) -> None:
-    """Refresh after a Meta Area unload logs no error and touches no unloaded Area."""
-    await _setup_child_sources(hass)
-    entries = _entries()
-    await init_integration(hass, entries, areas=list(CHILD_AREAS))
-    await hass.async_block_till_done()
-
-    floor = _entry_for(entries, MockAreaIds.FIRST_FLOOR)
-    assert await hass.config_entries.async_unload(floor.entry_id)
-    await hass.async_block_till_done()
-    caplog.clear()
-
-    kitchen = _entry_for(entries, MockAreaIds.KITCHEN)
-    assert await hass.config_entries.async_reload(kitchen.entry_id)
-    await hass.async_block_till_done()
-
-    assert "Error" not in caplog.text
-    assert all(
-        area.slug != MockAreaIds.FIRST_FLOOR.value for area in iter_runtime_areas(hass)
-    )
-    assert _meta_sources(hass, MockAreaIds.GLOBAL) == _expected_child_aggregates(hass)
 
 
 def _sensor_aggregates_for(hass, areas: tuple[MockAreaIds, ...]) -> list[str]:
@@ -358,7 +334,7 @@ async def test_meta_sensor_aggregates_registered_late_are_included(
 
 
 async def test_removed_child_aggregates_leave_meta_sources(hass) -> None:
-    """Removing a child entry must not leave its aggregates in Meta sources."""
+    """Deleting a child Area must not leave its aggregates in Meta sources."""
     await _setup_child_sources(hass)
     entries = _entries()
     await init_integration(hass, entries, areas=list(CHILD_AREAS))
@@ -366,8 +342,7 @@ async def test_removed_child_aggregates_leave_meta_sources(hass) -> None:
     full = _expected_child_aggregates(hass)
     assert _meta_sources(hass, MockAreaIds.FIRST_FLOOR) == full
 
-    kitchen = _entry_for(entries, MockAreaIds.KITCHEN)
-    assert await hass.config_entries.async_remove(kitchen.entry_id)
+    assert await async_delete_area(hass, MockAreaIds.KITCHEN.value) == {}
     await hass.async_block_till_done()
 
     remaining = [entity_id for entity_id in full if "kitchen" not in entity_id]
@@ -406,19 +381,15 @@ async def _setup_interior_exterior(hass) -> list[MockConfigEntry]:
         for area in (MockAreaIds.KITCHEN, MockAreaIds.BACKYARD)
     }
     await setup_mock_entities(hass, "binary_sensor", sources)
-    entries = []
-    for area in (
-        MockAreaIds.KITCHEN,
-        MockAreaIds.BACKYARD,
-        MockAreaIds.INTERIOR,
-        MockAreaIds.EXTERIOR,
-        MockAreaIds.GLOBAL,
-    ):
-        data = get_basic_config_entry_data(area)
-        data[CONF_ENABLED_FEATURES] = {
-            CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1}
-        }
-        entries.append(MockConfigEntry(domain=DOMAIN, data=data))
+    entries = [
+        _entry_with(
+            MockAreaIds.KITCHEN,
+            MockAreaIds.BACKYARD,
+            MockAreaIds.INTERIOR,
+            MockAreaIds.EXTERIOR,
+            MockAreaIds.GLOBAL,
+        )
+    ]
     await init_integration(
         hass, entries, areas=[MockAreaIds.KITCHEN, MockAreaIds.BACKYARD]
     )
@@ -428,12 +399,11 @@ async def _setup_interior_exterior(hass) -> list[MockConfigEntry]:
 
 async def test_removed_interior_child_leaves_only_interior_and_global(hass) -> None:
     """Removing an interior child updates Interior and Global, not Exterior."""
-    entries = await _setup_interior_exterior(hass)
+    await _setup_interior_exterior(hass)
     exterior_before = _meta_sources(hass, MockAreaIds.EXTERIOR)
     assert exterior_before
 
-    kitchen = _entry_for(entries, MockAreaIds.KITCHEN)
-    assert await hass.config_entries.async_remove(kitchen.entry_id)
+    assert await async_delete_area(hass, MockAreaIds.KITCHEN.value) == {}
     await hass.async_block_till_done()
 
     assert _meta_sources(hass, MockAreaIds.INTERIOR) == []
@@ -444,19 +414,18 @@ async def test_removed_interior_child_leaves_only_interior_and_global(hass) -> N
 async def test_child_unload_then_reload_restores_sources_without_duplicates(
     hass,
 ) -> None:
-    """A temporary child unload keeps registry identity; reload restores one copy."""
+    """A temporary unload keeps registry identity; setting up again restores one copy."""
     await _setup_child_sources(hass)
     entries = _entries()
     await init_integration(hass, entries, areas=list(CHILD_AREAS))
     await hass.async_block_till_done()
     expected = _expected_child_aggregates(hass)
 
-    kitchen = _entry_for(entries, MockAreaIds.KITCHEN)
-    assert await hass.config_entries.async_unload(kitchen.entry_id)
+    assert await hass.config_entries.async_unload(entries[0].entry_id)
     await hass.async_block_till_done()
-    assert _meta_sources(hass, MockAreaIds.FIRST_FLOOR) == expected
+    assert _expected_child_aggregates(hass) == expected
 
-    assert await hass.config_entries.async_setup(kitchen.entry_id)
+    assert await hass.config_entries.async_setup(entries[0].entry_id)
     await hass.async_block_till_done()
     sources = _meta_sources(hass, MockAreaIds.FIRST_FLOOR)
     assert sources == expected
@@ -577,8 +546,8 @@ async def test_global_entry_container_removal_updates_meta_sources(hass) -> None
         domain=DOMAIN,
         data={CONF_GLOBAL_ENTRY: True},
         options={CONF_AREAS: areas},
-        version=2,
-        minor_version=11,
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
     await init_integration(hass, [container], areas=list(CHILD_AREAS))
     await hass.async_block_till_done()
@@ -613,41 +582,18 @@ async def test_pending_refresh_during_meta_entry_unload_never_loads_afterwards(
         await original(self)
 
     monkeypatch.setattr(AdaptiveMetaArea, "load_entities", watching)
-    floor_entry = _entry_for(entries, MockAreaIds.FIRST_FLOOR)
     (floor_area,) = [
         a for a in iter_runtime_areas(hass) if a.slug == MockAreaIds.FIRST_FLOOR.value
     ]
     refresh_meta_area_sources(hass)
     assert floor_area._refresh_task is not None  # precondition: refresh is pending
-    assert await hass.config_entries.async_unload(floor_entry.entry_id)
+    assert await hass.config_entries.async_unload(entries[0].entry_id)
     assert floor_area._refresh_task is None
     unloaded["done"] = True
     await hass.async_block_till_done()
 
     assert late_loads == []
-    assert all(
-        area.slug != MockAreaIds.FIRST_FLOOR.value for area in iter_runtime_areas(hass)
-    )
-    assert _meta_sources(hass, MockAreaIds.GLOBAL) == _expected_child_aggregates(hass)
-
-
-async def test_meta_entry_unload_then_reload_restores_correct_sources(hass) -> None:
-    """Unloading and reloading a Meta entry restores its full, unique source list."""
-    await _setup_child_sources(hass)
-    entries = _entries()
-    await init_integration(hass, entries, areas=list(CHILD_AREAS))
-    await hass.async_block_till_done()
-    expected = _expected_child_aggregates(hass)
-
-    floor_entry = _entry_for(entries, MockAreaIds.FIRST_FLOOR)
-    assert await hass.config_entries.async_unload(floor_entry.entry_id)
-    await hass.async_block_till_done()
-    assert await hass.config_entries.async_setup(floor_entry.entry_id)
-    await hass.async_block_till_done()
-
-    sources = _meta_sources(hass, MockAreaIds.FIRST_FLOOR)
-    assert sources == expected
-    assert len(sources) == len(set(sources))
+    assert not list(iter_runtime_areas(hass))
 
 
 async def test_burst_of_removals_drops_every_removed_source(hass) -> None:

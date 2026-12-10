@@ -3,7 +3,6 @@
 import importlib
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_platform
@@ -12,6 +11,7 @@ from custom_components.adaptive_areas.const import DOMAIN
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -43,7 +43,7 @@ def test_platform_declares_unlimited_parallel_updates(platform: str) -> None:
 async def test_loaded_platforms_apply_no_semaphore(hass: HomeAssistant) -> None:
     """Home Assistant derives no update semaphore for any loaded platform."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    entry = MockConfigEntry(domain=DOMAIN, data=data, options=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     platforms = entity_platform.async_get_platforms(hass, DOMAIN)

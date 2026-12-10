@@ -37,8 +37,8 @@ async def async_system_health_info(hass: HomeAssistant) -> dict[str, object]:
     floor_registry = async_get_floor_registry(hass)
     floor_ids = {floor.floor_id for floor in floor_registry.async_list_floors()}
 
-    # A GlobalEntry holds many Areas, a legacy entry exactly one: count the
-    # configured Areas, not the config entries.
+    # A GlobalEntry holds many Areas: count the configured Areas, not the config
+    # entries.
     areas = [area for entry in entries for area in area_configurations(entry)]
     regular_areas = [area for area in areas if area["type"] != AREA_TYPE_META]
     meta_areas = [area for area in areas if area["type"] == AREA_TYPE_META]

@@ -22,7 +22,6 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_INCLUDE_ENTITIES,
     DOMAIN,
     LightGroupCategory,
@@ -32,6 +31,7 @@ from tests import test_light_coordination_regression as regression
 from tests.runtime_helpers import runtime_area
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -77,10 +77,8 @@ def _entry(
             "overhead_lights_states": ["occupied"],
         },
     }
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: regression.LUX}},
+    return global_config_entry(
+        data, global_options={CONF_GLOBAL_LIGHT_SENSOR: regression.LUX}
     )
 
 

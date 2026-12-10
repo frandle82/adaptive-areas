@@ -14,12 +14,12 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 import pytest
 
+from tests.helpers import area_config, global_config_entry
 from custom_components.adaptive_areas.const import (
     CONF_AREA_ILLUMINANCE_SENSOR,
-    DOMAIN,
+    CONF_GLOBAL_OPTIONS,
     AreaStates,
 )
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from tests import test_light_coordination_regression as regression
 from tests.test_light import setup_entities_light_one  # noqa: F401
@@ -120,10 +120,9 @@ async def test_clear_during_outage_switches_off_regardless_of_brightness(hass) -
 async def test_configured_area_sensor_outage_does_not_fall_back_to_global(hass) -> None:
     """An unavailable configured area sensor does not use the global DARK value."""
     base = _entry()
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={**base.data, CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX},
-        options=base.options,
+    entry = global_config_entry(
+        {**area_config(base), CONF_AREA_ILLUMINANCE_SENSOR: AREA_LUX},
+        global_options=dict(base.options[CONF_GLOBAL_OPTIONS]),
     )
     hass.states.async_set(AREA_LUX, "unavailable")
     per = await regression.run_probe(hass, entry, [_dark, _occupy])

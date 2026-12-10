@@ -30,6 +30,7 @@ from custom_components.adaptive_areas.helpers.light_transition import (
 )
 from custom_components.adaptive_areas.light import _active_groups, lamp_priority
 from tests import test_light_coordination_regression as regression
+from custom_components.adaptive_areas.const import CONF_AREAS
 from tests import test_light_ownership_runtime as rt
 from tests import test_light_priority as prio
 from tests.const import MockAreaIds
@@ -71,14 +72,15 @@ def _b_ends(how: str, entries: dict) -> Callable:
             await _automation(B, "turn_off")(hass)
         elif how == "reassigned":
             # B no longer lists the shared lamp; the entry reloads with the change.
+            global_entry = rt._global_of(hass, entries)
+            areas = dict(global_entry.options[CONF_AREAS])
+            areas[B] = rt._area_data("b", [rt.LIGHT_B], [rt.LIGHT_B])
             hass.config_entries.async_update_entry(
-                entries["b"], data=rt._area_data("b", [rt.LIGHT_B], [rt.LIGHT_B])
+                global_entry, options={**global_entry.options, CONF_AREAS: areas}
             )
-            assert await hass.config_entries.async_reload(entries["b"].entry_id)
-        elif how == "unloaded":
-            assert await hass.config_entries.async_unload(entries["b"].entry_id)
+            await hass.async_block_till_done()
         elif how == "removed":
-            await hass.config_entries.async_remove(entries["b"].entry_id)
+            await rt.drop_area(hass, "b")
         else:
             registry = er.async_get(hass)
             for entity_id in B_GROUPS:
@@ -111,7 +113,7 @@ async def _waiting(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.parametrize(
-    "how", ["automation_off", "unloaded", "removed", "groups_disabled", "reassigned"]
+    "how", ["automation_off", "removed", "groups_disabled", "reassigned"]
 )
 async def test_the_withheld_off_is_made_up_exactly_once(hass, how, monkeypatch) -> None:
     """B's last claim ends without an OFF: A's still valid wish switches off once."""
@@ -399,8 +401,7 @@ async def test_an_unloaded_origin_sends_nothing_and_leaves_nothing(hass) -> None
 
     async def _unload_a(hass_: HomeAssistant) -> None:
         origin.extend(g for g in _active_groups(hass_) if g.area.id == A)
-        assert await hass_.config_entries.async_unload(entries["a"].entry_id)
-        await hass_.async_block_till_done()
+        await rt.drop_area(hass_, "a")
         assert all(g._wish_unsubscribe is None for g in origin)
 
     calls = await _run(
@@ -568,17 +569,14 @@ async def test_legacy_entries_at_boot_do_not_switch_a_needed_lamp_off(
     start: list[int] = []
 
     async def _boot(hass_: HomeAssistant) -> None:
-        for entry in entries.values():
-            assert await hass_.config_entries.async_unload(entry.entry_id)
+        await rt.unload_all(hass_, entries)
         await prio._user(hass_, "turn_on")
         hass_.states.async_set(
             rt.MOTION[occupied], STATE_ON, {"device_class": "motion"}
         )
         start.append(len(rt.EVENTS))
         hass_.set_state(CoreState.not_running)
-        for key in order:
-            assert await hass_.config_entries.async_setup(entries[key].entry_id)
-            await hass_.async_block_till_done()
+        await rt.setup_all(hass_, entries, order=tuple(order))
         hass_.set_state(CoreState.starting)
         hass_.bus.async_fire(EVENT_HOMEASSISTANT_START)
         await hass_.async_block_till_done()

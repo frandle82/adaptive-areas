@@ -1,7 +1,6 @@
 """Presence control gates source activity as well as occupancy."""
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.const import STATE_OFF, STATE_ON
@@ -12,13 +11,13 @@ from homeassistant.helpers.entity_component import DATA_INSTANCES
 from custom_components.adaptive_areas.const import (
     CONF_CLEAR_TIMEOUT,
     CONF_PRESENCE_CONTROL_ENTITIES,
-    DOMAIN,
     EVENT_ADAPTIVE_AREAS_AREA,
     AdaptiveAreasEvents,
 )
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -35,7 +34,7 @@ async def controlled_area(hass, entities_binary_sensor_motion_one):
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_PRESENCE_CONTROL_ENTITIES] = [CONTROL]
     data[CONF_CLEAR_TIMEOUT] = 1
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     activities = []
     unsubscribe = async_dispatcher_connect(
@@ -226,7 +225,7 @@ async def test_device_tracker_control_gates_motion_but_never_creates_presence(
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_PRESENCE_CONTROL_ENTITIES] = [control]
     data[CONF_CLEAR_TIMEOUT] = 0
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     hass.states.async_set(source, STATE_ON)

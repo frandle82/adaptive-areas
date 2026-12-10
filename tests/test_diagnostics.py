@@ -22,51 +22,48 @@ from custom_components.adaptive_areas.diagnostics import (
     async_get_device_diagnostics,
 )
 
-from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
-from tests.helpers import get_basic_config_entry_data, init_integration
+from tests.helpers import (
+    global_config_entry,
+    get_basic_config_entry_data,
+    init_integration,
+)
 
 
-async def test_config_entry_diagnostics_sections_and_trace(
+async def test_config_entry_diagnostics_sections(
     hass: HomeAssistant, basic_config_entry: MockConfigEntry, _setup_integration_basic
 ) -> None:
-    """Diagnostics expose stable sections and oldest-first trace history."""
+    """GlobalEntry diagnostics expose stable sections and one summary per Area."""
     diagnostics = await async_get_config_entry_diagnostics(hass, basic_config_entry)
     assert set(diagnostics) == {
         "integration",
         "configuration",
-        "area",
-        "presence",
-        "states",
-        "features",
-        "entities",
+        "container",
+        "areas",
         "repairs",
-        "decision_trace",
-        "environment",
-        "room_usage",
     }
     assert diagnostics["integration"]["name"] == "Adaptive Areas"
     integration = await async_get_integration(hass, DOMAIN)
     assert diagnostics["integration"]["version"] == integration.version
-    assert diagnostics["area"]["primary_occupancy_state"] == "clear"
-    assert diagnostics["decision_trace"] == []
-    assert diagnostics["environment"] == {"enabled": False}
-    assert diagnostics["room_usage"] == {"enabled": False}
+    assert diagnostics["integration"]["loaded"] is True
+    assert diagnostics["configuration"] == {"runtime_available": True}
+    assert diagnostics["container"] == {
+        "logical_area_count": 1,
+        "runtime_area_count": 1,
+    }
+    assert set(diagnostics["areas"]) == {DEFAULT_MOCK_AREA.value}
+    summary = diagnostics["areas"][DEFAULT_MOCK_AREA.value]
+    assert summary["type"] == "regular"
+    assert set(summary) == {
+        "name",
+        "type",
+        "enabled_features",
+        "generated_entity_count",
+    }
     assert diagnostics["repairs"]["active_issue_count"] == 1
     assert diagnostics["repairs"]["summary"]["presence"]["problem"] == (
         "no_presence_sources"
     )
-
-    area = runtime_area(hass, basic_config_entry)
-    area.trace_decision(
-        feature="light_groups",
-        trigger="area_state_changed",
-        decision="no_action",
-        outcome="skipped",
-        reason_codes=["control_disabled"],
-    )
-    diagnostics = await async_get_config_entry_diagnostics(hass, basic_config_entry)
-    assert diagnostics["decision_trace"][0]["reason_codes"] == ["control_disabled"]
 
 
 async def test_diagnostics_redact_sensitive_references(hass: HomeAssistant) -> None:
@@ -87,7 +84,7 @@ async def test_diagnostics_redact_sensitive_references(hass: HomeAssistant) -> N
             },
         }
     )
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     serialized = json.dumps(diagnostics)
@@ -131,23 +128,19 @@ def test_enabled_features_accepts_every_stored_shape() -> None:
 async def test_meta_area_diagnostics_summarise_children_without_names(
     hass: HomeAssistant,
 ) -> None:
-    """A Meta Area reports counts and a classification, not child identifiers."""
+    """A Meta Area reports a classification, not the identifiers of its children."""
     from tests.const import MockAreaIds
 
-    child = MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.KITCHEN)
-    )
-    meta = MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.INTERIOR)
+    entry = global_config_entry(
+        get_basic_config_entry_data(MockAreaIds.KITCHEN),
+        get_basic_config_entry_data(MockAreaIds.INTERIOR),
     )
     await init_integration(
-        hass, [child, meta], areas=[MockAreaIds.KITCHEN, MockAreaIds.INTERIOR]
+        hass, [entry], areas=[MockAreaIds.KITCHEN, MockAreaIds.INTERIOR]
     )
 
-    diagnostics = await async_get_config_entry_diagnostics(hass, meta)
-    area = diagnostics["area"]
-    assert area["kind"] == "meta"
-    assert area["meta_type"] == "interior"
-    assert "child_area_count" in area
-    assert "meta_status" in area
-    assert "kitchen" not in json.dumps(diagnostics).lower()
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    interior = diagnostics["areas"][MockAreaIds.INTERIOR.value]
+    assert interior["type"] == "interior"
+    assert "kitchen" not in json.dumps(interior).lower()
+    assert diagnostics["container"]["logical_area_count"] == 2

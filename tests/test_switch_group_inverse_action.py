@@ -28,7 +28,6 @@ from custom_components.adaptive_areas.const import (
     CONF_SLEEP_SWITCHES_INVERSE_ACTION,
     CONF_SLEEP_SWITCHES_STATES,
     CONF_TASK_SWITCHES_INVERSE_ACTION,
-    DOMAIN,
     SWITCH_GROUP_ACTION_TURN_OFF,
     AreaStates,
 )
@@ -36,6 +35,7 @@ from custom_components.adaptive_areas.area_config import validate_area_options
 from custom_components.adaptive_areas.switch import AreaSwitchGroup
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -51,8 +51,6 @@ from tests.test_switch_group_configuration import (  # noqa: F401  (fixtures)
     _record_switch_calls,
     _automated,
     _entry_with_hold,
-    _flow,
-    _form_values,
     _global_entry,
     _group,
     _occupy_and_clear,
@@ -278,27 +276,6 @@ async def test_manual_override_is_unchanged(hass, switches, entries) -> None:
 # Storage paths -------------------------------------------------------------------------
 
 
-async def test_options_flow_stores_and_reopens_the_option(
-    hass, switches, entries
-) -> None:
-    """The Options Flow stores False, shows it again and keeps it on a plain save."""
-    entry = await _setup(hass, entries, _entry_with_hold(_automated([FOREIGN])))
-    assert (await _form_values(hass, entry))[CONF_TASK_SWITCHES_INVERSE_ACTION] is True
-
-    submitted = await _form_values(hass, entry)
-    submitted[CONF_TASK_SWITCHES_INVERSE_ACTION] = False
-    await _flow(hass, entry, ("feature_conf_switch_groups", submitted))
-    assert _stored(entry)[CONF_TASK_SWITCHES_INVERSE_ACTION] is False
-    assert _stored(entry)[CONF_SLEEP_SWITCHES_INVERSE_ACTION] is True
-
-    assert (await _form_values(hass, entry))[CONF_TASK_SWITCHES_INVERSE_ACTION] is False
-    await _flow(hass, entry)  # opening and saving something else
-    assert _stored(entry)[CONF_TASK_SWITCHES_INVERSE_ACTION] is False
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    assert _stored(entry)[CONF_TASK_SWITCHES_INVERSE_ACTION] is False
-    assert _group(hass).attributes["inverse_action"] is False
-
-
 async def test_panel_stores_the_same_value_and_survives_disable_enable(
     hass, switches, entries, hass_ws_client
 ) -> None:
@@ -317,23 +294,6 @@ async def test_panel_stores_the_same_value_and_survives_disable_enable(
     await _panel_save(hass, client, {FEATURE: {}})
     assert _stored(entry)[CONF_TASK_SWITCHES_INVERSE_ACTION] is False
     assert _group(hass).attributes["inverse_action"] is False
-
-
-async def test_panel_and_options_flow_store_the_same_option(
-    hass, switches, entries, hass_ws_client
-) -> None:
-    """Both surfaces write the same value for the new key."""
-    values = {"task_switches": [FOREIGN], CONF_TASK_SWITCHES_INVERSE_ACTION: False}
-    legacy = await _setup(hass, entries, _entry_with_hold({}))
-    await _flow(hass, legacy, ("feature_conf_switch_groups", values))
-    from_flow = _stored(legacy)
-    assert await hass.config_entries.async_unload(legacy.entry_id)
-    assert await hass.config_entries.async_remove(legacy.entry_id)
-    entries.remove(legacy)
-
-    entry = await _setup(hass, entries, _global_entry())
-    await _panel_save(hass, await hass_ws_client(hass), {FEATURE: values})
-    assert _stored(entry) == from_flow
 
 
 async def test_panel_reports_the_control_switch_state(
@@ -379,7 +339,7 @@ def sleep_entry_fixture(request: pytest.FixtureRequest) -> MockConfigEntry:
             },
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 async def _sleep_cycle(

@@ -25,6 +25,7 @@ from custom_components.adaptive_areas.const import (
 from tests.runtime_helpers import runtime_area
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -38,16 +39,11 @@ def _entry(area_id: MockAreaIds) -> MockConfigEntry:
     data[CONF_ENABLED_FEATURES] = {
         CONF_FEATURE_ROOM_USAGE: {CONF_PRESENCE_MINUTES_TO_DUE: 10}
     }
-    return MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=8)
+    return global_config_entry(data)
 
 
 def _plain_entry(area_id: MockAreaIds) -> MockConfigEntry:
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=get_basic_config_entry_data(area_id),
-        version=2,
-        minor_version=8,
-    )
+    return global_config_entry(get_basic_config_entry_data(area_id))
 
 
 async def test_services_registered_in_async_setup_without_entries(
@@ -78,15 +74,17 @@ async def test_call_without_loaded_entry_raises_validation_error(
 async def test_call_for_unloaded_entry_reports_not_loaded(
     hass: HomeAssistant,
 ) -> None:
-    """An existing but unloaded entry gets its own error."""
-    loaded = _entry(MockAreaIds.KITCHEN)
-    other = _entry(MockAreaIds.LIVING_ROOM)
-    await init_integration(
-        hass, [loaded, other], areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
+    """An existing but unloaded GlobalEntry gets its own error for its Areas."""
+    entry = global_config_entry(
+        _entry(MockAreaIds.KITCHEN).options["areas"]["kitchen"],
+        _entry(MockAreaIds.LIVING_ROOM).options["areas"]["living_room"],
     )
-    assert await hass.config_entries.async_unload(other.entry_id)
+    await init_integration(
+        hass, [entry], areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert other.state is ConfigEntryState.NOT_LOADED
+    assert entry.state is ConfigEntryState.NOT_LOADED
 
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(
@@ -96,7 +94,6 @@ async def test_call_for_unloaded_entry_reports_not_loaded(
             blocking=True,
         )
     assert err.value.translation_key == "area_not_loaded"
-    await shutdown_integration(hass, [loaded])
 
 
 async def test_call_for_area_without_cleaning_tracker(hass: HomeAssistant) -> None:

@@ -161,94 +161,47 @@ async def test_reload_of_one_area_keeps_the_shared_lamp_and_makes_no_extra_call(
     }
 
 
-async def test_a_failed_setup_after_the_groups_were_added_leaves_no_claim(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("failure", ["final_step", "initialize"])
+async def test_a_failed_reload_leaves_no_claim_and_no_group(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    """B's reload fails after its light groups were registered: its claim and groups go."""
+    """A reload of the GlobalEntry fails: no claim and no light group stays behind.
+
+    The GlobalEntry sets up all Areas or none, so a failing Area leaves the lamp free.
+    A later successful reload gives it back to the Area that needs it.
+    """
     entries = rt._shared()
 
-    async def _failing_reload_of_b(hass_: HomeAssistant) -> None:
+    async def _failing_reload(hass_: HomeAssistant) -> None:
         def failing(*args, **kwargs):
             raise OSError("injected final step failure")
 
-        with monkeypatch.context() as patch:
-            patch.setattr(integration, "_remove_orphaned_area_devices", failing)
-            assert not await hass_.config_entries.async_reload(entries["b"].entry_id)
-        await hass_.async_block_till_done()
-        assert all(
-            group.area.id != rt.AREA["b"].value for group in _active_groups(hass_)
-        ), "no light group of the failed Area stays active"
-        assert lamp_priority(hass_).claim(LIGHT) is not None
-        assert rt.LIVING_OVERHEAD not in {
-            s.entity_id
-            for s in hass_.states.async_all("light")
-            if s.state != "unavailable"
-        }
-
-    async def _restore_b(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_reload(entries["b"].entry_id)
-        await hass_.async_block_till_done()
-        await rt._enable(hass_, rt.AREA["b"].value)
-
-    per = await rt._run(
-        hass,
-        entries,
-        [
-            rt._dark,
-            rt._occupy("a"),
-            _failing_reload_of_b,
-            rt._free("a"),
-            rt._expect(STATE_OFF, a=False),
-            _restore_b,
-        ],
-    )
-    assert _calls(per[3], user=False, service="turn_off") == [
-        [rt.KITCHEN_ALL],
-        [LIGHT],
-    ], "A is the only owner: it switches the lamp off, B's failed setup holds nothing"
-    assert lamp_priority(hass).claim(LIGHT) is None
-
-
-async def test_a_failed_setup_of_the_first_area_leaves_the_lamp_to_the_second(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A's setup fails at initialisation; B alone owns the shared lamp afterwards."""
-    entries = rt._shared()
-
-    async def _fail_a(hass_: HomeAssistant) -> None:
         real = AdaptiveArea.initialize
 
-        async def failing(self, *args, **kwargs):
-            if self.id == rt.AREA["a"].value:
+        async def failing_initialize(self, *args, **kwargs):
+            if self.id == rt.AREA["b"].value:
                 raise RuntimeError("injected initialize failure")
             return await real(self, *args, **kwargs)
 
         with monkeypatch.context() as patch:
-            patch.setattr(AdaptiveArea, "initialize", failing)
+            if failure == "final_step":
+                patch.setattr(integration, "_remove_orphaned_area_devices", failing)
+            else:
+                patch.setattr(AdaptiveArea, "initialize", failing_initialize)
             assert not await hass_.config_entries.async_reload(entries["a"].entry_id)
         await hass_.async_block_till_done()
+        assert not _active_groups(hass_), "no light group of the failed entry stays"
+        assert lamp_priority(hass_).claim(LIGHT) is None
 
-    per = await rt._run(
+    async def _restore(hass_: HomeAssistant) -> None:
+        assert await hass_.config_entries.async_reload(entries["a"].entry_id)
+        await hass_.async_block_till_done()
+        await rt._enable(hass_, rt.AREA["a"].value)
+        await rt._enable(hass_, rt.AREA["b"].value)
+
+    await rt._run(
         hass,
         entries,
-        [
-            rt._dark,
-            rt._occupy("b"),
-            _fail_a,
-            rt._expect(STATE_ON, b=False),
-            rt._free("b"),
-            rt._expect(STATE_OFF, b=False),
-            lambda h: rt._enable(h, rt.AREA["a"].value),
-        ][:6]
-        + [_restore(entries["a"])],
+        [rt._dark, rt._occupy("a"), _failing_reload, _restore, rt._free("a")],
     )
-    assert _calls(per[4], user=False, service="turn_off")[-1] == [LIGHT]
     assert lamp_priority(hass).claim(LIGHT) is None
-
-
-def _restore(entry):
-    async def step(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_reload(entry.entry_id)
-        await hass_.async_block_till_done()
-
-    return step

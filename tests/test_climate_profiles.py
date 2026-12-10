@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
     async_capture_events,
 )
 
@@ -27,7 +26,6 @@ from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_TYPE,
-    DOMAIN,
     AdaptiveAreasEvents,
     AreaStates,
 )
@@ -44,6 +42,8 @@ from custom_components.adaptive_areas.switch.climate_control import ClimateContr
 
 from tests.const import DEFAULT_MOCK_AREA, MOCK_AREAS, MockAreaIds
 from tests.helpers import (
+    area_config,
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -693,7 +693,7 @@ async def test_native_services_accept_an_individual_profile(
             },
         }
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await setup_mock_entities(
         hass,
         CLIMATE_DOMAIN,
@@ -724,12 +724,8 @@ async def test_meta_area_applies_an_individual_profile(
     entities_binary_sensor_motion_all_areas_with_meta,
 ) -> None:
     """The Interior Meta Area applies its profile when a child Area is occupied."""
-    interior = next(
-        entry
-        for entry in all_areas_with_meta_config_entry
-        if entry.data["id"] == MockAreaIds.INTERIOR
-    )
-    data = dict(interior.data)
+    (entry,) = all_areas_with_meta_config_entry
+    data = area_config(entry, MockAreaIds.INTERIOR.value)
     data[CONF_ENABLED_FEATURES] = {
         **data[CONF_ENABLED_FEATURES],
         "climate_control": {
@@ -743,10 +739,7 @@ async def test_meta_area_applies_an_individual_profile(
             },
         },
     }
-    entries = [
-        MockConfigEntry(domain=DOMAIN, data=data) if entry is interior else entry
-        for entry in all_areas_with_meta_config_entry
-    ]
+    entries = [entry]
     await setup_mock_entities(
         hass,
         CLIMATE_DOMAIN,

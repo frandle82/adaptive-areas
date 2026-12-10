@@ -25,14 +25,12 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_OVERHEAD_LIGHTS,
     CONF_OVERHEAD_LIGHTS_ACT_ON,
     CONF_OVERHEAD_LIGHTS_BLOCKING_STATES,
     CONF_OVERHEAD_LIGHTS_STATES,
     CONF_SECONDARY_STATES,
     CONF_SLEEP_ENTITY,
-    DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     AreaStates,
 )
@@ -40,6 +38,7 @@ from custom_components.adaptive_areas.helpers.brightness import area_brightness
 from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -80,11 +79,7 @@ def _entry(
             },
         }
     )
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-    )
+    return global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX})
 
 
 @callback

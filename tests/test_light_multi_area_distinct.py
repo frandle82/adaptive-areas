@@ -19,6 +19,8 @@ from custom_components.adaptive_areas.const import (
     LIGHT_GROUP_BRIGHTNESS_IGNORE,
 )
 from tests import test_light_coordination_regression as regression
+from tests import test_light_ownership_runtime as rt
+from tests.helpers import area_config
 from tests.test_light import setup_entities_light_one  # noqa: F401
 from tests.test_light_coordination_regression import (  # noqa: F401
     LUX,
@@ -75,7 +77,9 @@ async def test_both_areas_react_independently(hass) -> None:
 async def test_brightness_is_respected_per_configuration(hass) -> None:
     """A uses 'ignore' brightness, B requires darkness: bright occupation switches only A on."""
     entries = _valid()
-    groups_a = entries["a"].data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+    groups_a = area_config(entries["a"])[CONF_ENABLED_FEATURES][
+        CONF_FEATURE_LIGHT_GROUPS
+    ]
     groups_a[CONF_OVERHEAD_LIGHTS_BRIGHTNESS] = LIGHT_GROUP_BRIGHTNESS_IGNORE
     per = await _run(hass, entries, [_bright, _occupy("a"), _occupy("b")])
     assert _lamp_calls(per[1], LIGHT)
@@ -89,21 +93,20 @@ async def test_unknown_brightness_switches_neither_area_on(hass) -> None:
     assert _automatic(per[2]) == []
 
 
-async def test_unload_of_a_does_not_change_b(hass) -> None:
-    """Unloading A sends nothing; B's later vacancy switches only B's lamp."""
+async def test_deleting_a_does_not_change_b(hass) -> None:
+    """Deleting A leaves B's lamp alone; B's later vacancy switches only B's lamp."""
     entries = _valid()
 
     async def _unload_a(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_unload(entries["a"].entry_id)
-        await hass_.async_block_till_done()
+        await rt.drop_area(hass_, "a")
 
     per = await _run(
         hass,
         entries,
         [_dark, _occupy("a"), _occupy("b"), _unload_a, _free("b")],
     )
-    # Step 3 is A's unload: no automatic call at all. Step 4 is B's vacancy.
-    assert _automatic(per[3]) == []
+    # Step 3 deletes A: its own lamp is released, B's lamp is never touched.
+    assert _lamp_calls(per[3], LIGHT_B) == []
     assert _lamp_calls(per[4], LIGHT) == []
     assert _lamp_calls(per[4], LIGHT_B)
 

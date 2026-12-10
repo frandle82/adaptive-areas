@@ -1,4 +1,4 @@
-"""Helpers for light-group configuration migration."""
+"""Normalisation of the stored light-group feature configuration."""
 
 import logging
 from typing import Any
@@ -9,10 +9,6 @@ from custom_components.adaptive_areas.const import (
     AREA_STATE_EXTENDED,
     AREA_STATE_OCCUPIED,
     AREA_STATE_SLEEP,
-    CONF_DARK_ENTITY,
-    CONF_ENABLED_FEATURES,
-    CONF_FEATURE_LIGHT_GROUPS,
-    CONF_SECONDARY_STATES,
     LIGHT_GROUP_ACTIVATION,
     LIGHT_GROUP_ACTIVATION_ACCENT,
     LIGHT_GROUP_ACTIVATION_DEFAULTS,
@@ -139,63 +135,3 @@ def migrate_light_group_feature_config(
             migrated.pop(legacy_key, None)
 
     return migrated, migrated != feature_config
-
-
-def migrate_light_groups_in_config(
-    config: dict[str, Any],
-) -> tuple[dict[str, Any], bool]:
-    """Migrate nested light-group settings in config-entry data or options."""
-    migrated = dict(config)
-    enabled_features = migrated.get(CONF_ENABLED_FEATURES)
-    if not isinstance(enabled_features, dict):
-        return migrated, False
-
-    feature_config = enabled_features.get(CONF_FEATURE_LIGHT_GROUPS)
-    if not isinstance(feature_config, dict):
-        return migrated, False
-
-    migrated_feature, changed = migrate_light_group_feature_config(feature_config)
-    if not changed:
-        return migrated, False
-
-    migrated_features = dict(enabled_features)
-    migrated_features[CONF_FEATURE_LIGHT_GROUPS] = migrated_feature
-    migrated[CONF_ENABLED_FEATURES] = migrated_features
-    return migrated, True
-
-
-def preserve_legacy_brightness_behaviour(
-    config: dict[str, Any],
-) -> tuple[dict[str, Any], bool]:
-    """Keep the 1.6.18 behaviour of light groups in an Area without a dark entity.
-
-    1.6.18 treated an Area without a configured dark entity as always DARK, so a group
-    with `require_dark` or `dark_on_bright_off` switched on with every activation and
-    never off for brightness. 1.7.0 treats a missing brightness source as UNKNOWN and
-    such a group would no longer switch on. For these Areas the migration stores
-    `ignore`, which is the same behaviour. Areas with a dark entity keep their mode.
-    """
-    secondary = config.get(CONF_SECONDARY_STATES)
-    if isinstance(secondary, dict) and secondary.get(CONF_DARK_ENTITY):
-        return config, False
-    enabled = config.get(CONF_ENABLED_FEATURES)
-    if not isinstance(enabled, dict) or not isinstance(
-        enabled.get(CONF_FEATURE_LIGHT_GROUPS), dict
-    ):
-        return config, False
-    feature, _ = migrate_light_group_feature_config(enabled[CONF_FEATURE_LIGHT_GROUPS])
-    changed = False
-    for category in LIGHT_GROUP_CATEGORIES:
-        key = LIGHT_GROUP_BRIGHTNESS[category]
-        if feature.get(key) in (
-            LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
-            LIGHT_GROUP_BRIGHTNESS_DARK_ON_BRIGHT_OFF,
-        ):
-            feature[key] = LIGHT_GROUP_BRIGHTNESS_IGNORE
-            changed = True
-    if not changed:
-        return config, False
-    return {
-        **config,
-        CONF_ENABLED_FEATURES: {**enabled, CONF_FEATURE_LIGHT_GROUPS: feature},
-    }, True

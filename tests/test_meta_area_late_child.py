@@ -29,11 +29,11 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DOMAIN,
 )
 from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     async_settle_meta_area_reloads,
     get_basic_config_entry_data,
     init_integration,
@@ -60,7 +60,7 @@ def _entry(area: MockAreaIds) -> MockConfigEntry:
     data[CONF_ENABLED_FEATURES] = {
         CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1}
     }
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 async def test_floor_meta_area_includes_a_child_set_up_later(

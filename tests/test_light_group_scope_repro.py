@@ -11,7 +11,6 @@ import pytest
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.const import ATTR_ENTITY_ID, EVENT_CALL_SERVICE, STATE_ON
 from homeassistant.core import Event, HomeAssistant, callback
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.const import (
     CONF_ACCENT_LIGHTS,
@@ -21,13 +20,13 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_INCLUDE_ENTITIES,
     DOMAIN,
     LIGHT_GROUP_ACTIVATION_OCCUPIED,
 )
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -94,11 +93,7 @@ async def _setup(
             **({CONF_ACCENT_LIGHTS_ACTIVATION: activation} if activation else {}),
         },
     }
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-    )
+    entry = global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX})
     calls: list[dict] = []
     hass.bus.async_listen(EVENT_CALL_SERVICE, lambda event: _record(event, calls))
     hass.states.async_set(MOTION, "off", {"device_class": "motion"})

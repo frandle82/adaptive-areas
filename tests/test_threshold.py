@@ -23,11 +23,11 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DOMAIN,
 )
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     assert_state,
     get_basic_config_entry_data,
     init_integration,
@@ -57,7 +57,7 @@ def mock_config_entry_threshold() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_threshold")

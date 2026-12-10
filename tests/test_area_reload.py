@@ -27,10 +27,11 @@ from custom_components.adaptive_areas.const import (
     AdaptiveAreasEvents,
 )
 
-from custom_components.adaptive_areas.helpers.area import get_legacy_area
+from tests.runtime_helpers import runtime_areas
 from tests.runtime_helpers import clear_runtimes
 from tests.const import MockAreaIds
-from tests.helpers import init_integration, shutdown_integration
+from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
+from tests.helpers import area_config, init_integration, shutdown_integration
 from tests.mocks import MockBinarySensor
 
 _LOGGER = logging.getLogger(__name__)
@@ -108,23 +109,21 @@ def immediate_meta_reload(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) 
 
 
 def get_config_entry_by_area_name(hass: HomeAssistant, area_name: str) -> str | None:
-    """Fetch config_entry_id from an area's name."""
+    """Fetch the id of the GlobalEntry that runs the Area of this name."""
     for entry in hass.config_entries.async_entries(DOMAIN):
-        area = get_legacy_area(hass, entry)
-        if area is not None and area.id == area_name.lower():
+        if any(area.id == area_name.lower() for area in runtime_areas(hass, entry)):
             return entry.entry_id
 
     return None
 
 
 def get_entry_by_area_name(hass: HomeAssistant, area_name: str) -> AdaptiveArea | None:
-    """Fetch AdaptiveArea object from an area's name."""
-    config_entry_id = get_config_entry_by_area_name(hass, area_name)
-    if not config_entry_id:
-        return None
+    """Fetch the runtime Area object of an Area's name."""
+    for area in iter_runtime_areas(hass):
+        if area.id == area_name.lower():
+            return area
 
-    entry = hass.config_entries.async_get_entry(config_entry_id)
-    return get_legacy_area(hass, entry) if entry is not None else None
+    return None
 
 
 # Tests
@@ -137,7 +136,7 @@ async def test_reload_on_entity_area_change(
     ],
     _setup_integration_all_areas_with_meta,
 ) -> None:
-    """Test that only corresponding areas reload when an entity changes state."""
+    """An entity changing Area reloads the GlobalEntry, which rebuilds its Areas."""
 
     # Check all areas' timestamp
     area_timestamp_map: dict[str, datetime] = {}
@@ -161,20 +160,17 @@ async def test_reload_on_entity_area_change(
     for area in NORMAL_AREAS:
         area_object = get_entry_by_area_name(hass, area)
         assert area_object
-        if area == MockAreaIds.KITCHEN.value:
-            assert area_timestamp_map[area] != area_object.timestamp
-        else:
-            assert area_timestamp_map[area] == area_object.timestamp
+        assert area_timestamp_map[area] != area_object.timestamp
 
 
-async def test_meta_reload_from_single_reload(
+async def test_meta_areas_follow_the_reload_of_a_child_change(
     hass: HomeAssistant,
     entities_binary_sensor_motion_all_areas_with_meta: dict[
         MockAreaIds, list[MockBinarySensor]
     ],
     _setup_integration_all_areas_with_meta,
 ) -> None:
-    """Test that the corresponding meta-areas reload when a child area reloads."""
+    """A removed child entity reloads the entry, so the Meta Areas rebuild with it."""
 
     # Check all areas' timestamp
     area_timestamp_map: dict[str, datetime] = {}
@@ -195,32 +191,13 @@ async def test_meta_reload_from_single_reload(
     hass.bus.async_fire(EVENT_ENTITY_REGISTRY_UPDATED, event_data)
     await hass.async_block_till_done()
 
-    def _assert_has_reloaded(area_name: str):
-        area_object = get_entry_by_area_name(hass, area_name)
-        assert area_object
-        assert area_object.timestamp != area_timestamp_map[area_name]
-
-    def _assert_has_not_reloaded(area_name: str):
-        area_object = get_entry_by_area_name(hass, area_name)
-        assert area_object
-        assert area_object.timestamp == area_timestamp_map[area_name]
-
     await hass.async_block_till_done()
 
-    # Check corresponding area reloaded
-    _assert_has_reloaded(MockAreaIds.KITCHEN.value)
-
-    # Check corresponding meta-areas reloaded
-    _assert_has_reloaded(MockAreaIds.INTERIOR.value)
-    _assert_has_reloaded(MockAreaIds.GLOBAL.value)
-    _assert_has_reloaded(MockAreaIds.FIRST_FLOOR.value)
-
-    # Check other areas didn't reload
-    _assert_has_not_reloaded(MockAreaIds.MASTER_BEDROOM.value)
-    _assert_has_not_reloaded(MockAreaIds.BACKYARD.value)
-    _assert_has_not_reloaded(MockAreaIds.EXTERIOR.value)
-    _assert_has_not_reloaded(MockAreaIds.SECOND_FLOOR.value)
-    _assert_has_not_reloaded(MockAreaIds.GROUND_LEVEL.value)
+    # One GlobalEntry runs every Area: its reload rebuilds all of them, Meta Areas included.
+    for area_name in ALL_AREAS:
+        area_object = get_entry_by_area_name(hass, area_name)
+        assert area_object
+        assert area_object.timestamp != area_timestamp_map[area_name], area_name
 
 
 async def test_start_event_does_not_reload_regular_area(
@@ -237,7 +214,7 @@ async def test_start_event_does_not_reload_regular_area(
 
     remove = async_dispatcher_connect(hass, AdaptiveAreasEvents.AREA_LOADED, _loaded)
     await init_integration(hass, [basic_config_entry])
-    area = get_entry_by_area_name(hass, basic_config_entry.data["id"])
+    area = get_entry_by_area_name(hass, area_config(basic_config_entry)["id"])
     assert area is not None
     initial_timestamp = area.timestamp
 
@@ -251,7 +228,7 @@ async def test_start_event_does_not_reload_regular_area(
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
     await hass.async_block_till_done()
 
-    current_area = get_entry_by_area_name(hass, basic_config_entry.data["id"])
+    current_area = get_entry_by_area_name(hass, area_config(basic_config_entry)["id"])
     assert current_area is area
     assert current_area.timestamp == initial_timestamp
     assert len(loaded) == 1
@@ -383,7 +360,7 @@ async def test_spaced_registry_events_extend_single_debounce_window(
     assert reloads == [kitchen_entry_id]
 
 
-async def test_irrelevant_area_registry_event_does_not_reload_other_area(
+async def test_registry_event_schedules_one_reload_for_the_whole_entry(
     hass: HomeAssistant,
     entities_binary_sensor_motion_all_areas_with_meta: dict[
         MockAreaIds, list[MockBinarySensor]
@@ -391,7 +368,7 @@ async def test_irrelevant_area_registry_event_does_not_reload_other_area(
     _setup_integration_all_areas_with_meta,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Changes in one Area do not reload unrelated regular Areas."""
+    """A change in one Area schedules one reload of the GlobalEntry, not one per Area."""
     timers = DebounceTimers()
     reloads: list[str] = []
     monkeypatch.setattr("custom_components.adaptive_areas.async_call_later", timers)
@@ -415,10 +392,8 @@ async def test_irrelevant_area_registry_event_does_not_reload_other_area(
     await hass.async_block_till_done()
     await timers.fire_active(hass)
 
-    bedroom_entry_id = get_config_entry_by_area_name(
-        hass, MockAreaIds.MASTER_BEDROOM.value
-    )
-    assert bedroom_entry_id not in reloads
+    entry_id = get_config_entry_by_area_name(hass, MockAreaIds.MASTER_BEDROOM.value)
+    assert reloads == [entry_id]
 
 
 async def test_generated_adaptive_entity_registry_event_does_not_reload(
@@ -570,11 +545,7 @@ async def test_meta_area_loaded_burst_schedules_one_reload(
         "async_schedule_reload",
         lambda entry_id: reloads.append(entry_id),
     )
-    entry = next(
-        config_entry
-        for config_entry in all_areas_with_meta_config_entry
-        if config_entry.data["id"] == MockAreaIds.GLOBAL.value
-    )
+    (entry,) = all_areas_with_meta_config_entry
     clear_runtimes(hass)
     area = AdaptiveMetaArea(
         hass,

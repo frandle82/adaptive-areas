@@ -30,12 +30,16 @@ from custom_components.adaptive_areas.const import (
     CONF_SLEEP_ENTITY,
     CONF_SLEEP_LIGHTS,
     LIGHT_GROUP_ACTIVATION,
-    DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     AreaStates,
 )
 from tests.const import MockAreaIds
+from homeassistant.config_entries import ConfigEntry
+from custom_components.adaptive_areas.area_config import async_delete_area
+from custom_components.adaptive_areas.const import CONF_AREAS
 from tests.helpers import (
+    area_config,
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -129,10 +133,9 @@ def _area_data(key: str, lights: list[str], overhead: list[str]) -> dict:
 
 
 def _area_entry(key: str, lights: list[str], overhead: list[str]) -> MockConfigEntry:
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=_area_data(key, lights, overhead),
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
+    return global_config_entry(
+        _area_data(key, lights, overhead),
+        global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX},
     )
 
 
@@ -160,6 +163,64 @@ async def _dark(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
+def merged_entry(entries: dict[str, MockConfigEntry]) -> MockConfigEntry:
+    """Return the one GlobalEntry that holds the Areas of the given entries.
+
+    The Area configuration dicts are shared, so a test may change them before the run.
+    """
+    configs = [area_config(entry) for entry in entries.values()]
+    global_options: dict = {}
+    for entry in entries.values():
+        global_options.update(entry.options.get(CONF_GLOBAL_OPTIONS, {}))
+    merged = global_config_entry(*configs, global_options=global_options)
+    # One GlobalEntry runs every Area: a per-Area entry id stands for that entry, so a
+    # reload, unload or setup of "an Area" acts on the entry that holds it.
+    for entry in entries.values():
+        object.__setattr__(entry, "entry_id", merged.entry_id)
+    return merged
+
+
+def _global_of(hass: HomeAssistant, entries: dict[str, MockConfigEntry]) -> ConfigEntry:
+    """Return the GlobalEntry that holds the Areas of ``entries``."""
+    entry = hass.config_entries.async_get_entry(next(iter(entries.values())).entry_id)
+    assert entry is not None
+    return entry
+
+
+async def unload_all(hass: HomeAssistant, entries: dict[str, MockConfigEntry]) -> None:
+    """Unload the GlobalEntry once, which unloads every Area."""
+    assert await hass.config_entries.async_unload(_global_of(hass, entries).entry_id)
+    await hass.async_block_till_done()
+
+
+async def setup_all(
+    hass: HomeAssistant,
+    entries: dict[str, MockConfigEntry],
+    *,
+    order: tuple[str, ...] = ("a", "b"),
+    only: tuple[str, ...] = ("a", "b"),
+) -> None:
+    """Set the unloaded GlobalEntry up again with the given Areas in the given order."""
+    entry = _global_of(hass, entries)
+    areas = entry.options[CONF_AREAS]
+    wanted = {
+        AREA[key].value: areas[AREA[key].value]
+        for key in order
+        if key in only and AREA[key].value in areas
+    }
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: wanted}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def drop_area(hass: HomeAssistant, key: str) -> None:
+    """Delete one Area from the GlobalEntry; the other Areas keep running."""
+    assert await async_delete_area(hass, AREA[key].value) == {}
+    await hass.async_block_till_done()
+
+
 async def _run(
     hass: HomeAssistant,
     entries: dict[str, MockConfigEntry],
@@ -170,7 +231,8 @@ async def _run(
     for key in ("a", "b"):
         hass.states.async_set(MOTION[key], STATE_OFF, {"device_class": "motion"})
     unsubscribe = hass.bus.async_listen(EVENT_CALL_SERVICE, _record)
-    await init_integration(hass, list(entries.values()), areas=list(AREA.values()))
+    entry = merged_entry(entries)
+    await init_integration(hass, [entry], areas=list(AREA.values()))
     await _enable(hass, AREA["a"].value)
     await _enable(hass, AREA["b"].value)
     per_step: list[list[dict]] = []
@@ -182,7 +244,7 @@ async def _run(
             per_step.append(list(EVENTS[start:]))
     finally:
         unsubscribe()
-        await shutdown_integration(hass, list(entries.values()))
+        await shutdown_integration(hass, [entry])
     return per_step
 
 
@@ -258,7 +320,7 @@ def _shared() -> dict[str, MockConfigEntry]:
 
 
 def _groups(entry: MockConfigEntry) -> dict:
-    return entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+    return area_config(entry)[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
 
 
 def _override(hass: HomeAssistant, key: str, group: str = "overhead_lights") -> bool:
@@ -369,9 +431,7 @@ async def test_a_blocking_state_leaves_the_lamp_for_the_other_area(hass) -> None
     data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS][
         CONF_OVERHEAD_LIGHTS_BLOCKING_STATES
     ] = [AreaStates.SLEEP]
-    entries["a"] = MockConfigEntry(
-        domain=DOMAIN, data=data, options=entries["a"].options
-    )
+    entries["a"] = global_config_entry({**data, **entries["a"].options})
     per = await _run(
         hass,
         entries,
@@ -390,11 +450,7 @@ async def test_groups_of_one_area_follow_the_same_rule(hass: HomeAssistant) -> N
     groups[CONF_SLEEP_LIGHTS] = [LIGHT]
     groups[LIGHT_GROUP_ACTIVATION[CONF_SLEEP_LIGHTS]] = AreaStates.SLEEP
     entries = {
-        "a": MockConfigEntry(
-            domain=DOMAIN,
-            data=data,
-            options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-        ),
+        "a": global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX}),
         "b": _area_entry("b", [LIGHT_B], [LIGHT_B]),
     }
     await _run(
@@ -447,8 +503,7 @@ async def test_removing_the_other_area_ends_its_claim(hass: HomeAssistant) -> No
     entries = _shared()
 
     async def _unload_b(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_unload(entries["b"].entry_id)
-        await hass_.async_block_till_done()
+        await drop_area(hass_, "b")
 
     await _run(
         hass,

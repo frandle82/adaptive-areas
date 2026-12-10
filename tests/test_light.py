@@ -36,7 +36,6 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS_TURN_OFF_WHEN_BRIGHT,
     CONF_SECONDARY_STATES,
     CONF_SLEEP_ENTITY,
-    DOMAIN,
     LIGHT_GROUP_ACT_ON_OPTIONS,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     LIGHT_GROUP_BRIGHTNESS_DARK_ON_BRIGHT_OFF,
@@ -48,6 +47,8 @@ from custom_components.adaptive_areas.light import AreaLightGroup
 from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    area_config,
+    global_config_entry,
     assert_in_attribute,
     assert_state,
     get_basic_config_entry_data,
@@ -78,7 +79,7 @@ def mock_config_entry_light_groups() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="light_groups_multi_config_entry")
@@ -99,7 +100,7 @@ def mock_config_entry_light_groups_multiple() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="light_groups_advanced_config_entry")
@@ -122,11 +123,7 @@ def mock_config_entry_light_groups_advanced() -> MockConfigEntry:
         },
         CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: GLOBAL_LUX_SENSOR},
     }
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options=options,
-    )
+    return global_config_entry({**data, **options})
 
 
 @pytest.fixture(name="light_groups_bright_config_entry")
@@ -144,11 +141,7 @@ def mock_config_entry_light_groups_bright() -> MockConfigEntry:
         },
         CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: GLOBAL_LUX_SENSOR},
     }
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options=options,
-    )
+    return global_config_entry({**data, **options})
 
 
 GLOBAL_LUX_SENSOR = "sensor.test_global_lux"
@@ -183,10 +176,8 @@ def mock_config_entry_light_groups_lux() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: GLOBAL_LUX_SENSOR}},
+    return global_config_entry(
+        data, global_options={CONF_GLOBAL_LIGHT_SENSOR: GLOBAL_LUX_SENSOR}
     )
 
 
@@ -515,7 +506,7 @@ async def test_sleep_activation_does_not_turn_on_in_clear_area(
     light_groups_advanced_config_entry: MockConfigEntry,
 ) -> None:
     """Sleep activation still requires the area to be occupied."""
-    light_groups_advanced_config_entry.options[CONF_ENABLED_FEATURES][
+    area_config(light_groups_advanced_config_entry)[CONF_ENABLED_FEATURES][
         CONF_FEATURE_LIGHT_GROUPS
     ][CONF_OVERHEAD_LIGHTS_STATES] = [AreaStates.SLEEP]
     await init_integration(hass, [light_groups_advanced_config_entry])
@@ -641,7 +632,7 @@ async def test_light_group_combined_brightness_behavior(
     light_groups_bright_config_entry: MockConfigEntry,
 ) -> None:
     """Combined mode requires darkness and turns an active group off when bright."""
-    light_groups_bright_config_entry.options[CONF_ENABLED_FEATURES][
+    area_config(light_groups_bright_config_entry)[CONF_ENABLED_FEATURES][
         CONF_FEATURE_LIGHT_GROUPS
     ][CONF_OVERHEAD_LIGHTS_BRIGHTNESS] = LIGHT_GROUP_BRIGHTNESS_DARK_ON_BRIGHT_OFF
     await init_integration(hass, [light_groups_bright_config_entry])
@@ -752,7 +743,7 @@ async def test_light_group_can_turn_on_when_bright_if_darkness_not_required(
     light_groups_bright_config_entry: MockConfigEntry,
 ) -> None:
     """Test darkness requirement can be disabled per group."""
-    light_groups_bright_config_entry.options[CONF_ENABLED_FEATURES][
+    area_config(light_groups_bright_config_entry)[CONF_ENABLED_FEATURES][
         CONF_FEATURE_LIGHT_GROUPS
     ][CONF_OVERHEAD_LIGHTS_REQUIRE_DARK] = False
     await init_integration(hass, [light_groups_bright_config_entry])
@@ -827,7 +818,7 @@ async def test_light_groups_only_control_configured_area_lights(
             CONF_ACCENT_LIGHTS_BRIGHTNESS: LIGHT_GROUP_BRIGHTNESS_IGNORE,
         }
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     all_group_id = f"light.adaptive_areas_light_groups_{DEFAULT_MOCK_AREA}_all_lights"
     overhead_group_id = (
@@ -888,7 +879,7 @@ async def test_light_groups_with_no_configured_lights_control_nothing(
     await setup_mock_entities(hass, LIGHT_DOMAIN, {DEFAULT_MOCK_AREA: lights})
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_ENABLED_FEATURES] = {CONF_FEATURE_LIGHT_GROUPS: {}}
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     all_group_id = f"light.adaptive_areas_light_groups_{DEFAULT_MOCK_AREA}_all_lights"
     assert hass.states.get(all_group_id) is None
@@ -949,7 +940,7 @@ async def test_presence_activity_restores_partial_group(
             LIGHT_GROUP_BRIGHTNESS[LightGroupCategory.OVERHEAD]: "ignore",
         }
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     group_id = f"light.adaptive_areas_light_groups_{DEFAULT_MOCK_AREA}_overhead_lights"
     control_id = f"switch.adaptive_areas_light_groups_{DEFAULT_MOCK_AREA}_light_control"

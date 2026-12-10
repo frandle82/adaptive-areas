@@ -4,7 +4,7 @@ import asyncio
 from copy import deepcopy
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_registry import async_get as async_get_entity_
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     CONF_AREAS,
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
@@ -27,7 +28,6 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
-from custom_components.adaptive_areas import migration as migration_module
 from custom_components.adaptive_areas.area_config import (
     async_update_area,
     update_global_options,
@@ -450,10 +450,6 @@ async def test_global_entry_area_crud_websocket_lifecycle(hass, monkeypatch) -> 
     )
     entry = flow["result"]
     await hass.async_block_till_done()
-    migration_spy = AsyncMock()
-    monkeypatch.setattr(
-        migration_module, "async_run_single_global_entry_migration", migration_spy
-    )
 
     with patch.object(
         hass.config_entries,
@@ -552,7 +548,6 @@ async def test_global_entry_area_crud_websocket_lifecycle(hass, monkeypatch) -> 
     assert entry.options[CONF_AREAS] == {}
     assert get_runtime_areas_for_entry(hass, entry) == []
     assert hass.config_entries.async_entries(DOMAIN) == [entry]
-    migration_spy.assert_not_awaited()
 
 
 async def test_light_feature_crud_is_configuration_only(hass, monkeypatch) -> None:
@@ -565,10 +560,6 @@ async def test_light_feature_crud_is_configuration_only(hass, monkeypatch) -> No
     )
     entry = flow["result"]
     await hass.async_block_till_done()
-    migration_spy = AsyncMock()
-    monkeypatch.setattr(
-        migration_module, "async_run_single_global_entry_migration", migration_spy
-    )
 
     with patch.object(
         hass.config_entries,
@@ -778,17 +769,12 @@ async def test_light_feature_crud_is_configuration_only(hass, monkeypatch) -> No
         CONF_FEATURE_PRESENCE_HOLD
         in entry.options[CONF_AREAS][living.id][CONF_ENABLED_FEATURES]
     )
-    migration_spy.assert_not_awaited()
 
 
 async def test_crud_rejects_zero_or_multiple_global_entries(hass, monkeypatch) -> None:
     """CRUD never creates or selects a container when it is ambiguous."""
     async_register_websocket_commands(hass)
     area = async_get_area_registry(hass).async_create("Wohnzimmer")
-    migration_spy = AsyncMock()
-    monkeypatch.setattr(
-        migration_module, "async_run_single_global_entry_migration", migration_spy
-    )
     with patch.object(hass.config_entries, "async_reload") as reload:
         for command, data in (
             ("adaptive_areas/create_area", {"area_id": area.id, "options": {}}),
@@ -804,6 +790,8 @@ async def test_crud_rejects_zero_or_multiple_global_entries(hass, monkeypatch) -
             domain=DOMAIN,
             data={CONF_GLOBAL_ENTRY: True},
             options={CONF_GLOBAL_OPTIONS: {}, CONF_AREAS: {}},
+            version=AdaptiveConfigEntryVersion.MAJOR,
+            minor_version=AdaptiveConfigEntryVersion.MINOR,
         )
         for _ in range(2)
     ]
@@ -819,7 +807,6 @@ async def test_crud_rejects_zero_or_multiple_global_entries(hass, monkeypatch) -
             assert not (await _call(hass, command, **data))["ok"]
         reload.assert_not_awaited()
     assert [dict(entry.options) for entry in entries] == before
-    migration_spy.assert_not_awaited()
 
 
 def _full_living_snapshot() -> dict:

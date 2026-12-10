@@ -1,7 +1,7 @@
 """Backend-only GlobalEntry option storage tests."""
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from homeassistant import config_entries
 from homeassistant.components.sensor.const import SensorDeviceClass
@@ -11,6 +11,7 @@ from custom_components.adaptive_areas.area_config import (
     update_global_options,
 )
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     CONF_AREAS,
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
@@ -18,12 +19,15 @@ from custom_components.adaptive_areas.const import (
 )
 from tests.test_area_crud import _call
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
-from custom_components.adaptive_areas import migration as migration_module
 
 
 def _entry(options: dict) -> MockConfigEntry:
     return MockConfigEntry(
-        domain=DOMAIN, data={CONF_GLOBAL_ENTRY: True}, options=options
+        domain=DOMAIN,
+        data={CONF_GLOBAL_ENTRY: True},
+        options=options,
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
 
 
@@ -78,10 +82,6 @@ async def test_global_options_websocket_is_partial_and_read_only(
         {"device_class": SensorDeviceClass.ILLUMINANCE},
     )
     areas_before = dict(entry.options[CONF_AREAS])
-    migration_spy = AsyncMock()
-    monkeypatch.setattr(
-        migration_module, "async_run_single_global_entry_migration", migration_spy
-    )
 
     with patch.object(
         hass.config_entries,
@@ -138,7 +138,6 @@ async def test_global_options_websocket_is_partial_and_read_only(
         )["ok"]
         assert reload.await_count == 3
     assert entry.options[CONF_AREAS] == areas_before
-    migration_spy.assert_not_awaited()
 
 
 async def test_global_options_websocket_rejects_ambiguous_containers(
@@ -146,10 +145,6 @@ async def test_global_options_websocket_rejects_ambiguous_containers(
 ) -> None:
     """Settings never select or create a GlobalEntry implicitly."""
     async_register_websocket_commands(hass)
-    migration_spy = AsyncMock()
-    monkeypatch.setattr(
-        migration_module, "async_run_single_global_entry_migration", migration_spy
-    )
     for command, data in (
         ("adaptive_areas/get_global_configuration", {}),
         (
@@ -172,7 +167,6 @@ async def test_global_options_websocket_rejects_ambiguous_containers(
         )
     )["ok"]
     assert [dict(entry.options) for entry in entries] == before
-    migration_spy.assert_not_awaited()
 
 
 async def test_global_options_websocket_validates_entities_atomically(hass) -> None:

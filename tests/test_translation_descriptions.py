@@ -1,4 +1,4 @@
-"""Every config and options flow field has a description, in English and German."""
+"""Every config flow field has a description, in English and German."""
 
 import json
 from pathlib import Path
@@ -11,8 +11,7 @@ FILES = ["strings.json", "translations/en.json", "translations/de.json"]
 
 def _steps(name: str):
     data = json.loads((BASE / name).read_text(encoding="utf-8"))
-    for kind in ("config", "options"):
-        yield from ((kind, sid, st) for sid, st in data[kind]["step"].items())
+    yield from (("config", sid, st) for sid, st in data["config"]["step"].items())
 
 
 @pytest.mark.parametrize("name", FILES)

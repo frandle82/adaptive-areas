@@ -4,19 +4,18 @@ from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_registry import RegistryEntry
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_EXCLUDE_ENTITIES,
     CONF_FEATURE_ENVIRONMENT,
     CONF_IGNORE_DIAGNOSTIC_ENTITIES,
-    DOMAIN,
 )
 
 from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -29,9 +28,7 @@ def _entry(hass: HomeAssistant, name: str, **kwargs) -> RegistryEntry:
 
 async def test_entity_exclusion_rules(hass: HomeAssistant) -> None:
     """Disabled, excluded, config and diagnostic entities are not area sources."""
-    entry = MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    )
+    entry = global_config_entry(get_basic_config_entry_data(DEFAULT_MOCK_AREA))
     await init_integration(hass, [entry])
     area = runtime_area(hass, entry)
 
@@ -82,12 +79,8 @@ async def test_entity_exclusion_rules(hass: HomeAssistant) -> None:
 
 async def test_meta_area_lists_only_occupied_children(hass: HomeAssistant) -> None:
     """Children without a state or switched off are skipped."""
-    child = MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.KITCHEN)
-    )
-    meta_entry = MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.INTERIOR)
-    )
+    child = global_config_entry(get_basic_config_entry_data(MockAreaIds.KITCHEN))
+    meta_entry = global_config_entry(get_basic_config_entry_data(MockAreaIds.INTERIOR))
     await init_integration(
         hass, [child, meta_entry], areas=[MockAreaIds.KITCHEN, MockAreaIds.INTERIOR]
     )

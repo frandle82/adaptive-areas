@@ -13,6 +13,7 @@ from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
 
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     AREA_TYPE_EXTERIOR,
     AREA_TYPE_INTERIOR,
     AREA_TYPE_META,
@@ -92,6 +93,8 @@ async def test_system_health_counts_areas_of_the_global_entry(
                 "global": area("global", AREA_TYPE_META),
             },
         },
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     ).add_to_hass(hass)
 
     info = await async_system_health_info(hass)

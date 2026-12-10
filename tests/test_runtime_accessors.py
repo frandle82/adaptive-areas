@@ -14,26 +14,25 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from custom_components.adaptive_areas.const import (
-    CONF_AREAS,
     CONF_ID,
     DOMAIN,
 )
 from custom_components.adaptive_areas.helpers.area import (
-    get_legacy_area,
     get_runtime,
     get_runtime_area,
     get_runtime_areas_for_entry,
-    iter_legacy_areas,
     iter_runtime_areas,
-    require_legacy_area,
+)
+from tests.const import MockAreaIds
+from tests.helpers import (
+    get_basic_config_entry_data,
+    global_config_entry,
+    init_integration,
 )
 from custom_components.adaptive_areas.runtime_data import (
     AdaptiveAreasRuntime,
     clear_runtime,
 )
-
-from tests.const import MockAreaIds
-from tests.helpers import get_basic_config_entry_data, init_integration
 
 
 def _entry(hass: HomeAssistant, **kwargs) -> MockConfigEntry:
@@ -53,25 +52,10 @@ def test_missing_runtime_yields_nothing_and_creates_nothing(
     entry = _entry(hass)
 
     assert get_runtime(hass, entry) is None
-    assert get_legacy_area(hass, entry) is None
     assert get_runtime_areas_for_entry(hass, entry) == []
     assert get_runtime_area(hass, entry, {CONF_ID: "kitchen"}) is None
     assert list(iter_runtime_areas(hass)) == []
-    assert list(iter_legacy_areas(hass)) == []
     assert not hasattr(entry, "runtime_data")
-
-
-def test_require_legacy_area_raises_key_error_for_unloaded_entry(
-    hass: HomeAssistant,
-) -> None:
-    """The options flow of an entry that is not loaded fails as before: KeyError."""
-    entry = _entry(hass)
-    with pytest.raises(KeyError):
-        require_legacy_area(hass, entry)
-
-    entry.runtime_data = AdaptiveAreasRuntime(areas={"a": _area("a")})
-    with pytest.raises(KeyError):
-        require_legacy_area(hass, entry)
 
 
 def test_uninitialised_runtime_has_empty_defaults(hass: HomeAssistant) -> None:
@@ -81,9 +65,7 @@ def test_uninitialised_runtime_has_empty_defaults(hass: HomeAssistant) -> None:
 
     runtime = get_runtime(hass, entry)
 
-    assert runtime == AdaptiveAreasRuntime(
-        areas={}, tracked_listeners=[], legacy_area=None
-    )
+    assert runtime == AdaptiveAreasRuntime(areas={}, tracked_listeners=[])
     assert get_runtime_areas_for_entry(hass, entry) == []
 
 
@@ -98,56 +80,7 @@ def test_setup_in_progress_exposes_areas_without_listeners(hass: HomeAssistant) 
     assert runtime is not None
     assert runtime.areas == {"kitchen": kitchen}
     assert runtime.tracked_listeners == []
-    assert runtime.legacy_area is None
     assert list(iter_runtime_areas(hass)) == [kitchen]
-
-
-def test_container_entry_reports_all_areas_in_order(hass: HomeAssistant) -> None:
-    """A GlobalEntry runtime lists its Areas in stored order and has no legacy Area."""
-    entry = _entry(hass)
-    first, second = _area("a"), _area("b")
-    listener = lambda: None  # noqa: E731
-    entry.runtime_data = AdaptiveAreasRuntime(
-        areas={"a": first, "b": second}, tracked_listeners=[listener]
-    )
-
-    runtime = get_runtime(hass, entry)
-
-    assert runtime.tracked_listeners == [listener]
-    assert get_runtime_areas_for_entry(hass, entry) == [first, second]
-    assert get_legacy_area(hass, entry) is None
-    assert get_runtime_area(hass, entry, {CONF_ID: "b"}) is second
-    assert get_runtime_area(hass, entry, {CONF_ID: "unknown"}) is None
-    assert get_runtime_area(hass, entry, {}) is None
-    # Malformed IDs find nothing; an unhashable one used to raise TypeError.
-    for bad in (None, 5, ["b"], {"id": "b"}):
-        assert get_runtime_area(hass, entry, {CONF_ID: bad}) is None
-
-
-def test_legacy_entry_reports_its_single_area(hass: HomeAssistant) -> None:
-    """A legacy entry has one Area; it wins for any configuration lookup."""
-    entry = _entry(hass)
-    only = _area("only")
-    entry.runtime_data = AdaptiveAreasRuntime(legacy_area=only)
-
-    assert get_legacy_area(hass, entry) is only
-    assert require_legacy_area(hass, entry) is only
-    assert get_runtime_areas_for_entry(hass, entry) == [only]
-    assert get_runtime_area(hass, entry, {CONF_ID: "anything"}) is only
-    assert list(iter_legacy_areas(hass)) == [only]
-
-
-def test_container_areas_win_over_a_legacy_area(hass: HomeAssistant) -> None:
-    """Mirrors setup: a runtime with Areas lists them, not the legacy Area."""
-    entry = _entry(hass)
-    legacy, member = _area("legacy"), _area("member")
-    entry.runtime_data = AdaptiveAreasRuntime(
-        areas={"member": member}, legacy_area=legacy
-    )
-
-    assert get_runtime_areas_for_entry(hass, entry) == [member]
-    assert list(iter_runtime_areas(hass)) == [member]
-    assert list(iter_legacy_areas(hass)) == [legacy]
 
 
 def test_several_entries_are_kept_apart(hass: HomeAssistant) -> None:
@@ -155,23 +88,11 @@ def test_several_entries_are_kept_apart(hass: HomeAssistant) -> None:
     one, two = _entry(hass), _entry(hass)
     a, b, c = _area("a"), _area("b"), _area("c")
     one.runtime_data = AdaptiveAreasRuntime(areas={"a": a, "b": b})
-    two.runtime_data = AdaptiveAreasRuntime(legacy_area=c)
+    two.runtime_data = AdaptiveAreasRuntime(areas={"c": c})
 
     assert get_runtime_areas_for_entry(hass, one) == [a, b]
     assert get_runtime_areas_for_entry(hass, two) == [c]
     assert list(iter_runtime_areas(hass)) == [a, b, c]
-    assert list(iter_legacy_areas(hass)) == [c]
-
-
-def test_entry_that_failed_to_unload_stays_visible(hass: HomeAssistant) -> None:
-    """Home Assistant keeps the runtime of a FAILED_UNLOAD entry; so do the accessors."""
-    entry = _entry(hass)
-    kitchen = _area("kitchen")
-    entry.runtime_data = AdaptiveAreasRuntime(areas={"kitchen": kitchen})
-    entry.mock_state(hass, ConfigEntryState.FAILED_UNLOAD)
-
-    assert get_runtime_areas_for_entry(hass, entry) == [kitchen]
-    assert list(iter_runtime_areas(hass)) == [kitchen]
 
 
 def test_snapshot_is_read_only_and_reading_has_no_side_effect(
@@ -189,14 +110,67 @@ def test_snapshot_is_read_only_and_reading_has_no_side_effect(
     runtime = get_runtime(hass, entry)
     runtime.areas.clear()
     runtime.tracked_listeners.append(lambda: None)
-    runtime.legacy_area = _area("x")
     list(iter_runtime_areas(hass))
     get_runtime_areas_for_entry(hass, entry)
 
     assert entry.runtime_data is stored
     assert stored.areas == {"kitchen": kitchen}
     assert stored.tracked_listeners == [listener]
-    assert stored.legacy_area is None
+
+
+async def test_loaded_global_entry_matches_the_runtime_map(
+    hass: HomeAssistant,
+) -> None:
+    """A real GlobalEntry: every configured Area is visible through the accessors."""
+    area_ids = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
+    entry = global_config_entry(*(get_basic_config_entry_data(a) for a in area_ids))
+    await init_integration(hass, [entry], areas=area_ids)
+
+    runtime = get_runtime(hass, entry)
+    assert sorted(runtime.areas) == sorted(a.value for a in area_ids)
+    assert runtime.tracked_listeners
+    assert [a.id for a in get_runtime_areas_for_entry(hass, entry)] == sorted(
+        a.value for a in area_ids
+    )
+    for area in runtime.areas.values():
+        assert get_runtime_area(hass, entry, {CONF_ID: area.id}) is area
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert get_runtime(hass, entry) is None
+    assert list(iter_runtime_areas(hass)) == []
+
+
+def test_container_entry_reports_all_areas_in_order(hass: HomeAssistant) -> None:
+    """A GlobalEntry runtime lists its Areas in stored order."""
+    entry = _entry(hass)
+    first, second = _area("a"), _area("b")
+    listener = lambda: None  # noqa: E731
+    entry.runtime_data = AdaptiveAreasRuntime(
+        areas={"a": first, "b": second}, tracked_listeners=[listener]
+    )
+
+    runtime = get_runtime(hass, entry)
+
+    assert runtime.tracked_listeners == [listener]
+    assert get_runtime_areas_for_entry(hass, entry) == [first, second]
+    assert get_runtime_area(hass, entry, {CONF_ID: "b"}) is second
+    assert get_runtime_area(hass, entry, {CONF_ID: "unknown"}) is None
+    assert get_runtime_area(hass, entry, {}) is None
+    # Malformed IDs find nothing; an unhashable one used to raise TypeError.
+    for bad in (None, 5, ["b"], {"id": "b"}):
+        assert get_runtime_area(hass, entry, {CONF_ID: bad}) is None
+
+
+def test_entry_that_failed_to_unload_stays_visible(hass: HomeAssistant) -> None:
+    """Home Assistant keeps the runtime of a FAILED_UNLOAD entry; so do the accessors."""
+    entry = _entry(hass)
+    kitchen = _area("kitchen")
+    entry.runtime_data = AdaptiveAreasRuntime(areas={"kitchen": kitchen})
+    entry.mock_state(hass, ConfigEntryState.FAILED_UNLOAD)
+
+    assert get_runtime_areas_for_entry(hass, entry) == [kitchen]
+    assert list(iter_runtime_areas(hass)) == [kitchen]
 
 
 def test_iterator_tolerates_removal_while_iterating(hass: HomeAssistant) -> None:
@@ -211,55 +185,6 @@ def test_iterator_tolerates_removal_while_iterating(hass: HomeAssistant) -> None
         clear_runtime(two)
 
     assert seen == [a]
-
-
-async def test_loaded_legacy_entry_matches_the_runtime_map(
-    hass: HomeAssistant,
-) -> None:
-    """A real legacy entry: accessor and stored runtime agree, and unload clears it."""
-    entry = MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(MockAreaIds.KITCHEN)
-    )
-    await init_integration(hass, [entry])
-
-    area = entry.runtime_data.legacy_area
-    runtime = get_runtime(hass, entry)
-    assert runtime.legacy_area is area
-    assert require_legacy_area(hass, entry) is area
-    assert get_runtime_areas_for_entry(hass, entry) == [area]
-    assert runtime.tracked_listeners
-
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert get_runtime(hass, entry) is None
-
-
-async def test_loaded_global_entry_matches_the_runtime_map(
-    hass: HomeAssistant,
-) -> None:
-    """A real GlobalEntry: every configured Area is visible through the accessors."""
-    area_ids = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=get_basic_config_entry_data(MockAreaIds.GLOBAL),
-        options={
-            CONF_AREAS: {a.value: get_basic_config_entry_data(a) for a in area_ids}
-        },
-        version=2,
-        minor_version=11,
-    )
-    await init_integration(hass, [entry], areas=area_ids)
-
-    runtime = get_runtime(hass, entry)
-    assert sorted(runtime.areas) == sorted(a.value for a in area_ids)
-    assert runtime.legacy_area is None
-    assert runtime.tracked_listeners
-    assert get_legacy_area(hass, entry) is None
-    assert [a.id for a in get_runtime_areas_for_entry(hass, entry)] == sorted(
-        a.value for a in area_ids
-    )
-    for area in runtime.areas.values():
-        assert get_runtime_area(hass, entry, {CONF_ID: area.id}) is area
 
 
 def test_snapshot_shares_area_objects_but_not_containers(hass: HomeAssistant) -> None:

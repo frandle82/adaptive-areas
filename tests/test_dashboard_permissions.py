@@ -242,10 +242,20 @@ async def test_global_entry_without_areas_lists_no_area_configuration(
     """A GlobalEntry without Areas returns an empty list instead of failing."""
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-    from custom_components.adaptive_areas.const import CONF_GLOBAL_ENTRY, DOMAIN
+    from custom_components.adaptive_areas.const import (
+        CONF_GLOBAL_ENTRY,
+        DOMAIN,
+        AdaptiveConfigEntryVersion,
+    )
     from custom_components.adaptive_areas.area_config import area_configurations
 
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_GLOBAL_ENTRY: True}, options={})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_GLOBAL_ENTRY: True},
+        options={},
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
+    )
     entry.add_to_hass(hass)
     assert area_configurations(entry) == []
 

@@ -34,7 +34,7 @@ from custom_components.adaptive_areas.helpers.light_ownership import (
     expand_members,
     resolve_group_tree,
 )
-from custom_components.adaptive_areas.migration import is_global_entry
+from custom_components.adaptive_areas.global_entry import is_global_entry
 
 _LOGGER = logging.getLogger(__name__)
 LIGHT_SAVE_ERRORS = frozenset({"light_entity_unknown", "light_excluded_member"})

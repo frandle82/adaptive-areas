@@ -24,13 +24,14 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_INCLUDE_ENTITIES,
     DOMAIN,
     LIGHT_GROUP_ACTIVATION_OCCUPIED,
 )
 from tests.const import MockAreaIds
 from tests.helpers import (
+    sole_area_id,
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -92,11 +93,7 @@ async def _setup(
             CONF_ACCENT_LIGHTS_ACTIVATION: LIGHT_GROUP_ACTIVATION_OCCUPIED,
         },
     }
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-    )
+    entry = global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX})
     calls: list[dict] = []
     hass.bus.async_listen(EVENT_CALL_SERVICE, lambda event: _record(event, calls))
     hass.states.async_set(MOTION, "off", {"device_class": "motion"})
@@ -151,7 +148,7 @@ async def test_saving_a_nested_group_with_an_excluded_lamp_is_refused(
         with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
             errors = await async_update_area(
                 hass,
-                entry,
+                sole_area_id(entry),
                 {
                     CONF_EXCLUDE_ENTITIES: [LAMP],
                     CONF_ENABLED_FEATURES: {

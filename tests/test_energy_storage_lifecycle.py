@@ -29,6 +29,7 @@ from homeassistant.util.dt import utcnow
 
 from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
+    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
     CONF_FEATURE_ROOM_USAGE,
@@ -38,6 +39,7 @@ from custom_components.adaptive_areas.const import (
 )
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -73,10 +75,13 @@ async def _setup_with_stores(hass: HomeAssistant) -> MockConfigEntry:
     await setup_mock_entities(hass, "sensor", {AREA: _meters()})
     data = get_basic_config_entry_data(AREA)
     data[CONF_ENABLED_FEATURES] = {
-        CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1},
+        CONF_FEATURE_AGGREGATION: {
+            CONF_AGGREGATES_MIN_ENTITIES: 1,
+            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: ["energy"],
+        },
         CONF_FEATURE_ROOM_USAGE: {},
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry], areas=[AREA])
     await hass.services.async_call(
         DOMAIN,

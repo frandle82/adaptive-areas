@@ -21,7 +21,6 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_LIGHT,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     ATTR_STATES,
     CONF_ACCENT_ENTITY,
     CONF_CLEAR_TIMEOUT,
@@ -29,7 +28,6 @@ from custom_components.adaptive_areas.const import (
     CONF_KEEP_ONLY_ENTITIES,
     CONF_SECONDARY_STATES,
     CONF_SLEEP_ENTITY,
-    DOMAIN,
     EVENT_ADAPTIVE_AREAS_AREA,
     AdaptiveAreasEvents,
     AreaStates,
@@ -38,6 +36,8 @@ from custom_components.adaptive_areas.const import (
 from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    area_config,
+    global_config_entry,
     assert_in_attribute,
     assert_state,
     get_basic_config_entry_data,
@@ -78,10 +78,8 @@ def mock_config_entry_secondary_states() -> MockConfigEntry:
             },
         }
     )
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX_SENSOR}},
+    return global_config_entry(
+        data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX_SENSOR}
     )
 
 
@@ -90,7 +88,7 @@ def mock_config_entry_keep_only_sensor() -> MockConfigEntry:
     """Fixture for mock configuration entry."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data.update({CONF_KEEP_ONLY_ENTITIES: ["binary_sensor.motion_sensor_1"]})
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_secondary_states")
@@ -483,7 +481,8 @@ async def test_presence_explanation_timing_counts_and_events(
     unsubscribe()
     assert [event.data["event_type"] for event in events] == ["occupied", "cleared"]
     assert all(
-        event.data["area_id"] == basic_config_entry.data["id"] for event in events
+        event.data["area_id"] == area_config(basic_config_entry)["id"]
+        for event in events
     )
 
 

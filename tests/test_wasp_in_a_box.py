@@ -29,7 +29,6 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_WASP_IN_A_BOX_DELAY,
     CONF_WASP_IN_A_BOX_WASP_TIMEOUT,
-    DOMAIN,
 )
 
 from tests.conftest import (
@@ -39,7 +38,12 @@ from tests.conftest import (
     setup_mock_entities,
     shutdown_integration,
 )
-from tests.helpers import assert_attribute, assert_in_attribute, assert_state
+from tests.helpers import (
+    global_config_entry,
+    assert_attribute,
+    assert_in_attribute,
+    assert_state,
+)
 from tests.mocks import MockBinarySensor
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,7 +66,7 @@ def mock_config_entry_wasp_in_a_box() -> MockConfigEntry:
             },
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_wasp_in_a_box")

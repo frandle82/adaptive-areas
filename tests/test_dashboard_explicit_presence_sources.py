@@ -40,9 +40,15 @@ def probe_area(hass: HomeAssistant, multi_area) -> None:
 
 
 async def _apply(hass: HomeAssistant, area_id: str, **options) -> None:
-    """Store Area options and reload, as the real options flow does."""
+    """Store Area options in the GlobalEntry and reload it."""
     entry = _area(hass, area_id).hass_config
-    hass.config_entries.async_update_entry(entry, options={**entry.options, **options})
+    areas = {
+        **entry.options["areas"],
+        area_id: {**entry.options["areas"][area_id], **options},
+    }
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "areas": areas}
+    )
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 

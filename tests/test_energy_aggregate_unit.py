@@ -29,17 +29,18 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from custom_components.adaptive_areas.const import (
+    CONF_AREAS,
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
     DOMAIN,
     AdaptiveAreasFeatureInfoAggregates,
-    AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.helpers.entity_identity import generated_ids
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     async_settle_meta_area_reloads,
     get_basic_config_entry_data,
     init_integration,
@@ -72,12 +73,7 @@ def _entry() -> MockConfigEntry:
             CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: ["energy"],
         }
     }
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        version=AdaptiveConfigEntryVersion.MAJOR,
-        minor_version=AdaptiveConfigEntryVersion.MINOR,
-    )
+    return global_config_entry(data)
 
 
 async def _existing_total(hass: HomeAssistant, area: str, *sources: str) -> None:
@@ -352,8 +348,9 @@ async def test_meta_area_sums_member_energy_in_kwh(
         },
     )
     entries = all_areas_with_meta_config_entry
-    for entry in entries:
-        aggregates = entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION]
+    (entry,) = entries
+    for config in entry.options[CONF_AREAS].values():
+        aggregates = config[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION]
         aggregates[CONF_AGGREGATES_SENSOR_DEVICE_CLASSES] = ["energy"]
         aggregates[CONF_AGGREGATES_MIN_ENTITIES] = 1
     non_meta = [
@@ -379,20 +376,7 @@ async def test_meta_area_sums_member_energy_in_kwh(
             for area in ("kitchen", "living_room")
         ),
     )
-    # Members first, Meta Areas afterwards. Set up together (`init_integration` starts all
-    # entries at once) a Meta Area can be built before a member's aggregate exists; that
-    # member is then a late source, which only sets a baseline, so its 1 kWh is not counted
-    # (seen as "2.0 != 3.0" under CPU load).
-    members = [
-        entry
-        for area, entry in zip(MockAreaIds, entries, strict=True)
-        if area in non_meta
-    ]
-    metas = [entry for entry in entries if entry not in members]
-    await init_integration(hass, members, non_meta)
-    for entry in metas:
-        entry.add_to_hass(hass)
-        assert await hass.config_entries.async_setup(entry.entry_id)
+    await init_integration(hass, entries, non_meta)
     await hass.async_block_till_done()
     await async_settle_meta_area_reloads(hass)
     try:

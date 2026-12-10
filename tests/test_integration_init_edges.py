@@ -9,13 +9,10 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.adaptive_areas import (
     _async_rollback_setup,
-    _migrate_area_evaluation_config,
-    async_migrate_entry,
     async_unload_entry,
 )
 from custom_components.adaptive_areas.const import (
     DOMAIN,
-    AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.runtime_data import AdaptiveAreasRuntime
 from tests.runtime_helpers import clear_runtimes
@@ -68,22 +65,3 @@ async def test_unload_of_entry_without_runtime_data_succeeds(
     assert await async_unload_entry(hass, entry) is True
     clear_runtimes(hass)
     assert await async_unload_entry(hass, entry) is True
-
-
-async def test_downgrade_from_a_future_version_is_not_migrated(
-    hass: HomeAssistant, caplog
-) -> None:
-    """A newer stored major version is never rewritten."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={"name": "Kitchen"},
-        version=AdaptiveConfigEntryVersion.MAJOR + 1,
-    )
-    entry.add_to_hass(hass)
-    assert await async_migrate_entry(hass, entry) is False
-    assert "Major version downgrade detection" in caplog.text
-
-
-def test_evaluation_migration_ignores_non_mapping_configuration() -> None:
-    """Garbage configuration is returned unchanged and never raises."""
-    assert _migrate_area_evaluation_config("broken") == ({}, False)

@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     AREA_STATE_OCCUPIED,
     AREA_TYPE_INTERIOR,
     CONF_ENABLED_FEATURES,
@@ -43,6 +44,8 @@ def _area(hass, lux_state: str | None, lux_class: str | None):
         domain=DOMAIN,
         data={CONF_GLOBAL_ENTRY: True},
         options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX_SENSOR}},
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
     entry.add_to_hass(hass)
     if lux_state is not None:

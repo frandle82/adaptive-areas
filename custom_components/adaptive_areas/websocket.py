@@ -72,7 +72,7 @@ from custom_components.adaptive_areas.const import (
     SIGNAL_AREAS_CHANGED,
 )
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
-from custom_components.adaptive_areas.migration import get_global_entries
+from custom_components.adaptive_areas.global_entry import get_global_entries
 
 
 def _validate_global_options(

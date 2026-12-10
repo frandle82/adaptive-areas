@@ -57,6 +57,7 @@ from custom_components.adaptive_areas.dashboard import (
 from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -144,10 +145,8 @@ async def _setup(
         MOTION, STATE_ON if occupied else STATE_OFF, {"device_class": "motion"}
     )
     hass.states.async_set(LUX, BRIGHT_LUX, {"unit_of_measurement": "lx"})
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=_entry_data(),
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
+    entry = global_config_entry(
+        _entry_data(), global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX}
     )
     await init_integration(hass, [entry], areas=[])
     await hass.async_block_till_done()
@@ -812,11 +811,7 @@ async def test_j24_real_native_nested_group_is_own(hass: HomeAssistant) -> None:
     data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS][CONF_ACCENT_LIGHTS] = [
         NESTED
     ]
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-    )
+    entry = global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX})
     await init_integration(hass, [entry], areas=[])
     await hass.async_block_till_done()
     await hass.services.async_call(

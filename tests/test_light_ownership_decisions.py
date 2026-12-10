@@ -27,11 +27,10 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS,
     CONF_SLEEP_LIGHTS,
     CONF_TASK_LIGHTS,
-    CONF_TYPE,
 )
 from custom_components.adaptive_areas.helpers import light_ownership_runtime as runtime
 from tests.const import MockAreaIds
-from tests.helpers import init_integration, shutdown_integration
+from tests.helpers import shutdown_integration
 from tests.test_area_crud import _call
 from tests.test_light import setup_entities_light_two  # noqa: F401
 from tests.test_light_ownership_findings import (
@@ -45,7 +44,6 @@ from tests.test_light_ownership_findings import (
     _save,
     _setup,
 )
-from tests.test_light_ownership_options import _entry, _flow
 from tests.test_light_ownership_save import _light_groups, _shared_lamps
 
 pytestmark = pytest.mark.usefixtures("entities_light_two")
@@ -317,29 +315,6 @@ async def test_websocket_create_and_update_apply_the_same_rule(
         await shutdown_integration(hass, [container])
 
 
-@pytest.mark.parametrize(
-    ("lamp", "expected"),
-    [(LIGHT_A, None), (LIGHT_B, None), ("light.nope", "light_entity_unknown")],
-)
-async def test_options_flow_applies_the_same_rule(hass, lamp, expected) -> None:
-    """The options flow refuses and accepts exactly like the panel."""
-    kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-    living = _entry(MockAreaIds.LIVING_ROOM, {})
-    entries = [kitchen, living]
-    await init_integration(
-        hass, entries, areas=[MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
-    )
-    try:
-        flow = await _flow(hass, living)
-        result = await flow.async_step_feature_conf_light_groups(
-            {CONF_OVERHEAD_LIGHTS: [lamp]}
-        )
-        errors = result.get("errors") or {}
-        assert errors == ({CONF_OVERHEAD_LIGHTS: expected} if expected else {})
-    finally:
-        await shutdown_integration(hass, entries)
-
-
 # Excluded lamps --------------------------------------------------------------------
 
 
@@ -438,49 +413,6 @@ async def test_unknown_members_are_no_exclusion_hit(hass) -> None:
         assert runtime.excluded_members_by_group(hass, [ghost], [LIGHT_A]) == {}
     finally:
         await shutdown_integration(hass, [container])
-
-
-@pytest.mark.parametrize("step", ["light_groups", "area_config"])
-async def test_options_flow_refuses_a_new_excluded_lamp_case(hass, step) -> None:
-    """The options flow applies the excluded lamp rule like the panel."""
-    groups = {} if step == "light_groups" else {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
-    kitchen = _entry(MockAreaIds.KITCHEN, groups)
-    await init_integration(hass, [kitchen], areas=[MockAreaIds.KITCHEN])
-    try:
-        flow = await _flow(hass, kitchen)
-        if step == "light_groups":
-            flow.area_options[CONF_EXCLUDE_ENTITIES] = [LIGHT_A]
-            result = await flow.async_step_feature_conf_light_groups(
-                {CONF_OVERHEAD_LIGHTS: [LIGHT_A]}
-            )
-            field = CONF_OVERHEAD_LIGHTS
-        else:
-            await flow.async_step_area_config()
-            result = await flow.async_step_area_config(
-                {CONF_TYPE: "interior", CONF_EXCLUDE_ENTITIES: [LIGHT_A]}
-            )
-            field = CONF_EXCLUDE_ENTITIES
-        assert result["errors"] == {field: "light_excluded_member"}
-        assert result["description_placeholders"] == {"light": LIGHT_A}
-    finally:
-        await shutdown_integration(hass, [kitchen])
-
-
-async def test_options_flow_keeps_other_changes_with_a_stored_excluded_case(
-    hass,
-) -> None:
-    """A stored case does not block an independent light group change."""
-    kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-    await init_integration(hass, [kitchen], areas=[MockAreaIds.KITCHEN])
-    try:
-        flow = await _flow(hass, kitchen)
-        flow.area_options[CONF_EXCLUDE_ENTITIES] = [LIGHT_A]
-        result = await flow.async_step_feature_conf_light_groups(
-            {CONF_OVERHEAD_LIGHTS: [LIGHT_A], CONF_SLEEP_LIGHTS: [LIGHT_B]}
-        )
-        assert not result.get("errors")
-    finally:
-        await shutdown_integration(hass, [kitchen])
 
 
 async def test_panel_refuses_excluding_a_grouped_lamp(hass) -> None:

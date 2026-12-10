@@ -30,7 +30,6 @@ from custom_components.adaptive_areas.const import (
 from tests.const import MockAreaIds
 from tests.helpers import init_integration, shutdown_integration
 from tests.test_light import setup_entities_light_two  # noqa: F401
-from tests.test_light_ownership_options import _entry, _flow
 from tests.test_light_ownership_save import (
     _area,
     _container,
@@ -534,37 +533,3 @@ async def test_creating_an_area_accepts_shared_and_free_lamps(hass, shared) -> N
         assert "office" in container.options[CONF_AREAS]
     finally:
         await shutdown_integration(hass, [container])
-
-
-async def test_options_flow_saves_shared_lamps_through_groups(
-    hass,
-) -> None:
-    """Options flow: sharing through a group is saved, like in the panel."""
-    kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-    living = _entry(MockAreaIds.LIVING_ROOM, {CONF_OVERHEAD_LIGHTS: [LIGHT_A]})
-    dining = _entry(MockAreaIds.DINING_ROOM, {})
-    entries = [kitchen, living, dining]
-    await init_integration(
-        hass,
-        entries,
-        areas=[
-            MockAreaIds.KITCHEN,
-            MockAreaIds.LIVING_ROOM,
-            MockAreaIds.DINING_ROOM,
-        ],
-    )
-    hass.states.async_set(LIGHT_C, "off")
-    group = await _native_group(hass, "native_a", [LIGHT_A])
-    try:
-        flow = await _flow(hass, dining)
-        result = await flow.async_step_feature_conf_light_groups(
-            {CONF_OVERHEAD_LIGHTS: [LIGHT_C], CONF_SLEEP_LIGHTS: [group]}
-        )
-        assert not result.get("errors")
-        flow = await _flow(hass, dining)
-        result = await flow.async_step_feature_conf_light_groups(
-            {CONF_OVERHEAD_LIGHTS: [LIGHT_C]}
-        )
-        assert not result.get("errors")
-    finally:
-        await shutdown_integration(hass, entries)

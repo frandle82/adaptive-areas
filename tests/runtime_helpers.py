@@ -28,13 +28,15 @@ from custom_components.adaptive_areas.runtime_data import (
     clear_runtime,
     get_runtime,
     iter_runtime_areas,
-    require_legacy_area,
 )
 
 
 def runtime_area(hass: HomeAssistant, entry: ConfigEntry) -> Any:
-    """Return the Area of a loaded legacy entry; ``KeyError`` when it is not loaded."""
-    return require_legacy_area(hass, entry)
+    """Return the only Area of a loaded entry; ``KeyError`` unless there is exactly one."""
+    areas = runtime_areas(hass, entry)
+    if len(areas) != 1:
+        raise KeyError(entry.entry_id)
+    return areas[0]
 
 
 def runtime_areas(hass: HomeAssistant, entry: ConfigEntry | None = None) -> list[Any]:
@@ -44,9 +46,12 @@ def runtime_areas(hass: HomeAssistant, entry: ConfigEntry | None = None) -> list
     runtime = get_runtime(hass, entry)
     if runtime is None:
         return []
-    return list(runtime.areas.values()) or (
-        [runtime.legacy_area] if runtime.legacy_area is not None else []
-    )
+    return list(runtime.areas.values())
+
+
+def by_id(area: Any) -> dict[str, Any]:
+    """Return the ``areas`` mapping of a runtime that holds this one Area."""
+    return {area.id: area}
 
 
 def areas_by_id(hass: HomeAssistant) -> dict[str, Any]:
@@ -71,14 +76,12 @@ def install_runtime(
     hass: HomeAssistant,
     entry: ConfigEntry | str,
     *,
-    legacy_area: Any = None,
     areas: dict[str, Any] | None = None,
     tracked_listeners: list[Callable[[], None]] | None = None,
 ) -> ConfigEntry:
     """Write a fake runtime to an entry and return that entry.
 
-    ``legacy_area`` is the single Area of a legacy entry, ``areas`` the Areas of a
-    container. A string is the entry id of an entry that is created and added to ``hass``
+    ``areas`` are the loaded Areas of the GlobalEntry. A string is the entry id of an entry that is created and added to ``hass``
     when it does not exist yet (only the entries of ``hass`` are iterated). The entry is
     not set up; nothing else is created.
     """
@@ -91,7 +94,6 @@ def install_runtime(
     entry.runtime_data = AdaptiveAreasRuntime(
         areas=dict(areas or {}),
         tracked_listeners=list(tracked_listeners or []),
-        legacy_area=legacy_area,
     )
     return entry
 

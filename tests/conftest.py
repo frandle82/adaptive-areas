@@ -19,12 +19,12 @@ from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
     CONF_TYPE,
-    DOMAIN,
     AreaType,
 )
 
 from tests.const import DEFAULT_MOCK_AREA, MOCK_AREAS, MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     immediate_call_factory,
     init_integration,
@@ -67,14 +67,14 @@ def patch_async_call_later(hass):
 async def mock_config_entry() -> MockConfigEntry:
     """Fixture for mock configuration entry."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="all_areas_with_meta_config_entry")
 async def mock_config_entry_all_areas_with_meta_config_entry() -> list[MockConfigEntry]:
     """Fixture for mock configuration entry."""
 
-    config_entries: list[MockConfigEntry] = []
+    area_configs: list[dict[str, Any]] = []
     for area_entry in MockAreaIds:
         data = get_basic_config_entry_data(area_entry)
         data.update(
@@ -84,9 +84,9 @@ async def mock_config_entry_all_areas_with_meta_config_entry() -> list[MockConfi
                 }
             }
         )
-        config_entries.append(MockConfigEntry(domain=DOMAIN, data=data))
+        area_configs.append(data)
 
-    return config_entries
+    return [global_config_entry(*area_configs)]
 
 
 # Entities

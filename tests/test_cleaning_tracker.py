@@ -19,7 +19,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 from homeassistant.util import dt as dt_util
 
 from custom_components.adaptive_areas.const import (
@@ -37,6 +36,7 @@ from custom_components.adaptive_areas.const import (
 from tests.runtime_helpers import runtime_area
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -50,7 +50,7 @@ def _entry(area_id: MockAreaIds, threshold_minutes: float) -> MockConfigEntry:
     data[CONF_ENABLED_FEATURES] = {
         CONF_FEATURE_ROOM_USAGE: {CONF_PRESENCE_MINUTES_TO_DUE: threshold_minutes}
     }
-    return MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=8)
+    return global_config_entry(data)
 
 
 def _due_entity(area_id: MockAreaIds) -> str:
@@ -233,29 +233,6 @@ async def test_cleaning_states_remaining_overdue_and_single_entity(
         hass.states.get(f"sensor.adaptive_areas_room_usage_{MockAreaIds.KITCHEN}")
         is None
     )
-    await shutdown_integration(hass, [entry])
-
-
-async def test_legacy_room_usage_registry_entity_is_cleaned_on_reload(
-    hass: HomeAssistant,
-) -> None:
-    """An old score sensor is removed while the canonical due entity survives."""
-    entry = _entry(MockAreaIds.KITCHEN, 100)
-    await init_integration(hass, [entry])
-    registry = async_get_entity_registry(hass)
-    legacy = registry.async_get_or_create(
-        "sensor",
-        DOMAIN,
-        "adaptive_areas_room_usage_sensor_kitchen_room_usage",
-        suggested_object_id="adaptive_areas_room_usage_kitchen",
-        config_entry=entry,
-    )
-    assert registry.async_get(legacy.entity_id) is not None
-
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert registry.async_get(legacy.entity_id) is None
-    assert hass.states.get(_due_entity(MockAreaIds.KITCHEN)) is not None
     await shutdown_integration(hass, [entry])
 
 

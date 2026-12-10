@@ -28,7 +28,6 @@ from custom_components.adaptive_areas.const import (
     CONF_OVERHEAD_LIGHTS_BRIGHTNESS,
     CONF_OVERHEAD_LIGHTS_STATES,
     CONF_SECONDARY_STATES,
-    DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
     LIGHT_GROUP_BRIGHTNESS_DARK_ON_BRIGHT_OFF,
     LIGHT_GROUP_BRIGHTNESS_IGNORE,
@@ -42,7 +41,12 @@ from custom_components.adaptive_areas.repairs import (
     async_evaluate_config_entry,
 )
 from tests.const import MockAreaIds
-from tests.helpers import get_basic_config_entry_data
+from tests.helpers import (
+    area_config,
+    get_basic_config_entry_data,
+    global_config_entry,
+    update_area_config,
+)
 
 LIGHT = "light.kitchen_ceiling"
 AREA_SENSOR = "sensor.kitchen_lux"
@@ -96,7 +100,7 @@ def _build(
         if global_sensor
         else {}
     )
-    entry = MockConfigEntry(domain=DOMAIN, title="Kitchen", data=data, options=options)
+    entry = global_config_entry({**data, **options}, title="Kitchen")
     entry.add_to_hass(hass)
     return entry
 
@@ -141,7 +145,7 @@ async def test_invalid_limits_create_invalid_issue(hass) -> None:
     bad = {"turn_on_below": 120.0, "turn_off_above": 100.0}
     entry = _build(hass, _features(LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, bad))
     assert await _evaluate(hass, entry) == "brightness_limits_invalid"
-    assert entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT] == bad
+    assert area_config(entry)[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT] == bad
 
 
 async def test_legacy_dark_entity_creates_legacy_issue(hass) -> None:
@@ -173,13 +177,11 @@ async def test_configuration_change_resolves_the_issue(hass) -> None:
     """Setting valid limits through a real configuration update removes the repair."""
     entry = _build(hass, _features(LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, None))
     assert await _evaluate(hass, entry) == "brightness_limits_missing"
-    hass.config_entries.async_update_entry(
+    update_area_config(
+        hass,
         entry,
-        data={
-            **entry.data,
-            CONF_ENABLED_FEATURES: _features(
-                LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, VALID
-            ),
+        **{
+            CONF_ENABLED_FEATURES: _features(LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, VALID)
         },
     )
     assert await _evaluate(hass, entry) is None
@@ -189,12 +191,10 @@ async def test_reload_like_reevaluation_brings_back_no_stale_issue(hass) -> None
     """After a fix the issue stays away on re-evaluation; a new problem appears again once."""
     entry = _build(hass, _features(LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, VALID))
     assert await _evaluate(hass, entry) is None
-    hass.config_entries.async_update_entry(
+    update_area_config(
+        hass,
         entry,
-        data={
-            **entry.data,
-            CONF_ENABLED_FEATURES: _features(LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, None),
-        },
+        **{CONF_ENABLED_FEATURES: _features(LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK, None)},
     )
     assert await _evaluate(hass, entry) == "brightness_limits_missing"
     assert await _evaluate(hass, entry) == "brightness_limits_missing"
