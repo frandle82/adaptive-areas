@@ -445,3 +445,23 @@ async def test_unload_releases_the_controller(hass) -> None:
     await hass.async_block_till_done()
     assert not control.active and not control.holders()
     assert control._unwatch is None
+
+
+async def test_a_failed_meta_call_is_traced_and_not_retried(hass) -> None:
+    """A service error is a trace entry, never a retry loop and never a crash."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    scene = await make_scene(hass, floor_off=["sleep"])
+    await _lamp(hass, scene.lamps["hall"], True)
+    scene.calls.clear()
+
+    async def _boom(call) -> None:
+        raise HomeAssistantError("lamp offline")
+
+    hass.services.async_register("light", "turn_off", _boom)
+    await scene.sleep("hall")
+    assert scene.sent("turn_off", "hall") == 1
+    assert scene.trace(scene.floor_id, "action_failed")  # type: ignore[attr-defined]
+    # A second, unrelated evaluation does not repeat the failed command.
+    await scene.sleep("office")
+    assert scene.sent("turn_off", "hall") == 1

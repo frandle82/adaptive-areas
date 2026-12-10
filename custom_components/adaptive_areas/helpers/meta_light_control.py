@@ -475,6 +475,9 @@ class MetaLightControl:
             self._host.forget(lamps, wanted)
             if on:
                 self._host.mark_automatic(set(lamps) - before_on, False)
+            # Attempted once per claim: the same claim does not repeat a failing call.
+            for lamp in lamps:
+                self._applied[lamp] = pending[lamp].action
             self._trace_call(lamps, pending, service, "failed", REASON_FAILED, trigger)
             _LOGGER.warning("Meta Area light call %s failed: %s", service, err)
             return
