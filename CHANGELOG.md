@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-rc.21 - 2026-12-10
+
+**Migration:** this release has no migrations. It supports only the single "Adaptive Areas" entry at configuration version 3.12 (the GlobalEntry), which 1.7.0-rc.20 introduced. For such an entry, entity IDs, Area settings and stored cleaning and energy data are unchanged, and this release changes neither the entry version nor a stored format. An entry below 3.12 (single-Area entries, a GlobalEntry of a release before rc.20, the Magic Areas import) is refused unchanged and not deleted; **check the entry version before updating** and update such an installation to 1.7.0-rc.20 first. An older release cannot load a 3.12 entry: create a Home Assistant backup before updating; to go back, restore that backup.
 
 ### Added
 
@@ -21,6 +23,14 @@
 - The per-Area options flow of single-Area entries and the repair for the former single-entry migration. The GlobalEntry never had an options flow; the panel configures it.
 - The one-time migrations of earlier versions (light group keys, aggregation selection, room usage, pollutant and cleaning threshold units). Stored settings that are already in the current format are unchanged.
 - The native diagnostics sections for presence evaluation and the decision trace of single-Area entries. The decision trace stays available in the panel (`adaptive_areas/get_decision_trace`).
+
+### Known limits
+
+- Only the GlobalEntry at configuration version 3.12 is supported. There is no native Home Assistant diagnostics section for presence evaluation or the decision trace of a GlobalEntry; the decision trace is available in the panel.
+- Any change to the Area configuration reloads the whole GlobalEntry; there is no reload of a single Area.
+- Removing an Area that is occupied while its light is on sends one `turn_off` for that Area's own light.
+- Not yet accepted on Home Assistant OS: this release itself, the control center and the switch group editor with real light and dark themes, and the update path from an installation older than rc.20.
+- Compatibility with Home Assistant 2026.12 is not covered by automated tests: the test harness supports up to Home Assistant 2026.10.4, and the CI also tests the minimum version 2026.8.0. Compatibility with the Home Assistant beta is not claimed.
 
 ## 1.7.0-rc.20 - 2026-12-09
 
