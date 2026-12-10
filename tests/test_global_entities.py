@@ -222,6 +222,98 @@ async def test_an_entity_the_user_disabled_is_never_enabled_again(
 
 
 @pytest.mark.usefixtures("multi_area")
+@pytest.mark.parametrize(
+    "disabler",
+    # CONFIG_ENTRY is owned by Home Assistant, which clears it when the entry loads;
+    # the reconciliation never writes it either way (it only touches INTEGRATION/None).
+    [RegistryEntryDisabler.USER, RegistryEntryDisabler.DEVICE],
+)
+async def test_other_disablers_are_never_changed_by_the_setting(
+    hass: HomeAssistant, disabler: RegistryEntryDisabler
+) -> None:
+    """Whoever else disabled an entry keeps it: off, on and across reloads."""
+    registry = er.async_get(hass)
+    registry.async_update_entity(GLOBAL_MOTION, disabled_by=disabler)
+    for enabled in (False, True, False, True):
+        await _update(hass, **{CONF_GLOBAL_ENTITIES_ENABLED: enabled})
+        assert registry.async_get(GLOBAL_MOTION).disabled_by is disabler
+    await hass.config_entries.async_reload(_entry(hass).entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(GLOBAL_MOTION).disabled_by is disabler
+    assert hass.states.get(GLOBAL_MOTION) is None
+
+
+@pytest.mark.usefixtures("multi_area")
+async def test_entries_of_other_areas_are_never_touched(hass: HomeAssistant) -> None:
+    """A normal Area's entry disabled by the integration stays so; only global ones move."""
+    registry = er.async_get(hass)
+    registry.async_update_entity(
+        KITCHEN_PRESENCE, disabled_by=RegistryEntryDisabler.INTEGRATION
+    )
+    await _update(hass, **{CONF_GLOBAL_ENTITIES_ENABLED: False})
+    await _update(hass, **{CONF_GLOBAL_ENTITIES_ENABLED: True})
+    assert (
+        registry.async_get(KITCHEN_PRESENCE).disabled_by
+        is RegistryEntryDisabler.INTEGRATION
+    )
+    assert registry.async_get(GLOBAL_PRESENCE).disabled_by is None
+
+
+@pytest.mark.usefixtures("multi_area")
+async def test_only_suspended_kinds_are_enabled_again(hass: HomeAssistant) -> None:
+    """Selecting a kind again enables just that kind's suspended entries."""
+    registry = er.async_get(hass)
+    await _update(hass, **{CONF_GLOBAL_ENTITIES: [KIND_PRESENCE]})
+    assert (
+        registry.async_get(GLOBAL_MOTION).disabled_by
+        is RegistryEntryDisabler.INTEGRATION
+    )
+    assert registry.async_get(GLOBAL_PRESENCE).disabled_by is None
+    identity = _identity(hass)
+    await _update(hass, **{CONF_GLOBAL_ENTITIES: [KIND_PRESENCE, KIND_AGGREGATES]})
+    assert registry.async_get(GLOBAL_MOTION).disabled_by is None
+    assert _identity(hass) == identity
+
+
+@pytest.mark.usefixtures("multi_area")
+async def test_registry_state_after_restart_is_reconciled_without_new_writes(
+    hass: HomeAssistant,
+) -> None:
+    """Origin comes from the registry itself: a reload (restart) changes nothing more."""
+    registry = er.async_get(hass)
+    await _update(hass, **{CONF_GLOBAL_ENTITIES_ENABLED: False})
+    snapshot = {
+        e.entity_id: (e.disabled_by, e.unique_id, e.modified_at)
+        for e in er.async_entries_for_config_entry(registry, _entry(hass).entry_id)
+    }
+    await hass.config_entries.async_reload(_entry(hass).entry_id)
+    await hass.async_block_till_done()
+    assert snapshot == {
+        e.entity_id: (e.disabled_by, e.unique_id, e.modified_at)
+        for e in er.async_entries_for_config_entry(registry, _entry(hass).entry_id)
+    }
+
+
+def test_the_integration_never_disables_an_entity_by_default() -> None:
+    """Invariant the re-enabling relies on.
+
+    Home Assistant sets `disabled_by=INTEGRATION` itself only for entities that are
+    disabled by default. As long as no entity of this integration is, an entry disabled
+    by the integration was suspended by the global setting, so its origin needs no extra
+    persistence. A new default-disabled entity must add a marker before it is allowed.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "custom_components/adaptive_areas"
+    offenders = [
+        str(path.relative_to(root))
+        for path in root.rglob("*.py")
+        if "entity_registry_enabled_default" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
+
+
+@pytest.mark.usefixtures("multi_area")
 async def test_invalid_values_are_refused_without_a_change_or_reload(
     hass: HomeAssistant,
 ) -> None:

@@ -216,6 +216,14 @@ async def async_reconcile_global_entities(
       integration (nothing is removed).
     - A group that is provided: entities this integration disabled are enabled again.
     - Entities the user disabled, and entities of other Areas, are never changed.
+
+    Origin of a suspension: the registry itself. Only `disabled_by=INTEGRATION` is ever
+    written or cleared here (USER, DEVICE and CONFIG_ENTRY are never touched). Home
+    Assistant sets INTEGRATION on its own only for entities that are disabled by
+    default, and no entity of this integration is (guarded by
+    `test_the_integration_never_disables_an_entity_by_default`), so an INTEGRATION
+    entry of a global kind is one this setting suspended. No extra persistence exists;
+    a new default-disabled entity must introduce a marker first.
     No device is switched and no configuration or stored data is touched.
     """
     provided = entry_global_entity_settings(entry).kinds()
