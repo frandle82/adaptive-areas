@@ -1029,7 +1029,14 @@
       "adminOnly": "Recorded decisions are available to administrators.",
       "error": "The recorded decisions could not be loaded."
     },
+    "cfgRoomProps": "Room properties",
+    "cfgEntities": "Entities and analysis",
+    "cfgEnable": "Enable functions",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
     "decisions": {
+      "introShort": "Newest first · recorded since the last start.",
+      "aboutToggle": "About this list",
       "intro": "Newest first. Only decisions the automation recorded since the last start are listed. Nothing is reconstructed, and a recorded decision does not prove the device reached the requested state.",
       "empty": "No decision has been recorded since the last start.",
       "adminOnly": "The decision history is available to administrators.",

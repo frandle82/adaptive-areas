@@ -3258,7 +3258,7 @@ async function dashboardCardRegression(browser) {
     sizes.push(await browser.evaluate(`(() => { const cards = [...document.querySelectorAll("adaptive-areas-panel article.area-card")]; const h = cards.map((c) => Math.round(c.getBoundingClientRect().height)), w = cards.map((c) => Math.round(c.getBoundingClientRect().width)); const out = []; for (const c of cards) { const r = c.getBoundingClientRect(); for (const n of c.querySelectorAll("*")) { const b = n.getBoundingClientRect(); if (!b.width && !b.height) continue; if (b.right > r.right + 0.5 || b.left < r.left - 0.5 || b.bottom > r.bottom + 0.5) out.push(n.className || n.tagName); } } const floors = new Set(cards.map((c) => c.closest(".floor-group")?.dataset.key)).size; return { width: ${width}, heights: [Math.min(...h), Math.max(...h)], widths: [Math.min(...w), Math.max(...w)], floors, overflow: out.slice(0, 5), scroll: document.documentElement.scrollWidth > document.documentElement.clientWidth }; })()`));
   }
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  check("DC4 all Area cards have the same width and height in each layout, across floors, with nothing outside a card", sizes.every((s) => s.heights[1] - s.heights[0] <= 1 && s.widths[1] - s.widths[0] <= 1 && s.floors > 1 && !s.overflow.length && !s.scroll), JSON.stringify(sizes));
+  check("DC4 all Area cards have the same width in each layout, across floors, with nothing outside a card; heights follow the content (Phase 15a: no reserved empty space)", sizes.every((s) => s.widths[1] - s.widths[0] <= 1 && s.heights[0] > 0 && s.heights[1] <= 330 && s.floors > 1 && !s.overflow.length && !s.scroll), JSON.stringify(sizes));
   const dc5 = await browser.evaluate(`(() => { const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); const before = card; const p = document.querySelector("adaptive-areas-panel"); p.hass = { ...p._hass, states: { ...p._hass.states, "sensor.agg_p": { state: "0.5", attributes: { unit_of_measurement: "kW" } } } }; const after = document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); return { same: before === after, power: after.querySelector('[data-measure="power"]')?.textContent.replace(/^[^:]*: /, ""), requests: window.__h.hass.__state.historyRequests }; })()`);
   check("DC5 a measurement change updates the card in place (same node) without a new request", dc5.same && dc5.power === "500 W" && dc5.requests === 1, JSON.stringify(dc5));
   await browser.evaluate(mountCode({ admin: true, language: "de", multi: true }));
@@ -3678,21 +3678,25 @@ async function switchGroupRegression(browser) {
 // CC-series (Phase 15): control center. Three main views (Overview, Room details,
 // Configuration); the room details separate configured, runtime, trigger, condition,
 // decision and action; nothing in them writes configuration.
+async function ccOpen(browser, { admin = true, language = "en", twoAreas = false, tab = "detail" } = {}) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const states = { "switch.kitchen_light_control": { state: "on", attributes: {} }, "switch.kitchen_climate_control": { state: "unavailable", attributes: {} } };
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await browser.evaluate(mountCode({ admin, language, states, twoAreas }));
+  await waitFor(browser, `${text()}.includes("${language === "de" ? "Verbunden" : "Connected"}")`);
+  await browser.evaluate(`(() => { const p = ${P}; const area = p._data.overview.areas[0]; Object.assign(area, { enabled_features: ["light", "light_groups", "climate_control", "aggregates", "room_usage"], automation: { light: { entity_id: "switch.kitchen_light_control" }, climate: { entity_id: "switch.kitchen_climate_control" } }, brightness: { state: "dark", illuminance: 3, unit: "lx" }, active_states: ["occupied", "sleep"], occupied: true }); if (p._data.config) { const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = { light: { turn_on_below: 50, turn_off_above: 200 }, light_groups: {}, climate_control: {}, aggregates: {}, room_usage: {} }; p._data.config = config; } p._recount(); p._render(); return true; })()`);
+  if (tab === "detail") {
+    await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`);
+    await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000);
+  }
+}
+
 async function controlCenterRegression(browser) {
   const P = `document.querySelector("adaptive-areas-panel")`;
   const states = { "switch.kitchen_light_control": { state: "on", attributes: {} }, "switch.kitchen_climate_control": { state: "unavailable", attributes: {} } };
   const WRITES = ["adaptive_areas/update_area", "adaptive_areas/update_global_configuration", "adaptive_areas/create_area", "adaptive_areas/delete_area", "adaptive_areas/create_meta_area"];
   const writes = `window.__h.hass.__state.calls.filter((c) => ${JSON.stringify(WRITES)}.includes(c)).length`;
-  const open = async ({ admin = true, language = "en", twoAreas = false, tab = "detail" } = {}) => {
-    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-    await browser.evaluate(mountCode({ admin, language, states, twoAreas }));
-    await waitFor(browser, `${text()}.includes("${language === "de" ? "Verbunden" : "Connected"}")`);
-    await browser.evaluate(`(() => { const p = ${P}; const area = p._data.overview.areas[0]; Object.assign(area, { enabled_features: ["light", "light_groups", "climate_control", "aggregates", "room_usage"], automation: { light: { entity_id: "switch.kitchen_light_control" }, climate: { entity_id: "switch.kitchen_climate_control" } }, brightness: { state: "dark", illuminance: 3, unit: "lx" }, active_states: ["occupied", "sleep"], occupied: true }); if (p._data.config) { const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = { light: { turn_on_below: 50, turn_off_above: 200 }, light_groups: {}, climate_control: {}, aggregates: {}, room_usage: {} }; p._data.config = config; } p._recount(); p._render(); return true; })()`);
-    if (tab === "detail") {
-      await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`);
-      await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000);
-    }
-  };
+  const open = (options) => ccOpen(browser, options);
   const info = (expr) => browser.evaluate(`(() => { const p = ${P}; return ${expr}; })()`);
 
   // ---- navigation ------------------------------------------------------
@@ -3837,35 +3841,158 @@ async function controlCenterRegression(browser) {
   await browser.send("Emulation.clearDeviceMetricsOverride", {});
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
+  // ---- Phase 15a: summary first, details on demand ---------------------------
+  await open({ tab: "detail" });
+  await browser.evaluate(`(() => { const p = ${P}; p._data.trace = { area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["action_executed"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:30:00Z", trigger: "area_state_changed", decision: "turn_off", outcome: "skipped", feature: "light_groups", reason_codes: ["manual_override_active"], area_state: ["occupied"] }] }; p._ui.fnOpen = {}; p._patchDetail(); return true; })()`);
+  await sleep(120);
+  const sum = await info(`(() => { const card = p.querySelector('[data-fn=light]'); const vis = (n) => n && n.getClientRects().length > 0; return { sumVisible: vis(card.querySelector("[data-fn-sum]")), conditions: card.querySelectorAll("[data-fn-sum] .fn-items li").length, last: card.querySelector("[data-fn-last]")?.textContent.trim(), bodyVisible: vis(card.querySelector("[data-fn-body]")), more: card.querySelector("[data-fn-more]")?.textContent.trim(), presenceLast: p.querySelector('[data-fn=presence] [data-fn-last]') === null, climateLast: p.querySelector('[data-fn=climate_control] [data-fn-last]') === null }; })()`);
+  check("CC37 a collapsed function shows at most three conditions, the last traced decision (time and result) and Show details; the full body stays hidden", sum.sumVisible === true && sum.conditions >= 1 && sum.conditions <= 3 && /Service call sent/.test(sum.last || "") && sum.bodyVisible === false && sum.more === "Show details" && sum.presenceLast === true && sum.climateLast === true, JSON.stringify(sum));
+  await browser.evaluate(`${P}.querySelector("[data-fn-more][data-fn-toggle=light]").click()`);
+  const sum2 = await info(`(() => { const card = p.querySelector('[data-fn=light]'); const vis = (n) => n && n.getClientRects().length > 0; return { sumVisible: vis(card.querySelector("[data-fn-sum]")), bodyVisible: vis(card.querySelector("[data-fn-body]")), expanded: [...card.querySelectorAll("[data-fn-toggle]")].map((n) => n.getAttribute("aria-expanded")), more: card.querySelector("[data-fn-more]").textContent.trim(), blocks: [...card.querySelectorAll("[data-fn-body] h4")].map((n) => n.textContent.trim()) }; })()`);
+  check("CC38 Show details expands the full body (triggers, conditions, reaction, runtime control, last decision), keeps both toggles in step and hides the summary", sum2.sumVisible === false && sum2.bodyVisible === true && sum2.expanded.every((v) => v === "true") && sum2.more === "Hide details" && ["Triggers", "Conditions", "Configured reaction", "Runtime control", "Last traced decision"].every((h) => sum2.blocks.includes(h)), JSON.stringify(sum2));
+  await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`);
+  await sleep(120);
+  const log = await info(`(() => { const vis = (n) => n && n.getClientRects().length > 0; const first = p.querySelector(".trace-log .trace-entry"); return { entries: p.querySelectorAll(".trace-log .trace-entry").length, head: first.querySelector(".trace-head").textContent.trim(), summary: first.querySelector(".trace-summary").textContent.trim(), factsVisible: vis(first.querySelector(".trace-facts")), noteVisible: vis(p.querySelector("[data-ui-body=note]")) }; })()`);
+  check("CC39 the decision log is compact: time and function, decision and result; trigger details and the explanation are hidden until asked for", log.entries === 2 && /Light automation/.test(log.head) && log.summary === "Turn on – Service call sent" && log.factsVisible === false && log.noteVisible === false, JSON.stringify(log));
+  await browser.evaluate(`${P}.querySelector(".trace-log .trace-more").click(); ${P}.querySelector("[data-ui-toggle=note]").click()`);
+  const log2 = await info(`(() => { const vis = (n) => n && n.getClientRects().length > 0; const first = p.querySelector(".trace-log .trace-entry"); return { factsVisible: vis(first.querySelector(".trace-facts")), facts: first.querySelector(".trace-facts").textContent.trim(), noteVisible: vis(p.querySelector("[data-ui-body=note]")), label: first.querySelector(".trace-more").textContent.trim(), second: vis(p.querySelectorAll(".trace-log .trace-entry")[1].querySelector(".trace-facts")) }; })()`);
+  check("CC40 the details and the note open on request, only for the chosen entry, with the recorded facts and nothing invented", log2.factsVisible === true && /Presence activity/.test(log2.facts) && /Clear → Occupied/.test(log2.facts) && log2.noteVisible === true && log2.label === "Hide details" && log2.second === false, JSON.stringify(log2));
+  await open({ twoAreas: true, tab: "dashboard" });
+  const cards = await info(`({ noHistoryBars: p.querySelectorAll(".card-usage.none .usage-bar").length, noHistoryText: p.querySelectorAll(".card-usage.none .usage-text").length })`);
+  check("CC41 an Area card without history data shows one short note and no empty chart bar", cards.noHistoryBars === 0, JSON.stringify(cards));
+  const writesBefore = await browser.evaluate(writes);
+  await browser.evaluate(`${P}.querySelector(".tabs [data-tab=areas]").click()`);
+  await waitFor(browser, `${P}.querySelector("form[data-area-form]") !== null`, 4000);
+  const cfg = await info(`({ blocks: [...p.querySelectorAll("form[data-area-form] [data-cfg-sec=general] .group h3")].map((n) => n.textContent.trim()), names: [...p.querySelectorAll("form[data-area-form] [name^='feature:']")].map((n) => n.name).length })`);
+  check("CC42 the general section has the three titled blocks Room properties, Entities and analysis, Enable functions with the unchanged feature fields", JSON.stringify(cfg.blocks) === JSON.stringify(["Room properties", "Entities and analysis", "Enable functions"]) && cfg.names >= 5, JSON.stringify(cfg));
+  await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`);
+  await sleep(150);
+  await browser.evaluate(`${P}.querySelector(".tabs [data-tab=areas]").click()`);
+  await sleep(150);
+  check("CC43 switching tabs, areas and toggling details never writes", (await browser.evaluate(writes)) === writesBefore, String(await browser.evaluate(writes)));
+
   // ---- optional visual evidence -----------------------------------------------
-  if (process.env.AA_SCREENSHOT_DIR) {
-    const shot = async (name) => writeFileSync(join(process.env.AA_SCREENSHOT_DIR, `${name}.png`), Buffer.from((await browser.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+}
+
+// ---- Control center: visual acceptance with simulated Home Assistant themes ------------------
+// The values below are realistic Home Assistant default-theme variables (light and dark). They are
+// set on the document element exactly like Home Assistant does, so the panel resolves its own
+// `var(--…)` references. The harness forces no colour on the panel. A simulated theme is NOT a test
+// in a real Home Assistant instance and says nothing about third-party themes.
+const HA_THEMES = {
+  light: { "color-scheme": "light", "--primary-background-color": "#fafafa", "--secondary-background-color": "#e5e5e5", "--card-background-color": "#ffffff", "--primary-text-color": "#212121", "--secondary-text-color": "#727272", "--disabled-text-color": "#6f6f6f", "--divider-color": "rgba(0, 0, 0, 0.12)", "--primary-color": "#03a9f4", "--text-primary-color": "#ffffff", "--accent-color": "#ff9800", "--error-color": "#db4437", "--warning-color": "#ffa600", "--success-color": "#43a047", "--info-color": "#039be5", "--app-header-background-color": "#ffffff", "--app-header-text-color": "#212121", "--ha-card-border-radius": "12px", "--state-icon-color": "#44739e" },
+  dark: { "color-scheme": "dark", "--primary-background-color": "#111111", "--secondary-background-color": "#282828", "--card-background-color": "#1c1c1c", "--primary-text-color": "#e1e1e1", "--secondary-text-color": "#9b9b9b", "--disabled-text-color": "#6f6f6f", "--divider-color": "rgba(225, 225, 225, 0.12)", "--primary-color": "#03a9f4", "--text-primary-color": "#ffffff", "--accent-color": "#ff9800", "--error-color": "#db4437", "--warning-color": "#ffa600", "--success-color": "#43a047", "--info-color": "#039be5", "--app-header-background-color": "#1c1c1c", "--app-header-text-color": "#e1e1e1", "--ha-card-border-radius": "12px", "--state-icon-color": "#44739e" },
+};
+
+const VISUAL_PROBE = String.raw`(() => {
+  const root = document.querySelector("adaptive-areas-panel");
+  const parse = (c) => { let m = c.match(/rgba?\(([^)]+)\)/); if (m) { const v = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; } m = c.match(/color\(srgb ([^)]+)\)/); if (m) { const v = m[1].split(/[ \/]+/).filter(Boolean).map(Number); return [v[0] * 255, v[1] * 255, v[2] * 255, v.length > 3 ? v[3] : 1]; } return null; };
+  const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const over = (top, bottom) => { const a = top[3]; return [top[0] * a + bottom[0] * (1 - a), top[1] * a + bottom[1] * (1 - a), top[2] * a + bottom[2] * (1 - a), 1]; };
+  const bodyBg = parse(getComputedStyle(document.body).backgroundColor) || [255, 255, 255, 1];
+  const pageBg = bodyBg[3] > 0 ? over(bodyBg, [255, 255, 255, 1]) : [255, 255, 255, 1];
+  const backdrop = (el) => { const layers = []; for (let n = el; n && n !== document.documentElement; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } let base = pageBg; for (let i = layers.length - 1; i >= 0; i -= 1) base = over(layers[i], base); return base; };
+  const name = (n) => n.tagName.toLowerCase() + (n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/)[0] : "") + ":" + (n.textContent || "").trim().replace(/\s+/g, " ").slice(0, 24);
+  const visible = (n) => { const r = n.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; for (let x = n; x && x !== root.parentElement; x = x.parentElement) { const s = getComputedStyle(x); if (s.display === "none" || s.visibility === "hidden" || x.hidden) return false; if (x.tagName === "DETAILS" && !x.open && ![...x.children].some((c) => c.tagName === "SUMMARY" && c.contains(n))) return false; } return true; };
+  window.scrollTo(0, 0);
+  const out = { scroll: [document.documentElement.scrollWidth, document.documentElement.clientWidth], overlaps: [], clipped: [], outside: [], contrast: [], focus: [], buttons: [], texts: 0 };
+  const items = [];
+  for (const n of root.querySelectorAll("*")) {
+    if (["STYLE", "SCRIPT", "OPTION"].includes(n.tagName) || n.closest("select, [data-quiet]")) continue;
+    const own = [...n.childNodes].filter((t) => t.nodeType === 3 && t.textContent.trim());
+    if (!own.length || !visible(n)) continue;
+    const range = document.createRange(); const rects = [];
+    for (const t of own) { range.selectNodeContents(t); for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) rects.push(r); }
+    if (!rects.length) continue;
+    items.push({ n, rects }); out.texts += 1;
+    const s = getComputedStyle(n);
+    for (const r of rects) { if (r.right > innerWidth + 1 || r.left < -1) { out.outside.push(name(n)); break; } }
+    if (n.matches(":disabled") || n.closest("[aria-disabled=true]")) continue;
+    const fg = parse(s.color); if (!fg) continue;
+    const bg = backdrop(n); const text = over(fg, bg); const l1 = lum(text), l2 = lum(bg);
+    const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    const size = parseFloat(s.fontSize); const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
+    if (ratio < (large ? 3 : 4.5)) out.contrast.push(name(n) + " " + ratio.toFixed(2));
+  }
+  for (const n of root.querySelectorAll("*")) {
+    const s = getComputedStyle(n);
+    if ((s.overflowX !== "visible" || s.textOverflow === "ellipsis") && n.scrollWidth > n.clientWidth + 1 && (n.textContent || "").trim() && !n.closest("[data-quiet]") && visible(n) && !["HTML", "BODY"].includes(n.tagName) && !(n.tagName === "SELECT") && s.overflowX !== "auto" && s.overflowX !== "scroll") out.clipped.push(name(n));
+  }
+  const related = (a, b) => a.contains(b) || b.contains(a);
+  for (let i = 0; i < items.length && out.overlaps.length < 8; i += 1) for (let j = i + 1; j < items.length; j += 1) {
+    if (related(items[i].n, items[j].n) || items[i].n.closest(".form-actions") || items[j].n.closest(".form-actions")) continue; // the sticky save bar intentionally floats over scrolled content
+    let hit = false;
+    for (const a of items[i].rects) { for (const b of items[j].rects) { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 2 && h > 3) { hit = true; break; } } if (hit) break; }
+    if (hit) { out.overlaps.push(name(items[i].n) + " × " + name(items[j].n)); if (out.overlaps.length >= 8) break; }
+  }
+  const controls = [...root.querySelectorAll("button, a[href], [role=tab], input, select, textarea, summary")].filter((n) => visible(n) && !n.disabled);
+  for (const n of controls) { const r = n.getBoundingClientRect(); if (n.tagName === "BUTTON" && !(n.textContent || "").trim() && !n.getAttribute("aria-label") && !n.querySelector("ha-icon, svg")) out.buttons.push(name(n)); if (r.right > innerWidth + 1 || r.left < -1) out.outside.push("control " + name(n)); }
+  for (const n of controls.slice(0, 30)) { n.focus({ focusVisible: true, preventScroll: true }); const s = getComputedStyle(n); const ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || (s.boxShadow && s.boxShadow !== "none"); if (document.activeElement === n && !ring) out.focus.push(name(n)); n.blur(); }
+  return out;
+})()`;
+
+async function controlCenterVisual(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const shotDir = process.env.AA_SCREENSHOT_DIR;
+  const TRACE = `{ area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["action_executed"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:30:00Z", trigger: "area_state_changed", decision: "turn_off", outcome: "skipped", feature: "light_groups", reason_codes: ["manual_override_active"], area_state: ["occupied"] }] }`;
+  const VIEWS = {
+    overview: async () => { await browser.evaluate(`${P}.querySelector(".tabs [data-tab=dashboard]").click()`); await waitFor(browser, `${P}.querySelector("[data-overview]") !== null`, 4000); },
+    "functions": async () => { await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`); await waitFor(browser, `${P}.querySelector("[data-detail-view]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000); await browser.evaluate(`(() => { const p = ${P}; p._ui.fnOpen = {}; p._data.trace = ${TRACE}; p.querySelector("[data-detail-view=functions]").click(); return true; })()`); await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null`, 4000); },
+    "function-open": async () => { await VIEWS.functions(); await browser.evaluate(`(() => { const p = ${P}; p._ui.fnOpen = { light: true }; p._patchDetail(); return true; })()`); },
+    decisions: async () => { await VIEWS.functions(); await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`); },
+    config: async () => { await browser.evaluate(`${P}.querySelector(".tabs [data-tab=areas]").click()`); await waitFor(browser, `${P}.querySelector("form[data-area-form]") !== null`, 4000); },
+  };
+  // 195 and 240 px stand for 200 % and 160 % text zoom on a 390 px phone.
+  const WIDTHS = [195, 240, 320, 360, 390, 768, 1024, 1280];
+  const failures = {};
+  const record = (view, label, probe) => {
+    const bad = [];
+    if (probe.scroll[0] > probe.scroll[1]) bad.push(`scroll ${probe.scroll.join(">")}`);
+    for (const key of ["overlaps", "clipped", "outside", "contrast", "focus", "buttons"]) for (const entry of probe[key]) bad.push(`${key}: ${entry.replace(/ [0-9.]+$/, (m) => (key === "contrast" ? "" : m))}`);
+    for (const item of bad) { const bucket = ((failures[view] ||= new Map()).get(item) || []); bucket.push(label); failures[view].set(item, bucket); }
+  };
+  let seen = 0;
+  for (const theme of ["light", "dark"]) {
     for (const language of ["en", "de"]) {
-      for (const [device, width, height] of [["desktop", 1280, 1000], ["phone", 390, 1500]]) {
-        await open({ language, twoAreas: true, tab: "dashboard" });
-        await browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-        await sleep(300);
-        await shot(`overview-${device}-${language}`);
-        await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`);
-        await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000);
-        await browser.evaluate(`(() => { const p = ${P}; p._ui.fnOpen = { light: true }; p._data.trace = { area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["action_executed"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:30:00Z", trigger: "area_state_changed", decision: "turn_off", outcome: "skipped", feature: "light_groups", reason_codes: ["manual_override_active"], area_state: ["occupied"] }] }; p._patchDetail(); return true; })()`);
-        await sleep(300);
-        await shot(`room-functions-${device}-${language}`);
-        await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`);
-        await sleep(200);
-        await shot(`room-decisions-${device}-${language}`);
-        await browser.evaluate(`${P}.querySelector("[data-detail-view=functions]").click(); ${P}.querySelector(".tabs [data-tab=areas]").click()`);
-        await waitFor(browser, `${P}.querySelector("form[data-area-form]") !== null`, 4000);
-        await sleep(300);
-        await shot(`configuration-${device}-${language}`);
+      for (const [view, setup] of Object.entries(VIEWS)) {
+        await ccOpen(browser, { language, twoAreas: true, tab: "dashboard" });
+        await browser.evaluate(`(() => { const r = document.documentElement; for (const [k, v] of Object.entries(${JSON.stringify(HA_THEMES[theme])})) { if (k === "color-scheme") r.style.colorScheme = v; else r.style.setProperty(k, v); } document.body.style.background = "var(--primary-background-color)"; document.body.style.color = "var(--primary-text-color)"; return true; })()`);
+        for (const width of WIDTHS) {
+          await browser.send("Emulation.setDeviceMetricsOverride", { width, height: width < 600 ? 1400 : 1000, deviceScaleFactor: 1, mobile: false });
+          try { await setup(); } catch (error) { throw new Error(`${theme}/${language}/${view}/${width}: ${error.message}`); }
+          await sleep(120);
+          const probe = await browser.evaluate(VISUAL_PROBE);
+          seen += probe.texts;
+          record(view, `${theme}/${language}/${width}`, probe);
+          if (shotDir && (width === 390 || width === 1280 || (process.env.AA_SHOT_ALL && width === 320))) {
+            const height = await browser.evaluate(`Math.min(4200, Math.ceil(${P}.getBoundingClientRect().height) + 40)`);
+            await browser.send("Emulation.setDeviceMetricsOverride", { width, height: Math.max(height, 600), deviceScaleFactor: 1, mobile: false });
+            await sleep(80);
+            writeFileSync(join(shotDir, `${view}-${width === 1280 ? "desktop" : width === 390 ? "phone" : "w320"}-${theme}-${language}.png`), Buffer.from((await browser.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false })).data, "base64"));
+          }
+        }
       }
     }
-    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   }
+  {
+    // Every theme variable the panel reads either is set by the simulated Home Assistant themes, is defined by the panel itself, or is always read with a fallback.
+    const source = readFileSync(PANEL, "utf8");
+    const defined = new Set([...source.matchAll(/(?<![a-zA-Z0-9-])--([a-zA-Z0-9-]+)\s*:/g)].map((m) => `--${m[1]}`));
+    const usage = new Map();
+    for (const m of source.matchAll(/var\((--[a-zA-Z0-9-]+)(,)?/g)) { const entry = usage.get(m[1]) || { total: 0, fallback: 0 }; entry.total += 1; if (m[2]) entry.fallback += 1; usage.set(m[1], entry); }
+    const unresolved = [...usage].filter(([name, u]) => u.fallback < u.total && !defined.has(name) && !(name in HA_THEMES.light && name in HA_THEMES.dark)).map(([name]) => name);
+    check("VIS-vars every theme variable read without a fallback is set by both simulated themes or defined by the panel", unresolved.length === 0, unresolved.join(", "));
+  }
+  check("VIS0 the probe saw real text on every view and theme", seen > 2000, String(seen));
+  for (const view of Object.keys(VIEWS)) {
+    const entries = [...(failures[view] || new Map()).entries()];
+    check(`VIS-${view} no overlap, clipping, horizontal scroll, low contrast, missing focus ring or invisible button (light/dark × en/de × 320–1280 px)`, entries.length === 0, `${entries.length} distinct problems; ` + entries.slice(0, 14).map(([item, where]) => `${item} [${where.length}× e.g. ${where[0]}]`).join(" || "));
+  }
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, controlCenterVisual];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

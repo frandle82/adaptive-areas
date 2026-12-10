@@ -1029,7 +1029,14 @@
       "adminOnly": "Aufgezeichnete Entscheidungen sind für Administratoren sichtbar.",
       "error": "Die aufgezeichneten Entscheidungen konnten nicht geladen werden."
     },
+    "cfgRoomProps": "Raumeigenschaften",
+    "cfgEntities": "Entitäten und Analyse",
+    "cfgEnable": "Funktionen aktivieren",
+    "showDetails": "Details anzeigen",
+    "hideDetails": "Details ausblenden",
     "decisions": {
+      "introShort": "Neueste zuerst · seit dem letzten Start aufgezeichnet.",
+      "aboutToggle": "Zu dieser Liste",
       "intro": "Neueste zuerst. Es erscheinen nur Entscheidungen, die die Automatik seit dem letzten Start aufgezeichnet hat. Nichts wird rekonstruiert, und eine aufgezeichnete Entscheidung beweist nicht, dass das Gerät den gewünschten Zustand erreicht hat.",
       "empty": "Seit dem letzten Start wurde keine Entscheidung aufgezeichnet.",
       "adminOnly": "Der Entscheidungsverlauf ist für Administratoren sichtbar.",
