@@ -12,6 +12,9 @@ Nothing here is shipped with the integration. No npm packages are needed; the ru
     # 2. Regression checks (exit code 1 on failure)
     node tests/frontend/run.mjs
 
+    # 2b. One group only, optional screenshots (harness stage, not a real Home Assistant theme)
+    AA_SCREENSHOT_DIR=/path/to/dir node tests/frontend/run.mjs --only=controlCenterRegression
+
     # 3. Baseline measurements as JSON (written next to this file)
     node tests/frontend/run.mjs --measure
 
@@ -21,6 +24,12 @@ Nothing here is shipped with the integration. No npm packages are needed; the ru
 Set `CHROME_BIN` if Chrome is not at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`; Chromium works the same way (for example `CHROME_BIN=/usr/bin/chromium`).
 
 The runner sets the markup of `harness/index.html` directly with `Page.setDocumentContent` instead of navigating to a `file://` URL, so the browser needs no file access (sandboxed Chromium packages often cannot read files outside their allowed folders). If the page is not ready, the runner stops with the page URL, ready state and body content instead of a bare timeout.
+
+## Visual acceptance with simulated themes
+
+`controlCenterVisual` (in `run.mjs`) opens the Overview, Room details (functions closed and open, decisions) and the configuration in a simulated Home Assistant **light** and **dark** theme, in English and German, at 195, 240, 320, 360, 390, 768, 1024 and 1280 px (195 and 240 px stand for 200 % and 160 % text zoom on a phone). For each combination it measures: horizontal page scroll, overlapping text, clipped or off-screen text, WCAG AA contrast of every visible text (4.5:1, 3:1 for large text), visible focus rings and invisible buttons. A further check lists every theme variable the panel reads without a fallback and requires it to be set by both themes or defined by the panel.
+
+The theme values (`HA_THEMES`) are realistic Home Assistant defaults set on the document element, as Home Assistant does; the harness forces no colour on the panel. This is a simulation: it is **not** a test in a real Home Assistant instance and says nothing about third-party themes. `AA_SCREENSHOT_DIR=<dir>` writes full-height screenshots (`<view>-<phone|desktop>-<light|dark>-<en|de>.png`); `AA_SHOT_ALL=1` adds 320 px. `AA_WIDE_FONT="'Courier New'"` repeats the checks with a much wider font, a stress test for fonts that differ from the development machine (CI runs on Linux).
 
 ## Files
 

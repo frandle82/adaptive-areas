@@ -970,5 +970,210 @@
   "metaMembersHint": "Change members through the floor in Home Assistant or the type of an Area.",
   "metaCreate": "Create",
   "metaCreateFailed": "The meta area could not be created.",
-  "confirmDeleteMeta": "Delete this meta area? Its entities are removed and automations that use them stop working. The member Areas stay unchanged."
+  "confirmDeleteMeta": "Delete this meta area? Its entities are removed and automations that use them stop working. The member Areas stay unchanged.",
+  "rd": {
+    "roomData": "Measurements and sources",
+    "navRoom": "Room details",
+    "viewsLabel": "Room detail views",
+    "tabFunctions": "Functions",
+    "tabDecisions": "Decisions",
+    "pickArea": "Area",
+    "functionsEnabled": "{n} functions enabled",
+    "functionsEnabledOne": "1 function enabled",
+    "featuresUnknown": "The list of enabled functions is not available. Only the presence function is shown.",
+    "configured": "Configured",
+    "runtimeLabel": "Runtime status",
+    "expandHint": "Show rules",
+    "sectionSources": "Configured sources",
+    "sectionTriggers": "Triggers",
+    "sectionConditions": "Conditions",
+    "sectionReaction": "Configured reaction",
+    "sectionControl": "Runtime control",
+    "sectionLast": "Last traced decision",
+    "triggerNote": "A trigger is an event or state the function can react to. It does not mean that the function acted.",
+    "reactionNote": "This is the configured reaction, not an executed action. Executed actions appear under Decisions.",
+    "openConfig": "Open configuration",
+    "sourcesCount": "{total} sources, {available} available",
+    "sourcesNone": "No sources configured",
+    "lightGroupsOn": "{name}: {on} of {total} on",
+    "runtime": {
+      "allowed": "Control allowed",
+      "paused": "Control paused",
+      "unavailable": "Control not available",
+      "unknown": "Unknown",
+      "info": "Informational, never controls devices",
+      "noThermostat": "No thermostat configured",
+      "noSource": "Not available in the dashboard data",
+      "presenceOccupied": "Current state: occupied",
+      "presenceClear": "Current state: not occupied",
+      "presenceUnknown": "Current state: unknown"
+    },
+    "cond": {
+      "met": "Met",
+      "notMet": "Not met",
+      "unknown": "Unknown"
+    },
+    "val": {
+      "dark": "dark",
+      "bright": "bright",
+      "unknown": "unknown",
+      "none": "none active",
+      "overrideNone": "no manual override",
+      "overrideManual": "manual override active",
+      "thermostatOk": "thermostat available",
+      "thermostatDown": "thermostat not available"
+    },
+    "last": {
+      "loading": "Loading the recorded decisions",
+      "none": "No decision has been recorded since the last start.",
+      "adminOnly": "Recorded decisions are available to administrators.",
+      "error": "The recorded decisions could not be loaded."
+    },
+    "cfgRoomProps": "Room properties",
+    "cfgEntities": "Entities and analysis",
+    "cfgEnable": "Enable functions",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "decisions": {
+      "introShort": "Newest first · recorded since the last start.",
+      "aboutToggle": "About this list",
+      "intro": "Newest first. Only decisions the automation recorded since the last start are listed. Nothing is reconstructed, and a recorded decision does not prove the device reached the requested state.",
+      "empty": "No decision has been recorded since the last start.",
+      "adminOnly": "The decision history is available to administrators.",
+      "count": "{n} recorded decisions (at most 20 are kept)",
+      "suppressed": "Action suppressed",
+      "resultLabel": "Result",
+      "functionLabel": "Function"
+    },
+    "outExecuted": "Service call sent",
+    "outSkipped": "Action suppressed",
+    "outFailed": "Action failed",
+    "groups": {
+      "general": "General",
+      "presence": "Presence & states",
+      "devices": "Devices & automations",
+      "sensors": "Sensors & evaluation"
+    },
+    "cfgFor": "Area: {name}",
+    "kpiAreasTotal": "Areas",
+    "kpiFunctions": "Functions enabled",
+    "kpiAutomations": "{on} automation switches on, {off} off",
+    "kpiAutomationsNone": "no automation switch reported",
+    "card": {
+      "functions": "{n} functions",
+      "functionsOne": "1 function",
+      "automationOn": "Automation on",
+      "automationOff": "Automation paused",
+      "automationUnknown": "Automation state unknown",
+      "trigger": "Active: {states}",
+      "unavailableValue": "Not available"
+    },
+    "fn": {
+      "presence": {
+        "name": "Presence",
+        "desc": "Combines the configured presence sources into the occupied or clear state of the area.",
+        "trig1": "Configured presence sources",
+        "react1": "Sets the area to occupied while a source is active and back to clear after the clear timeout."
+      },
+      "presence_hold": {
+        "name": "Presence hold",
+        "desc": "A switch that forces the area to stay occupied until it is switched off.",
+        "trig1": "The presence hold switch",
+        "react1": "Keeps the area occupied while the switch is on."
+      },
+      "ble_trackers": {
+        "name": "BLE tracking",
+        "desc": "Turns Bluetooth room sensors (ESPresense, Bermuda, Room Assistant) into presence sensors.",
+        "trig1": "Room reports of the configured trackers",
+        "react1": "Reports the area as occupied while a tracker is assigned to it."
+      },
+      "wasp_in_a_box": {
+        "name": "Wasp in a box",
+        "desc": "Keeps the area occupied while a door or garage sensor shows that someone is still inside.",
+        "trig1": "Door or garage sensor",
+        "cond1": "A door or garage sensor reports that the room was entered",
+        "react1": "Keeps the area occupied until the room is left."
+      },
+      "light": {
+        "name": "Light control",
+        "desc": "Switches the light groups of the area on and off from the area state and brightness.",
+        "trig1": "The area becomes occupied or clear",
+        "trig2": "A secondary state (sleep, extended, accented) starts or ends",
+        "cond1": "The area is dark (only where a group requires darkness)",
+        "cond2": "Light control is allowed (automation switch)",
+        "cond3": "No manual override is active",
+        "react1": "Switches the configured light groups on or off (service call)."
+      },
+      "climate_control": {
+        "name": "Climate control",
+        "desc": "Applies the climate profile of the active area state to the configured thermostat.",
+        "trig1": "The area state changes",
+        "trig2": "The occupancy threshold is reached",
+        "cond1": "The thermostat is available",
+        "cond2": "Climate control is allowed (automation switch)",
+        "react1": "Sets the preset or values of the profile on the thermostat (service call)."
+      },
+      "fan_groups": {
+        "name": "Fans",
+        "desc": "Switches fan groups from aggregated sensor values such as temperature, humidity or CO₂.",
+        "trig1": "An aggregated sensor value crosses its set point",
+        "cond1": "The required sensor value is available",
+        "react1": "Switches the fans on or off (service call)."
+      },
+      "switch_groups": {
+        "name": "Switch groups",
+        "desc": "Switches groups of switches for sleep and task situations.",
+        "trig1": "The area state changes",
+        "trig2": "A configured activation state starts or ends",
+        "cond1": "The activation state is active",
+        "react1": "Switches the group on and, if configured, the opposite action when the state ends (service call)."
+      },
+      "area_aware_media_player": {
+        "name": "Area-aware media player",
+        "desc": "Plays media in the area where someone is present.",
+        "trig1": "Media playback is requested",
+        "trig2": "Presence in the area",
+        "cond1": "The area is occupied",
+        "react1": "Routes the playback to the configured players of the occupied area."
+      },
+      "media_player_groups": {
+        "name": "Media player groups",
+        "desc": "Groups the media players of the area.",
+        "trig1": "The configured media players",
+        "react1": "Provides the group entity; it does not start playback by itself."
+      },
+      "cover_groups": {
+        "name": "Cover groups",
+        "desc": "Groups the covers of the area.",
+        "trig1": "The configured covers",
+        "react1": "Provides the group entity; it does not move covers by itself."
+      },
+      "aggregates": {
+        "name": "Room sensors",
+        "desc": "Combines sensors of the area into aggregated values by device class and unit.",
+        "trig1": "Changes of the member sensors",
+        "cond1": "Enough member sensors are available",
+        "react1": "Updates the aggregated sensors. It never controls devices."
+      },
+      "environment": {
+        "name": "Area climate",
+        "desc": "Evaluates comfort, humidity, air quality and mould risk from the available measurements.",
+        "trig1": "Changes of temperature, humidity and related sensors",
+        "cond1": "The required measurements are available",
+        "react1": "Reports the evaluation. Missing dimensions stay unknown. It never controls devices."
+      },
+      "room_usage": {
+        "name": "Cleaning tracker",
+        "desc": "Tracks how long the area was used since it was last cleaned.",
+        "trig1": "Presence in the area",
+        "react1": "Reports when cleaning is due. It never controls devices."
+      },
+      "health": {
+        "name": "Health",
+        "desc": "Reports gas, smoke, moisture, problem and safety sensors of the area.",
+        "trig1": "Changes of the health sensors",
+        "react1": "Reports the combined state. It never controls devices."
+      }
+    }
+  }
 }

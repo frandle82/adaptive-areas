@@ -24,8 +24,9 @@ change. Files: `custom_components/adaptive_areas/frontend/`, `dashboard_texts/*.
 
 ## Navigation
 
-Three main tabs: **Overview** (all users), **Configuration** and **Analysis** (administrators).
-Cleaning, Room usage, Add Area, Global settings and the integration page are in the "more actions"
+Three main tabs: **Overview** and **Room details** (all users; function and decision detail is
+administrator-only) and **Configuration** (administrators). Room details is read-only and links to
+the configuration section of the same Area. Analysis, Cleaning, Room usage, Add Area, Global settings and the integration page are in the "more actions"
 menu. Do not add a main tab.
 
 ## Hierarchy

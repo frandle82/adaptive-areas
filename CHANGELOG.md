@@ -4,10 +4,15 @@
 
 ### Added
 
+- Panel control center: the main tabs are now **Overview**, **Room details** and **Configuration**. Room details is read-only and has two views: **Functions** (one expandable row per function with separate blocks for configured, runtime status, trigger, condition, configured reaction and last traced decision) and **Decisions** (the existing decision trace). Every function row links to its configuration section. Conditions the panel cannot evaluate show "Unknown"; the panel never claims that a device reacted.
+- Configuration is grouped into General, Presence & states, Devices & automations and Sensors & evaluation. A hint shows unsaved changes. Opening an editor, switching tabs or switching Areas changes no stored value.
+- Overview counters tell apart enabled functions, functions that are working now and technical problems. Cards open the room details.
 - Switch groups: the Sleep and Tasks groups can switch the opposite way or leave the switches alone. The new option **Run the opposite action automatically** (`sleep_switches_inverse_action`, `task_switches_inverse_action`) is on by default, so existing installations behave as before. When it is off, a group does not run the opposite action when its conditions end or the Area becomes clear; the main action, manual override and the Switch group control switch are unchanged. The combined group then no longer switches all members off when the Area becomes clear. The option is also in the options flow. No migration: the key is optional and a missing value means on.
 
 ### Changed
 
+- Control center layout (Phase 15a): function cards are neutral surfaces with a small status marker and show the name, the status, up to three conditions and the last traced decision first; **Show details** opens triggers, conditions, reaction, runtime control and the link to the configuration. The decision view is a compact event log (time and function, decision and result) with details on request and a short note instead of the long explanation. Area cards no longer reserve empty space and show no empty history chart. The general configuration is split into Room properties, Entities and analysis and Enable functions. Secondary text, links and error text use theme-derived colours that keep WCAG AA contrast in the default light and dark themes. No stored value, backend interface or automation decision changed.
+- Panel navigation: the former **Analysis** tab moved to the "more actions" menu; the per-Area runtime status and decision history are part of Room details. No backend interface, stored value or automation decision changed.
 - Switch groups: the panel has its own editor with a Sleep and a Tasks group, sections for switches, states, action and opposite action, collapsed advanced settings and a live summary of the resulting behaviour. Stored values and their meaning are unchanged.
 
 ## 1.7.0-rc.20 - 2026-12-09
