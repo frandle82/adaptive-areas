@@ -22,14 +22,13 @@ from custom_components.adaptive_areas.const import (
     CONF_KEEP_ONLY_ENTITIES,
     CONF_PRESENCE_CONTROL_ENTITIES,
     CONF_PRESENCE_DEVICE_PLATFORMS,
-    DOMAIN,
     AdaptiveAreasEvents,
-    AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.helpers.sources import is_presence_source_active
 
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -92,12 +91,7 @@ async def test_device_tracker_uses_only_deterministic_area_states(
     data[CONF_INCLUDE_ENTITIES] = [tracker_id]
     data[CONF_PRESENCE_DEVICE_PLATFORMS] = ["device_tracker"]
     data[CONF_CLEAR_TIMEOUT] = 1
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        version=AdaptiveConfigEntryVersion.MAJOR,
-        minor_version=AdaptiveConfigEntryVersion.MINOR,
-    )
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     area_state = hass.states.get(
@@ -207,7 +201,7 @@ async def test_device_tracker_keep_only_cannot_initiate_presence(
     data[CONF_INCLUDE_ENTITIES] = [tracker_id]
     data[CONF_PRESENCE_DEVICE_PLATFORMS] = ["binary_sensor", "device_tracker"]
     data[CONF_KEEP_ONLY_ENTITIES] = [tracker_id]
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     area_state_id = "binary_sensor.adaptive_areas_presence_tracking_kitchen_area_state"
 
@@ -250,7 +244,7 @@ async def test_device_tracker_source_activity_respects_presence_control(
     data[CONF_INCLUDE_ENTITIES] = [tracker_id]
     data[CONF_PRESENCE_DEVICE_PLATFORMS] = ["device_tracker"]
     data[CONF_PRESENCE_CONTROL_ENTITIES] = [control_id]
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     area_state_id = "binary_sensor.adaptive_areas_presence_tracking_kitchen_area_state"
     activities = []
@@ -303,10 +297,10 @@ async def test_device_tracker_home_is_not_scanned_into_other_areas(
     kitchen_data = get_basic_config_entry_data(MockAreaIds.KITCHEN)
     kitchen_data[CONF_INCLUDE_ENTITIES] = [tracker_id]
     kitchen_data[CONF_PRESENCE_DEVICE_PLATFORMS] = ["device_tracker"]
-    kitchen_entry = MockConfigEntry(domain=DOMAIN, data=kitchen_data)
+    kitchen_entry = global_config_entry(kitchen_data)
     living_room_data = get_basic_config_entry_data(MockAreaIds.LIVING_ROOM)
     living_room_data[CONF_PRESENCE_DEVICE_PLATFORMS] = ["device_tracker"]
-    living_room_entry = MockConfigEntry(domain=DOMAIN, data=living_room_data)
+    living_room_entry = global_config_entry(living_room_data)
 
     await init_integration(
         hass,

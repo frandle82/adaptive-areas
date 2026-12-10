@@ -11,6 +11,7 @@ from custom_components.adaptive_areas.const import DOMAIN
 from custom_components.adaptive_areas.runtime_data import get_runtime
 
 from tests.runtime_helpers import (
+    by_id,
     areas_by_id,
     clear_runtimes,
     has_runtime,
@@ -51,7 +52,7 @@ def test_legacy_runtime_round_trip(hass: HomeAssistant) -> None:
     """A legacy runtime is found by entry and by Area id, with the same instance."""
     entry = _entry(hass)
     kitchen = _area("kitchen")
-    install_runtime(hass, entry, legacy_area=kitchen)
+    install_runtime(hass, entry, areas=by_id(kitchen))
 
     assert has_runtime(hass, entry)
     assert runtime_area(hass, entry) is kitchen
@@ -65,7 +66,7 @@ def test_container_and_several_entries_stay_separate(hass: HomeAssistant) -> Non
     glob, legacy = _entry(hass), _entry(hass)
     a, b, solo = _area("a"), _area("b"), _area("solo")
     install_runtime(hass, glob, areas={"a": a, "b": b})
-    install_runtime(hass, legacy, legacy_area=solo)
+    install_runtime(hass, legacy, areas=by_id(solo))
 
     assert runtime_areas(hass, glob) == [a, b]
     assert runtime_areas(hass, legacy) == [solo]
@@ -90,7 +91,7 @@ def test_installed_runtime_has_its_own_listener_list(hass: HomeAssistant) -> Non
 def test_failed_unload_keeps_runtime_visible(hass: HomeAssistant) -> None:
     """Home Assistant keeps the runtime of a FAILED_UNLOAD entry; the helpers see it."""
     entry = _entry(hass)
-    install_runtime(hass, entry, legacy_area=_area("kitchen"))
+    install_runtime(hass, entry, areas=by_id(_area("kitchen")))
     mark_failed_unload(hass, entry)
 
     assert has_runtime(hass, entry)
@@ -102,8 +103,10 @@ def test_install_is_deterministic_and_clear_empties_everything(
 ) -> None:
     """Installing twice replaces, clearing leaves no runtime and no Area loaded."""
     listener = lambda: None  # noqa: E731
-    install_runtime(hass, "key", legacy_area=_area("one"), tracked_listeners=[listener])
-    entry = install_runtime(hass, "key", legacy_area=_area("two"))
+    install_runtime(
+        hass, "key", areas=by_id(_area("one")), tracked_listeners=[listener]
+    )
+    entry = install_runtime(hass, "key", areas=by_id(_area("two")))
 
     assert entry.entry_id == "key"
     assert [a.id for a in runtime_areas(hass)] == ["two"]

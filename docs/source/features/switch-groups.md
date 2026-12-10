@@ -4,7 +4,7 @@ The **Switch Groups** feature builds up to two groups of `switch` entities that 
 
 ## Configuration
 
-Enable **Switch groups** in the Adaptive Areas panel (**Configuration**, choose the Area) or, for a single-Area entry, in its options flow. Both edit the same stored settings.
+Enable **Switch groups** in the Adaptive Areas panel (**Configuration**, choose the Area).
 
 | Option (per group) | Default | Description |
 |---|---|---|
@@ -26,18 +26,18 @@ The panel shows two group choices, **Sleep** and **Tasks**, each with its number
 
 Below the sections, **Check behaviour** describes the current settings in words. It only states what the group does; it does not simulate transitions. The panel also shows a notice while the **Switch group control** switch of the Area is off. That switch is separate from enabling the feature: enabling decides whether the groups exist, the control switch pauses the automation.
 
-The options flow offers the same stored values in a plainer form. Both write the same keys (`sleep_switches_inverse_action`, `task_switches_inverse_action` next to the existing ones).
+The stored keys are `sleep_switches_inverse_action`, `task_switches_inverse_action` next to the existing ones.
 
 ## Disabling, emptying, removing
 
-* **Disabling** the feature (panel or options flow) keeps the switches and settings. Nothing is switched while it is disabled, and enabling it again restores them, also after a reload.
+* **Disabling** the feature keeps the switches and settings. Nothing is switched while it is disabled, and enabling it again restores them, also after a reload.
 * **Emptying** a group: remove all its switches and save. The group stays empty.
 * **Removing a member**: remove it and save. There is no separate action that deletes the whole stored configuration.
 * A field that a save **does not contain** stays as it is.
 
 ## Excluded switches
 
-A switch the Area excludes is never switched. It is not offered as a new member. One that is already stored stays stored; the panel marks it as excluded, so you can remove it yourself. The options flow shows it without a mark. A switch of another Home Assistant area is not excluded by that.
+A switch the Area excludes is never switched. It is not offered as a new member. One that is already stored stays stored; the panel marks it as excluded, so you can remove it yourself. A switch of another Home Assistant area is not excluded by that.
 
 ## Behaviour
 
@@ -51,7 +51,7 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 
 ## Known limits
 
-* The panel always offers the four states; the options flow offers the states the Area can currently detect.
+* The panel always offers the four states.
 * A switch that belongs to both groups is switched by whichever group acts first; a group with the opposite action off never switches it back, but the other group may, according to its own setting.
 * After a restart or reload the stored setting applies at once.
 * The summary describes the settings; whether a switch actually reacts still depends on the device.

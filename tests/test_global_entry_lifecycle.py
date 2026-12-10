@@ -64,7 +64,6 @@ from custom_components.adaptive_areas.const import (
     CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_LIGHT_SENSOR,
     CONF_GLOBAL_OPTIONS,
-    CONF_MIGRATION,
     DOMAIN,
     GLOBAL_ENTRY_UNIQUE_ID,
     AdaptiveConfigEntryVersion,
@@ -74,13 +73,7 @@ from custom_components.adaptive_areas.helpers.area import (
     generated_entities_for_area,
     get_runtime_areas_for_entry,
 )
-from custom_components.adaptive_areas.migration import (
-    MigrationPhase,
-    MigrationState,
-    async_run_single_global_entry_migration,
-    get_global_entries,
-)
-from tests.helpers import setup_test_component_platform
+from tests.helpers import global_config_entry, setup_test_component_platform
 from tests.mocks import MockBinarySensor, MockLight
 
 LUX = "sensor.global_lux"
@@ -638,36 +631,6 @@ async def test_r09_r10_r24_deleting_an_area_removes_only_its_generated_entities(
     assert _group_calls(calls, "turn_on", _group("office")) == 1
 
 
-async def test_r11_r12_delete_last_area_and_create_it_again(hass) -> None:
-    """The GlobalEntry stays loaded without Areas; re-creating gives one clean set."""
-    await _lux(hass, BRIGHT_LUX)
-    hall = ar.async_get(hass).async_create("Hall")
-    (lamp,), (motion,) = await _devices(hass, ["hall"], {"hall": hall.id})
-    # A completed migration keeps its metadata in the options.
-    entry = _global_entry(
-        {hall.id: _area_config(hall.id, "Hall", lamp, motion)},
-        **{
-            CONF_MIGRATION: MigrationState(
-                1, MigrationPhase.COMPLETE, [], None, []
-            ).as_dict()
-        },
-    )
-    await _setup(hass, entry)
-    first = sorted(_registered(hass, entry))
-    assert await async_delete_area(hass, hall.id) == {}
-    assert entry.state is ConfigEntryState.LOADED
-    assert _registered(hass, entry) == set()
-    assert get_runtime_areas_for_entry(hass, entry) == []
-
-    _created, errors = await async_create_area(
-        hass, hall.id, _area_config(hall.id, "Hall", lamp, motion)
-    )
-    assert errors == {}
-    again = sorted(_registered(hass, entry))
-    assert again == first
-    assert not [e for e in again if e.rsplit("_", 1)[-1].isdigit()]
-
-
 # R16, R17, R27 ---------------------------------------------------------------------
 
 
@@ -754,50 +717,6 @@ async def test_r27_unavailable_configured_lamp_keeps_its_group(hass) -> None:
 
 
 # R15 ------------------------------------------------------------------------------
-
-
-async def test_r15_migration_of_bad_and_bad_og_keeps_identities(hass) -> None:
-    """Legacy entries for "Bad" and "Bad OG" migrate without identity changes."""
-    from tests.helpers import get_basic_config_entry_data
-    from tests.const import MockAreaIds
-
-    areas = ar.async_get(hass)
-    bad = areas.async_create("Bad")
-    bad_og = areas.async_create("Bad OG")
-    legacy = []
-    for area in (bad, bad_og):
-        data = get_basic_config_entry_data(MockAreaIds.KITCHEN)
-        data.update({"id": area.id, "name": area.name})
-        legacy.append(MockConfigEntry(domain=DOMAIN, data=data))
-    for entry in legacy:
-        entry.add_to_hass(hass)
-    assert await async_setup_component(hass, DOMAIN, {})
-    await hass.async_block_till_done()
-    registry = er.async_get(hass)
-    before = {
-        e.entity_id: e.unique_id
-        for entry in legacy
-        for e in registry.entities.get_entries_for_config_entry_id(entry.entry_id)
-    }
-    assert before
-
-    state = await async_run_single_global_entry_migration(hass)
-
-    assert state.migration_phase is MigrationPhase.COMPLETE
-    (global_entry,) = get_global_entries(hass)
-    after = {
-        e.entity_id: e.unique_id
-        for e in registry.entities.get_entries_for_config_entry_id(
-            global_entry.entry_id
-        )
-    }
-    assert after == before
-    assert (
-        registry.async_get(
-            "binary_sensor.adaptive_areas_presence_tracking_bad_og_area_state"
-        ).area_id
-        == bad_og.id
-    )
 
 
 # R18, R20, R23 ---------------------------------------------------------------------
@@ -1245,22 +1164,6 @@ async def _orphan_fixture(hass, **options):
     return entry, gone, orphan
 
 
-async def test_no_cleanup_during_an_unfinished_migration(hass) -> None:
-    """While a migration is not complete, nothing is removed."""
-    entry, gone, orphan = await _orphan_fixture(
-        hass,
-        **{
-            CONF_MIGRATION: MigrationState(
-                1, MigrationPhase.VERIFY, [], None, []
-            ).as_dict()
-        },
-    )
-    assert await async_setup_component(hass, DOMAIN, {})
-    await hass.async_block_till_done()
-    assert er.async_get(hass).async_get(orphan.entity_id) is not None
-    assert dr.async_get(hass).async_get(gone.id) is not None
-
-
 async def test_no_cleanup_with_an_inconsistent_area_configuration(hass) -> None:
     """An Area entry whose stored ID does not match its key stops the cleanup."""
     entry, gone, orphan = await _orphan_fixture(hass)
@@ -1521,111 +1424,6 @@ async def test_meta_without_lit_children_has_no_all_group(hass) -> None:
 # Phase G: R26 dynamic native group membership in a GlobalEntry --------------------
 
 
-async def test_r26_native_group_membership_change_in_a_global_entry(hass) -> None:
-    """A real native light group (group helper) gains a lamp another Area owns.
-
-    Negative safety test with a shared lamp. Membership changes through the helper's
-    options, as a user would; the Adaptive Areas configuration is not written and no
-    device is assigned. Hall owns the native group NESTED (lamp_hall), Office owns
-    lamp_office, Dining owns lamp_dining and is never affected.
-    """
-    from homeassistant.core import Context
-
-    areas = ar.async_get(hass)
-    hall, office, dining = (areas.async_create(n) for n in ("Hall", "Office", "Dining"))
-    (lamp_h, lamp_o, lamp_d), (m_h, m_o, m_d) = await _devices(
-        hass,
-        ["hall", "office", "dining"],
-        {"hall": hall.id, "office": office.id, "dining": dining.id},
-    )
-    helper = MockConfigEntry(
-        domain="group",
-        title="Nested hall",
-        options={
-            "group_type": "light",
-            "name": "Nested hall",
-            "entities": [lamp_h],
-            "hide_members": False,
-            "all": False,
-        },
-    )
-    helper.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(helper.entry_id)
-    await hass.async_block_till_done()
-    nested = "light.nested_hall"
-    assert hass.states.get(nested).attributes["entity_id"] == [lamp_h]
-
-    entry = _global_entry(
-        {
-            hall.id: _area_config(hall.id, "Hall", nested, m_h, clear_timeout=0),
-            office.id: _area_config(office.id, "Office", lamp_o, m_o, clear_timeout=0),
-            dining.id: _area_config(dining.id, "Dining", lamp_d, m_d),
-        }
-    )
-    await _setup(hass, entry)
-    stored = dict(entry.options)
-    for slug in ("hall", "office", "dining"):
-        await _enable(hass, _switch(slug))
-    await _lux(hass, BRIGHT_LUX)
-    for motion in (m_h, m_o, m_d):
-        await _motion(hass, motion, STATE_ON)
-    calls = _record_calls(hass)
-    await _lux(hass, DARK_LUX)
-    for slug in ("hall", "office", "dining"):
-        assert _group_calls(calls, "turn_on", _group(slug)) == 1, slug
-
-    async def membership(members: list[str]) -> None:
-        """Change the members through the group helper's native options flow."""
-        flow = await hass.config_entries.options.async_init(helper.entry_id)
-        result = await hass.config_entries.options.async_configure(
-            flow["flow_id"],
-            {"entities": members, "hide_members": False, "all": False},
-        )
-        assert result["type"] == "create_entry", result
-        await hass.async_block_till_done()
-        await _advance(hass, 5)
-
-    # Sharing: the native group now also switches the Office lamp.
-    await membership([lamp_h, lamp_o])
-    assert set(hass.states.get(nested).attributes["entity_id"]) == {lamp_h, lamp_o}
-    assert dict(entry.options) == stored
-
-    calls.clear()
-    await _lux(hass, BRIGHT_LUX)
-    await _lux(hass, DARK_LUX)
-    assert _group_calls(calls, "turn_off", _group("dining")) == 1
-    assert _group_calls(calls, "turn_on", _group("dining")) == 1
-    assert hass.states.get(lamp_o).state == STATE_ON
-    # CLEAR in Office while Hall is occupied: the shared lamp is left on.
-    calls.clear()
-    await _motion(hass, m_o, "off")
-    await _advance(hass, 5)
-    assert hass.states.get(lamp_o).state == STATE_ON
-    assert not [c for c in calls if c[0] == "turn_off" and lamp_o in c[1]], calls
-    assert _group_calls(calls, "turn_off", _group("office", "all_lights")) == 0
-
-    # Manual operation stays possible.
-    user = await hass.auth.async_create_user("phase-g")
-    await hass.services.async_call(
-        "light",
-        "turn_on",
-        {"entity_id": lamp_o},
-        blocking=True,
-        context=Context(user_id=user.id),
-    )
-    assert hass.states.get(lamp_o).state == STATE_ON
-
-    # Sharing removed: control continues unchanged.
-    await membership([lamp_h])
-    await _motion(hass, m_o, STATE_ON)
-    calls.clear()
-    await _lux(hass, BRIGHT_LUX)
-    await _lux(hass, DARK_LUX)
-    assert _group_calls(calls, "turn_on", _group("hall")) == 1
-    assert _group_calls(calls, "turn_on", _group("dining")) == 1
-    assert dict(entry.options) == stored
-
-
 # Phase G: identity edge cases -----------------------------------------------------
 
 
@@ -1783,18 +1581,17 @@ async def test_invalid_stored_area_is_refused_and_removes_nothing(
 
 
 async def test_explicit_empty_area_config_is_not_the_entry_config(hass) -> None:
-    """An explicitly empty Area configuration is invalid, never the entry's own data."""
+    """An empty Area configuration is invalid and finds no Area."""
     from custom_components.adaptive_areas.helpers.area import (
         get_adaptive_area_for_config_entry,
     )
 
     hall = ar.async_get(hass).async_create("Hall")
-    legacy = MockConfigEntry(
-        domain=DOMAIN, data={"id": hall.id, "name": "Hall", "type": "interior"}
-    )
-    legacy.add_to_hass(hass)
-    assert get_adaptive_area_for_config_entry(hass, legacy, {}) is None
-    area = get_adaptive_area_for_config_entry(hass, legacy)
+    config = {"id": hall.id, "name": "Hall", "type": "interior"}
+    entry = global_config_entry(config)
+    entry.add_to_hass(hass)
+    assert get_adaptive_area_for_config_entry(hass, entry, {}) is None
+    area = get_adaptive_area_for_config_entry(hass, entry, config)
     assert area is not None and area.id == hall.id
 
 
@@ -2186,3 +1983,25 @@ async def test_global_entry_withheld_off_after_a_container_reload(hass, change) 
         assert len(switched_off) == 1, calls
     # A reload keeps the wish; removing the holder fulfils it.
     assert any(g.wishes_off for g in _active_groups(hass)) is (change == "reload")
+
+
+async def test_r11_r12_delete_last_area_and_create_it_again(hass) -> None:
+    """The GlobalEntry stays loaded without Areas; re-creating gives one clean set."""
+    await _lux(hass, BRIGHT_LUX)
+    hall = ar.async_get(hass).async_create("Hall")
+    (lamp,), (motion,) = await _devices(hass, ["hall"], {"hall": hall.id})
+    entry = _global_entry({hall.id: _area_config(hall.id, "Hall", lamp, motion)})
+    await _setup(hass, entry)
+    first = sorted(_registered(hass, entry))
+    assert await async_delete_area(hass, hall.id) == {}
+    assert entry.state is ConfigEntryState.LOADED
+    assert _registered(hass, entry) == set()
+    assert get_runtime_areas_for_entry(hass, entry) == []
+
+    _created, errors = await async_create_area(
+        hass, hall.id, _area_config(hall.id, "Hall", lamp, motion)
+    )
+    assert errors == {}
+    again = sorted(_registered(hass, entry))
+    assert again == first
+    assert not [e for e in again if e.rsplit("_", 1)[-1].isdigit()]

@@ -18,7 +18,7 @@ from custom_components.adaptive_areas.area_config import (
     async_create_meta_area,
     async_update_area,
 )
-from tests.helpers import async_settle_meta_area_reloads
+from tests.helpers import global_config_entry, async_settle_meta_area_reloads
 from tests.test_area_data_generations import FEATURES
 from tests.test_area_lifecycle import _house
 from tests.test_energy_late_source_statistics import _reading, _source
@@ -166,8 +166,6 @@ async def test_parallel_legacy_entries_keep_their_baselines(
         CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
         CONF_ENABLED_FEATURES,
         CONF_FEATURE_AGGREGATION,
-        DOMAIN,
-        AdaptiveConfigEntryVersion,
     )
     from tests.const import MockAreaIds
     from tests.helpers import (
@@ -176,7 +174,6 @@ async def test_parallel_legacy_entries_keep_their_baselines(
         setup_mock_entities,
     )
     from tests.test_energy_aggregate_unit import _meter
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     areas = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
     # Readable at start: one meter per Area. Late: a registered meter without state.
@@ -228,14 +225,7 @@ async def test_parallel_legacy_entries_keep_their_baselines(
                 CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: ["energy"],
             }
         }
-        entries.append(
-            MockConfigEntry(
-                domain=DOMAIN,
-                data=data,
-                version=AdaptiveConfigEntryVersion.MAJOR,
-                minor_version=AdaptiveConfigEntryVersion.MINOR,
-            )
-        )
+        entries.append(global_config_entry(data))
     if reverse:
         entries.reverse()
     await init_integration(hass, entries, areas)

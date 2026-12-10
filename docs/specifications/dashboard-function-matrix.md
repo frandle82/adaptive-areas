@@ -1,6 +1,6 @@
-# Dashboard migration matrix (function and interface inventory)
+# Dashboard function matrix (function and interface inventory)
 
-Purpose: regression safety while the existing panel is modernised in steps. This file lists what the current panel (`custom_components/adaptive_areas/frontend/adaptive-areas-panel.js`, Phase E) does, where each function goes in the modernised panel, and what still has to be verified. It is not a new design concept; the normative specification is [dashboard.md](dashboard.md).
+Purpose: regression safety while the existing panel was modernised in steps (the file was called "dashboard migration matrix"; it concerns the panel, not stored configuration, and is current specification). This file lists what the current panel (`custom_components/adaptive_areas/frontend/adaptive-areas-panel.js`, Phase E) does, where each function goes in the modernised panel, and what still has to be verified. It is not a new design concept; the normative specification is [dashboard.md](dashboard.md).
 
 Status legend: **verified** = found in the panel source or backend schema; **to verify** = must be checked in the source before the matching step is implemented.
 

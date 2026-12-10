@@ -1,11 +1,11 @@
 """Services for the Adaptive Areas Cleaning Tracker."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_AREA_ID
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
@@ -13,12 +13,13 @@ import homeassistant.helpers.config_validation as cv
 
 from custom_components.adaptive_areas.const import (
     ATTR_SCORE,
-    CONF_ID,
+    CONF_AREAS,
     DOMAIN,
     SERVICE_MARK_CLEANED,
     SERVICE_RESET,
     SERVICE_SET_SCORE,
 )
+from custom_components.adaptive_areas.global_entry import get_global_entries
 from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 
 AREA_SERVICE_SCHEMA = vol.Schema(
@@ -41,12 +42,18 @@ SET_SCORE_SERVICE_SCHEMA = AREA_SERVICE_SCHEMA.extend(
 
 
 def _entry_not_loaded(hass: HomeAssistant, area_id: str) -> bool:
-    """Return whether a config entry for the Area exists but is not loaded."""
+    """Return whether the GlobalEntry that configures the Area is not loaded."""
     return any(
         entry.state is not ConfigEntryState.LOADED
-        for entry in hass.config_entries.async_entries(DOMAIN)
-        if area_id in (entry.unique_id, entry.data.get(CONF_ID))
+        for entry in get_global_entries(hass)
+        if area_id in _configured_area_ids(entry)
     )
+
+
+def _configured_area_ids(entry: ConfigEntry) -> Mapping[str, Any]:
+    """Return the Areas that the GlobalEntry stores."""
+    areas = entry.options.get(CONF_AREAS)
+    return areas if isinstance(areas, Mapping) else {}
 
 
 def _trackers_for_call(hass: HomeAssistant, call: ServiceCall) -> list[Any]:

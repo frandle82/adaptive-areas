@@ -29,7 +29,12 @@ from custom_components.adaptive_areas.helpers.sources import (
     shared_presence_state,
 )
 from tests.const import DEFAULT_MOCK_AREA
-from tests.helpers import init_integration, setup_mock_entities, shutdown_integration
+from tests.helpers import (
+    global_config_entry,
+    init_integration,
+    setup_mock_entities,
+    shutdown_integration,
+)
 from tests.mocks import MockLight
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 
@@ -38,11 +43,9 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
     CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_OVERHEAD_LIGHTS,
     CONF_OVERHEAD_LIGHTS_ACT_ON,
     CONF_OVERHEAD_LIGHTS_STATES,
-    DOMAIN,
     LIGHT_GROUP_ACT_ON_OCCUPANCY_CHANGE,
 )
 from tests.test_light_coordination_regression import LUX
@@ -85,11 +88,7 @@ def _presence_entry() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={CONF_GLOBAL_OPTIONS: {CONF_GLOBAL_LIGHT_SENSOR: LUX}},
-    )
+    return global_config_entry(data, global_options={CONF_GLOBAL_LIGHT_SENSOR: LUX})
 
 
 @pytest.fixture(name="presence_runtime")

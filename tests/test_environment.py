@@ -23,17 +23,11 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.area_registry import async_get as async_get_area_registry
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 from homeassistant.util import dt as dt_util
 
-from custom_components.adaptive_areas import (
-    _migrate_primary_area_sources,
-    _migrate_room_usage_feature,
-)
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
-from custom_components.adaptive_areas.config_flow import OptionsFlowHandler
 from custom_components.adaptive_areas.const import (
     CONF_AREA_HUMIDITY_SENSOR,
     CONF_AREA_TEMPERATURE_SENSOR,
@@ -41,8 +35,6 @@ from custom_components.adaptive_areas.const import (
     CONF_ENVIRONMENT_HUMIDITY_DURATION,
     CONF_ENVIRONMENT_CIRCULATION_FANS,
     CONF_ENVIRONMENT_VENTILATION_FANS,
-    CONF_ENVIRONMENT_COMFORT_MAX,
-    CONF_ENVIRONMENT_COMFORT_MIN,
     CONF_ENVIRONMENT_OUTDOOR_HUMIDITY,
     CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE,
     CONF_ENVIRONMENT_SURFACE_TEMPERATURE,
@@ -57,7 +49,6 @@ from custom_components.adaptive_areas.const import (
     CONF_NAME,
     CONF_PRESENCE_MINUTES_TO_DUE,
     CONF_ROOM_CATEGORY,
-    CONF_TRACK_ROOM_USAGE,
     CONF_TYPE,
     AREA_TYPE_INTERIOR,
     AREA_TYPE_EXTERIOR,
@@ -81,7 +72,6 @@ from custom_components.adaptive_areas.const import (
     WindowRecommendation,
     DEFAULT_PRESENCE_MINUTES_TO_DUE,
     DOMAIN,
-    AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.helpers.environment import (
     AreaEnvironmentEngine,
@@ -90,9 +80,12 @@ from custom_components.adaptive_areas.helpers.environment import (
 from custom_components.adaptive_areas.helpers.room_usage import RoomUsageEngine
 from custom_components.adaptive_areas.sensor import EnvironmentSensor
 
-from tests.runtime_helpers import install_runtime, runtime_area
+from tests.runtime_helpers import by_id, install_runtime, runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    update_area_config,
+    area_config,
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -850,7 +843,7 @@ def test_hazardous_outdoor_air_stops_urgent_ventilation(
         SensorDeviceClass.PM25,
         UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
     )
-    install_runtime(hass, "exterior", legacy_area=exterior)
+    install_runtime(hass, "exterior", areas=by_id(exterior))
     engine = AreaEnvironmentEngine(interior)
     indoor_state = engine.assessment["pollutant_state"]
     assert indoor_state == PollutantState.CRITICAL
@@ -936,7 +929,7 @@ def test_hazardous_outdoor_air_closes_manually_opened_window(
         SensorDeviceClass.PM25,
         UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
     )
-    install_runtime(hass, "exterior", legacy_area=exterior)
+    install_runtime(hass, "exterior", areas=by_id(exterior))
 
     engine = AreaEnvironmentEngine(interior)
     assessment = engine.assessment
@@ -1636,107 +1629,6 @@ async def test_pollutants_are_discovered_from_device_entity_and_include_areas(
     engine.unload()
 
 
-async def test_child_device_entities_follow_their_effective_area(
-    hass: HomeAssistant,
-) -> None:
-    """Child-device entities participate in every Area discovery path."""
-    device_registry = async_get_device_registry(hass)
-    if not hasattr(device_registry, "async_get_or_create_child"):
-        pytest.skip("Child devices require Home Assistant 2026.9 or newer")
-    area_entry = async_get_area_registry(hass).async_create("Kitchen")
-    assert area_entry.id == "kitchen"
-    area = _area(hass)
-    source_entry = MockConfigEntry(domain="test", data={})
-    source_entry.add_to_hass(hass)
-    entity_registry = async_get_entity_registry(hass)
-    parent = device_registry.async_get_or_create(
-        config_entry_id=source_entry.entry_id,
-        identifiers={("test", "room_environment")},
-        name="Room Environment",
-    )
-    device_registry.async_update_device(parent.id, area_id=area.id)
-    inherited_child = device_registry.async_get_or_create_child(
-        config_entry_id=source_entry.entry_id,
-        identifiers={("test", "room_temperature")},
-        name="Room Temperature",
-        parent_device_id=parent.id,
-    )
-    explicit_child = device_registry.async_get_or_create_child(
-        config_entry_id=source_entry.entry_id,
-        identifiers={("test", "room_pm25")},
-        name="Room PM2.5",
-        parent_device_id=parent.id,
-    )
-    device_registry.async_update_child_device(explicit_child.id, area_id=area.id)
-
-    child_sensors = (
-        (
-            inherited_child.id,
-            "child_temperature",
-            SensorDeviceClass.TEMPERATURE,
-            "21.5",
-            UnitOfTemperature.CELSIUS,
-        ),
-        (
-            explicit_child.id,
-            "child_pm25",
-            SensorDeviceClass.PM25,
-            "12",
-            UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
-        ),
-    )
-    for device_id, object_id, device_class, value, unit in child_sensors:
-        entry = entity_registry.async_get_or_create(
-            "sensor",
-            "test",
-            object_id,
-            suggested_object_id=object_id,
-            config_entry=source_entry,
-            device_id=device_id,
-            original_device_class=device_class,
-            unit_of_measurement=unit,
-        )
-        hass.states.async_set(
-            entry.entity_id,
-            value,
-            {
-                ATTR_DEVICE_CLASS: device_class,
-                ATTR_UNIT_OF_MEASUREMENT: unit,
-            },
-        )
-
-    await area.load_entities()
-
-    expected = {"sensor.child_temperature", "sensor.child_pm25"}
-    assert {entity[ATTR_ENTITY_ID] for entity in area.entities["sensor"]} == expected
-    flow = OptionsFlowHandler()
-    flow.hass = hass
-    flow.area = area
-    assert flow._current_area_entity_ids() == expected
-
-    migrated_data, _, data_changed, _ = _migrate_primary_area_sources(
-        hass,
-        area.hass_config,
-        dict(area.hass_config.data),
-        {},
-    )
-    assert data_changed is True
-    assert migrated_data[CONF_AREA_TEMPERATURE_SENSOR] == ("sensor.child_temperature")
-
-    engine = AreaEnvironmentEngine(area)
-    assert engine._sensor_ids[str(SensorDeviceClass.PM25)] == ["sensor.child_pm25"]
-    assert engine.assessment["pollutants"]["pm25"] == 12
-
-    assert area.make_device_registry_filter()(
-        {"action": "create", "device_id": inherited_child.id}
-    )
-    assert area.make_entity_registry_filter()(
-        {"action": "create", "entity_id": "sensor.child_temperature"}
-    )
-
-    engine.unload()
-
-
 async def test_multiple_loaded_include_pollutants_are_discovered_together(
     hass: HomeAssistant,
 ) -> None:
@@ -2367,7 +2259,7 @@ async def test_late_exterior_area_refreshes_automatic_sources(
         SensorDeviceClass.TEMPERATURE,
         UnitOfTemperature.CELSIUS,
     )
-    install_runtime(hass, "exterior", legacy_area=exterior)
+    install_runtime(hass, "exterior", areas=by_id(exterior))
     engine._area_loaded(AREA_TYPE_EXTERIOR, None, exterior.id)
 
     assert engine.assessment["outdoor_temperature"] == 20
@@ -2547,7 +2439,7 @@ def test_polluted_exterior_air_blocks_window_exchange(hass: HomeAssistant) -> No
         SensorDeviceClass.PM25,
         UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
     )
-    install_runtime(hass, "exterior", legacy_area=exterior)
+    install_runtime(hass, "exterior", areas=by_id(exterior))
 
     engine = AreaEnvironmentEngine(interior)
     assessment = engine.assessment
@@ -2592,7 +2484,7 @@ def test_more_polluted_outdoor_air_keeps_window_closed(hass: HomeAssistant) -> N
         SensorDeviceClass.PM25,
         UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
     )
-    install_runtime(hass, "exterior", legacy_area=exterior)
+    install_runtime(hass, "exterior", areas=by_id(exterior))
 
     engine = AreaEnvironmentEngine(interior)
     assessment = engine.assessment
@@ -2648,7 +2540,7 @@ def test_particle_mitigation_changes_without_changing_indoor_state(
         SensorDeviceClass.PM25,
         UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
     )
-    install_runtime(hass, "exterior", legacy_area=exterior)
+    install_runtime(hass, "exterior", areas=by_id(exterior))
     engine = AreaEnvironmentEngine(interior)
 
     indoor_state = engine.assessment["pollutant_state"]
@@ -2758,7 +2650,7 @@ async def test_room_usage_is_independent_optional_feature(
     """Room Usage creates dedicated runtime without Room Climate."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_ENABLED_FEATURES] = {CONF_FEATURE_ROOM_USAGE: {}}
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     area = runtime_area(hass, entry)
@@ -2784,25 +2676,22 @@ async def test_room_usage_is_independent_optional_feature(
 async def test_room_usage_enable_disable_reload(hass: HomeAssistant) -> None:
     """Room Usage runtime and dedicated entity follow feature selection."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    entry = MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=6)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     entity_id = (
         f"binary_sensor.adaptive_areas_room_usage_{DEFAULT_MOCK_AREA}_cleaning_due"
     )
     assert hass.states.get(entity_id) is None
 
-    hass.config_entries.async_update_entry(
-        entry,
-        options={**data, CONF_ENABLED_FEATURES: {CONF_FEATURE_ROOM_USAGE: {}}},
+    update_area_config(
+        hass, entry, **{CONF_ENABLED_FEATURES: {CONF_FEATURE_ROOM_USAGE: {}}}
     )
     await hass.async_block_till_done()
     area = runtime_area(hass, entry)
     assert area.room_usage is not None
     assert hass.states.get(entity_id) is not None
 
-    hass.config_entries.async_update_entry(
-        entry, options={**data, CONF_ENABLED_FEATURES: {}}
-    )
+    update_area_config(hass, entry, **{CONF_ENABLED_FEATURES: {}})
     await hass.async_block_till_done()
     area = runtime_area(hass, entry)
     assert area.room_usage is None
@@ -2817,7 +2706,7 @@ async def test_room_climate_is_disabled_by_default(
     """Regular indoor Areas do no hidden evaluation work by default."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_ENABLED_FEATURES] = {}
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     area = runtime_area(hass, entry)
@@ -2862,18 +2751,15 @@ async def test_enabled_room_climate_publishes_pollutant_context(
         hass, "sensor", {DEFAULT_MOCK_AREA: [temperature, humidity, pm25]}
     )
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={
+    entry = global_config_entry(
+        {
+            **data,
             **data,
             CONF_ENABLED_FEATURES: {CONF_FEATURE_ENVIRONMENT: {}},
             CONF_AREA_TEMPERATURE_SENSOR: temperature.entity_id,
             CONF_AREA_HUMIDITY_SENSOR: humidity.entity_id,
             CONF_ROOM_CATEGORY: RoomCategory.LIVING_SEDENTARY,
-        },
-        version=2,
-        minor_version=5,
+        }
     )
     await init_integration(hass, [entry])
 
@@ -2933,12 +2819,7 @@ async def test_manual_category_creates_reference_temperature_number(
             CONF_ROOM_CATEGORY: RoomCategory.MANUAL,
         }
     )
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        version=AdaptiveConfigEntryVersion.MAJOR,
-        minor_version=AdaptiveConfigEntryVersion.MINOR,
-    )
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     entity_id = (
@@ -2970,23 +2851,20 @@ async def test_manual_category_creates_reference_temperature_number(
 async def test_room_climate_enable_disable_reload(hass: HomeAssistant) -> None:
     """Feature reload creates and removes engine, listeners, and entity."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    entry = MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=5)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     entity_id = f"sensor.adaptive_areas_environment_{DEFAULT_MOCK_AREA}"
     assert hass.states.get(entity_id) is None
 
-    hass.config_entries.async_update_entry(
-        entry,
-        options={**data, CONF_ENABLED_FEATURES: {CONF_FEATURE_ENVIRONMENT: {}}},
+    update_area_config(
+        hass, entry, **{CONF_ENABLED_FEATURES: {CONF_FEATURE_ENVIRONMENT: {}}}
     )
     await hass.async_block_till_done()
     area = runtime_area(hass, entry)
     assert area.environment is not None
     assert hass.states.get(entity_id) is not None
 
-    hass.config_entries.async_update_entry(
-        entry, options={**data, CONF_ENABLED_FEATURES: {}}
-    )
+    update_area_config(hass, entry, **{CONF_ENABLED_FEATURES: {}})
     await hass.async_block_till_done()
     area = runtime_area(hass, entry)
     assert area.environment is None
@@ -3041,7 +2919,7 @@ async def test_regular_exterior_does_not_create_room_climate_sensor(
     """Exterior Areas provide outdoor sources but receive no indoor evaluation."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_TYPE] = AREA_TYPE_EXTERIOR
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     area = runtime_area(hass, entry)
@@ -3086,7 +2964,7 @@ async def test_enabled_exterior_publishes_reduced_area_climate_sensor(
             CONF_AREA_HUMIDITY_SENSOR: humidity.entity_id,
         }
     )
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     area = runtime_area(hass, entry)
@@ -3113,102 +2991,6 @@ async def test_enabled_exterior_publishes_reduced_area_climate_sensor(
     await shutdown_integration(hass, [entry])
 
 
-async def test_rc4_environment_config_migrates_to_intrinsic_evaluation(
-    hass: HomeAssistant,
-) -> None:
-    """RC4 feature settings migrate safely; obsolete manual bands are dropped."""
-    data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    data[CONF_ENABLED_FEATURES] = {
-        CONF_FEATURE_ENVIRONMENT: {
-            CONF_ENVIRONMENT_COMFORT_MIN: 19,
-            CONF_ENVIRONMENT_COMFORT_MAX: 25,
-            CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE: "sensor.outdoor",
-            CONF_ENVIRONMENT_CIRCULATION_FANS: ["fan.room"],
-        }
-    }
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        options={
-            CONF_ENABLED_FEATURES: {
-                CONF_FEATURE_ENVIRONMENT: {
-                    CONF_ENVIRONMENT_COMFORT_MIN: 18,
-                    CONF_ENVIRONMENT_WINDOWS: ["binary_sensor.window"],
-                }
-            }
-        },
-        version=2,
-        minor_version=2,
-    )
-    await init_integration(hass, [entry])
-
-    assert entry.minor_version == 12
-    assert entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_ENVIRONMENT] == {}
-    assert entry.data[CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE] == "sensor.outdoor"
-    assert entry.data[CONF_ENVIRONMENT_CIRCULATION_FANS] == ["fan.room"]
-    assert CONF_ENVIRONMENT_COMFORT_MIN not in entry.data
-    assert CONF_ENVIRONMENT_COMFORT_MAX not in entry.data
-    assert entry.data[CONF_ROOM_CATEGORY] == RoomCategory.LIVING_SEDENTARY
-    assert entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_ENVIRONMENT] == {}
-    assert entry.options[CONF_ENVIRONMENT_WINDOWS] == ["binary_sensor.window"]
-    assert CONF_ENVIRONMENT_COMFORT_MIN not in entry.options
-
-    await shutdown_integration(hass, [entry])
-
-
-async def test_rc5_primary_source_migration_is_conservative(
-    hass: HomeAssistant,
-) -> None:
-    """One candidate is selected; ambiguous and excluded candidates are not."""
-    async_get_area_registry(hass).async_create(name="Kitchen")
-    temperature = MockSensor(
-        name="only_temperature",
-        unique_id="only_temperature",
-        native_value=21,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        unit_of_measurement=UnitOfTemperature.CELSIUS,
-    )
-    humidity_a = MockSensor(
-        name="humidity_a",
-        unique_id="humidity_a",
-        native_value=50,
-        device_class=SensorDeviceClass.HUMIDITY,
-        native_unit_of_measurement="%",
-        unit_of_measurement="%",
-    )
-    humidity_b = MockSensor(
-        name="humidity_b",
-        unique_id="humidity_b",
-        native_value=55,
-        device_class=SensorDeviceClass.HUMIDITY,
-        native_unit_of_measurement="%",
-        unit_of_measurement="%",
-    )
-    await setup_mock_entities(
-        hass,
-        "sensor",
-        {DEFAULT_MOCK_AREA: [temperature, humidity_a, humidity_b]},
-    )
-    data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    data[CONF_EXCLUDE_ENTITIES] = [humidity_b.entity_id]
-    entry = MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=3)
-
-    migrated_data, migrated_options, data_changed, options_changed = (
-        _migrate_primary_area_sources(hass, entry, data, {})
-    )
-
-    assert migrated_data[CONF_AREA_TEMPERATURE_SENSOR] == temperature.entity_id
-    assert migrated_data[CONF_AREA_HUMIDITY_SENSOR] == humidity_a.entity_id
-    assert migrated_options == {}
-    assert data_changed is True
-    assert options_changed is False
-
-    data[CONF_EXCLUDE_ENTITIES] = []
-    ambiguous, _, _, _ = _migrate_primary_area_sources(hass, entry, data, {})
-    assert CONF_AREA_HUMIDITY_SENSOR not in ambiguous
-
-
 async def test_rc6_migration_keeps_evaluation_disabled(hass: HomeAssistant) -> None:
     """RC6 intrinsic entity is not proof of explicit feature intent."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
@@ -3219,44 +3001,20 @@ async def test_rc6_migration_keeps_evaluation_disabled(hass: HomeAssistant) -> N
             CONF_ROOM_CATEGORY: RoomCategory.SLEEPING_REST,
         }
     )
-    entry = MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=4)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     assert entry.minor_version == 12
-    assert CONF_FEATURE_ENVIRONMENT not in entry.data[CONF_ENABLED_FEATURES]
-    assert entry.data[CONF_AREA_TEMPERATURE_SENSOR] == "sensor.saved_temperature"
-    assert entry.data[CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE] == "sensor.saved_outdoor"
-    area = runtime_area(hass, entry)
-    assert area.environment is None
-
-    await shutdown_integration(hass, [entry])
-
-
-async def test_legacy_room_usage_toggle_migrates_to_independent_feature(
-    hass: HomeAssistant,
-) -> None:
-    """Legacy General toggle enables Room Usage and is removed from storage."""
-    data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
-    data[CONF_TRACK_ROOM_USAGE] = True
-    entry = MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=5)
-
-    await init_integration(hass, [entry])
-
-    assert entry.minor_version == 12
-    assert CONF_TRACK_ROOM_USAGE not in entry.data
-    area = runtime_area(hass, entry)
-    assert CONF_FEATURE_ROOM_USAGE in area.config[CONF_ENABLED_FEATURES]
-    assert area.room_usage is not None
-    assert area.environment is None
+    assert CONF_FEATURE_ENVIRONMENT not in area_config(entry)[CONF_ENABLED_FEATURES]
     assert (
-        hass.states.get(
-            f"binary_sensor.adaptive_areas_room_usage_{DEFAULT_MOCK_AREA}_cleaning_due"
-        )
-        is not None
+        area_config(entry)[CONF_AREA_TEMPERATURE_SENSOR] == "sensor.saved_temperature"
     )
     assert (
-        hass.states.get(f"sensor.adaptive_areas_room_usage_{DEFAULT_MOCK_AREA}") is None
+        area_config(entry)[CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE]
+        == "sensor.saved_outdoor"
     )
+    area = runtime_area(hass, entry)
+    assert area.environment is None
 
     await shutdown_integration(hass, [entry])
 
@@ -3317,30 +3075,6 @@ def test_environment_recommendation_short_ventilation_conflict() -> None:
     assert result["recommended_action"] == "short_ventilate"
 
 
-def test_legacy_room_usage_storage_migration() -> None:
-    """Legacy Room Usage storage becomes a feature marker."""
-    data = {
-        CONF_ENABLED_FEATURES: {CONF_FEATURE_ENVIRONMENT: {}},
-        CONF_TRACK_ROOM_USAGE: True,
-    }
-
-    migrated, options, data_changed, options_changed = _migrate_room_usage_feature(
-        data, {}
-    )
-
-    assert CONF_TRACK_ROOM_USAGE not in migrated
-    assert set(migrated[CONF_ENABLED_FEATURES]) == {
-        CONF_FEATURE_ENVIRONMENT,
-        CONF_FEATURE_ROOM_USAGE,
-    }
-    assert migrated[CONF_ENABLED_FEATURES][CONF_FEATURE_ROOM_USAGE] == {
-        CONF_PRESENCE_MINUTES_TO_DUE: DEFAULT_PRESENCE_MINUTES_TO_DUE
-    }
-    assert options == {}
-    assert data_changed is True
-    assert options_changed is False
-
-
 async def test_environment_sensor_fan_request_reaches_fan_control(
     hass: HomeAssistant,
 ) -> None:
@@ -3364,7 +3098,7 @@ async def test_environment_sensor_fan_request_reaches_fan_control(
     }
     data[CONF_ENVIRONMENT_CIRCULATION_FANS] = [fan.entity_id]
     data[CONF_AREA_TEMPERATURE_SENSOR] = temperature.entity_id
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     area = runtime_area(hass, entry)
     assert not hasattr(area, "manual_override")

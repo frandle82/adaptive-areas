@@ -34,17 +34,12 @@ REMOVED = (
 )
 
 
-def _errors(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return data["options"]["error"]
-
-
-@pytest.mark.parametrize("name", list(FILES))
-def test_every_save_error_exists_and_names_the_light(name: str) -> None:
-    """Every save error is translated and carries the entity id placeholder."""
-    errors = _errors(FILES[name])
+@pytest.mark.parametrize("lang", ["en", "de"])
+def test_every_save_error_exists_and_names_the_light(lang: str) -> None:
+    """Every save error is in the panel texts and carries the entity id placeholder."""
+    texts = json.loads(DASHBOARD[lang].read_text(encoding="utf-8"))
     for key in LIGHT_SAVE_ERRORS:
-        assert "{light}" in errors[key], f"{key} in {name}"
+        assert "{light}" in texts[key], f"{key} in {lang}"
 
 
 @pytest.mark.parametrize("path", [*FILES.values(), *DASHBOARD.values()], ids=str)
@@ -53,11 +48,3 @@ def test_no_text_refuses_or_locks_a_shared_lamp(path: Path) -> None:
     raw = path.read_text(encoding="utf-8")
     for key in REMOVED:
         assert f'"{key}"' not in raw, key
-
-
-@pytest.mark.parametrize("lang", ["en", "de"])
-def test_dashboard_carries_the_same_save_error(lang: str) -> None:
-    """The panel shows the same localized text as the Home Assistant translations."""
-    texts = json.loads(DASHBOARD[lang].read_text(encoding="utf-8"))
-    for key in LIGHT_SAVE_ERRORS:
-        assert texts[key] == _errors(FILES[lang])[key], key

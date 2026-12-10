@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.area_config import async_update_area
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     CONF_AREAS,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_LIGHT_GROUPS,
@@ -51,8 +52,8 @@ def _container(areas: dict) -> MockConfigEntry:
         domain=DOMAIN,
         data={CONF_GLOBAL_ENTRY: True},
         options={CONF_AREAS: areas},
-        version=2,
-        minor_version=11,
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
 
 

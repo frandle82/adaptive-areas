@@ -14,14 +14,17 @@ from homeassistant.helpers import issue_registry as ir
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_LIGHT,
+    CONF_FEATURE_LIGHT_GROUPS,
+    CONF_OVERHEAD_LIGHTS_BRIGHTNESS,
     DOMAIN,
+    LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
 )
 from custom_components.adaptive_areas.repairs import (
     ISSUE_BRIGHTNESS_CONFIGURATION,
     _issue_id,
 )
 from tests import test_light_coordination_regression as regression
-from tests.helpers import init_integration
+from tests.helpers import area_config, init_integration, update_area_config
 from tests.test_light import setup_entities_light_one  # noqa: F401
 from tests.test_light_coordination_regression import (  # noqa: F401
     CALLS,
@@ -130,28 +133,38 @@ async def test_repair_is_created_at_setup_and_resolved_after_correction(hass) ->
     """Missing limits create the brightness repair during setup; a corrected entry plus reload clears it."""
     entry = _entry()
     entry.add_to_hass(hass)
-    data = {
-        **entry.data,
-        CONF_ENABLED_FEATURES: {
-            **entry.data[CONF_ENABLED_FEATURES],
-            CONF_FEATURE_LIGHT: {},
+    update_area_config(
+        hass,
+        entry,
+        **{
+            CONF_ENABLED_FEATURES: {
+                **area_config(entry)[CONF_ENABLED_FEATURES],
+                CONF_FEATURE_LIGHT: {},
+                CONF_FEATURE_LIGHT_GROUPS: {
+                    **area_config(entry)[CONF_ENABLED_FEATURES][
+                        CONF_FEATURE_LIGHT_GROUPS
+                    ],
+                    CONF_OVERHEAD_LIGHTS_BRIGHTNESS: LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
+                },
+            }
         },
-    }
-    hass.config_entries.async_update_entry(entry, data=data)
+    )
     issue_id = _issue_id(ISSUE_BRIGHTNESS_CONFIGURATION, entry.entry_id)
     await _setup(hass, lux="50", motion=STATE_OFF, entry=entry)
     issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
     assert issue is not None
     assert issue.translation_key == "brightness_limits_missing"
 
-    corrected = {
-        **entry.data,
-        CONF_ENABLED_FEATURES: {
-            **entry.data[CONF_ENABLED_FEATURES],
-            CONF_FEATURE_LIGHT: {"turn_on_below": 90.0, "turn_off_above": 110.0},
+    update_area_config(
+        hass,
+        entry,
+        **{
+            CONF_ENABLED_FEATURES: {
+                **area_config(entry)[CONF_ENABLED_FEATURES],
+                CONF_FEATURE_LIGHT: {"turn_on_below": 90.0, "turn_off_above": 110.0},
+            }
         },
-    }
-    hass.config_entries.async_update_entry(entry, data=corrected)
+    )
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

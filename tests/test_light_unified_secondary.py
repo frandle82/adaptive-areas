@@ -23,6 +23,7 @@ from custom_components.adaptive_areas.const import (
     LIGHT_GROUP_BRIGHTNESS_TURN_OFF,
 )
 from tests import test_light_coordination_regression as regression
+from tests.helpers import area_config
 from tests.test_light import setup_entities_light_one  # noqa: F401
 from tests.test_light_clear_cutover import EVENTS, _run
 from tests.test_light_coordination_regression import (  # noqa: F401
@@ -44,7 +45,7 @@ OVERHEAD = "light.adaptive_areas_light_groups_kitchen_overhead_lights"
 
 def _entry_with(brightness: str, blocking=None) -> MockConfigEntry:
     entry = _entry(blocking=blocking)
-    groups = entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+    groups = area_config(entry)[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
     groups[CONF_OVERHEAD_LIGHTS_BRIGHTNESS] = brightness
     return entry
 

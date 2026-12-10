@@ -16,11 +16,11 @@ from homeassistant.core import HomeAssistant
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_COVER_GROUPS,
-    DOMAIN,
 )
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -39,7 +39,7 @@ def mock_config_entry_cover_groups() -> MockConfigEntry:
     """Fixture for mock configuration entry."""
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data.update({CONF_ENABLED_FEATURES: {CONF_FEATURE_COVER_GROUPS: {}}})
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_cover_group")

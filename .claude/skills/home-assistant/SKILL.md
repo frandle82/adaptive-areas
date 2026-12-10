@@ -12,15 +12,15 @@ Rules live in `AGENTS.md`; design in `docs/ARCHITECTURE.md`; accepted decisions 
 
 | Concern | Where (`custom_components/adaptive_areas/`) |
 | --- | --- |
-| Setup, unload, migration entry point | `__init__.py` |
+| Setup, unload, version gate (`async_migrate_entry`) | `__init__.py` |
 | Areas and Meta Areas | `base/adaptive.py` |
 | Entity base class | `base/entities.py` |
 | Generated IDs and device identity | `helpers/entity_identity.py` |
-| Config and options flow | `config_flow.py` |
+| Config flow (creates the one GlobalEntry) | `config_flow.py` |
 | Validation and saving from the panel | `area_config.py`, `websocket.py` |
 | Presentation DTOs for the panel | `dashboard.py` |
 | Policy and runtime helpers | `helpers/` |
-| Config entry migrations | `__init__.py`, `migration.py` |
+| GlobalEntry detection | `global_entry.py` |
 
 Platforms are the sibling modules and packages (`binary_sensor/`, `sensor/`, `switch/`,
 `media_player/`, `light.py`, `cover.py`, `fan.py`, `number.py`).
@@ -45,11 +45,11 @@ Platforms are the sibling modules and packages (`binary_sensor/`, `sensor/`, `sw
 
 ## Configuration and migrations
 
-- Legacy single-Area entries have an options flow; the GlobalEntry has none
+- Only the GlobalEntry at version 3.12 is supported; earlier entries are refused unchanged and never migrated (`docs/DECISIONS.md`, "Supported installation base"). The GlobalEntry has no options flow
   (`async_supports_options_flow`) and is configured in the panel.
 - Every save path (flow and `area_config.py`) must apply the same validation.
 - The config entry version is `AdaptiveConfigEntryVersion` in `const.py`. A change of stored data
-  needs a migration in `async_migrate_entry`, regression tests and a note about downgrade effects.
+  needs a migration step in `async_migrate_entry` (it currently accepts only the current version), regression tests and a note about downgrade effects.
   An additive optional key can do without a migration; record that decision in `docs/DECISIONS.md`.
 - Never rewrite stored configuration silently.
 

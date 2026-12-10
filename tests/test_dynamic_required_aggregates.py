@@ -41,12 +41,11 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_WASP_IN_A_BOX_DELAY,
     CONF_WASP_IN_A_BOX_WASP_TIMEOUT,
-    DOMAIN,
-    AdaptiveConfigEntryVersion,
     AreaStates,
 )
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -74,12 +73,7 @@ def _entry(**features: Any) -> MockConfigEntry:
         CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 2},
         **features,
     }
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        version=AdaptiveConfigEntryVersion.MAJOR,
-        minor_version=AdaptiveConfigEntryVersion.MINOR,
-    )
+    return global_config_entry(data)
 
 
 async def _add_source(

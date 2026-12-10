@@ -115,7 +115,6 @@ def test_existing_backend_translations_are_preserved() -> None:
         for key in (
             "title",
             "config",
-            "options",
             "entity",
             "selector",
             "services",

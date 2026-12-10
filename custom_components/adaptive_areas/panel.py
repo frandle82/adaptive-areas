@@ -33,8 +33,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         return
     if async_panel_exists(hass, _PANEL_PATH) or hass.data.get(_PANEL_PENDING):
         return
-    # Several entries (for example the single-Area entries of 1.6.x before the migration)
-    # start concurrently. Claim the registration before the first await, so a second
+    # Entries can start concurrently. Claim the registration before the first await, so a second
     # setup does not register the same panel and fail with "Overwriting panel".
     hass.data[_PANEL_PENDING] = True
     try:

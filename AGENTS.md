@@ -24,7 +24,7 @@ This is the shared baseline for Codex, Claude Code, Gemini, and human contributo
 - Keep each change to one topic per commit. Do not mix unrelated refactors with functional changes.
 - Informational modules (for example the Cleaning Tracker) must never control devices.
 - The Decision Trace is privacy-preserving: it must not contain personal or sensitive data.
-- Use Home Assistant standards: Config Flow and Options Flow for settings, `entity_id` instead of `device_id`, and native mechanisms (Repairs, Diagnostics, System Health).
+- Use Home Assistant standards: the Config Flow creates the one GlobalEntry and the panel configures it (it has no Options Flow; earlier entry formats are not supported or migrated), `entity_id` instead of `device_id`, and native mechanisms (Repairs, Diagnostics, System Health).
 
 ## Domain rules
 

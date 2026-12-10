@@ -38,7 +38,6 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DOMAIN,
 )
 from custom_components.adaptive_areas.helpers.brightness import (
     BrightnessState,
@@ -47,6 +46,7 @@ from custom_components.adaptive_areas.helpers.brightness import (
 )
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -77,7 +77,7 @@ def _threshold_config_entry() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_threshold")
@@ -230,7 +230,7 @@ async def test_zero_threshold_creates_no_public_entity(
             }
         }
     )
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     try:
         assert hass.states.get(THRESHOLD_ENTITY) is None
@@ -264,7 +264,7 @@ async def test_initial_band_reading_is_off_native_and_unknown_central(
             }
         }
     )
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
     try:
         assert _native_on(hass) == STATE_OFF

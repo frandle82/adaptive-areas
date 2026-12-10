@@ -46,19 +46,14 @@ def _restart(
     """Set the Areas up from nothing while the shared lamp is on."""
 
     async def step(hass: HomeAssistant) -> None:
-        for entry in entries.values():
-            assert await hass.config_entries.async_unload(entry.entry_id)
-        await hass.async_block_till_done()
+        await rt.unload_all(hass, entries)
         assert lamp_priority(hass).claim(LIGHT) is None
         await prio._user(hass, "turn_on")
         for key, state in (motion or {}).items():
             # "kitchen" is the second motion sensor of Area A.
             sensor = rt.MOTION.get(key, "binary_sensor.motion_sensor")
             hass.states.async_set(sensor, state, {"device_class": "motion"})
-        for key in order:
-            if key in only:
-                assert await hass.config_entries.async_setup(entries[key].entry_id)
-                await hass.async_block_till_done()
+        await rt.setup_all(hass, entries, order=tuple(order), only=tuple(only))
         for key in only:
             await rt._enable(hass, rt.AREA[key].value)
 
@@ -230,17 +225,16 @@ async def test_a_waiting_area_takes_over_and_releases_last(hass) -> None:
     ]
 
 
-@pytest.mark.parametrize("reloaded", ["a", "b"], ids=["priority", "waiting"])
-async def test_reload_of_one_area(hass, reloaded) -> None:
-    """The other Area keeps or takes priority; the reloaded one waits."""
+async def test_reload_of_the_entry_keeps_the_priority_order(hass) -> None:
+    """One reload rebuilds both Areas; the Area that held the lamp still holds it."""
     entries = rt._shared()
 
     async def _reload(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_reload(entries[reloaded].entry_id)
+        assert await hass_.config_entries.async_reload(entries["a"].entry_id)
         await hass_.async_block_till_done()
-        await rt._enable(hass_, rt.AREA[reloaded].value)
+        await rt._enable(hass_, A)
+        await rt._enable(hass_, B)
 
-    owner, waiting = (B, A) if reloaded == "a" else (A, B)
     calls = await _run(
         hass,
         entries,
@@ -248,7 +242,7 @@ async def test_reload_of_one_area(hass, reloaded) -> None:
             rt._occupy("a"),
             rt._occupy("b"),
             _reload,
-            prio._claim(owner, (waiting,)),
+            prio._claim(A, (B,)),
             rt._expect(STATE_ON),
         ],
     )
@@ -262,8 +256,7 @@ async def test_removing_an_area(hass, removed) -> None:
     key = "b" if removed == "never_active" else "a"
 
     async def _remove(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_unload(entries[key].entry_id)
-        await hass_.async_block_till_done()
+        await rt.drop_area(hass_, key)
 
     steps = [rt._occupy("a"), _remove, rt._expect(STATE_ON)]
     if removed == "priority":
@@ -279,9 +272,7 @@ async def test_no_claim_remains_after_unload(hass) -> None:
     entries = rt._shared()
 
     async def _unload(hass_: HomeAssistant) -> None:
-        for entry in entries.values():
-            assert await hass_.config_entries.async_unload(entry.entry_id)
-        await hass_.async_block_till_done()
+        await rt.unload_all(hass_, entries)
         assert lamp_priority(hass_).owners() == {}
         assert not _active_groups(hass_)
 

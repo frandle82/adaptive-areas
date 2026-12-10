@@ -13,17 +13,16 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.area_registry import async_get as async_get_ar
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.adaptive_areas.config_flow import OptionsFlowHandler
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_EXCLUDE_ENTITIES,
     CONF_FEATURE_LIGHT_GROUPS,
-    CONF_OVERHEAD_LIGHTS,
     DOMAIN,
 )
 from custom_components.adaptive_areas.helpers.area import get_runtime_areas_for_entry
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     shutdown_integration,
 )
@@ -39,9 +38,7 @@ def _entry(
     options = get_basic_config_entry_data(area)
     options[CONF_ENABLED_FEATURES] = {CONF_FEATURE_LIGHT_GROUPS: groups or {}}
     options[CONF_EXCLUDE_ENTITIES] = exclude or []
-    return MockConfigEntry(
-        domain=DOMAIN, data=get_basic_config_entry_data(area), options=options
-    )
+    return global_config_entry({**get_basic_config_entry_data(area), **options})
 
 
 def _device(hass: HomeAssistant, name: str, area_id: str | None) -> str:
@@ -162,65 +159,5 @@ async def test_moving_an_inherited_lamp_reloads_the_old_area(
         }
         er.async_get(hass).async_update_entity(lamp, area_id=LIVING)
         assert area.make_entity_registry_filter()(event)
-    finally:
-        await shutdown_integration(hass, [kitchen])
-
-
-async def test_options_flow_offers_and_keeps_a_lamp_of_another_area(
-    hass: HomeAssistant,
-) -> None:
-    """The form's own schema accepts a foreign lamp; it survives save and reload."""
-    _prepare_areas(hass)
-    own = _lamp(hass, "own", area_id=KITCHEN)
-    foreign = _lamp(hass, "foreign", area_id=LIVING)
-
-    kitchen = _entry(MockAreaIds.KITCHEN)
-    await _init(hass, [kitchen])
-    try:
-        flow = OptionsFlowHandler()
-        flow.hass = hass
-        flow.handler = kitchen.entry_id
-        await flow.async_step_init()
-        form = await flow.async_step_feature_conf_light_groups()
-        # Home Assistant validates the submitted data with exactly this schema.
-        data = form["data_schema"]({CONF_OVERHEAD_LIGHTS: [own, foreign]})
-        result = await flow.async_step_feature_conf_light_groups(data)
-        assert not result.get("errors")
-        saved = flow.area_options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
-        assert saved[CONF_OVERHEAD_LIGHTS] == [own, foreign]
-        assert er.async_get(hass).async_get(foreign).area_id == LIVING
-
-        hass.config_entries.async_update_entry(kitchen, options=dict(flow.area_options))
-        assert await hass.config_entries.async_reload(kitchen.entry_id)
-        await hass.async_block_till_done()
-        stored = kitchen.options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
-        assert stored[CONF_OVERHEAD_LIGHTS] == [own, foreign]
-        group = hass.states.get(
-            "light.adaptive_areas_light_groups_kitchen_overhead_lights"
-        )
-        assert group.attributes["entity_id"] == [own, foreign]
-    finally:
-        await shutdown_integration(hass, [kitchen])
-
-
-async def test_options_form_keeps_a_stored_lamp_without_state(
-    hass: HomeAssistant,
-) -> None:
-    """A stored member that currently has no state does not block the form."""
-    _prepare_areas(hass)
-    own = _lamp(hass, "own", area_id=KITCHEN)
-    stored = "light.currently_missing"
-
-    kitchen = _entry(MockAreaIds.KITCHEN, {CONF_OVERHEAD_LIGHTS: [stored]})
-    await _init(hass, [kitchen])
-    try:
-        flow = OptionsFlowHandler()
-        flow.hass = hass
-        flow.handler = kitchen.entry_id
-        await flow.async_step_init()
-        form = await flow.async_step_feature_conf_light_groups()
-        data = form["data_schema"]({CONF_OVERHEAD_LIGHTS: [stored, own]})
-        result = await flow.async_step_feature_conf_light_groups(data)
-        assert not result.get("errors")
     finally:
         await shutdown_integration(hass, [kitchen])

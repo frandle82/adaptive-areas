@@ -9,8 +9,7 @@ from time import monotonic
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import ATTR_DEVICE_CLASS
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.core import Event, HomeAssistant, callback
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -36,48 +35,15 @@ from custom_components.adaptive_areas.base.adaptive import (
     AdaptiveMetaArea,
 )
 from custom_components.adaptive_areas.const import (
-    AREA_TYPE_META,
-    AREA_TYPE_INTERIOR,
-    CONF_AREA_HUMIDITY_SENSOR,
     CONF_AREAS,
-    CONF_AREA_TEMPERATURE_SENSOR,
-    CONF_ENABLED_FEATURES,
-    CONF_ENVIRONMENT_CIRCULATION_FANS,
-    CONF_ENVIRONMENT_DISABLED_FANS,
-    CONF_ENVIRONMENT_HUMIDITY_DURATION,
-    CONF_ENVIRONMENT_OUTDOOR_HUMIDITY,
-    CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE,
-    CONF_ENVIRONMENT_PASSIVE_COOLING_DELTA,
-    CONF_ENVIRONMENT_SURFACE_TEMPERATURE,
-    CONF_ENVIRONMENT_VENTILATION_FANS,
-    CONF_ENVIRONMENT_WINDOWS,
-    CONF_FEATURE_ENVIRONMENT,
-    CONF_FEATURE_ROOM_USAGE,
-    CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
-    CONF_ID,
-    CONF_MIGRATION,
-    CONF_INCLUDE_ENTITIES,
-    CONF_EXCLUDE_ENTITIES,
-    CONF_ROOM_CATEGORY,
-    CONF_PRESENCE_MINUTES_TO_DUE,
-    CONF_PRESENCE_SECONDS_TO_DUE,
-    CONF_TRACK_ROOM_USAGE,
-    CONF_TYPE,
-    DEFAULT_ROOM_CATEGORY,
-    DEFAULT_PRESENCE_MINUTES_TO_DUE,
     DOMAIN,
     SIGNAL_AREAS_CHANGED,
     AdaptiveConfigEntryVersion,
-    LEGACY_ENTRY_MAJOR_VERSION,
 )
 from custom_components.adaptive_areas.helpers.lifecycle import (
     CONF_LIFECYCLES,
     with_adopted_areas,
-)
-from custom_components.adaptive_areas.helpers.sources import area_registry_entries
-from custom_components.adaptive_areas.helpers.aggregate_selection import (
-    materialize_legacy_aggregate_selection,
 )
 from custom_components.adaptive_areas.helpers.area import (
     assign_area_slugs,
@@ -94,13 +60,9 @@ from custom_components.adaptive_areas.runtime_data import (
 from custom_components.adaptive_areas.helpers.entity_identity import (
     area_id_from_device_identifiers,
 )
-from custom_components.adaptive_areas.migration import is_global_entry
-from custom_components.adaptive_areas.helpers.light_groups import (
-    migrate_light_groups_in_config,
-)
+from custom_components.adaptive_areas.global_entry import is_global_entry
 from custom_components.adaptive_areas.repairs import (
     async_evaluate_config_entry,
-    async_evaluate_single_global_entry_migration,
     async_remove_config_entry_issues,
     missing_configured_area_ids,
 )
@@ -120,37 +82,6 @@ _LOGGER = logging.getLogger(__name__)
 # Home Assistant startup bursts where devices, entities and Areas arrive together.
 REGISTRY_CHANGE_DEBOUNCE = 2
 REPAIR_EVALUATION_DEBOUNCE = 2
-
-_MIGRATED_AREA_EVALUATION_KEYS = (
-    CONF_ENVIRONMENT_OUTDOOR_TEMPERATURE,
-    CONF_ENVIRONMENT_OUTDOOR_HUMIDITY,
-    CONF_ENVIRONMENT_SURFACE_TEMPERATURE,
-    CONF_ENVIRONMENT_WINDOWS,
-    CONF_ENVIRONMENT_PASSIVE_COOLING_DELTA,
-    CONF_ENVIRONMENT_HUMIDITY_DURATION,
-    CONF_ENVIRONMENT_VENTILATION_FANS,
-    CONF_ENVIRONMENT_CIRCULATION_FANS,
-    CONF_ENVIRONMENT_DISABLED_FANS,
-)
-
-_REMOVED_MANUAL_POLLUTANT_KEYS = (
-    "manual_co2_sensors",
-    "manual_pm25_sensors",
-    "manual_pm10_sensors",
-    "manual_co_sensors",
-    "manual_no2_sensors",
-    "manual_ozone_sensors",
-    "manual_voc_sensors",
-    "manual_aqi_sensors",
-    "manual_voc_parts_sensors",
-    "manual_co2_unit",
-    "manual_pm25_unit",
-    "manual_pm10_unit",
-    "manual_co_unit",
-    "manual_no2_unit",
-    "manual_ozone_unit",
-    "manual_voc_unit",
-)
 
 
 def _assign_generated_entities_to_areas(
@@ -196,12 +127,9 @@ def _remove_orphaned_area_devices(
         return
     # The persisted configuration decides, never the loaded runtime: an Area skipped
     # because its Home Assistant Area is missing is still configured. A configuration
-    # that is not fully valid, or a migration that is not complete, removes nothing.
+    # that is not fully valid removes nothing.
     if invalid_area_config_ids(areas):
         _LOGGER.warning("Adaptive Areas: invalid Area configuration; no cleanup")
-        return
-    migration = config_entry.options.get(CONF_MIGRATION) or {}
-    if migration and migration.get("migration_phase") != "complete":
         return
     if not isinstance(config_entry.options.get(CONF_GLOBAL_OPTIONS), dict):
         _LOGGER.warning("Adaptive Areas: incomplete GlobalEntry options; no cleanup")
@@ -267,177 +195,6 @@ def _async_adopt_lifecycles(hass: HomeAssistant, config_entry: ConfigEntry) -> N
             config_entry,
             options={**config_entry.options, CONF_LIFECYCLES: records},
         )
-
-
-def _eligible_primary_sources(
-    hass: HomeAssistant, config_entry: ConfigEntry, config: dict[str, Any]
-) -> dict[SensorDeviceClass, list[str]]:
-    """Find unambiguous RC5 Area climate candidates without guessing."""
-    entity_registry = async_get_entity_registry(hass)
-    entity_ids = {
-        entry.entity_id for entry in area_registry_entries(hass, config.get(CONF_ID))
-    }
-    entity_ids.update(config.get(CONF_INCLUDE_ENTITIES, []))
-    excluded = set(config.get(CONF_EXCLUDE_ENTITIES, []))
-    result: dict[SensorDeviceClass, list[str]] = {
-        SensorDeviceClass.TEMPERATURE: [],
-        SensorDeviceClass.HUMIDITY: [],
-    }
-    for entity_id in sorted(entity_ids - excluded):
-        entry = entity_registry.async_get(entity_id)
-        state = hass.states.get(entity_id)
-        if not entity_id.startswith("sensor.") or state is None:
-            continue
-        if entry is not None and (
-            entry.disabled or entry.config_entry_id == config_entry.entry_id
-        ):
-            continue
-        device_class = state.attributes.get(ATTR_DEVICE_CLASS)
-        if device_class in result:
-            result[device_class].append(entity_id)
-    return result
-
-
-def _migrate_primary_area_sources(
-    hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    data: dict[str, Any],
-    options: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any], bool, bool]:
-    """Select only a single deterministic RC5 candidate per indoor dimension."""
-    combined = {**data, **options}
-    if combined.get(CONF_TYPE) != AREA_TYPE_INTERIOR:
-        return data, options, False, False
-    candidates = _eligible_primary_sources(hass, config_entry, combined)
-    migrated_data = dict(data)
-    migrated_options = dict(options)
-    target = migrated_options if options else migrated_data
-    data_changed = False
-    options_changed = False
-    for key, device_class in (
-        (CONF_AREA_TEMPERATURE_SENSOR, SensorDeviceClass.TEMPERATURE),
-        (CONF_AREA_HUMIDITY_SENSOR, SensorDeviceClass.HUMIDITY),
-    ):
-        if key in combined or len(candidates[device_class]) != 1:
-            continue
-        target[key] = candidates[device_class][0]
-        if options:
-            options_changed = True
-        else:
-            data_changed = True
-    return migrated_data, migrated_options, data_changed, options_changed
-
-
-def _migrate_area_evaluation_config(
-    config: dict[str, Any] | None,
-    *,
-    regular_area: bool = True,
-) -> tuple[dict[str, Any], bool]:
-    """Flatten legacy settings while preserving explicit feature intent."""
-    if not isinstance(config, dict):
-        return {}, False
-    migrated = dict(config)
-    changed = False
-    enabled = migrated.get(CONF_ENABLED_FEATURES)
-    if isinstance(enabled, dict) and CONF_FEATURE_ENVIRONMENT in enabled:
-        enabled = dict(enabled)
-        legacy = enabled.get(CONF_FEATURE_ENVIRONMENT)
-        enabled[CONF_FEATURE_ENVIRONMENT] = {}
-        migrated[CONF_ENABLED_FEATURES] = enabled
-        if isinstance(legacy, dict):
-            for key in _MIGRATED_AREA_EVALUATION_KEYS:
-                if key in legacy and key not in migrated:
-                    migrated[key] = legacy[key]
-                    changed = True
-            if legacy:
-                changed = True
-    if regular_area and CONF_ROOM_CATEGORY not in migrated:
-        migrated[CONF_ROOM_CATEGORY] = DEFAULT_ROOM_CATEGORY
-        changed = True
-    return migrated, changed
-
-
-def _remove_manual_pollutant_config(
-    config: dict[str, Any],
-) -> tuple[dict[str, Any], bool]:
-    """Remove superseded pollutant type and unit overrides."""
-    migrated = dict(config)
-    changed = False
-    for key in _REMOVED_MANUAL_POLLUTANT_KEYS:
-        if key in migrated:
-            migrated.pop(key)
-            changed = True
-    return migrated, changed
-
-
-def _migrate_room_usage_feature(
-    data: dict[str, Any], options: dict[str, Any]
-) -> tuple[dict[str, Any], dict[str, Any], bool, bool]:
-    """Move legacy top-level Room Usage toggle into enabled features."""
-
-    def migrate_threshold(feature_config: dict[str, Any]) -> bool:
-        """Convert a legacy seconds threshold to minutes in place."""
-        legacy_seconds = feature_config.pop(CONF_PRESENCE_SECONDS_TO_DUE, None)
-        if CONF_PRESENCE_MINUTES_TO_DUE in feature_config:
-            return legacy_seconds is not None
-        try:
-            minutes = (
-                max(1 / 60, float(legacy_seconds) / 60)
-                if legacy_seconds is not None
-                else DEFAULT_PRESENCE_MINUTES_TO_DUE
-            )
-        except TypeError, ValueError:
-            minutes = DEFAULT_PRESENCE_MINUTES_TO_DUE
-        feature_config[CONF_PRESENCE_MINUTES_TO_DUE] = minutes
-        return True
-
-    migrated_data = dict(data)
-    migrated_options = dict(options)
-    legacy_enabled = bool(
-        migrated_options.get(
-            CONF_TRACK_ROOM_USAGE,
-            migrated_data.get(CONF_TRACK_ROOM_USAGE, False),
-        )
-    )
-    data_changed = CONF_TRACK_ROOM_USAGE in migrated_data
-    options_changed = CONF_TRACK_ROOM_USAGE in migrated_options
-    migrated_data.pop(CONF_TRACK_ROOM_USAGE, None)
-    migrated_options.pop(CONF_TRACK_ROOM_USAGE, None)
-
-    data_features = dict(migrated_data.get(CONF_ENABLED_FEATURES, {}))
-    options_features = dict(migrated_options.get(CONF_ENABLED_FEATURES, {}))
-    configured_in_options = CONF_FEATURE_ROOM_USAGE in options_features
-    configured_in_data = CONF_FEATURE_ROOM_USAGE in data_features
-
-    if legacy_enabled and not (configured_in_options or configured_in_data):
-        if options:
-            options_features[CONF_FEATURE_ROOM_USAGE] = {}
-            configured_in_options = True
-            options_changed = True
-        else:
-            data_features[CONF_FEATURE_ROOM_USAGE] = {}
-            configured_in_data = True
-            data_changed = True
-
-    if configured_in_options:
-        feature_config = options_features.get(CONF_FEATURE_ROOM_USAGE)
-        feature_config = (
-            dict(feature_config) if isinstance(feature_config, dict) else {}
-        )
-        if migrate_threshold(feature_config):
-            options_changed = True
-        options_features[CONF_FEATURE_ROOM_USAGE] = feature_config
-        migrated_options[CONF_ENABLED_FEATURES] = options_features
-    if configured_in_data:
-        feature_config = data_features.get(CONF_FEATURE_ROOM_USAGE)
-        feature_config = (
-            dict(feature_config) if isinstance(feature_config, dict) else {}
-        )
-        if migrate_threshold(feature_config):
-            data_changed = True
-        data_features[CONF_FEATURE_ROOM_USAGE] = feature_config
-        migrated_data[CONF_ENABLED_FEATURES] = data_features
-    return migrated_data, migrated_options, data_changed, options_changed
 
 
 async def _async_rollback_setup(
@@ -523,17 +280,13 @@ async def async_setup_entry(  # noqa: C901
 ) -> bool:
     """Set up the component."""
 
-    # Detection is read-only: only the explicit Repair fix may migrate entries.
-    await async_evaluate_single_global_entry_migration(hass)
-    migration = config_entry.options.get(CONF_MIGRATION, {})
-    if (
-        config_entry.data.get(CONF_GLOBAL_ENTRY)
-        and migration.get("migration_phase") == "prepare"
-    ):
-        # The ConfigFlow factory registers entries immediately.  Keep the
-        # container inert until ownership has moved, otherwise HA would create
-        # duplicate devices before the registry transfer.
-        return True
+    if not is_global_entry(config_entry):
+        # Single-Area entries of earlier versions are not supported any more. They are
+        # refused unchanged: nothing is converted, deleted or written.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="unsupported_legacy_entry",
+        )
     await async_setup_panel(hass)
     if LOGBOOK_TEXTS not in hass.data:
         # Logbook texts in the system language, read once in the executor; a language
@@ -642,31 +395,12 @@ async def async_setup_entry(  # noqa: C901
         nonlocal reloading
         total_start = monotonic()
         _LOGGER.debug("Setting up entry for %s", config_entry.title)
-        is_container = (
-            CONF_AREAS in config_entry.data or CONF_AREAS in config_entry.options
-        )
-        if is_container:
-            _async_adopt_lifecycles(hass, config_entry)
-        if not is_container:
-            repair_summary = await async_evaluate_config_entry(hass, config_entry)
-            if repair_summary["missing_area"]:
-                _LOGGER.error("Unable to set up Adaptive Areas entry: area is missing")
-                return False
+        _async_adopt_lifecycles(hass, config_entry)
 
         adaptive_areas = get_adaptive_areas_for_config_entry(hass, config_entry)
-        # An unfinished migration must produce its Areas. A completed migration keeps
-        # its metadata, and a GlobalEntry whose last Area was deleted has no Areas.
-        if (
-            is_container
-            and not adaptive_areas
-            and migration
-            and migration.get("migration_phase") != "complete"
-        ):
-            return False
-        configured_areas = (
-            config_entry.options.get(CONF_AREAS, config_entry.data.get(CONF_AREAS))
-            if is_container
-            else None
+        # A GlobalEntry whose last Area was deleted has no Areas.
+        configured_areas = config_entry.options.get(
+            CONF_AREAS, config_entry.data.get(CONF_AREAS)
         )
         # A configured Area whose Home Assistant Area or floor was deleted is skipped:
         # one missing Area must not stop every other Area of the GlobalEntry. Its
@@ -696,11 +430,9 @@ async def async_setup_entry(  # noqa: C901
                 ", ".join(sorted(invalid)),
             )
             return False
-        if (
-            (not is_container and not adaptive_areas)
-            or unresolved - backing_missing
-            or len({area.id for area in adaptive_areas}) != len(adaptive_areas)
-        ):
+        if unresolved - backing_missing or len(
+            {area.id for area in adaptive_areas}
+        ) != len(adaptive_areas):
             _LOGGER.error("Unable to set up Adaptive Areas entry: area creation failed")
             return False
         if backing_missing:
@@ -787,13 +519,6 @@ async def async_setup_entry(  # noqa: C901
                             _async_backing_registry_updated,
                         )
                     )
-            if (
-                len(adaptive_areas) == 1
-                and CONF_AREAS not in config_entry.options
-                and CONF_AREAS not in config_entry.data
-            ):
-                runtime.legacy_area = adaptive_areas[0]
-
             # Setup each platform exactly once for this container.
             wanted_platforms = list(
                 dict.fromkeys(
@@ -821,10 +546,8 @@ async def async_setup_entry(  # noqa: C901
             # Final registry cleanup only at the successful end of setup: a failed setup
             # (or a failed unload before it) never removes anything.
             _remove_orphaned_area_devices(hass, config_entry)
-            if is_container:
-                # Like a single-Area entry (evaluated at the start of setup), a container is
-                # evaluated once per setup, here with its Areas loaded.
-                await async_evaluate_config_entry(hass, config_entry)
+            # Evaluated once per setup, here with the Areas loaded.
+            await async_evaluate_config_entry(hass, config_entry)
         except BaseException as err:
             # Also cancellation: the same cleanup runs, then the error is re-raised.
             await _async_rollback_setup(
@@ -863,8 +586,7 @@ async def async_unload_entry(
 
     runtime = getattr(config_entry, "runtime_data", None)
     if runtime is None:
-        # An inert migration container intentionally has no runtime data, and an entry
-        # that was already unloaded or rolled back has none any more.
+        # An entry that was already unloaded or rolled back has none any more.
         _LOGGER.debug(
             "Config entry '%s' has no runtime data, probably already unloaded. Skipping.",
             config_entry.entry_id,
@@ -872,8 +594,6 @@ async def async_unload_entry(
         return True
 
     areas = list(runtime.areas.values())
-    if not areas and runtime.legacy_area is not None:
-        areas = [runtime.legacy_area]
 
     all_unloaded = await hass.config_entries.async_unload_platforms(
         config_entry,
@@ -927,8 +647,6 @@ async def async_remove_entry(
         runtime = getattr(config_entry, "runtime_data", None)
         if runtime is not None:
             areas = list(runtime.areas.values())
-            if not areas and runtime.legacy_area is not None:
-                areas = [runtime.legacy_area]
             pending, runtime.tracked_listeners[:] = list(runtime.tracked_listeners), []
             try:
                 for area in areas:
@@ -944,149 +662,33 @@ async def async_remove_entry(
         await async_remove_config_entry_issues(hass, config_entry)
 
 
-def _needs_aggregate_selection_migration(config_entry: ConfigEntry) -> bool:
-    """Return whether the entry predates the explicit aggregate selection (12)."""
-    # Pinned to the version that introduced the selection: a later major version
-    # must not write the former defaults into current entries again.
-    return (config_entry.version, config_entry.minor_version) < (2, 12)
-
-
-def _migrate_aggregate_selection_in_areas(areas: Any) -> tuple[Any, bool]:
-    """Write the former aggregate defaults into every stored GlobalEntry Area."""
-    if not isinstance(areas, dict):
-        return areas, False
-    migrated: dict[str, Any] = {}
-    changed = False
-    for area_id, config in areas.items():
-        if isinstance(config, dict):
-            config, area_changed = materialize_legacy_aggregate_selection(config)
-            changed |= area_changed
-        migrated[area_id] = config
-    return migrated, changed
-
-
-# Update config version
 async def async_migrate_entry(
     hass: HomeAssistant, config_entry: ConfigEntry[Any]
 ) -> bool:
-    """Migrate old entry."""
-    is_container = config_entry.data.get(CONF_GLOBAL_ENTRY)
-    supported_major = (
-        AdaptiveConfigEntryVersion.MAJOR if is_container else LEGACY_ENTRY_MAJOR_VERSION
-    )
-    if config_entry.version > supported_major:
+    """Accept a current GlobalEntry; refuse everything else without writing.
+
+    Earlier Adaptive Areas configuration formats are not migrated any more. A refused
+    entry stays unchanged and is reported by Home Assistant as a migration error; the
+    user decides whether to remove it and install anew (see the installation basis in
+    the documentation).
+    """
+    if is_global_entry(config_entry) and (
+        config_entry.version,
+        config_entry.minor_version,
+    ) == (AdaptiveConfigEntryVersion.MAJOR, AdaptiveConfigEntryVersion.MINOR):
+        return True
+    if config_entry.version > AdaptiveConfigEntryVersion.MAJOR:
         # The user has downgraded from a future version: write nothing.
         _LOGGER.warning(
-            "%s: Major version downgrade detection, skipping migration.",
+            "%s: Major version downgrade detected, migration skipped.",
             config_entry.title,
         )
-        return False
-
-    if not is_container and (config_entry.version, config_entry.minor_version) == (
-        LEGACY_ENTRY_MAJOR_VERSION,
-        AdaptiveConfigEntryVersion.MINOR,
-    ):
-        # A current legacy entry. Once the handler has a higher major version, Home
-        # Assistant calls this on every setup: no step may run again.
-        return True
-
-    if is_container:
-        # The container intentionally has no legacy Area name or feature schema. Its
-        # Areas only receive the explicit aggregate selection of minor version 12.
-        update: dict[str, Any] = {}
-        if _needs_aggregate_selection_migration(config_entry):
-            for source, key in (("options", "options"), ("data", "data")):
-                stored = getattr(config_entry, source)
-                areas, changed = _migrate_aggregate_selection_in_areas(
-                    stored.get(CONF_AREAS)
-                )
-                if changed:
-                    update[key] = {**stored, CONF_AREAS: areas}
-        hass.config_entries.async_update_entry(
-            config_entry,
-            version=AdaptiveConfigEntryVersion.MAJOR,
-            minor_version=AdaptiveConfigEntryVersion.MINOR,
-            **update,
+    else:
+        _LOGGER.error(
+            "%s: Configuration version %s.%s is not supported any more. The entry is "
+            "left unchanged; remove it and set up Adaptive Areas anew.",
+            config_entry.title,
+            config_entry.version,
+            config_entry.minor_version,
         )
-        return True
-
-    _LOGGER.info(
-        "%s: Migrating configuration from version %s.%s, current config: %s",
-        config_entry.title,
-        config_entry.version,
-        config_entry.minor_version,
-        str(config_entry.data),
-    )
-
-    migrated_data, data_changed = migrate_light_groups_in_config(
-        dict(config_entry.data)
-    )
-    migrated_options, options_changed = migrate_light_groups_in_config(
-        dict(config_entry.options)
-    )
-    regular_area = config_entry.data.get(CONF_TYPE) != AREA_TYPE_META
-    migrated_data, evaluation_data_changed = _migrate_area_evaluation_config(
-        migrated_data, regular_area=regular_area
-    )
-    migrated_options, evaluation_options_changed = _migrate_area_evaluation_config(
-        migrated_options, regular_area=regular_area
-    )
-    data_changed |= evaluation_data_changed
-    options_changed |= evaluation_options_changed
-    migrated_data, pollutant_data_changed = _remove_manual_pollutant_config(
-        migrated_data
-    )
-    migrated_options, pollutant_options_changed = _remove_manual_pollutant_config(
-        migrated_options
-    )
-    data_changed |= pollutant_data_changed
-    options_changed |= pollutant_options_changed
-    (
-        migrated_data,
-        migrated_options,
-        usage_data_changed,
-        usage_options_changed,
-    ) = _migrate_room_usage_feature(migrated_data, migrated_options)
-    data_changed |= usage_data_changed
-    options_changed |= usage_options_changed
-    if config_entry.minor_version < 4:
-        (
-            migrated_data,
-            migrated_options,
-            primary_data_changed,
-            primary_options_changed,
-        ) = _migrate_primary_area_sources(
-            hass, config_entry, migrated_data, migrated_options
-        )
-        data_changed |= primary_data_changed
-        options_changed |= primary_options_changed
-
-    if _needs_aggregate_selection_migration(config_entry):
-        migrated_data, aggregate_data_changed = materialize_legacy_aggregate_selection(
-            migrated_data
-        )
-        migrated_options, aggregate_options_changed = (
-            materialize_legacy_aggregate_selection(migrated_options)
-        )
-        data_changed |= aggregate_data_changed
-        options_changed |= aggregate_options_changed
-
-    update = {
-        "minor_version": AdaptiveConfigEntryVersion.MINOR,
-        "version": LEGACY_ENTRY_MAJOR_VERSION,
-    }
-    if data_changed:
-        update["data"] = migrated_data
-    if options_changed:
-        update["options"] = migrated_options
-
-    hass.config_entries.async_update_entry(config_entry, **update)
-
-    _LOGGER.info(
-        "Migration to configuration version %s.%s successful: %s",
-        config_entry.version,
-        config_entry.minor_version,
-        str(config_entry.data),
-    )
-
-    return True
+    return False

@@ -19,6 +19,7 @@ from custom_components.adaptive_areas.const import (
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from tests import test_light_coordination_regression as regression
+from tests.helpers import area_config
 from tests.test_light import setup_entities_light_one  # noqa: F401
 from tests.test_light_coordination_regression import (  # noqa: F401
     _bright,
@@ -63,7 +64,7 @@ SCENARIOS = {
 
 def _entry(mode: str) -> MockConfigEntry:
     entry = regression._entry()
-    features = entry.data[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
+    features = area_config(entry)[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT_GROUPS]
     features[CONF_OVERHEAD_LIGHTS_BRIGHTNESS] = mode
     return entry
 

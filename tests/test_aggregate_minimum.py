@@ -48,8 +48,6 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_WASP_IN_A_BOX,
     CONF_WASP_IN_A_BOX_DELAY,
     CONF_WASP_IN_A_BOX_WASP_TIMEOUT,
-    DOMAIN,
-    AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
     REQUIRED_MINIMUM_SOURCES,
@@ -61,6 +59,9 @@ from tests.runtime_helpers import runtime_area_by_id
 from tests.aggregate_rules import apply_dto_minimum
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
+    area_config,
+    sole_area_id,
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -88,12 +89,7 @@ def _aggregates(sensor=None, binary=None, **extra) -> dict[str, Any]:
 def _entry(aggregates: dict[str, Any], **features: Any) -> MockConfigEntry:
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_ENABLED_FEATURES] = {CONF_FEATURE_AGGREGATION: aggregates, **features}
-    return MockConfigEntry(
-        domain=DOMAIN,
-        data=data,
-        version=AdaptiveConfigEntryVersion.MAJOR,
-        minor_version=AdaptiveConfigEntryVersion.MINOR,
-    )
+    return global_config_entry(data)
 
 
 def _binary(name: str, device_class: str) -> MockBinarySensor:
@@ -119,7 +115,9 @@ async def _single_door(hass: HomeAssistant) -> str:
 
 
 async def _features(hass: HomeAssistant, entry: MockConfigEntry, features) -> None:
-    errors = await async_update_area(hass, entry, {CONF_ENABLED_FEATURES: features})
+    errors = await async_update_area(
+        hass, sole_area_id(entry), {CONF_ENABLED_FEATURES: features}
+    )
     assert errors == {}
     await hass.async_block_till_done()
 
@@ -376,13 +374,13 @@ async def test_meta_area_required_aggregate_uses_one_child_aggregate(
         },
     )
     entries = all_areas_with_meta_config_entry
-    by_area = {entry.data["id"]: entry for entry in entries}
-    by_area[MockAreaIds.INTERIOR.value].data[CONF_ENABLED_FEATURES][
+    (entry,) = entries
+    area_config(entry, MockAreaIds.INTERIOR.value)[CONF_ENABLED_FEATURES][
         CONF_FEATURE_AGGREGATION
     ] = _aggregates(
         sensor=["illuminance"], **{CONF_AGGREGATES_ILLUMINANCE_THRESHOLD: 100}
     )
-    by_area[MockAreaIds.GLOBAL.value].data[CONF_ENABLED_FEATURES][
+    area_config(entry, MockAreaIds.GLOBAL.value)[CONF_ENABLED_FEATURES][
         CONF_FEATURE_AGGREGATION
     ] = _aggregates(sensor=["illuminance"])
     regular = [

@@ -99,7 +99,6 @@ ISSUE_INVALID_ENTITIES = "invalid_entity_references"
 ISSUE_INVALID_FEATURE_CONFIGURATION = "invalid_feature_configuration"
 ISSUE_BRIGHTNESS_CONFIGURATION = "brightness_configuration"
 ISSUE_BRIGHTNESS_SOURCE_MISSING = "brightness_source_missing"
-ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION = "single_global_entry_migration"
 
 REPAIR_ISSUE_CATEGORIES = (
     ISSUE_MISSING_AREA,
@@ -128,57 +127,12 @@ ENERGY_DATA_TRANSLATION_KEYS = (
 REPAIR_ISSUE_TRANSLATION_KEYS = (
     *ENERGY_DATA_TRANSLATION_KEYS,
     *(c for c in REPAIR_ISSUE_CATEGORIES if c != ISSUE_BRIGHTNESS_CONFIGURATION),
-    ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION,
     *BRIGHTNESS_ISSUE_TRANSLATION_KEYS,
 )
 
 
 if TYPE_CHECKING:
     from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
-
-
-def _migration_issue_id() -> str:
-    return ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION
-
-
-async def async_evaluate_single_global_entry_migration(hass: HomeAssistant) -> None:
-    """Detect legacy multi-entry installs without starting a migration."""
-    from custom_components.adaptive_areas.migration import (
-        MigrationPhase,
-        MigrationState,
-        get_global_entries,
-    )
-
-    entries = hass.config_entries.async_entries(DOMAIN)
-    globals_ = get_global_entries(hass)
-    state = (
-        MigrationState.from_dict(globals_[0].options["migration"])
-        if len(globals_) == 1 and globals_[0].options.get("migration")
-        else None
-    )
-    if state is not None and state.migration_phase is MigrationPhase.COMPLETE:
-        ir.async_delete_issue(hass, DOMAIN, _migration_issue_id())
-        return
-    legacy_count = len([entry for entry in entries if entry not in globals_])
-    if legacy_count < 2 and state is None:
-        ir.async_delete_issue(hass, DOMAIN, _migration_issue_id())
-        return
-    status = (
-        "blocked"
-        if len(globals_) > 1
-        else "resumable" if state is not None else "required"
-    )
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        _migration_issue_id(),
-        is_fixable=status != "blocked",
-        severity=(
-            ir.IssueSeverity.WARNING if status != "blocked" else ir.IssueSeverity.ERROR
-        ),
-        translation_key=ISSUE_SINGLE_GLOBAL_ENTRY_MIGRATION,
-        translation_placeholders={"status": status},
-    )
 
 
 def _energy_issue_id(key: str) -> str:
@@ -306,41 +260,15 @@ class EnergyDataRepairFlow(RepairsFlow):
         )
 
 
-class SingleGlobalEntryMigrationRepairFlow(RepairsFlow):
-    """Require explicit confirmation before the destructive migration starts."""
-
-    async def async_step_init(
-        self, user_input: dict[str, str] | None
-    ) -> RepairsFlowResult:
-        """Show confirmation first, then run the sole supported migration trigger."""
-        if user_input is None:
-            return self.async_show_form(step_id="init", data_schema=vol.Schema({}))
-        from custom_components.adaptive_areas.migration import (
-            async_run_single_global_entry_migration,
-        )
-
-        try:
-            await async_run_single_global_entry_migration(self.hass)
-        except Exception:  # Repair remains open; technical detail stays in logs.
-            return self.async_show_form(
-                step_id="init",
-                data_schema=vol.Schema({}),
-                errors={"base": "migration_failed"},
-            )
-        return self.async_create_entry(data={})
-
-
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
     data: dict[str, str | int | float | None] | None,
 ) -> RepairsFlow:
-    """Create the fix flow of the migration or of an unusable energy total."""
+    """Create the fix flow of an unusable energy total."""
     if issue_id.startswith(_energy_issue_id("")) and data is not None:
         return EnergyDataRepairFlow(dict(data))
-    if issue_id != _migration_issue_id():
-        raise ValueError(f"unsupported repair issue: {issue_id}")
-    return SingleGlobalEntryMigrationRepairFlow()
+    raise ValueError(f"unsupported repair issue: {issue_id}")
 
 
 _ENTITY_REFERENCE_CATEGORIES = {
@@ -402,7 +330,8 @@ def _area_configs(config_entry: ConfigEntry) -> list[dict[str, Any]]:
     """Return the Area configurations the checks apply to.
 
     A GlobalEntry (or another container entry) stores each Area below `areas`; every Area is
-    checked on its own. A single-Area entry is its own Area configuration.
+    checked on its own. An entry without `areas` is treated as one configuration so that
+    a malformed stored entry is still evaluated.
     """
     combined = _combined_config(config_entry)
     areas = combined.get(CONF_AREAS)

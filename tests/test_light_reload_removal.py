@@ -25,6 +25,7 @@ from custom_components.adaptive_areas.light import (
     automatic_lamps,
     lamp_priority,
 )
+from custom_components.adaptive_areas.const import CONF_AREAS
 from tests import test_light_ownership_runtime as rt
 from tests.test_global_entry_lifecycle import (
     DARK_LUX,
@@ -488,36 +489,31 @@ async def test_nothing_remains_after_unload(hass) -> None:
 
 
 @pytest.mark.usefixtures("probe_devices", "lamps")
-@pytest.mark.parametrize("change", ["removed", "lamp_removed", "disabled_entry"])
-async def test_legacy_entries(hass, change, monkeypatch) -> None:
-    """One entry per Area: removal switches off once, a plain unload does not."""
+@pytest.mark.parametrize("change", ["removed", "lamp_removed", "unloaded_entry"])
+async def test_changes_of_the_global_entry(hass, change) -> None:
+    """Deleting an Area or removing its lamp switches off once, a plain unload does not."""
     entries = {
         "a": rt._area_entry("a", [rt.LIGHT], [rt.LIGHT]),
         "b": rt._area_entry("b", [rt.LIGHT_B], [rt.LIGHT_B]),
     }
-    removed: list[str] = []
 
     async def _change(hass_: HomeAssistant) -> None:
-        entry = entries["a"]
         if change == "removed":
-            await hass_.config_entries.async_remove(entry.entry_id)
-            removed.append(entry.entry_id)
-        elif change == "disabled_entry":
-            assert await hass_.config_entries.async_unload(entry.entry_id)
+            await rt.drop_area(hass_, "a")
+        elif change == "unloaded_entry":
+            await rt.unload_all(hass_, entries)
         else:
-            hass_.config_entries.async_update_entry(
-                entry, data=rt._area_data("a", [rt.LIGHT_B], [rt.POLICY_LAMP])
+            entry = rt._global_of(hass_, entries)
+            areas = dict(entry.options[CONF_AREAS])
+            areas[rt.AREA["a"].value] = rt._area_data(
+                "a", [rt.LIGHT_B], [rt.POLICY_LAMP]
             )
-            assert await hass_.config_entries.async_reload(entry.entry_id)
+            hass_.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_AREAS: areas}
+            )
         await hass_.async_block_till_done()
 
-    original = rt.shutdown_integration
-
-    async def _shutdown(hass_, entries_):
-        await original(hass_, [e for e in entries_ if e.entry_id not in removed])
-
-    expected = STATE_ON if change == "disabled_entry" else STATE_OFF
-    monkeypatch.setattr(rt, "shutdown_integration", _shutdown)
+    expected = STATE_ON if change == "unloaded_entry" else STATE_OFF
     per = await rt._run(
         hass, entries, [rt._dark, rt._occupy("a"), _change, rt._expect(expected)]
     )
@@ -526,4 +522,4 @@ async def test_legacy_entries(hass, change, monkeypatch) -> None:
         for e in rt._automatic(per[2])
         if e["service"] == "turn_off" and rt.LIGHT in e["targets"]
     ]
-    assert len(offs) == (0 if change == "disabled_entry" else 1), per[2]
+    assert len(offs) == (0 if change == "unloaded_entry" else 1), per[2]

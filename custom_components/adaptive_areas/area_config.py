@@ -55,7 +55,6 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_CLIMATE_CONTROL,
     CONF_FEATURE_LIGHT,
     CONF_FEATURE_LIGHT_GROUPS,
-    CONF_GLOBAL_ENTRY,
     CONF_GLOBAL_OPTIONS,
     CONF_FEATURE_LIST,
     CONF_FEATURE_LIST_GLOBAL,
@@ -96,12 +95,7 @@ from custom_components.adaptive_areas.helpers.retained_data import (
     async_copy_generation,
 )
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
-from custom_components.adaptive_areas.migration import get_global_entries
-
-
-def _entry_options(entry: ConfigEntry) -> dict[str, Any]:
-    """Return the persisted effective config without exposing mutable entry data."""
-    return {**entry.data, **entry.options}
+from custom_components.adaptive_areas.global_entry import get_global_entries
 
 
 async def async_wait_for_entry_reload(entry: ConfigEntry) -> None:
@@ -326,11 +320,9 @@ def climate_configuration_error(
     return {}
 
 
-def area_configuration(
-    entry: ConfigEntry, config: Mapping[str, Any] | None = None
-) -> dict[str, Any]:
+def area_configuration(entry: ConfigEntry, config: Mapping[str, Any]) -> dict[str, Any]:
     """Build the editable DTO from persisted settings, never runtime state."""
-    config = dict(config) if config is not None else _entry_options(entry)
+    config = dict(config)
     validated, errors = validate_area_options(config, {})
     return {
         "entry_id": entry.entry_id,
@@ -349,19 +341,17 @@ def area_configuration(
 def area_configurations(entry: ConfigEntry) -> list[dict[str, Any]]:
     """Return every logical Area configuration owned by an entry."""
     areas = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS))
-    if entry.data.get(CONF_GLOBAL_ENTRY) and not isinstance(areas, dict):
+    if not isinstance(areas, dict):
         # A GlobalEntry without Areas owns no logical Area yet.
         return []
-    if isinstance(areas, dict):
-        return sorted(
-            [
-                area_configuration(entry, config)
-                for config in areas.values()
-                if isinstance(config, Mapping)
-            ],
-            key=lambda item: item["area_id"],
-        )
-    return [area_configuration(entry)]
+    return sorted(
+        [
+            area_configuration(entry, config)
+            for config in areas.values()
+            if isinstance(config, Mapping)
+        ],
+        key=lambda item: item["area_id"],
+    )
 
 
 def available_areas(hass: HomeAssistant) -> list[dict[str, str]]:
@@ -565,7 +555,7 @@ def _with_retained_features(
 
 async def async_update_area(
     hass: HomeAssistant,
-    area_id: str | ConfigEntry,
+    area_id: str,
     updates: Mapping[str, Any],
     details: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, str]:
@@ -574,20 +564,15 @@ async def async_update_area(
     Errors map a field to an error key. For an unknown light entity, `details` (when given)
     receives the placeholders of the message (the light) for that field.
     """
-    legacy_entry = area_id if isinstance(area_id, ConfigEntry) else None
-    if legacy_entry is not None:
-        entry = legacy_entry
-        current = _entry_options(entry)
-    else:
-        entries = get_global_entries(hass)
-        if len(entries) != 1:
-            return {"base": "Exactly one GlobalEntry is required"}
-        entry = entries[0]
-        areas = dict(entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {})))
-        stored_area = areas.get(area_id)
-        if not isinstance(stored_area, Mapping):
-            return {"area_id": "Adaptive Area not found"}
-        current = dict(stored_area)
+    entries = get_global_entries(hass)
+    if len(entries) != 1:
+        return {"base": "Exactly one GlobalEntry is required"}
+    entry = entries[0]
+    areas = dict(entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS, {})))
+    stored_area = areas.get(area_id)
+    if not isinstance(stored_area, Mapping):
+        return {"area_id": "Adaptive Area not found"}
+    current = dict(stored_area)
     if updates.get(CONF_TYPE, current[CONF_TYPE]) != current[CONF_TYPE] and (
         updates.get(CONF_TYPE, current[CONF_TYPE]) == AREA_TYPE_META
         or current[CONF_TYPE] == AREA_TYPE_META
@@ -655,9 +640,7 @@ async def async_update_area(
             validated.get(CONF_ENABLED_FEATURES, {}).get(CONF_FEATURE_LIGHT_GROUPS)
             or {}
         )
-        own_area_id = current.get(CONF_ID) or (
-            area_id if isinstance(area_id, str) else entry.unique_id
-        )
+        own_area_id = current.get(CONF_ID) or area_id
         problem = light_group_save_problem(
             hass, f"{entry.entry_id}/{own_area_id}", own_groups
         )
@@ -669,17 +652,14 @@ async def async_update_area(
             details[key] = placeholders
         return {key: error}
     was_loaded = entry.state is ConfigEntryState.LOADED
-    if legacy_entry is not None:
-        hass.config_entries.async_update_entry(entry, options=validated)
-    else:
-        areas[area_id] = {
-            **validated,
-            CONF_ID: area_id,
-            CONF_NAME: current[CONF_NAME],
-        }
-        hass.config_entries.async_update_entry(
-            entry, options={**entry.options, CONF_AREAS: areas}
-        )
+    areas[area_id] = {
+        **validated,
+        CONF_ID: area_id,
+        CONF_NAME: current[CONF_NAME],
+    }
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_AREAS: areas}
+    )
     await async_wait_for_entry_reload(entry)
     if was_loaded and entry.state is not ConfigEntryState.LOADED:
         # The options are stored, but the runtime did not come back: never report that
@@ -694,7 +674,7 @@ _TYPE_META_IDS = tuple(
 
 
 def _stored_areas(hass: HomeAssistant) -> dict[str, Mapping[str, Any]]:
-    """Return every configured logical Area, GlobalEntry and legacy entries alike."""
+    """Return every configured logical Area."""
     stored: dict[str, Mapping[str, Any]] = {}
     for entry in hass.config_entries.async_entries(DOMAIN):
         areas = entry.options.get(CONF_AREAS, entry.data.get(CONF_AREAS))
@@ -704,8 +684,6 @@ def _stored_areas(hass: HomeAssistant) -> dict[str, Mapping[str, Any]]:
                 for area_id, config in areas.items()
                 if isinstance(config, Mapping)
             )
-        elif entry.data.get(CONF_ID):
-            stored[str(entry.data[CONF_ID])] = {**entry.data, **entry.options}
     return stored
 
 

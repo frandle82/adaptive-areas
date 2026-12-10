@@ -27,20 +27,26 @@ from custom_components.adaptive_areas.base.adaptive import (
 )
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
-    CONF_ENABLED_FEATURES,
     DOMAIN,
     SIGNAL_AREAS_CHANGED,
 )
-from custom_components.adaptive_areas.migration import MigrationPhase, MigrationState
 from custom_components.adaptive_areas.runtime_data import (
     AdaptiveAreasRuntime,
-    get_legacy_area,
-    get_runtime,
     iter_runtime_areas,
 )
 from tests.const import MOCK_AREAS, MockAreaIds
-from tests.helpers import get_basic_config_entry_data, init_integration
-from tests.runtime_helpers import install_runtime, mark_failed_unload
+from tests.helpers import (
+    global_config_entry,
+    get_basic_config_entry_data,
+    init_integration,
+)
+from tests.runtime_helpers import (
+    runtime_area,
+    runtime_areas,
+    by_id,
+    install_runtime,
+    mark_failed_unload,
+)
 
 OWN_EVENTS = (
     "entity_registry_updated",
@@ -64,12 +70,7 @@ def _register(hass: HomeAssistant, *areas: MockAreaIds) -> None:
 
 
 def _legacy(area: MockAreaIds, **kwargs) -> MockConfigEntry:
-    return MockConfigEntry(
-        domain=DOMAIN,
-        title=area.value,
-        data=get_basic_config_entry_data(area),
-        **kwargs,
-    )
+    return global_config_entry(get_basic_config_entry_data(area), title=area.value)
 
 
 def _listeners(hass: HomeAssistant) -> dict[str, int]:
@@ -130,7 +131,6 @@ async def test_runtime_lives_on_the_entry_and_hass_data_has_no_runtime_map(
     runtime = entry.runtime_data
     assert isinstance(runtime, AdaptiveAreasRuntime)
     assert list(runtime.areas) == ["kitchen"]
-    assert runtime.legacy_area is runtime.areas["kitchen"]
     assert runtime.tracked_listeners
     assert not any(key == f"{DOMAIN}_data" for key in hass.data)
 
@@ -202,7 +202,7 @@ async def test_initialize_failure_leaves_no_runtime_and_a_retry_succeeds(
 
     monkeypatch.setattr(AdaptiveArea, "initialize", real)
     assert await hass.config_entries.async_reload(entry.entry_id)
-    assert get_legacy_area(hass, entry) is not None
+    assert (runtime_areas(hass, entry) or [None])[0] is not None
 
 
 async def test_child_area_resolution_failure_clears_the_runtime(
@@ -348,11 +348,13 @@ async def test_cancellation_during_initialize_runs_the_same_cleanup(
 async def test_missing_home_assistant_area_acquires_nothing(
     hass: HomeAssistant,
 ) -> None:
-    """P0: an entry without its Home Assistant Area returns False and never gets a runtime."""
+    """P0: an Area whose Home Assistant Area is gone is skipped and acquires nothing."""
     entry = _legacy(MockAreaIds.KITCHEN)
     entry.add_to_hass(hass)
-    assert not await hass.config_entries.async_setup(entry.entry_id)
-    assert not hasattr(entry, "runtime_data")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert not list(iter_runtime_areas(hass))
 
 
 # --- cleanup steps that fail itself (unit level, real entry object) --------------------
@@ -455,7 +457,7 @@ async def test_area_unload_twice_is_a_no_op(hass: HomeAssistant) -> None:
     """T23: a second unload of the same Area (rollback, then Home Assistant) is harmless."""
     entry = _legacy(MockAreaIds.KITCHEN)
     await init_integration(hass, [entry])
-    area = entry.runtime_data.legacy_area
+    area = runtime_area(hass, entry)
     area.unload()
     area.unload()
     assert area.room_usage is None and area.environment is None
@@ -508,7 +510,7 @@ async def test_failed_unload_keeps_the_runtime_and_is_never_unloaded_twice(
 
 
 def _meta_child_slugs(hass: HomeAssistant, meta_entry: MockConfigEntry) -> list[str]:
-    return list(get_runtime(hass, meta_entry).legacy_area.get_child_areas())
+    return list(runtime_area(hass, meta_entry).get_child_areas())
 
 
 @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
@@ -561,7 +563,7 @@ def test_same_area_id_under_two_entries_is_ordered_by_entry_id(
 
     second, first, other = area("b", "z"), area("b", "a"), area("a", "m")
     for key, item in (("z", second), ("a", first), ("m", other)):
-        install_runtime(hass, key, legacy_area=item)
+        install_runtime(hass, key, areas=by_id(item))
     meta = SimpleNamespace(hass=hass, floor_id=None, id="interior")
 
     assert AdaptiveMetaArea.get_child_areas(meta) == ["a-m", "b-a", "b-z"]
@@ -593,124 +595,15 @@ async def test_a_failed_entry_disappears_from_the_other_entries_meta_children(
     await hass.async_block_till_done()
 
     assert not hasattr(bad, "runtime_data")
-    assert good.state is ConfigEntryState.LOADED and get_legacy_area(hass, good)
+    assert (
+        good.state is ConfigEntryState.LOADED
+        and (runtime_areas(hass, good) or [None])[0]
+    )
     assert seen, "the rollback announced the change"
     assert [a.id for a in iter_runtime_areas(hass)] == [
         a.id for a in iter_runtime_areas(hass) if a.id != "living_room"
     ]
     assert not [a for a in iter_runtime_areas(hass) if a.id == "living_room"]
-
-
-async def test_global_entry_has_one_runtime_and_no_legacy_area(
-    hass: HomeAssistant,
-) -> None:
-    """T10: a GlobalEntry has its Areas and no legacy Area; a legacy entry the reverse."""
-    area_ids = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
-    glob = MockConfigEntry(
-        domain=DOMAIN,
-        data=get_basic_config_entry_data(MockAreaIds.GLOBAL),
-        options={
-            CONF_AREAS: {a.value: get_basic_config_entry_data(a) for a in area_ids}
-        },
-        version=2,
-        minor_version=11,
-    )
-    await init_integration(hass, [glob], areas=area_ids)
-    assert sorted(glob.runtime_data.areas) == ["kitchen", "living_room"]
-    assert glob.runtime_data.legacy_area is None
-
-
-async def test_inert_container_has_no_runtime_and_unloads_cleanly(
-    hass: HomeAssistant,
-) -> None:
-    """Section 6 point 7: a migration container in phase prepare gets no runtime."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data=get_basic_config_entry_data(MockAreaIds.GLOBAL) | {"global_entry": True},
-        options={
-            "migration": MigrationState(
-                migration_version=1,
-                migration_phase=MigrationPhase.PREPARE,
-                source_entry_ids=[],
-                target_entry_id=None,
-                area_ids=[],
-            ).as_dict()
-        },
-    )
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    assert not hasattr(entry, "runtime_data")
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-# --- options flow without a runtime (T17, T27) ----------------------------------------
-
-
-async def test_options_flow_of_an_unloaded_entry_is_read_only(
-    hass: HomeAssistant,
-) -> None:
-    """T17, T27: a legacy entry without runtime shows the stored values and writes nothing."""
-    data = get_basic_config_entry_data(MockAreaIds.KITCHEN)
-    data[CONF_ENABLED_FEATURES] = {"health": {}}
-    entry = MockConfigEntry(domain=DOMAIN, title="Kitchen", data=data)
-    entry.add_to_hass(hass)
-    data_before, options_before = dict(entry.data), dict(entry.options)
-
-    form = await hass.config_entries.options.async_init(entry.entry_id)
-    assert form["type"] == "form" and form["step_id"] == "not_loaded"
-    assert "health" in form["description_placeholders"]["stored"]
-    result = await hass.config_entries.options.async_configure(form["flow_id"], {})
-
-    assert result["type"] == "abort" and result["reason"] == "entry_not_loaded"
-    assert dict(entry.data) == data_before and dict(entry.options) == options_before
-    assert not hasattr(entry, "runtime_data")
-
-
-async def test_options_flow_aborts_instead_of_saving_when_the_runtime_vanished(
-    hass: HomeAssistant,
-) -> None:
-    """T17: an entry that unloads between two flow steps aborts at the save, writes nothing."""
-    entry = _legacy(MockAreaIds.KITCHEN)
-    await init_integration(hass, [entry])
-    options_before = dict(entry.options)
-
-    menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert menu["type"] == "menu"
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_configure(
-        menu["flow_id"], {"next_step_id": "finish"}
-    )
-
-    assert result["type"] == "abort" and result["reason"] == "entry_not_loaded"
-    assert dict(entry.options) == options_before
-
-
-async def test_options_flow_aborts_when_the_entry_was_reloaded_meanwhile(
-    hass: HomeAssistant,
-) -> None:
-    """The cached Area of a flow is stale after a reload; saving it would be wrong."""
-    entry = _legacy(MockAreaIds.KITCHEN)
-    await init_integration(hass, [entry])
-    menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_configure(
-        menu["flow_id"], {"next_step_id": "finish"}
-    )
-    assert result["type"] == "abort" and result["reason"] == "entry_not_loaded"
-
-
-async def test_options_flow_of_a_loaded_entry_still_saves(hass: HomeAssistant) -> None:
-    """A loaded entry's flow is unchanged and creates its entry."""
-    entry = _legacy(MockAreaIds.KITCHEN)
-    await init_integration(hass, [entry])
-    menu = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        menu["flow_id"], {"next_step_id": "finish"}
-    )
-    assert result["type"] == "create_entry"
 
 
 # --- shared state that must outlive the runtime (T28, T35) ------------------------------
@@ -742,7 +635,7 @@ async def test_failed_setup_leaves_no_reload_mark_and_a_late_evaluation_is_harml
 
 def test_failed_unload_helper_keeps_the_runtime(hass: HomeAssistant) -> None:
     """The test helper reproduces what Home Assistant does for FAILED_UNLOAD."""
-    entry = install_runtime(hass, "kept", legacy_area=SimpleNamespace(id="kitchen"))
+    entry = install_runtime(hass, "kept", areas=by_id(SimpleNamespace(id="kitchen")))
     mark_failed_unload(hass, entry)
     assert entry.state is ConfigEntryState.FAILED_UNLOAD
     assert [a.id for a in iter_runtime_areas(hass)] == ["kitchen"]
@@ -791,15 +684,12 @@ async def test_final_step_failure_of_a_container_entry_is_rolled_back(
     """P7: the evaluation after the orphan removal fails for a GlobalEntry."""
     area_ids = [MockAreaIds.KITCHEN, MockAreaIds.LIVING_ROOM]
     _register(hass, *area_ids)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Global",
-        data=get_basic_config_entry_data(MockAreaIds.GLOBAL),
-        options={
-            CONF_AREAS: {a.value: get_basic_config_entry_data(a) for a in area_ids}
+    entry = global_config_entry(
+        {
+            **get_basic_config_entry_data(MockAreaIds.GLOBAL),
+            CONF_AREAS: {a.value: get_basic_config_entry_data(a) for a in area_ids},
         },
-        version=2,
-        minor_version=11,
+        title="Global",
     )
     entry.add_to_hass(hass)
     baseline = _listeners(hass)
@@ -829,7 +719,7 @@ async def test_active_areas_of_a_meta_area_are_stable_across_setup_orders(
         [entries[i] for i in order] + [meta],
         areas=[MockAreaIds.LIVING_ROOM, MockAreaIds.KITCHEN, MockAreaIds.INTERIOR],
     )
-    area = meta.runtime_data.legacy_area
+    area = runtime_area(hass, meta)
     id_of = {a.slug: a.id for a in iter_runtime_areas(hass) if not a.is_meta()}
     assert [id_of[slug] for slug in area.child_areas] == ["kitchen", "living_room"]
     assert area.child_areas == _meta_child_slugs(hass, meta)
@@ -915,7 +805,7 @@ async def test_removing_a_failed_unload_entry_keeps_other_entries_and_meta_slugs
         [kitchen, living, meta],
         areas=[MockAreaIds.LIVING_ROOM, MockAreaIds.KITCHEN, MockAreaIds.INTERIOR],
     )
-    meta_area = meta.runtime_data.legacy_area
+    meta_area = runtime_area(hass, meta)
     assert set(_meta_child_slugs(hass, meta)) >= {"kitchen", "living_room"}
     await _fail_unload(hass, kitchen, monkeypatch)
 
@@ -925,7 +815,7 @@ async def test_removing_a_failed_unload_entry_keeps_other_entries_and_meta_slugs
     assert {a.id for a in iter_runtime_areas(hass)} == {"living_room", "interior"}
     assert "kitchen" not in _meta_child_slugs(hass, meta)
     assert living.state is ConfigEntryState.LOADED
-    assert meta_area is meta.runtime_data.legacy_area
+    assert meta_area is runtime_area(hass, meta)
 
 
 async def test_removal_hook_still_clears_and_signals_when_an_area_unload_raises(
@@ -935,7 +825,7 @@ async def test_removal_hook_still_clears_and_signals_when_an_area_unload_raises(
     entry = _legacy(MockAreaIds.KITCHEN)
     await init_integration(hass, [entry])
     runtime = entry.runtime_data
-    area = runtime.legacy_area
+    (area,) = runtime.areas.values()
     await _fail_unload(hass, entry, monkeypatch)
     seen = _record_signals(hass)
     area.room_usage = SimpleNamespace(async_unload=AsyncMock(side_effect=OSError("x")))

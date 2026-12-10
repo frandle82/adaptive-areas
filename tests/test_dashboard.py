@@ -46,6 +46,7 @@ from custom_components.adaptive_areas.websocket import (
     async_register_websocket_commands,
 )
 from custom_components.adaptive_areas.panel import async_setup_panel
+from tests.helpers import sole_area_id, area_config
 from tests.runtime_helpers import runtime_area
 
 PICKER_SOURCE = (
@@ -325,12 +326,12 @@ async def test_dashboard_area_update_validates_then_reloads_once(
     ) as reload:
         errors = await async_update_area(
             hass,
-            basic_config_entry,
+            sole_area_id(basic_config_entry),
             {CONF_ENABLED_FEATURES: {"environment": {}}},
         )
 
     assert errors == {}
-    assert "environment" in basic_config_entry.options[CONF_ENABLED_FEATURES]
+    assert "environment" in area_config(basic_config_entry)[CONF_ENABLED_FEATURES]
     reload.assert_awaited_once_with(basic_config_entry.entry_id)
 
 
@@ -341,7 +342,7 @@ async def test_dashboard_area_update_returns_field_errors_without_mutation(
     original = dict(basic_config_entry.options)
 
     errors = await async_update_area(
-        hass, basic_config_entry, {"clear_timeout": "not-a-number"}
+        hass, sole_area_id(basic_config_entry), {"clear_timeout": "not-a-number"}
     )
 
     assert "clear_timeout" in errors
@@ -352,7 +353,9 @@ async def test_dashboard_area_update_cannot_change_regular_area_to_meta(
     hass: HomeAssistant, basic_config_entry, _setup_integration_basic
 ) -> None:
     """A ConfigEntry cannot be rebound to a different Area ownership model."""
-    errors = await async_update_area(hass, basic_config_entry, {"type": "meta"})
+    errors = await async_update_area(
+        hass, sole_area_id(basic_config_entry), {"type": "meta"}
+    )
 
     assert errors == {"type": "Area type cannot change to or from Meta"}
 
@@ -587,7 +590,7 @@ async def test_dashboard_diagnostics_degrades_for_malformed_optional_data(
     assert diagnostics["issues"] == [
         {
             "severity": "error",
-            "area_id": str(basic_config_entry.data["id"]),
+            "area_id": str(area_config(basic_config_entry)["id"]),
             "code": "diagnostics_unavailable",
             "message": "Some diagnostics are unavailable.",
         }
@@ -602,7 +605,7 @@ async def test_dashboard_diagnostics_reports_optional_source_and_aggregate_issue
     with patch(
         "custom_components.adaptive_areas.dashboard.build_area_detail",
         return_value={
-            "id": str(basic_config_entry.data["id"]),
+            "id": str(area_config(basic_config_entry)["id"]),
             "aggregates": [{"source_count": 0}],
             "brightness_detail": {"dark_source": None},
             "active_states": [],

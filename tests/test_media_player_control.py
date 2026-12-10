@@ -16,13 +16,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_MEDIA_PLAYER_GROUPS,
-    DOMAIN,
     AdaptiveAreasEvents,
     AreaStates,
 )
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -40,7 +40,7 @@ SWITCH_ID = (
 async def _control_entry(hass: HomeAssistant) -> MockConfigEntry:
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_ENABLED_FEATURES] = {CONF_FEATURE_MEDIA_PLAYER_GROUPS: {}}
-    entry = MockConfigEntry(domain=DOMAIN, data=data, options=data)
+    entry = global_config_entry(data)
     await setup_mock_entities(
         hass,
         MEDIA_PLAYER_DOMAIN,

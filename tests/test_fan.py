@@ -32,12 +32,12 @@ from custom_components.adaptive_areas.const import (
     CONF_FAN_GROUPS_SETPOINT,
     CONF_FEATURE_AGGREGATION,
     CONF_FEATURE_FAN_GROUPS,
-    DOMAIN,
     AreaStates,
 )
 
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     assert_in_attribute,
     assert_state,
     get_basic_config_entry_data,
@@ -70,7 +70,7 @@ def mock_config_entry_fan_groups() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_fan_groups")

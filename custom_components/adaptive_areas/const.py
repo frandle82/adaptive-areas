@@ -11,13 +11,11 @@ from homeassistant.components.binary_sensor import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
-from homeassistant.components.climate.const import DOMAIN as CLIMATE_DOMAIN
 from homeassistant.components.cover.const import DOMAIN as COVER_DOMAIN
 from homeassistant.components.device_tracker.const import (
     DOMAIN as DEVICE_TRACKER_DOMAIN,
 )
 from homeassistant.components.fan import DOMAIN as FAN_DOMAIN
-from homeassistant.components.input_boolean import DOMAIN as INPUT_BOOLEAN_DOMAIN
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
 from homeassistant.components.number.const import DOMAIN as NUMBER_DOMAIN
@@ -26,7 +24,6 @@ from homeassistant.components.sensor.const import (
     DOMAIN as SENSOR_DOMAIN,
     SensorDeviceClass,
 )
-from homeassistant.components.sun.const import DOMAIN as SUN_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
     STATE_ON,
@@ -56,17 +53,15 @@ SIGNAL_AREAS_CHANGED = f"{DOMAIN}_areas_changed"
 # Payload: the Area ID. Light groups read the switch object itself, never an entity ID.
 SIGNAL_LIGHT_CONTROL_CHANGED = f"{DOMAIN}_light_control_changed"
 
-# Single-entry storage introduced by the GlobalEntry migration.  Area IDs remain
-# the stable keys; the ConfigEntry ID only identifies the integration container.
+# Single-entry storage of the GlobalEntry. Area IDs are the stable keys; the ConfigEntry
+# ID only identifies the integration container.
 CONF_AREAS = "areas"
 CONF_GLOBAL_OPTIONS = "global_options"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_GLOBAL_LIGHT_SENSOR = "global_light_sensor"
 CONF_GLOBAL_ENTRY = "global_entry"
-CONF_MIGRATION = "migration"
 GLOBAL_ENTRY_UNIQUE_ID = "adaptive_areas_global"
 
-ADDITIONAL_LIGHT_TRACKING_ENTITIES = ["sun.sun"]
 DEFAULT_SENSOR_PRECISION = 2
 UPDATE_INTERVAL = ONE_MINUTE
 
@@ -381,10 +376,6 @@ class AdaptiveConfigEntryVersion(IntEnum):
     MINOR = 12
 
 
-# Single-Area (legacy) entries stay on this major version, whatever MAJOR becomes.
-LEGACY_ENTRY_MAJOR_VERSION = 2
-
-
 class AdaptiveAreasFeatureInfo:
     """Base class for feature information."""
 
@@ -598,7 +589,6 @@ class SelectorTranslationKeys(StrEnum):
     AGGREGATE_BINARY_SENSOR_DEVICE_CLASSES = auto()
 
 
-ALL_BINARY_SENSOR_DEVICE_CLASSES = [cls.value for cls in BinarySensorDeviceClass]
 ALL_SENSOR_DEVICE_CLASSES = [cls.value for cls in SensorDeviceClass]
 
 # Attributes
@@ -624,11 +614,6 @@ ATTR_LAST_REASON = "last_reason"
 ATTR_LAST_TRANSITION = "last_transition"
 ATTR_ACTIVE_STATES = "active_states"
 
-PRESENCE_CONTROL_ENTITY_DOMAINS = [
-    "person",
-    DEVICE_TRACKER_DOMAIN,
-    BINARY_SENSOR_DOMAIN,
-]
 PRESENCE_CONTROL_VALID_ON_STATES = ["home", STATE_ON]
 
 # Icons
@@ -1382,31 +1367,6 @@ CLIMATE_CONTROL_FEATURE_SCHEMA_ENTITY_SELECT = vol.Schema(
         vol.Required(CONF_CLIMATE_CONTROL_ENTITY_ID): cv.entity_id,
     }
 )
-CLIMATE_CONTROL_FEATURE_SCHEMA_PRESET_SELECT = vol.Schema(
-    {
-        vol.Optional(
-            CONF_CLIMATE_CONTROL_PRESET_CLEAR,
-            default=DEFAULT_CLIMATE_CONTROL_PRESET_CLEAR,
-        ): str,
-        vol.Optional(
-            CONF_CLIMATE_CONTROL_PRESET_OCCUPIED,
-            default=DEFAULT_CLIMATE_CONTROL_PRESET_OCCUPIED,
-        ): str,
-        vol.Optional(
-            CONF_CLIMATE_CONTROL_PRESET_SLEEP,
-            default=DEFAULT_CLIMATE_CONTROL_PRESET_SLEEP,
-        ): str,
-        vol.Optional(
-            CONF_CLIMATE_CONTROL_PRESET_EXTENDED,
-            default=DEFAULT_CLIMATE_CONTROL_PRESET_EXTENDED,
-        ): str,
-        vol.Optional(
-            CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
-            default=DEFAULT_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
-        ): cv.positive_int,
-    },
-    extra=vol.REMOVE_EXTRA,
-)
 CLIMATE_CONTROL_FEATURE_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_CLIMATE_CONTROL_ENTITY_ID): cv.entity_id,
@@ -1648,11 +1608,6 @@ CONFIGURABLE_FEATURES = {
     CONF_FEATURE_WASP_IN_A_BOX: WASP_IN_A_BOX_FEATURE_SCHEMA,
 }
 
-NON_CONFIGURABLE_FEATURES_META = [
-    CONF_FEATURE_LIGHT_GROUPS,
-    CONF_FEATURE_FAN_GROUPS,
-]
-
 NON_CONFIGURABLE_FEATURES: dict[str, dict[str, Any]] = {
     feature: {} for feature in ALL_FEATURES if feature not in CONFIGURABLE_FEATURES
 }
@@ -1709,64 +1664,6 @@ META_AREA_SECONDARY_STATES_SCHEMA = vol.Schema(
     extra=vol.REMOVE_EXTRA,
 )
 
-
-# Basic Area Options Schema
-REGULAR_AREA_BASIC_OPTIONS_SCHEMA = vol.Schema(
-    {
-        vol.Optional(CONF_TYPE, default=DEFAULT_TYPE): vol.In(
-            [AREA_TYPE_INTERIOR, AREA_TYPE_EXTERIOR]
-        ),
-        vol.Optional(CONF_INCLUDE_ENTITIES, default=[]): cv.entity_ids,
-        vol.Optional(CONF_EXCLUDE_ENTITIES, default=[]): cv.entity_ids,
-        vol.Optional(CONF_PRESENCE_CONTROL_ENTITIES, default=[]): cv.entity_ids,
-        vol.Optional(
-            CONF_RELOAD_ON_REGISTRY_CHANGE, default=DEFAULT_RELOAD_ON_REGISTRY_CHANGE
-        ): cv.boolean,
-        vol.Optional(
-            CONF_IGNORE_DIAGNOSTIC_ENTITIES, default=DEFAULT_IGNORE_DIAGNOSTIC_ENTITIES
-        ): cv.boolean,
-    },
-    extra=vol.REMOVE_EXTRA,
-)
-META_AREA_BASIC_OPTIONS_SCHEMA = vol.Schema(
-    {
-        vol.Optional(CONF_TYPE, default=AREA_TYPE_META): AREA_TYPE_META,
-        vol.Optional(CONF_ENABLED_FEATURES, default={}): FEATURES_SCHEMA,
-        vol.Optional(CONF_EXCLUDE_ENTITIES, default=[]): cv.entity_ids,
-        vol.Optional(
-            CONF_RELOAD_ON_REGISTRY_CHANGE, default=DEFAULT_RELOAD_ON_REGISTRY_CHANGE
-        ): cv.boolean,
-    },
-    extra=vol.REMOVE_EXTRA,
-)
-
-# Presence Tracking Schema
-REGULAR_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA = vol.Schema(
-    {
-        vol.Optional(
-            CONF_PRESENCE_DEVICE_PLATFORMS,
-            default=DEFAULT_PRESENCE_DEVICE_PLATFORMS,
-        ): cv.ensure_list,
-        vol.Optional(
-            CONF_PRESENCE_SENSOR_DEVICE_CLASS,
-            default=DEFAULT_PRESENCE_DEVICE_SENSOR_CLASS,
-        ): cv.ensure_list,
-        vol.Optional(CONF_KEEP_ONLY_ENTITIES, default=[]): cv.entity_ids,
-        vol.Optional(
-            CONF_CLEAR_TIMEOUT, default=DEFAULT_CLEAR_TIMEOUT
-        ): cv.positive_int,
-    },
-    extra=vol.REMOVE_EXTRA,
-)
-
-META_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA = vol.Schema(
-    {
-        vol.Optional(
-            CONF_CLEAR_TIMEOUT, default=DEFAULT_CLEAR_TIMEOUT_META
-        ): cv.positive_int,
-    },
-    extra=vol.REMOVE_EXTRA,
-)
 
 # Adaptive Areas
 REGULAR_AREA_SCHEMA = vol.Schema(
@@ -1859,289 +1756,3 @@ AREA_SCHEMA = vol.Schema(
 _DOMAIN_SCHEMA = vol.Schema(
     {cv.slug: vol.Any(AREA_SCHEMA, None)}, extra=vol.REMOVE_EXTRA
 )
-
-# VALIDATION_TUPLES
-OPTIONS_AREA = [
-    (CONF_TYPE, DEFAULT_TYPE, vol.In([AREA_TYPE_INTERIOR, AREA_TYPE_EXTERIOR])),
-    (CONF_INCLUDE_ENTITIES, [], cv.entity_ids),
-    (CONF_EXCLUDE_ENTITIES, [], cv.entity_ids),
-    (CONF_PRESENCE_CONTROL_ENTITIES, [], cv.entity_ids),
-    (CONF_RELOAD_ON_REGISTRY_CHANGE, DEFAULT_RELOAD_ON_REGISTRY_CHANGE, cv.boolean),
-    (CONF_IGNORE_DIAGNOSTIC_ENTITIES, DEFAULT_IGNORE_DIAGNOSTIC_ENTITIES, cv.boolean),
-]
-OPTIONS_PRESENCE_TRACKING = [
-    (
-        CONF_PRESENCE_DEVICE_PLATFORMS,
-        DEFAULT_PRESENCE_DEVICE_PLATFORMS,
-        cv.ensure_list,
-    ),
-    (
-        CONF_PRESENCE_SENSOR_DEVICE_CLASS,
-        DEFAULT_PRESENCE_DEVICE_SENSOR_CLASS,
-        cv.ensure_list,
-    ),
-    (CONF_KEEP_ONLY_ENTITIES, [], cv.entity_ids),
-    (CONF_CLEAR_TIMEOUT, DEFAULT_CLEAR_TIMEOUT, int),
-]
-
-OPTIONS_AREA_META = [
-    (CONF_EXCLUDE_ENTITIES, [], cv.entity_ids),
-    (CONF_RELOAD_ON_REGISTRY_CHANGE, DEFAULT_RELOAD_ON_REGISTRY_CHANGE, cv.boolean),
-]
-OPTIONS_PRESENCE_TRACKING_META = [
-    (CONF_CLEAR_TIMEOUT, DEFAULT_CLEAR_TIMEOUT, int),
-]
-
-OPTIONS_SECONDARY_STATES = [
-    (CONF_AREA_ILLUMINANCE_SENSOR, "", vol.Any("", cv.entity_id)),
-    (CONF_ACCENT_ENTITY, "", cv.entity_id),
-    (CONF_SLEEP_ENTITY, "", cv.entity_id),
-    (CONF_SLEEP_TIMEOUT, DEFAULT_SLEEP_TIMEOUT, int),
-    (CONF_EXTENDED_TIME, DEFAULT_EXTENDED_TIME, int),
-    (CONF_EXTENDED_TIMEOUT, DEFAULT_EXTENDED_TIMEOUT, int),
-]
-
-OPTIONS_SECONDARY_STATES_META = [
-    (CONF_SLEEP_TIMEOUT, DEFAULT_SLEEP_TIMEOUT, int),
-    (CONF_EXTENDED_TIME, DEFAULT_EXTENDED_TIME, int),
-    (CONF_EXTENDED_TIMEOUT, DEFAULT_EXTENDED_TIMEOUT, int),
-    (
-        CONF_SECONDARY_STATES_CALCULATION_MODE,
-        DEFAULT_SECONDARY_STATES_CALCULATION_MODE,
-        str,
-    ),
-]
-
-OPTIONS_LIGHT_GROUP = [
-    (CONF_OVERHEAD_LIGHTS, [], cv.entity_ids),
-    (
-        CONF_OVERHEAD_LIGHTS_ACTIVATION,
-        LIGHT_GROUP_ACTIVATION_OCCUPIED,
-        vol.In(LIGHT_GROUP_ACTIVATION_OPTIONS),
-    ),
-    (
-        CONF_OVERHEAD_LIGHTS_BLOCKING_STATES,
-        [],
-        vol.All(cv.ensure_list, [vol.In(LIGHT_GROUP_BLOCKING_STATE_OPTIONS)]),
-    ),
-    (
-        CONF_OVERHEAD_LIGHTS_BRIGHTNESS,
-        LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
-        vol.In(LIGHT_GROUP_BRIGHTNESS_OPTIONS),
-    ),
-    (CONF_SLEEP_LIGHTS, [], cv.entity_ids),
-    (
-        CONF_SLEEP_LIGHTS_ACTIVATION,
-        LIGHT_GROUP_ACTIVATION_DISABLED,
-        vol.In(LIGHT_GROUP_ACTIVATION_OPTIONS),
-    ),
-    (
-        CONF_SLEEP_LIGHTS_BLOCKING_STATES,
-        [],
-        vol.All(cv.ensure_list, [vol.In(LIGHT_GROUP_BLOCKING_STATE_OPTIONS)]),
-    ),
-    (
-        CONF_SLEEP_LIGHTS_BRIGHTNESS,
-        LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
-        vol.In(LIGHT_GROUP_BRIGHTNESS_OPTIONS),
-    ),
-    (CONF_ACCENT_LIGHTS, [], cv.entity_ids),
-    (
-        CONF_ACCENT_LIGHTS_ACTIVATION,
-        LIGHT_GROUP_ACTIVATION_DISABLED,
-        vol.In(LIGHT_GROUP_ACTIVATION_OPTIONS),
-    ),
-    (
-        CONF_ACCENT_LIGHTS_BLOCKING_STATES,
-        [],
-        vol.All(cv.ensure_list, [vol.In(LIGHT_GROUP_BLOCKING_STATE_OPTIONS)]),
-    ),
-    (
-        CONF_ACCENT_LIGHTS_BRIGHTNESS,
-        LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
-        vol.In(LIGHT_GROUP_BRIGHTNESS_OPTIONS),
-    ),
-    (CONF_TASK_LIGHTS, [], cv.entity_ids),
-    (
-        CONF_TASK_LIGHTS_ACTIVATION,
-        LIGHT_GROUP_ACTIVATION_DISABLED,
-        vol.In(LIGHT_GROUP_ACTIVATION_OPTIONS),
-    ),
-    (
-        CONF_TASK_LIGHTS_BLOCKING_STATES,
-        [],
-        vol.All(cv.ensure_list, [vol.In(LIGHT_GROUP_BLOCKING_STATE_OPTIONS)]),
-    ),
-    (
-        CONF_TASK_LIGHTS_BRIGHTNESS,
-        LIGHT_GROUP_BRIGHTNESS_REQUIRE_DARK,
-        vol.In(LIGHT_GROUP_BRIGHTNESS_OPTIONS),
-    ),
-]
-
-OPTIONS_SWITCH_GROUP = [
-    (CONF_SLEEP_SWITCHES, [], cv.entity_ids),
-    (CONF_SLEEP_SWITCHES_STATES, [], cv.ensure_list),
-    (CONF_SLEEP_SWITCHES_ACT_ON, DEFAULT_LIGHT_GROUP_ACT_ON, cv.ensure_list),
-    (
-        CONF_SLEEP_SWITCHES_ACTION,
-        SWITCH_GROUP_ACTION_TURN_ON,
-        vol.In(SWITCH_GROUP_ACTION_OPTIONS),
-    ),
-    (
-        CONF_SLEEP_SWITCHES_INVERSE_ACTION,
-        DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
-        cv.boolean,
-    ),
-    (CONF_TASK_SWITCHES, [], cv.entity_ids),
-    (CONF_TASK_SWITCHES_STATES, [], cv.ensure_list),
-    (CONF_TASK_SWITCHES_ACT_ON, DEFAULT_LIGHT_GROUP_ACT_ON, cv.ensure_list),
-    (
-        CONF_TASK_SWITCHES_ACTION,
-        SWITCH_GROUP_ACTION_TURN_ON,
-        vol.In(SWITCH_GROUP_ACTION_OPTIONS),
-    ),
-    (
-        CONF_TASK_SWITCHES_INVERSE_ACTION,
-        DEFAULT_SWITCH_GROUP_INVERSE_ACTION,
-        cv.boolean,
-    ),
-]
-
-OPTIONS_AGGREGATES = [
-    (CONF_AGGREGATES_MIN_ENTITIES, DEFAULT_AGGREGATES_MIN_ENTITIES, int),
-    (
-        CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-        DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-        cv.ensure_list,
-    ),
-    (
-        CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
-        DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
-        cv.ensure_list,
-    ),
-    (
-        CONF_AGGREGATES_ILLUMINANCE_THRESHOLD,
-        DEFAULT_AGGREGATES_ILLUMINANCE_THRESHOLD,
-        int,
-    ),
-    (
-        CONF_AGGREGATES_ILLUMINANCE_THRESHOLD_HYSTERESIS,
-        DEFAULT_AGGREGATES_ILLUMINANCE_THRESHOLD_HYSTERESIS,
-        int,
-    ),
-]
-
-OPTIONS_HEALTH_SENSOR = [
-    (
-        CONF_HEALTH_SENSOR_DEVICE_CLASSES,
-        DEFAULT_HEALTH_SENSOR_DEVICE_CLASSES,
-        cv.ensure_list,
-    ),
-]
-
-OPTIONS_PRESENCE_HOLD = [
-    (CONF_PRESENCE_HOLD_TIMEOUT, DEFAULT_PRESENCE_HOLD_TIMEOUT, int),
-]
-
-OPTIONS_ROOM_USAGE = [
-    (
-        CONF_PRESENCE_MINUTES_TO_DUE,
-        DEFAULT_PRESENCE_MINUTES_TO_DUE,
-        vol.All(vol.Coerce(float), vol.Range(min=1 / 60)),
-    ),
-]
-
-OPTIONS_BLE_TRACKERS = [
-    (CONF_BLE_TRACKER_ENTITIES, DEFAULT_BLE_TRACKER_ENTITIES, cv.entity_ids),
-]
-
-OPTIONS_WASP_IN_A_BOX = [
-    (CONF_WASP_IN_A_BOX_DELAY, DEFAULT_WASP_IN_A_BOX_DELAY, cv.positive_int),
-    (
-        CONF_WASP_IN_A_BOX_WASP_TIMEOUT,
-        DEFAULT_WASP_IN_A_BOX_WASP_TIMEOUT,
-        cv.positive_int,
-    ),
-    (
-        CONF_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
-        DEFAULT_WASP_IN_A_BOX_WASP_DEVICE_CLASSES,
-        vol.In(WASP_IN_A_BOX_WASP_DEVICE_CLASSES),
-    ),
-]
-OPTIONS_CLIMATE_CONTROL_ENTITY_SELECT = [
-    (CONF_CLIMATE_CONTROL_ENTITY_ID, None, cv.entity_id),
-]
-OPTIONS_CLIMATE_CONTROL = [
-    (CONF_CLIMATE_CONTROL_PRESET_CLEAR, DEFAULT_CLIMATE_CONTROL_PRESET_CLEAR, str),
-    (
-        CONF_CLIMATE_CONTROL_PRESET_OCCUPIED,
-        DEFAULT_CLIMATE_CONTROL_PRESET_OCCUPIED,
-        str,
-    ),
-    (CONF_CLIMATE_CONTROL_PRESET_SLEEP, DEFAULT_CLIMATE_CONTROL_PRESET_SLEEP, str),
-    (
-        CONF_CLIMATE_CONTROL_PRESET_EXTENDED,
-        DEFAULT_CLIMATE_CONTROL_PRESET_EXTENDED,
-        str,
-    ),
-    (
-        CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
-        DEFAULT_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
-        int,
-    ),
-]
-
-
-OPTIONS_FAN_GROUP = [
-    (CONF_FAN_GROUPS_REQUIRED_STATE, DEFAULT_FAN_GROUPS_REQUIRED_STATE, str),
-    (
-        CONF_FAN_GROUPS_TRACKED_DEVICE_CLASS,
-        DEFAULT_FAN_GROUPS_TRACKED_DEVICE_CLASS,
-        str,
-    ),
-    (CONF_FAN_GROUPS_SETPOINT, DEFAULT_FAN_GROUPS_SETPOINT, float),
-]
-
-OPTIONS_AREA_EVALUATION = [
-    (CONF_ROOM_CATEGORY, DEFAULT_ROOM_CATEGORY, vol.In(RoomCategory)),
-    (CONF_AREA_TEMPERATURE_SENSOR, "", cv.entity_id),
-    (CONF_AREA_HUMIDITY_SENSOR, "", cv.entity_id),
-    (CONF_ENVIRONMENT_SURFACE_TEMPERATURE, "", cv.entity_id),
-    (CONF_ENVIRONMENT_WINDOWS, [], cv.entity_ids),
-    (
-        CONF_ENVIRONMENT_PASSIVE_COOLING_DELTA,
-        DEFAULT_ENVIRONMENT_PASSIVE_COOLING_DELTA,
-        float,
-    ),
-    (
-        CONF_ENVIRONMENT_HUMIDITY_DURATION,
-        DEFAULT_ENVIRONMENT_HUMIDITY_DURATION,
-        int,
-    ),
-]
-
-OPTIONS_AREA_AWARE_MEDIA_PLAYER = [
-    (CONF_NOTIFICATION_DEVICES, [], cv.entity_ids),
-    (CONF_NOTIFY_STATES, DEFAULT_NOTIFY_STATES, cv.ensure_list),
-]
-
-# Config Flow filters
-CONFIG_FLOW_ENTITY_FILTER = [
-    BINARY_SENSOR_DOMAIN,
-    SENSOR_DOMAIN,
-    SWITCH_DOMAIN,
-    INPUT_BOOLEAN_DOMAIN,
-]
-CONFIG_FLOW_ENTITY_FILTER_BOOL = [
-    BINARY_SENSOR_DOMAIN,
-    SWITCH_DOMAIN,
-    INPUT_BOOLEAN_DOMAIN,
-]
-CONFIG_FLOW_ENTITY_FILTER_EXT = CONFIG_FLOW_ENTITY_FILTER + [
-    LIGHT_DOMAIN,
-    MEDIA_PLAYER_DOMAIN,
-    CLIMATE_DOMAIN,
-    SUN_DOMAIN,
-    FAN_DOMAIN,
-]

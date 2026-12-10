@@ -20,12 +20,12 @@ from custom_components.adaptive_areas.const import (
     CONF_SLEEP_SWITCHES_ACTION,
     CONF_SLEEP_SWITCHES,
     CONF_SLEEP_SWITCHES_STATES,
-    DOMAIN,
     SWITCH_GROUP_ACTION_TURN_OFF,
     AreaStates,
 )
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     assert_state,
     get_basic_config_entry_data,
     init_integration,
@@ -53,7 +53,7 @@ def mock_config_entry_switch_groups() -> MockConfigEntry:
             },
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_switch_groups")

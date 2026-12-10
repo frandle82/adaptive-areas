@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
 
+from tests.helpers import sole_area_id, area_config
 from custom_components.adaptive_areas.area_config import async_update_area
 from custom_components.adaptive_areas.const import (
     CONF_ENABLED_FEATURES,
@@ -26,7 +27,7 @@ LIGHT_CONFIG = {"turn_on_below": 90.0, "turn_off_above": 110.0}
 
 async def _update(hass, entry, updates):
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
-        return await async_update_area(hass, entry, updates)
+        return await async_update_area(hass, sole_area_id(entry), updates)
 
 
 async def test_disabling_keeps_the_configuration_and_makes_it_inactive(
@@ -42,7 +43,7 @@ async def test_disabling_keeps_the_configuration_and_makes_it_inactive(
         == {}
     )
     assert await _update(hass, basic_config_entry, {CONF_ENABLED_FEATURES: {}}) == {}
-    options = basic_config_entry.options
+    options = area_config(basic_config_entry)
     assert CONF_FEATURE_LIGHT not in options[CONF_ENABLED_FEATURES]
     assert options[CONF_RETAINED_FEATURES][CONF_FEATURE_LIGHT] == LIGHT_CONFIG
 
@@ -67,12 +68,14 @@ async def test_reenabling_feature_without_values_restores_the_parked_settings(
         == {}
     )
     assert (
-        basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_PRESENCE_HOLD]
+        area_config(basic_config_entry)[CONF_ENABLED_FEATURES][
+            CONF_FEATURE_PRESENCE_HOLD
+        ]
         == presence_hold
     )
     assert (
         CONF_FEATURE_PRESENCE_HOLD
-        not in basic_config_entry.options[CONF_RETAINED_FEATURES]
+        not in area_config(basic_config_entry)[CONF_RETAINED_FEATURES]
     )
 
 
@@ -106,12 +109,19 @@ async def test_explicitly_empty_light_configuration_replaces_parked_thresholds(
         )
         == {}
     )
-    assert basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT] == {}
     assert (
-        basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_PRESENCE_HOLD]
+        area_config(basic_config_entry)[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT] == {}
+    )
+    assert (
+        area_config(basic_config_entry)[CONF_ENABLED_FEATURES][
+            CONF_FEATURE_PRESENCE_HOLD
+        ]
         == presence_hold
     )
-    assert CONF_FEATURE_LIGHT not in basic_config_entry.options[CONF_RETAINED_FEATURES]
+    assert (
+        CONF_FEATURE_LIGHT
+        not in area_config(basic_config_entry)[CONF_RETAINED_FEATURES]
+    )
 
 
 async def test_a_new_configuration_replaces_the_parked_one(
@@ -128,8 +138,14 @@ async def test_a_new_configuration_replaces_the_parked_one(
     await _update(
         hass, basic_config_entry, {CONF_ENABLED_FEATURES: {CONF_FEATURE_LIGHT: new}}
     )
-    assert basic_config_entry.options[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT] == new
-    assert CONF_FEATURE_LIGHT not in basic_config_entry.options[CONF_RETAINED_FEATURES]
+    assert (
+        area_config(basic_config_entry)[CONF_ENABLED_FEATURES][CONF_FEATURE_LIGHT]
+        == new
+    )
+    assert (
+        CONF_FEATURE_LIGHT
+        not in area_config(basic_config_entry)[CONF_RETAINED_FEATURES]
+    )
 
 
 async def test_other_saves_keep_the_parked_configuration(
@@ -144,10 +160,10 @@ async def test_other_saves_keep_the_parked_configuration(
     await _update(hass, basic_config_entry, {CONF_ENABLED_FEATURES: {}})
     assert await _update(hass, basic_config_entry, {"clear_timeout": 4}) == {}
     assert (
-        basic_config_entry.options[CONF_RETAINED_FEATURES][CONF_FEATURE_LIGHT]
+        area_config(basic_config_entry)[CONF_RETAINED_FEATURES][CONF_FEATURE_LIGHT]
         == LIGHT_CONFIG
     )
-    assert basic_config_entry.options["clear_timeout"] == 4
+    assert area_config(basic_config_entry)["clear_timeout"] == 4
 
 
 async def test_parked_configuration_survives_a_reload(
@@ -170,11 +186,11 @@ async def test_parked_configuration_survives_a_reload(
     await hass.async_block_till_done()
     assert (
         CONF_FEATURE_CLIMATE_CONTROL
-        in basic_config_entry.options[CONF_RETAINED_FEATURES]
+        in area_config(basic_config_entry)[CONF_RETAINED_FEATURES]
     )
     assert (
         CONF_FEATURE_CLIMATE_CONTROL
-        not in basic_config_entry.options[CONF_ENABLED_FEATURES]
+        not in area_config(basic_config_entry)[CONF_ENABLED_FEATURES]
     )
 
 

@@ -14,9 +14,14 @@ from unittest.mock import AsyncMock, patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.adaptive_areas.area_config import async_update_area
+from tests.helpers import area_config, sole_area_id, update_area_config
+from custom_components.adaptive_areas.area_config import (
+    async_update_area,
+    validate_area_options,
+)
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     ALL_PRESENCE_DEVICE_PLATFORMS,
     AREA_TYPE_INTERIOR,
     BINARY_SENSOR_DOMAIN,
@@ -32,7 +37,7 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
     CONF_GLOBAL_ENTRY,
     MEDIA_PLAYER_DOMAIN,
-    REGULAR_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA,
+    REGULAR_AREA_SCHEMA,
     REMOTE_DOMAIN,
 )
 from custom_components.adaptive_areas.helpers.sources import (
@@ -97,17 +102,13 @@ def test_panel_presence_domains_use_the_checkbox_renderer() -> None:
 def test_stored_unsupported_domain_is_kept_by_the_options_schema() -> None:
     """Saving never rejects or drops a stored domain that is no longer offered."""
     stored = ["binary_sensor", "light"]
-    validated = REGULAR_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA(
-        {CONF_PRESENCE_DEVICE_PLATFORMS: stored}
-    )
+    validated = REGULAR_AREA_SCHEMA({CONF_PRESENCE_DEVICE_PLATFORMS: stored})
     assert validated[CONF_PRESENCE_DEVICE_PLATFORMS] == stored
 
 
 def test_empty_domain_choice_is_stored_as_empty_list() -> None:
     """An explicit empty selection is kept as a user choice, not replaced by the default."""
-    validated = REGULAR_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA(
-        {CONF_PRESENCE_DEVICE_PLATFORMS: []}
-    )
+    validated = REGULAR_AREA_SCHEMA({CONF_PRESENCE_DEVICE_PLATFORMS: []})
     assert validated[CONF_PRESENCE_DEVICE_PLATFORMS] == []
 
 
@@ -115,7 +116,13 @@ def _area(
     hass, name: str, platforms: list[str], include: list[str] | None = None
 ) -> AdaptiveArea:
     area_entry = async_get_area_registry(hass).async_create(name)
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_GLOBAL_ENTRY: True}, options={})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_GLOBAL_ENTRY: True},
+        options={},
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
+    )
     entry.add_to_hass(hass)
     config = {
         CONF_ID: area_entry.id,
@@ -158,9 +165,7 @@ def test_unsupported_stored_domain_is_ignored_at_runtime(hass) -> None:
 def test_unsupported_stored_domain_survives_a_save_without_changes() -> None:
     """Validating an unchanged form keeps the unsupported value (no silent deletion)."""
     stored = [MEDIA_PLAYER_DOMAIN, "light"]
-    validated = REGULAR_AREA_PRESENCE_TRACKING_OPTIONS_SCHEMA(
-        {CONF_PRESENCE_DEVICE_PLATFORMS: list(stored)}
-    )
+    validated = REGULAR_AREA_SCHEMA({CONF_PRESENCE_DEVICE_PLATFORMS: list(stored)})
     assert set(validated[CONF_PRESENCE_DEVICE_PLATFORMS]) == set(stored)
 
 
@@ -191,7 +196,7 @@ async def test_new_unsupported_presence_domain_is_rejected_without_mutation(
     ) as reload:
         errors = await async_update_area(
             hass,
-            basic_config_entry,
+            sole_area_id(basic_config_entry),
             {CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"]},
         )
 
@@ -204,21 +209,21 @@ async def test_stored_unsupported_domain_survives_unrelated_saves(
     hass, basic_config_entry, _setup_integration_basic
 ) -> None:
     """An already stored value stays accepted and other fields are not changed."""
-    hass.config_entries.async_update_entry(
+    update_area_config(
+        hass,
         basic_config_entry,
-        options={
-            **basic_config_entry.options,
-            CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"],
-        },
+        **{CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"]},
     )
-    before = dict(basic_config_entry.options)
+    # The stored form after validation: keys outside the Area schema are not persisted.
+    before, _ = validate_area_options(area_config(basic_config_entry), {})
+    assert before is not None
 
     with patch.object(
         hass.config_entries, "async_reload", new_callable=AsyncMock
     ) as reload:
         errors = await async_update_area(
             hass,
-            basic_config_entry,
+            sole_area_id(basic_config_entry),
             {
                 CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"],
                 CONF_CLEAR_TIMEOUT: 42,
@@ -226,14 +231,14 @@ async def test_stored_unsupported_domain_survives_unrelated_saves(
         )
 
     assert errors == {}
-    assert basic_config_entry.options[CONF_PRESENCE_DEVICE_PLATFORMS] == [
+    assert area_config(basic_config_entry)[CONF_PRESENCE_DEVICE_PLATFORMS] == [
         BINARY_SENSOR_DOMAIN,
         "light",
     ]
-    assert basic_config_entry.options[CONF_CLEAR_TIMEOUT] == 42
+    assert area_config(basic_config_entry)[CONF_CLEAR_TIMEOUT] == 42
     for key in before:
         if key not in (CONF_CLEAR_TIMEOUT, CONF_PRESENCE_DEVICE_PLATFORMS):
-            assert basic_config_entry.options[key] == before[key], key
+            assert area_config(basic_config_entry)[key] == before[key], key
     reload.assert_awaited_once()
 
 
@@ -241,34 +246,32 @@ async def test_user_can_remove_stored_unsupported_domain(
     hass, basic_config_entry, _setup_integration_basic
 ) -> None:
     """Explicit removal is accepted and the value is not added back automatically."""
-    hass.config_entries.async_update_entry(
+    update_area_config(
+        hass,
         basic_config_entry,
-        options={
-            **basic_config_entry.options,
-            CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"],
-        },
+        **{CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"]},
     )
 
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
         errors = await async_update_area(
             hass,
-            basic_config_entry,
+            sole_area_id(basic_config_entry),
             {CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN]},
         )
         assert errors == {}
-        assert basic_config_entry.options[CONF_PRESENCE_DEVICE_PLATFORMS] == [
+        assert area_config(basic_config_entry)[CONF_PRESENCE_DEVICE_PLATFORMS] == [
             BINARY_SENSOR_DOMAIN
         ]
 
         # Selecting the removed value again is a new addition and is rejected.
         errors = await async_update_area(
             hass,
-            basic_config_entry,
+            sole_area_id(basic_config_entry),
             {CONF_PRESENCE_DEVICE_PLATFORMS: [BINARY_SENSOR_DOMAIN, "light"]},
         )
 
     assert CONF_PRESENCE_DEVICE_PLATFORMS in errors
-    assert basic_config_entry.options[CONF_PRESENCE_DEVICE_PLATFORMS] == [
+    assert area_config(basic_config_entry)[CONF_PRESENCE_DEVICE_PLATFORMS] == [
         BINARY_SENSOR_DOMAIN
     ]
 
@@ -279,8 +282,8 @@ async def test_empty_presence_domain_choice_is_accepted(
     """An empty selection is a valid user choice and is stored as empty."""
     with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
         errors = await async_update_area(
-            hass, basic_config_entry, {CONF_PRESENCE_DEVICE_PLATFORMS: []}
+            hass, sole_area_id(basic_config_entry), {CONF_PRESENCE_DEVICE_PLATFORMS: []}
         )
 
     assert errors == {}
-    assert basic_config_entry.options[CONF_PRESENCE_DEVICE_PLATFORMS] == []
+    assert area_config(basic_config_entry)[CONF_PRESENCE_DEVICE_PLATFORMS] == []

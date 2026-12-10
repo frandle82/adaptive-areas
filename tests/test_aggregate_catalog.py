@@ -28,8 +28,6 @@ from tests.aggregate_rules import apply_dto_requirements
 from custom_components.adaptive_areas.helpers.aggregate_catalog import (
     AGGREGATE_CATEGORIES,
     AGGREGATE_TYPES,
-    LEGACY_DEFAULT_BINARY_SENSOR_CLASSES,
-    LEGACY_DEFAULT_SENSOR_CLASSES,
     default_aggregate_classes,
     sensor_aggregation_method,
     supported_aggregate_classes,
@@ -39,7 +37,6 @@ from custom_components.adaptive_areas.helpers.aggregate_selection import (
     aggregate_selection_dto,
     effective_aggregate_classes,
     legacy_aggregate_classes,
-    materialize_legacy_aggregate_selection,
     new_unsupported_aggregate_classes,
     required_aggregate_classes,
     selectable_aggregate_classes,
@@ -260,63 +257,6 @@ def test_save_refuses_only_newly_added_unsupported_classes() -> None:
     # Catalog classes and saves without aggregates are always accepted.
     assert new_unsupported_aggregate_classes({}, _features(sensor=["power"])) == []
     assert new_unsupported_aggregate_classes(current, {"clear_timeout": 1}) == []
-
-
-def test_migration_writes_the_former_defaults_only_where_missing() -> None:
-    """A missing selection gets the pre-catalog defaults; explicit ones stay."""
-    config = {
-        CONF_ENABLED_FEATURES: {
-            CONF_FEATURE_AGGREGATION: {"aggregates_min_entities": 1},
-            "light": {},
-        },
-        CONF_RETAINED_FEATURES: {
-            CONF_FEATURE_AGGREGATION: {
-                CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: ["temperature"]
-            }
-        },
-    }
-    migrated, changed = materialize_legacy_aggregate_selection(config)
-    assert changed
-    enabled = migrated[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION]
-    assert enabled["aggregates_min_entities"] == 1
-    assert enabled[CONF_AGGREGATES_SENSOR_DEVICE_CLASSES] == list(
-        LEGACY_DEFAULT_SENSOR_CLASSES
-    )
-    assert enabled[CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES] == list(
-        LEGACY_DEFAULT_BINARY_SENSOR_CLASSES
-    )
-    retained = migrated[CONF_RETAINED_FEATURES][CONF_FEATURE_AGGREGATION]
-    assert retained[CONF_AGGREGATES_SENSOR_DEVICE_CLASSES] == ["temperature"]
-    assert retained[CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES] == list(
-        LEGACY_DEFAULT_BINARY_SENSOR_CLASSES
-    )
-    assert migrated[CONF_ENABLED_FEATURES]["light"] == {}
-    # The input is not modified, and a second run changes nothing.
-    assert CONF_AGGREGATES_SENSOR_DEVICE_CLASSES not in (
-        config[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION]
-    )
-    assert materialize_legacy_aggregate_selection(migrated) == (migrated, False)
-    # Without the aggregates feature nothing changes.
-    assert materialize_legacy_aggregate_selection(
-        {CONF_ENABLED_FEATURES: {"light": {}}}
-    ) == ({CONF_ENABLED_FEATURES: {"light": {}}}, False)
-    # A null feature configuration is migrated as an empty one.
-    migrated_null, changed_null = materialize_legacy_aggregate_selection(
-        {CONF_ENABLED_FEATURES: {CONF_FEATURE_AGGREGATION: None}}
-    )
-    assert changed_null
-    assert CONF_AGGREGATES_SENSOR_DEVICE_CLASSES in (
-        migrated_null[CONF_ENABLED_FEATURES][CONF_FEATURE_AGGREGATION]
-    )
-
-
-def test_former_defaults_are_preserved_verbatim() -> None:
-    """The legacy lists equal the defaults of 1.7.0-rc.10 (pinned)."""
-    assert len(LEGACY_DEFAULT_BINARY_SENSOR_CLASSES) == 20
-    assert len(LEGACY_DEFAULT_SENSOR_CLASSES) == 22
-    assert "connectivity" in LEGACY_DEFAULT_BINARY_SENSOR_CLASSES
-    assert "current" in LEGACY_DEFAULT_SENSOR_CLASSES
-    assert "pm25" not in LEGACY_DEFAULT_SENSOR_CLASSES
 
 
 def test_panel_dto() -> None:

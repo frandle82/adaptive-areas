@@ -20,13 +20,8 @@ from homeassistant.helpers.area_registry import (
     AreaEntry,
     async_get as areareg_async_get,
 )
-from homeassistant.helpers.device_registry import (
-    async_entries_for_config_entry as devicereg_entries_for_config_entry,
-)
-from homeassistant.helpers.device_registry import async_get as devicereg_async_get
 from homeassistant.helpers.entity_registry import (
     RegistryEntry,
-    async_get as entityreg_async_get,
 )
 
 if TYPE_CHECKING:
@@ -41,7 +36,6 @@ from custom_components.adaptive_areas.const import (
     CONF_AREAS,
     CONF_TYPE,
     AREA_TYPE_META,
-    DOMAIN,
     AdaptiveAreasFeatureInfoBLETrackers,
     AdaptiveAreasFeatureInfoClimateControl,
     AdaptiveAreasFeatureInfoEnvironment,
@@ -57,7 +51,6 @@ from custom_components.adaptive_areas.const import (
     MetaAreaType,
 )
 from custom_components.adaptive_areas.helpers.entity_identity import (
-    area_device_identifier,
     generated_entities_for_area_id,
     generated_entity_area_id,
     generated_ids,
@@ -65,25 +58,19 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
 from custom_components.adaptive_areas.helpers.sources import area_config_is_meta
 from custom_components.adaptive_areas.runtime_data import (
     AdaptiveAreasRuntime,
-    get_legacy_area,
     get_runtime,
     get_runtime_area,
     get_runtime_areas_for_entry,
-    iter_legacy_areas,
     iter_runtime_areas,
-    require_legacy_area,
 )
 
 # Names other modules (and tests) import from here; listed so that they stay exported.
 __all__ = [
     "AdaptiveAreasRuntime",
-    "get_legacy_area",
     "get_runtime",
     "get_runtime_area",
     "get_runtime_areas_for_entry",
-    "iter_legacy_areas",
     "iter_runtime_areas",
-    "require_legacy_area",
 ]
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,17 +133,11 @@ def basic_area_from_floor(floor: Any) -> BasicArea:
 def get_adaptive_area_for_config_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
-    area_config: dict[str, Any] | None = None,
+    area_config: dict[str, Any],
 ) -> AdaptiveArea | None:
-    """Return adaptive area object for given config entry."""
+    """Return the runtime Area of one Area configuration of the GlobalEntry."""
 
-    # Only a missing configuration falls back to the legacy entry; an explicitly given
-    # (even empty) one is used as it is and must be valid.
-    config = (
-        area_config
-        if area_config is not None
-        else {**config_entry.data, **config_entry.options}
-    )
+    config = area_config
     if (
         not isinstance(config, dict)
         or not config.get(ATTR_ID)
@@ -232,8 +213,7 @@ def get_adaptive_areas_for_config_entry(
     """Build every runtime Area owned by one Global ConfigEntry."""
     areas = config_entry.options.get(CONF_AREAS, config_entry.data.get(CONF_AREAS))
     if not isinstance(areas, dict):
-        area = get_adaptive_area_for_config_entry(hass, config_entry)
-        return [area] if area is not None else []
+        return []
     invalid = invalid_area_config_ids(areas)
     if invalid:
         _LOGGER.error(
@@ -290,105 +270,17 @@ def entity_belongs_to_area(entity: RegistryEntry, area: AdaptiveArea) -> bool:
 
     The owner is the entity's Adaptive Areas device, identified by the stable Area ID.
     Name parts of unique IDs are not an identity: "bad" is part of "bad_og", and a
-    floor "og" is part of both. A legacy entity without that device has no
+    floor "og" is part of both. An entity without that device has no
     unambiguous owner and belongs to no Area here.
     """
-    owner = generated_entity_area_id(area.hass, entity)
-    if owner is not None:
-        return owner == area.id
-    return _legacy_entry_owns(entity, area)
-
-
-def _legacy_entry_owns(entity: RegistryEntry, area: AdaptiveArea) -> bool:
-    """Return whether a device-less generated entity belongs to a legacy entry's Area.
-
-    A legacy entry holds exactly one Area, so the entry itself is the unambiguous owner.
-    In a GlobalEntry such an entity has no unambiguous owner.
-    """
-    entry = area.hass_config
-    return (
-        entity.platform == DOMAIN
-        and entity.device_id is None
-        and entity.config_entry_id == entry.entry_id
-        and CONF_AREAS not in entry.data
-        and CONF_AREAS not in entry.options
-    )
+    return generated_entity_area_id(area.hass, entity) == area.id
 
 
 def generated_entities_for_area(
     hass: HomeAssistant, area: AdaptiveArea
 ) -> list[RegistryEntry]:
     """Return the generated entities one Area owns in its current config entry."""
-    entities = generated_entities_for_area_id(hass, area.hass_config.entry_id, area.id)
-    entities.extend(
-        entity
-        for entity in entityreg_async_get(
-            hass
-        ).entities.get_entries_for_config_entry_id(area.hass_config.entry_id)
-        if _legacy_entry_owns(entity, area)
-    )
-    return entities
-
-
-def transfer_area_entities_to_container(
-    hass: HomeAssistant,
-    *,
-    old_entry_id: str,
-    global_entry_id: str,
-    area: AdaptiveArea,
-) -> list[str]:
-    """Transfer verified Area entity ownership without changing entity identity.
-
-    A legacy entry owns exactly one Area, so its generated entities belong to that Area
-    unless their device names another Area; those are left untouched.
-    """
-    registry = entityreg_async_get(hass)
-    candidates = [
-        entity
-        for entity in registry.entities.get_entries_for_config_entry_id(old_entry_id)
-        if entity.platform == DOMAIN
-        and generated_entity_area_id(hass, entity) in (None, area.id)
-    ]
-    for entity in candidates:
-        conflict = next(
-            (
-                other
-                for other in registry.entities.get_entries_for_config_entry_id(
-                    global_entry_id
-                )
-                if other.entity_id != entity.entity_id
-                and other.platform == entity.platform
-                and other.unique_id == entity.unique_id
-            ),
-            None,
-        )
-        if conflict is not None:
-            raise ValueError(
-                f"Conflicting generated entity unique ID: {entity.unique_id}"
-            )
-    for entity in candidates:
-        registry.async_update_entity(entity.entity_id, config_entry_id=global_entry_id)
-    return [entity.entity_id for entity in candidates]
-
-
-def transfer_area_devices_to_container(
-    hass: HomeAssistant,
-    *,
-    old_entry_id: str,
-    global_entry_id: str,
-    area_id: str,
-) -> list[str]:
-    """Transfer only the stable Adaptive Areas device for one Area."""
-    registry = devicereg_async_get(hass)
-    identifier = area_device_identifier(area_id)
-    candidates = [
-        device
-        for device in devicereg_entries_for_config_entry(registry, old_entry_id)
-        if identifier in device.identifiers
-    ]
-    for device in candidates:
-        registry.async_update_device(device.id, new_config_entry_id=global_entry_id)
-    return [device.id for device in candidates]
+    return generated_entities_for_area_id(hass, area.hass_config.entry_id, area.id)
 
 
 def _slug_templates() -> list[tuple[str, str, str]]:
@@ -503,12 +395,3 @@ def assign_area_slugs(
             )
         area.slug = slug
         taken.add(slug)
-
-
-def get_area_from_config_entry(
-    hass: HomeAssistant, config_entry: ConfigEntry
-) -> AdaptiveArea | AdaptiveMetaArea | None:
-    """Return area object for given config entry."""
-
-    areas = get_runtime_areas_for_entry(hass, config_entry)
-    return areas[0] if len(areas) == 1 else None

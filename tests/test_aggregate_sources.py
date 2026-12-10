@@ -27,12 +27,12 @@ from custom_components.adaptive_areas.const import (
     CONF_AGGREGATES_MIN_ENTITIES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DOMAIN,
 )
 from custom_components.adaptive_areas.sensor import discover_aggregate_source_groups
 from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     setup_mock_entities,
@@ -93,7 +93,7 @@ async def _setup_sources(hass: HomeAssistant) -> None:
 def _entry(features: dict[str, Any]) -> MockConfigEntry:
     data = get_basic_config_entry_data(DEFAULT_MOCK_AREA)
     data[CONF_ENABLED_FEATURES] = features
-    return MockConfigEntry(domain=DOMAIN, data=data, version=2, minor_version=12)
+    return global_config_entry(data)
 
 
 async def test_counts_match_the_discovery_and_exclude_own_aggregates(

@@ -3,7 +3,7 @@
 Pure functions over stored configuration mappings. They decide which device classes
 an Area aggregates (`effective_aggregate_classes`), which of them other features need,
 which stored classes are legacy (no longer offered), and which classes a save may not
-add. The runtime platforms, the config entry migration, the panel save and the panel
+add. The runtime platforms, the panel save and the panel
 DTO all use these functions, so the rules exist once.
 """
 
@@ -34,8 +34,6 @@ from custom_components.adaptive_areas.const import (
 from custom_components.adaptive_areas.helpers.aggregate_catalog import (
     AGGREGATE_CATEGORIES,
     BINARY_SENSOR,
-    LEGACY_DEFAULT_BINARY_SENSOR_CLASSES,
-    LEGACY_DEFAULT_SENSOR_CLASSES,
     SENSOR,
     supported_aggregate_classes,
 )
@@ -61,10 +59,6 @@ _SELECTION_KEYS = {
 _DEFAULTS = {
     SENSOR: DEFAULT_AGGREGATES_SENSOR_DEVICE_CLASSES,
     BINARY_SENSOR: DEFAULT_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
-}
-_LEGACY_DEFAULTS = {
-    SENSOR: LEGACY_DEFAULT_SENSOR_CLASSES,
-    BINARY_SENSOR: LEGACY_DEFAULT_BINARY_SENSOR_CLASSES,
 }
 
 
@@ -274,39 +268,6 @@ def new_unsupported_aggregate_classes(
             if item not in allowed
         )
     return refused
-
-
-def materialize_legacy_aggregate_selection(
-    config: Mapping[str, Any],
-) -> tuple[dict[str, Any], bool]:
-    """Write the pre-catalog defaults into an aggregates configuration without a selection.
-
-    Used once by the config entry migration (minor version 12). An Area that relied on
-    the former defaults keeps every aggregate it had; an explicit selection is unchanged.
-    Covers the enabled and the parked (retained) aggregates configuration.
-    """
-    migrated = dict(config)
-    changed = False
-    for features_key in (CONF_ENABLED_FEATURES, CONF_RETAINED_FEATURES):
-        features = migrated.get(features_key)
-        if not isinstance(features, Mapping):
-            continue
-        aggregates = features.get(CONF_FEATURE_AGGREGATION)
-        if CONF_FEATURE_AGGREGATION not in features or not (
-            aggregates is None or isinstance(aggregates, Mapping)
-        ):
-            continue
-        new_aggregates = dict(aggregates or {})
-        for domain, key in _SELECTION_KEYS.items():
-            if key not in new_aggregates:
-                new_aggregates[key] = list(_LEGACY_DEFAULTS[domain])
-        if new_aggregates != (aggregates or {}):
-            migrated[features_key] = {
-                **features,
-                CONF_FEATURE_AGGREGATION: new_aggregates,
-            }
-            changed = True
-    return migrated, changed
 
 
 def aggregate_selection_dto(config: Mapping[str, Any]) -> dict[str, Any]:

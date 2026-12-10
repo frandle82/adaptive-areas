@@ -426,8 +426,7 @@ async def test_removing_the_owner_hands_over_and_leaves_no_orphan(hass) -> None:
     entries = rt._shared()
 
     async def _remove_a(hass_: HomeAssistant) -> None:
-        assert await hass_.config_entries.async_unload(entries["a"].entry_id)
-        await hass_.async_block_till_done()
+        await rt.drop_area(hass_, "a")
 
     per = await rt._run(
         hass,
@@ -452,13 +451,9 @@ async def test_a_restart_orders_restored_needs_by_area_id(hass, order) -> None:
     entries = rt._shared()
 
     async def _restart(hass_: HomeAssistant) -> None:
-        for key in order:
-            assert await hass_.config_entries.async_unload(entries[key].entry_id)
-        await hass_.async_block_till_done()
+        await rt.unload_all(hass_, entries)
         assert lamp_priority(hass_).claim(LIGHT) is None
-        for key in order:
-            assert await hass_.config_entries.async_setup(entries[key].entry_id)
-        await hass_.async_block_till_done()
+        await rt.setup_all(hass_, entries, order=tuple(order))
         await rt._enable(hass_, A)
         await rt._enable(hass_, B)
 
@@ -484,15 +479,12 @@ async def test_an_unknown_area_without_claim_does_not_hold_the_initial_off(
     entries = rt._shared()
 
     async def _restart_with_unknown_b(hass_: HomeAssistant) -> None:
-        for entry in entries.values():
-            assert await hass_.config_entries.async_unload(entry.entry_id)
+        await rt.unload_all(hass_, entries)
         await _user(hass_, "turn_on")
         hass_.states.async_set(
             rt.MOTION["b"], STATE_UNAVAILABLE, {"device_class": "motion"}
         )
-        for entry in entries.values():
-            assert await hass_.config_entries.async_setup(entry.entry_id)
-        await hass_.async_block_till_done()
+        await rt.setup_all(hass_, entries)
         await rt._enable(hass_, A)
         await rt._enable(hass_, B)
 

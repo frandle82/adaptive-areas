@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
+    AdaptiveConfigEntryVersion,
     AREA_TYPE_INTERIOR,
     CONF_EXCLUDE_ENTITIES,
     CONF_GLOBAL_ENTRY,
@@ -30,7 +31,13 @@ from custom_components.adaptive_areas.const import (
 
 def _area(hass, name: str, extra: dict):
     area_entry = async_get_area_registry(hass).async_create(name)
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_GLOBAL_ENTRY: True}, options={})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_GLOBAL_ENTRY: True},
+        options={},
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
+    )
     entry.add_to_hass(hass)
     config = {
         CONF_ID: area_entry.id,

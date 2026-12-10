@@ -130,6 +130,8 @@ async def test_export_global_configuration_fixture(hass: HomeAssistant) -> None:
                 "global_light_sensor": "sensor.outdoor_lux",
             }
         },
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
     global_entry.add_to_hass(hass)
     async_register_websocket_commands(hass)

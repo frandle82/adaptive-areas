@@ -27,7 +27,6 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.adaptive_areas import _eligible_primary_sources
 from custom_components.adaptive_areas.area_config import validate_area_options
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
@@ -728,15 +727,3 @@ async def test_unusable_selections_are_not_used(hass, home) -> None:
     assert configured_entity_usable(hass, config, "media_player.template")
     for entity_id in (excluded, disabled, "media_player.unknown"):
         assert not configured_entity_usable(hass, config, entity_id), entity_id
-
-
-async def test_migration_candidates_use_the_effective_area(hass, home) -> None:
-    """The legacy primary source migration never picks an overridden sensor."""
-    entry = MockConfigEntry(domain=DOMAIN, data={})
-    entry.add_to_hass(hass)
-    for area_id, expected in (
-        (home.living, home.stays["sensor"]),
-        (home.hall, home.moved["sensor"]),
-    ):
-        found = _eligible_primary_sources(hass, entry, {"id": area_id})
-        assert found[SensorDeviceClass.TEMPERATURE] == [expected]

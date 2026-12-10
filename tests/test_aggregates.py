@@ -35,16 +35,18 @@ from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from custom_components.adaptive_areas.const import (
+    CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES,
     CONF_AGGREGATES_MIN_ENTITIES,
+    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
     CONF_ENABLED_FEATURES,
     CONF_FEATURE_AGGREGATION,
-    DOMAIN,
 )
 from custom_components.adaptive_areas.sensor import AreaAggregateSensor
 
 from tests.runtime_helpers import runtime_area
 from tests.const import DEFAULT_MOCK_AREA
 from tests.helpers import (
+    global_config_entry,
     assert_state,
     get_basic_config_entry_data,
     init_integration,
@@ -66,11 +68,22 @@ def mock_config_entry_aggregates() -> MockConfigEntry:
     data.update(
         {
             CONF_ENABLED_FEATURES: {
-                CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1}
+                CONF_FEATURE_AGGREGATION: {
+                    CONF_AGGREGATES_MIN_ENTITIES: 1,
+                    CONF_AGGREGATES_BINARY_SENSOR_DEVICE_CLASSES: [
+                        "motion",
+                        "connectivity",
+                    ],
+                    CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: [
+                        "temperature",
+                        "energy",
+                        "current",
+                    ],
+                }
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_aggregates")

@@ -1,7 +1,5 @@
 """Quality Scale rules entity-unique-id and has-entity-name for every created entity."""
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -12,11 +10,11 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_PRESENCE_HOLD,
     CONF_FEATURE_ROOM_USAGE,
     CONF_FEATURE_WASP_IN_A_BOX,
-    DOMAIN,
 )
 
 from tests.const import MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     get_basic_config_entry_data,
     init_integration,
     shutdown_integration,
@@ -33,7 +31,7 @@ async def test_every_entity_has_unique_id_and_entity_name(hass: HomeAssistant) -
         CONF_FEATURE_WASP_IN_A_BOX: {},
         CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER: {},
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data, options=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry])
 
     entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)

@@ -31,6 +31,7 @@ from custom_components.adaptive_areas.const import (
 )
 from tests.const import MOCK_AREAS, MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     async_settle_meta_area_reloads,
     get_basic_config_entry_data,
     init_integration,
@@ -129,7 +130,7 @@ def _entry(area: MockAreaIds) -> MockConfigEntry:
         CONF_FEATURE_WASP_IN_A_BOX: {},
         CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER: {},
     }
-    return MockConfigEntry(domain=DOMAIN, data=data, options=data)
+    return global_config_entry(data)
 
 
 def _identities(hass: HomeAssistant) -> dict[str, tuple[str, str | None]]:
@@ -200,6 +201,7 @@ async def test_every_platform_creates_stable_named_entities(
 
     from custom_components.adaptive_areas.const import (
         CONF_AGGREGATES_MIN_ENTITIES,
+        CONF_AGGREGATES_SENSOR_DEVICE_CLASSES,
         CONF_FEATURE_COVER_GROUPS,
         CONF_FEATURE_LIGHT_GROUPS,
         CONF_FEATURE_MEDIA_PLAYER_GROUPS,
@@ -246,10 +248,13 @@ async def test_every_platform_creates_stable_named_entities(
         CONF_FEATURE_COVER_GROUPS: {},
         CONF_FEATURE_MEDIA_PLAYER_GROUPS: {},
         CONF_FEATURE_LIGHT_GROUPS: {},
-        CONF_FEATURE_AGGREGATION: {CONF_AGGREGATES_MIN_ENTITIES: 1},
+        CONF_FEATURE_AGGREGATION: {
+            CONF_AGGREGATES_MIN_ENTITIES: 1,
+            CONF_AGGREGATES_SENSOR_DEVICE_CLASSES: ["energy"],
+        },
         CONF_FEATURE_PRESENCE_HOLD: {},
     }
-    entry = MockConfigEntry(domain=DOMAIN, data=data, options=data)
+    entry = global_config_entry(data)
     await init_integration(hass, [entry], areas=[area])
 
     owned = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)

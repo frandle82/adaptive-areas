@@ -30,13 +30,10 @@ class AdaptiveAreasRuntime:
     """Per-entry runtime state of a loaded Adaptive Areas config entry."""
 
     areas: dict[str, AdaptiveArea] = field(default_factory=dict)
-    """Loaded Areas of a GlobalEntry (or of a legacy entry), keyed by Area ID."""
+    """Loaded Areas of the GlobalEntry, keyed by Area ID."""
 
     tracked_listeners: list[Callable[[], None]] = field(default_factory=list)
     """Listeners and timer cancellations that unload must release."""
-
-    legacy_area: AdaptiveArea | None = None
-    """The single Area of a legacy entry that has no ``areas`` configuration."""
 
 
 type AdaptiveAreasConfigEntry = ConfigEntry[AdaptiveAreasRuntime]
@@ -62,28 +59,6 @@ def get_runtime(
     return _snapshot_of(stored)
 
 
-def get_legacy_area(
-    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
-) -> AdaptiveArea | None:
-    """Return the single Area of a legacy entry, or None."""
-    runtime = get_runtime(hass, config_entry)
-    return runtime.legacy_area if runtime is not None else None
-
-
-def require_legacy_area(
-    hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
-) -> AdaptiveArea:
-    """Return the single Area of a loaded legacy entry or raise ``KeyError``.
-
-    The options flow of a legacy entry needs its loaded Area. An entry that is not
-    loaded raises ``KeyError`` with the entry ID, as the direct lookup did before.
-    """
-    area = get_legacy_area(hass, config_entry)
-    if area is None:
-        raise KeyError(config_entry.entry_id)
-    return area
-
-
 def get_runtime_area(
     hass: HomeAssistant,
     config_entry: AdaptiveAreasConfigEntry,
@@ -93,8 +68,6 @@ def get_runtime_area(
     runtime = get_runtime(hass, config_entry)
     if runtime is None:
         return None
-    if runtime.legacy_area is not None:
-        return runtime.legacy_area
     area_id = area_config.get(CONF_ID)
     return runtime.areas.get(area_id) if isinstance(area_id, str) else None
 
@@ -102,13 +75,13 @@ def get_runtime_area(
 def get_runtime_areas_for_entry(
     hass: HomeAssistant, config_entry: AdaptiveAreasConfigEntry
 ) -> list[AdaptiveArea]:
-    """Return loaded Areas for an entry, including legacy single-Area entries."""
+    """Return the loaded Areas of an entry."""
     runtime = get_runtime(hass, config_entry)
     return _areas_of(runtime) if runtime is not None else []
 
 
 def iter_runtime_areas(hass: HomeAssistant) -> Iterator[AdaptiveArea]:
-    """Yield every loaded Adaptive Area across legacy and container runtimes.
+    """Yield every loaded Adaptive Area.
 
     Order: the entries in registry order, then the Areas of each entry. There is no state
     filter on purpose: an entry in ``SETUP_IN_PROGRESS`` (Meta Areas resolve their
@@ -119,14 +92,6 @@ def iter_runtime_areas(hass: HomeAssistant) -> Iterator[AdaptiveArea]:
         stored = getattr(entry, "runtime_data", None)
         if stored is not None:
             yield from _areas_of(_snapshot_of(stored))
-
-
-def iter_legacy_areas(hass: HomeAssistant) -> Iterator[AdaptiveArea]:
-    """Yield the single Area of every legacy entry that has a runtime."""
-    for entry in list(hass.config_entries.async_entries(DOMAIN)):
-        stored = getattr(entry, "runtime_data", None)
-        if stored is not None and stored.legacy_area is not None:
-            yield stored.legacy_area
 
 
 def clear_runtime(config_entry: AdaptiveAreasConfigEntry) -> None:
@@ -145,14 +110,8 @@ def _snapshot_of(stored: AdaptiveAreasRuntime) -> AdaptiveAreasRuntime:
     return AdaptiveAreasRuntime(
         areas=dict(stored.areas),
         tracked_listeners=list(stored.tracked_listeners),
-        legacy_area=stored.legacy_area,
     )
 
 
 def _areas_of(runtime: AdaptiveAreasRuntime) -> list[AdaptiveArea]:
-    """Container Areas win; a legacy entry has only its single Area."""
-    if runtime.areas:
-        return list(runtime.areas.values())
-    if runtime.legacy_area is not None:
-        return [runtime.legacy_area]
-    return []
+    return list(runtime.areas.values())

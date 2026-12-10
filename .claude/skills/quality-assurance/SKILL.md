@@ -13,7 +13,7 @@ copy them.
 | Change | Run |
 | --- | --- |
 | Backend behaviour | affected `tests/test_*.py`; `scripts/test stable` for broad changes |
-| Config flow, stored options, migration | flow and migration tests plus the above |
+| Config flow, stored options, entry version | flow and entry-version tests (`test_legacy_entry_rejection.py`) plus the above |
 | WebSocket contract or DTO | backend tests, `tests/test_frontend_fixtures.py`, browser harness |
 | Panel or dashboard texts | `node tests/frontend/run.mjs`, `node tests/frontend/cold-start.mjs` |
 | Harness runner itself | `node tests/frontend/runner-selftest.mjs` |

@@ -1,4 +1,4 @@
-"""Config entry logging must not depend on the legacy Area name key."""
+"""Config entry logging must not depend on an Area name key."""
 
 import logging
 
@@ -12,6 +12,7 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_SWITCH_GROUPS,
     CONF_GLOBAL_ENTRY,
     DOMAIN,
+    AdaptiveConfigEntryVersion,
 )
 
 
@@ -25,8 +26,8 @@ async def test_global_entry_with_switch_groups_logs_without_name(hass, caplog) -
             CONF_AREAS: {},
             CONF_ENABLED_FEATURES: {CONF_FEATURE_SWITCH_GROUPS: {}},
         },
-        version=2,
-        minor_version=11,
+        version=AdaptiveConfigEntryVersion.MAJOR,
+        minor_version=AdaptiveConfigEntryVersion.MINOR,
     )
     assert ATTR_NAME not in entry.data
     entry.add_to_hass(hass)
@@ -36,23 +37,3 @@ async def test_global_entry_with_switch_groups_logs_without_name(hass, caplog) -
 
     assert "KeyError" not in caplog.text
     assert CONF_FEATURE_SWITCH_GROUPS in entry.options[CONF_ENABLED_FEATURES]
-
-
-async def test_nameless_legacy_entry_migration_logs_without_key_error(
-    hass, caplog
-) -> None:
-    """A legacy entry without a name key migrates without KeyError in logging."""
-    caplog.set_level(logging.INFO)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={},
-        options={},
-        version=2,
-        minor_version=10,
-    )
-    entry.add_to_hass(hass)
-
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert "KeyError" not in caplog.text

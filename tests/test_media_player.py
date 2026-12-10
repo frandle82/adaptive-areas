@@ -32,12 +32,12 @@ from custom_components.adaptive_areas.const import (
     CONF_FEATURE_AREA_AWARE_MEDIA_PLAYER,
     CONF_NOTIFICATION_DEVICES,
     CONF_NOTIFY_STATES,
-    DOMAIN,
     AreaStates,
 )
 
 from tests.const import DEFAULT_MOCK_AREA, MockAreaIds
 from tests.helpers import (
+    global_config_entry,
     assert_in_attribute,
     assert_state,
     get_basic_config_entry_data,
@@ -57,7 +57,7 @@ _LOGGER = logging.getLogger(__name__)
 def mock_config_entry_area_aware_media_player_global() -> MockConfigEntry:
     """Fixture for mock configuration entry."""
     data = get_basic_config_entry_data(MockAreaIds.GLOBAL)
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="area_aware_media_player_area_config_entry")
@@ -74,7 +74,7 @@ def mock_config_entry_area_aware_media_player_area() -> MockConfigEntry:
             }
         }
     )
-    return MockConfigEntry(domain=DOMAIN, data=data)
+    return global_config_entry(data)
 
 
 @pytest.fixture(name="_setup_integration_area_aware_media_player")
