@@ -1175,5 +1175,32 @@
         "react1": "Reports the combined state. It never controls devices."
       }
     }
-  }
+  },
+  "globalEntities": "Global entities",
+  "globalEntitiesIntro": "Choose which Home Assistant entities of the global area are provided. The global area itself, its settings and the other areas are not changed.",
+  "globalEntitiesEnabled": "Provide global entities",
+  "globalEntitiesDisableHint": "Turning a group off disables its entities in Home Assistant (disabled by the integration). Nothing is deleted: entity IDs, names, history and settings are kept, and automations that use these entities see them as unavailable. Turning it on again restores the same entities. Saving reloads Adaptive Areas; no device is switched.",
+  "geOff": "Off",
+  "geAvailable": "available",
+  "geNoEntities": "no entities registered yet",
+  "geProvided": "Provided",
+  "geNotProvided": "Not provided",
+  "geNeeds": "Needs",
+  "saveErrGlobalEntities": "This selection of global entities is not valid. Nothing was saved.",
+  "geKind_presence_tracking": "Global presence",
+  "geKind_aggregates": "Aggregates",
+  "geKind_health": "Health sensors",
+  "geKind_light_groups": "Global light group",
+  "geKind_climate_control": "Climate control switch",
+  "geKind_cover_groups": "Cover groups",
+  "geKind_media_player_groups": "Media player group",
+  "geKind_area_aware_media_player": "Area-aware media player",
+  "geDesc_presence_tracking": "Occupied or clear for the whole home, from all areas.",
+  "geDesc_aggregates": "Motion, occupancy, measured values and illuminance thresholds across all areas.",
+  "geDesc_health": "Gas, smoke, moisture, problem and safety status across all areas.",
+  "geDesc_light_groups": "One light group for the lamps of all areas. Decides from the global presence.",
+  "geDesc_climate_control": "Switch for the climate control of the whole home. Decides from the global presence.",
+  "geDesc_cover_groups": "Cover groups for the covers of all areas.",
+  "geDesc_media_player_groups": "One group for the media players of all areas.",
+  "geDesc_area_aware_media_player": "A media player that plays in the area where someone is."
 }
