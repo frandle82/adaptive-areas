@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -235,6 +236,35 @@ def physical_lamps(hass: HomeAssistant, configured: Iterable[str]) -> frozenset[
         items, _attributes_lookup(hass), lambda _entity_id: False
     )
     return expand_members(items, members)
+
+
+@dataclass(frozen=True, slots=True)
+class LampResolution:
+    """What a set of light entries resolves to, and what could not be resolved."""
+
+    lamps: frozenset[str]  # physical lamps (an unreadable group counts as itself)
+    doubtful: frozenset[
+        str
+    ]  # entries whose members are unknown: never switched as a group
+    groups: frozenset[str]  # every group that was walked, to watch its membership
+
+
+def resolve_lamps(hass: HomeAssistant, configured: Iterable[str]) -> LampResolution:
+    """Resolve entries like `physical_lamps`, and report what stayed unclear.
+
+    A group that cannot be read, or whose walk hit the bound, is `doubtful`: unknown
+    membership is never treated as conflict-free, so the hierarchy never switches it.
+    """
+    items = sorted({str(item) for item in configured})
+    members, unresolved, unknown = resolve_group_tree(
+        items, _attributes_lookup(hass), lambda _entity_id: False
+    )
+    lamps = expand_members(items, members)
+    return LampResolution(
+        lamps=lamps,
+        doubtful=frozenset(unresolved) | frozenset(unknown),
+        groups=frozenset(members),
+    )
 
 
 def excluded_members_by_group(

@@ -1,9 +1,10 @@
-# Meta-Area light hierarchy (Phase 21, specification only)
+# Meta-Area light hierarchy (Phase 21)
 
-**Status: specification, not implemented.** Nothing in this document changes the current
-behaviour. The current rule stays *first come, first served* per physical lamp
-(`../DECISIONS.md`, [shared-lamp-commands.md](shared-lamp-commands.md)) until an implementation
-phase is ordered and accepted.
+**Status: implemented behind a global switch that is off by default** (branch
+`feat/meta-area-light-hierarchy`, pull request not merged). With the switch off the behaviour is
+exactly the former one: *first come, first served* per physical lamp
+(`../DECISIONS.md`, [shared-lamp-commands.md](shared-lamp-commands.md)). Sections 1-13 are the
+original analysis; section 14 records what was built and where it deliberately differs.
 
 ## 1. Goal and non-goals
 
@@ -206,3 +207,91 @@ derivable. It never claims that a device reacted.
 7. Documentation and an acceptance plan on a copy of the HAOS installation.
 
 Each step is its own PR; none changes automation decisions while the option is off.
+
+## 14. Implementation (final design)
+
+**Option.** `global_options.meta_light_hierarchy_enabled` (default `false`, only the exact value
+`true` enables it). Independent of `global_entities_enabled`; no migration, entry version stays
+3.12. With it off no Meta controller is registered and `AreaLightGroup` takes no hierarchy
+branch.
+
+**Arbitration core** (`helpers/light_hierarchy.py`, pure, no Home Assistant imports).
+`HierarchyLevel` GLOBAL < FLOOR < TYPE (interior/exterior) < AREA. `arbitrate_lamp` collects
+wishes per physical lamp and picks the lowest level number; equal Meta levels are decided by the
+stable Area id; equal normal Areas keep first come, first served (`order`). The result does not
+depend on input order. A manual hold yields no winner. `plan_calls` turns winners into one OFF
+and one ON call per evaluation and skips lamps that are not `on`/`off` or already in the wished
+state.
+
+**Meta decision rule** (`helpers/meta_light_control.py`). A Meta Area claims only when the user
+configured states for it (`meta_light_on_states`, `meta_light_off_states` in its light group
+configuration; selectable: extended, sleep, accented, dark, bright) and the Meta Area's own
+calculated secondary states contain one of them. OFF wins over ON in the same Area. Presence
+alone never creates a claim, and a Meta Area never derives OFF from absent presence. The Meta
+states come from `meta_secondary_states(area)` (the child presence sensors' `states`), so the
+Global Meta Area works while global entities are suspended.
+
+**Deviation from section 5/6.** The spec planned to extend `LampPriority` with levels. The
+implementation keeps `LampPriority` untouched and adds a separate `MetaLightControl` per `hass`
+whose claims are *holds*: `AreaLightGroup._command_targets` and `_released_targets` subtract the
+lamps a Meta claim holds (plus doubtful members of unresolved groups). This keeps level 3
+behaviour byte-identical and makes unresolved groups conservative (never assumed free).
+
+**Release and recompute.** When a claim ends, `host.reevaluate` makes every active group re-run
+its decision from the current state (`async_meta_claim_released`); nothing stored is replayed.
+`_applied` remembers executed (lamp, action) pairs per claim, so an unchanged claim repeats no
+call; a failed call counts as attempted for that claim and is traced as `action_failed`, not
+retried.
+
+**Simultaneity and blocked service calls (Phase 21a).** Evaluations are coalesced (one task,
+dirty flag, waits for the entry setup lock). Every claimed lamp that a call of a normal Area is
+still switching is *withheld*: it is left out of the Meta call and traced as `call_in_flight`;
+all other lamps are switched normally. There is **no timer and no polling**. The end of the
+running call (`AreaLightGroup._run_group_command`, `finally`) calls
+`MetaLightControl.in_flight_ended()`, which asks for a new evaluation only if a claim was
+waiting. That evaluation reads the claims, manual choices and lamp states of that moment, so a
+claim that ended meanwhile sends nothing and no stored command is replayed. A timeout must never
+free a lamp: a slow service (or an ON that is still on its way) is exactly the case where a
+contradicting OFF would end up in the wrong order. Judged again right before every call: still
+the winner, not manually held, no call running, lamp still in the opposite state. Normal Areas
+are safe against Meta calls by construction: `_winners` stays unchanged while a Meta call is
+awaited (it changes only in the next evaluation), so `hold_for` keeps them away from those lamps.
+The decision of an Area and the claim cannot interleave: an Area sets `_in_flight` and computes
+its targets in one synchronous step, and the controller updates `_winners` and decides in one
+synchronous step, so in either order of the same event-loop cycle exactly one of them sees the
+other.
+
+**Claim identity.** A claim is identified per lamp by `(owner, level, action)`
+(`claim_key`). `_applied` stores the key that was attempted. A different owner, level or action
+is a new lifecycle: `_applied` is dropped and the transfer is traced (`claim_transferred`). A new
+claim does not imply a service call: the call plan still only contains lamps whose state differs
+from the wished one, so Floor ON to Global ON on lit lamps sends nothing. A late answer of a
+call is stored only for a lamp whose current winner is still the claim the call was made for and
+only if the controller was not reset (`_generation`), so it never marks a newer claim as done.
+
+**Failed calls.** One attempt per claim, success or failure; `action_failed` is traced. A failed
+list is retried once *per lamp* so one broken device does not hold back the others; each lamp is
+therefore tried at most twice per claim. A new holder, level or action is a new claim and is
+tried again once. Release and re-activation of a claim also start a new lifecycle. There is no
+timer-based or unbounded retry.
+
+**Lifecycle.** Claims are runtime data. Registration follows the entry (`async_on_unload`);
+reload rebuilds claims; removing a Meta Area or turning the switch off releases its claims
+silently; membership changes and lamps becoming available again trigger an evaluation.
+
+**Trace.** Group `hierarchy` on the claiming Meta Area. Reason codes: `meta_claim_on_state`,
+`meta_claim_off_state`, `meta_claim_released`, `outranked_by_higher_level`,
+`lost_to_same_level`, `manual_override_holds_lamp`, `membership_unresolved`, `lamp_unavailable`,
+`action_failed`, `action_executed`, `claim_transferred`, `call_in_flight`. Outcomes `claimed`, `suppressed`, `released`. A sent call is
+not a confirmed physical change. No entity ids or personal data are traced.
+
+**Tests.** `tests/test_light_hierarchy_core.py` (core), `tests/test_meta_light_hierarchy.py`
+(matrix cases 1-4, 6-10, 12-15 at service-call level, plus excluded lamp, suspended global
+entities, unload, failed call), `tests/test_global_options.py`, panel group
+`metaHierarchyRegression`. Case 5 (two equal Metas) is covered by the core unit test only; no
+runtime scenario can produce two Meta Areas of the same level with the same lamp. Case 11 is
+covered by the lamp-available-again test.
+
+**Known limitations.** Dimming, colour and colour temperature are not part of a Meta claim. The
+Control Center shows claims through the existing decision trace; there is no separate live claim
+view. The hierarchy has not been verified on a real installation.

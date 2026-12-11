@@ -69,12 +69,16 @@ from custom_components.adaptive_areas.const import (
     CONF_GLOBAL_ENTITIES,
     CONF_GLOBAL_ENTITIES_ENABLED,
     CONF_GLOBAL_LIGHT_SENSOR,
+    CONF_META_LIGHT_HIERARCHY,
     CONF_WEATHER_ENTITY,
     DOMAIN,
     SIGNAL_AREAS_CHANGED,
 )
 from custom_components.adaptive_areas.dashboard_texts import load_dashboard_texts
 from custom_components.adaptive_areas.global_entry import get_global_entries
+from custom_components.adaptive_areas.helpers.light_hierarchy import (
+    meta_light_hierarchy_enabled,
+)
 from custom_components.adaptive_areas.helpers.global_entities import (
     global_entities_overview,
     read_global_entity_settings,
@@ -94,6 +98,10 @@ def _validate_global_options(
         elif hass.states.get(weather) is None:
             errors[CONF_WEATHER_ENTITY] = "Unknown weather entity"
     errors.update(validate_global_entity_options(updates))
+    if CONF_META_LIGHT_HIERARCHY in updates and not isinstance(
+        updates[CONF_META_LIGHT_HIERARCHY], bool
+    ):
+        errors[CONF_META_LIGHT_HIERARCHY] = "Expected true or false"
     light_sensor = updates.get(CONF_GLOBAL_LIGHT_SENSOR)
     if CONF_GLOBAL_LIGHT_SENSOR in updates and light_sensor is not None:
         state = hass.states.get(light_sensor) if isinstance(light_sensor, str) else None
@@ -114,6 +122,7 @@ def _global_options_view(options: dict[str, Any]) -> dict[str, Any]:
         CONF_GLOBAL_LIGHT_SENSOR: options.get(CONF_GLOBAL_LIGHT_SENSOR),
         CONF_GLOBAL_ENTITIES_ENABLED: settings.enabled,
         CONF_GLOBAL_ENTITIES: settings.effective_selection(),
+        CONF_META_LIGHT_HIERARCHY: meta_light_hierarchy_enabled(options),
     }
 
 
@@ -366,6 +375,7 @@ async def websocket_update_global_configuration(
         CONF_GLOBAL_LIGHT_SENSOR,
         CONF_GLOBAL_ENTITIES_ENABLED,
         CONF_GLOBAL_ENTITIES,
+        CONF_META_LIGHT_HIERARCHY,
     }
     if not updates or set(updates) - allowed:
         connection.send_result(
@@ -391,7 +401,12 @@ async def websocket_update_global_configuration(
         for key, value in updates.items()
         if current.get(key) != value
         and (
-            key not in (CONF_GLOBAL_ENTITIES_ENABLED, CONF_GLOBAL_ENTITIES)
+            key
+            not in (
+                CONF_GLOBAL_ENTITIES_ENABLED,
+                CONF_GLOBAL_ENTITIES,
+                CONF_META_LIGHT_HIERARCHY,
+            )
             or effective.get(key) != value
         )
     }

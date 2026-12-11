@@ -83,6 +83,7 @@ Nach der praktischen Abnahme von 1.7.0-rc.15 (27 von 27 Punkten) gilt dieses Des
 - Karten mit dem gemeinsamen Stil `tone-box`: Kartenfläche, Rahmen, farbiger linker Balken.
 - Je Funktion eine Farbe (`CFG_TONES`, `data-tone`) aus HA-Theme-Variablen mit Rückfallwert. Farbe ist nie der einzige Informationsträger.
 - Konfiguration als eine Seite: ein Formular mit einklappbaren Abschnittskarten (Symbol, Titel, Kennzeichen), Seitennavigation als Sprungnavigation mit Hervorhebung, eine Leiste mit Speichern und Abbrechen. Sichtbarkeit folgt den Funktionen im Entwurf; eingeklappte oder verborgene Felder erzeugen keine unsichtbaren Validierungsfehler.
+- Globale Einstellungen enthalten die Karte „Hierarchische Meta-Area-Lichtsteuerung“ (Schalter, Standard aus; Speichern über die gemeinsame Leiste). In der Lichtgruppen-Konfiguration eines Meta-Bereichs erscheinen die Regeln „Einschalten/Ausschalten in diesen Zuständen“; Claims und unterdrückte Wünsche erscheinen im Entscheidungsverlauf (Gruppe „hierarchy“).
 - Bereichsauswahl nach Etagen; globale Einstellungen als Karte mit Abbrechen (setzt nur den Entwurf zurück). Die Analyse behält ihr eigenes Bereichs-Dropdown.
 - Native `ha-switch` (CSS-Ersatz nur, wenn nicht verfügbar), ohne optimistischen Zustand: der Schalter folgt dem Entitätszustand.
 - Keine zusätzlichen Requests, Listener, Timer oder Persistenz allein für die Darstellung.

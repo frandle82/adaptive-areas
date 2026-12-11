@@ -683,6 +683,14 @@ TRACE_TRIGGERS = frozenset(
         "initial",
         "automation_enabled",
         "group_state_changed",
+        # Hierarchical Meta Area light control (helpers/meta_light_control.py).
+        "meta_state_changed",
+        "child_state_changed",
+        "membership_changed",
+        "lamp_available",
+        "group_added",
+        "registered",
+        "unregistered",
     }
 )
 TRACE_DECISIONS = frozenset(
@@ -701,7 +709,18 @@ TRACE_DECISIONS = frozenset(
     }
 )
 TRACE_OUTCOMES = frozenset(
-    {"observed", "evaluated", "considered", "skipped", "executed", "failed", "tracked"}
+    {
+        "observed",
+        "evaluated",
+        "considered",
+        "skipped",
+        "executed",
+        "failed",
+        "tracked",
+        "claimed",
+        "suppressed",
+        "released",
+    }
 )
 TRACE_REASON_CODES = frozenset(
     {
@@ -767,6 +786,17 @@ TRACE_REASON_CODES = frozenset(
         "origin_user_account",
         "origin_parent_context",
         "origin_unattributed",
+        # Hierarchical Meta Area light control: claims, held-back wishes, unknown groups.
+        "meta_claim_on_state",
+        "meta_claim_off_state",
+        "meta_claim_released",
+        "claim_transferred",
+        "call_in_flight",
+        "outranked_by_higher_level",
+        "lost_to_same_level",
+        "manual_override_holds_lamp",
+        "membership_unresolved",
+        "lamp_unavailable",
         # Every reason of the shared light transition decision, without drift.
         *(reason.value for reason in TransitionReason),
     }
@@ -777,7 +807,13 @@ TRACE_STATES = frozenset(
 _EXCEPTION_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 # Light group categories a trace entry may name (no entity ids).
 TRACE_GROUPS = frozenset(
-    str(category) for category in [*LIGHT_GROUP_CATEGORIES, LightGroupCategory.ALL]
+    [
+        *(
+            str(category)
+            for category in [*LIGHT_GROUP_CATEGORIES, LightGroupCategory.ALL]
+        ),
+        "hierarchy",
+    ]
 )
 _TRACE_MAX_TARGETS = 1000
 

@@ -3071,6 +3071,27 @@ async function globalEntitiesRegression(browser) {
 
 // LK-series (1.7.0-rc.16): overview, detail, analysis, cleaning and room usage share the
 // card design; contents are unchanged.
+async function metaHierarchyRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openRetained(browser, "before");
+  await browser.evaluate(`(() => { window.__mhSent = []; const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_global_configuration") window.__mhSent.push(msg.options); return orig(msg); }; ${P}._setTab("settings"); return true; })()`);
+  await waitFor(browser, `Boolean(${P}.querySelector("[data-meta-hierarchy-card]"))`);
+  const state = `(() => { const card = ${P}.querySelector("[data-meta-hierarchy-card]"); const box = card.querySelector("[data-meta-hierarchy-enabled]"); return { checked: box.checked, title: card.querySelector(".cfg-title").textContent, save: ${P}.querySelector("[data-save-global]").disabled, dirty: ${P}.querySelector("[data-global-dirty]").textContent }; })()`;
+  const mh1 = await browser.evaluate(state);
+  check("MH1 the hierarchy switch is off by default, titled and Save is inactive", !mh1.checked && mh1.title.length > 0 && mh1.save && mh1.dirty === "", JSON.stringify(mh1));
+  await browser.evaluate(`(() => { const box = ${P}.querySelector("[data-meta-hierarchy-enabled]"); box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  await sleep(80);
+  const mh2 = await browser.evaluate(state);
+  check("MH2 switching on marks the change and writes nothing yet", mh2.checked && !mh2.save && mh2.dirty.length > 0 && (await browser.evaluate(`window.__mhSent.length`)) === 0, JSON.stringify(mh2));
+  await browser.evaluate(`(() => { ${P}.querySelector("[data-save-global]").click(); return true; })()`);
+  await sleep(250);
+  const sent = await browser.evaluate(`window.__mhSent`);
+  const mh3 = await browser.evaluate(state);
+  check("MH3 Save sends the hierarchy option once and shows nothing unsaved", sent.length === 1 && sent[0].meta_light_hierarchy_enabled === true && mh3.checked && mh3.save && mh3.dirty === "", JSON.stringify({ sent, mh3 }));
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+}
+
 async function sharedLookRegression(browser) {
   const P = `document.querySelector("adaptive-areas-panel")`;
   const boxes = (sel) => `[...${P}.querySelectorAll('${sel}')].map((n) => { const s = getComputedStyle(n); return { tone: n.dataset.tone || null, edge: s.borderLeftWidth, radius: s.borderTopLeftRadius, wide: n.scrollWidth - n.clientWidth }; })`;
@@ -4034,7 +4055,7 @@ async function controlCenterVisual(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, controlCenterVisual];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, metaHierarchyRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, controlCenterVisual];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

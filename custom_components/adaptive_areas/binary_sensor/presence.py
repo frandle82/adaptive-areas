@@ -1388,69 +1388,72 @@ class MetaAreaStateBinarySensor(AreaStateBinarySensor):
 
     def _get_secondary_states(self) -> list[AreaStates]:
         """Return secondary states for an area through calculation."""
+        return meta_secondary_states(self.area)
 
-        states: list[AreaStates] = []
-        mode: CalculationMode = CalculationMode(
-            self.area.config.get(CONF_SECONDARY_STATES, {}).get(
-                CONF_SECONDARY_STATES_CALCULATION_MODE,
-                DEFAULT_SECONDARY_STATES_CALCULATION_MODE,
-            )
+
+def meta_secondary_states(area: AdaptiveMetaArea) -> list[AreaStates]:
+    """Return secondary states for an area through calculation."""
+
+    states: list[AreaStates] = []
+    mode: CalculationMode = CalculationMode(
+        area.config.get(CONF_SECONDARY_STATES, {}).get(
+            CONF_SECONDARY_STATES_CALCULATION_MODE,
+            DEFAULT_SECONDARY_STATES_CALCULATION_MODE,
         )
+    )
 
-        child_areas: list[str] = self.area.get_child_areas()
-        states_list: list[AreaStates] = []
-        # One state list per child that reports states; a child without states is unknown.
-        child_state_lists: list[list[str]] = []
+    child_areas: list[str] = area.get_child_areas()
+    states_list: list[AreaStates] = []
+    # One state list per child that reports states; a child without states is unknown.
+    child_state_lists: list[list[str]] = []
 
-        for area_slug in child_areas:
-            area_entity_id: str = resolve_generated_entity_id(
-                self.hass,
-                AdaptiveAreasFeatureInfoPresenceTracking,
-                BINARY_SENSOR_DOMAIN,
-                area_slug,
-            )
-            area_state = self.hass.states.get(area_entity_id)
+    for area_slug in child_areas:
+        area_entity_id: str = resolve_generated_entity_id(
+            area.hass,
+            AdaptiveAreasFeatureInfoPresenceTracking,
+            BINARY_SENSOR_DOMAIN,
+            area_slug,
+        )
+        area_state = area.hass.states.get(area_entity_id)
 
-            if not area_state:
-                continue
-            if ATTR_STATES not in area_state.attributes:
-                continue
+        if not area_state:
+            continue
+        if ATTR_STATES not in area_state.attributes:
+            continue
 
-            states_list.extend(area_state.attributes[ATTR_STATES])
-            child_state_lists.append(area_state.attributes[ATTR_STATES])
+        states_list.extend(area_state.attributes[ATTR_STATES])
+        child_state_lists.append(area_state.attributes[ATTR_STATES])
 
-        state_counter = Counter(states_list)
-        child_area_count: int = len(child_areas)
+    state_counter = Counter(states_list)
+    child_area_count: int = len(child_areas)
 
-        for secondary_state in CONFIGURABLE_AREA_STATE_MAP:
-            if secondary_state not in state_counter:
-                continue
+    for secondary_state in CONFIGURABLE_AREA_STATE_MAP:
+        if secondary_state not in state_counter:
+            continue
 
-            amt_states = state_counter[AreaStates(secondary_state)]
+        amt_states = state_counter[AreaStates(secondary_state)]
 
-            if mode == CalculationMode.ANY and amt_states > 0:
-                states.append(AreaStates(secondary_state))
-                continue
+        if mode == CalculationMode.ANY and amt_states > 0:
+            states.append(AreaStates(secondary_state))
+            continue
 
-            if mode == CalculationMode.ALL and amt_states == child_area_count:
-                states.append(AreaStates(secondary_state))
-                continue
+        if mode == CalculationMode.ALL and amt_states == child_area_count:
+            states.append(AreaStates(secondary_state))
+            continue
 
-            if mode == CalculationMode.MAJORITY and amt_states >= (
-                child_area_count / 2
-            ):
-                states.append(AreaStates(secondary_state))
-                continue
+        if mode == CalculationMode.MAJORITY and amt_states >= (child_area_count / 2):
+            states.append(AreaStates(secondary_state))
+            continue
 
-        # DARK/BRIGHT follow the child Areas: DARK when any child is DARK; BRIGHT only when
-        # every child reports BRIGHT. Missing or UNKNOWN children never make a Meta-Area BRIGHT.
-        if any(AreaStates.DARK in child for child in child_state_lists):
-            states.append(AreaStates.DARK)
-        elif (
-            child_area_count > 0
-            and len(child_state_lists) == child_area_count
-            and all(AreaStates.BRIGHT in child for child in child_state_lists)
-        ):
-            states.append(AreaStates.BRIGHT)
+    # DARK/BRIGHT follow the child Areas: DARK when any child is DARK; BRIGHT only when
+    # every child reports BRIGHT. Missing or UNKNOWN children never make a Meta-Area BRIGHT.
+    if any(AreaStates.DARK in child for child in child_state_lists):
+        states.append(AreaStates.DARK)
+    elif (
+        child_area_count > 0
+        and len(child_state_lists) == child_area_count
+        and all(AreaStates.BRIGHT in child for child in child_state_lists)
+    ):
+        states.append(AreaStates.BRIGHT)
 
-        return states
+    return states
