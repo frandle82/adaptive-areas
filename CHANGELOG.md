@@ -6,6 +6,8 @@
 
 ### Fixed
 
+- The automatic light control now resolves ZHA groups and MQTT groups with the `group` option (`group_entities`), also nested ones. Shared lamps, excluded lamps and Meta-Area priorities apply to their members; before, they could be missed and several automations could switch the same lamp ([#83](https://github.com/frandle82/adaptive-areas/issues/83)).
+- **Behaviour change:** a light group with unknown or incomplete members is no longer switched automatically when that could get around an exclusion, a shared lamp or a Meta-Area priority. This always affects deCONZ groups and Hue groups of the older bridge API once more than one light group entry exists; list their lamps instead.
 - Climate control now evaluates the current state after a Home Assistant restart. Before, a room that stayed empty (or occupied) usually got no profile, because nothing changed after the start; a thermostat that became available later was not handled either.
 - A thermostat that reports its presets or modes only after it became available now gets the current profile. Before, the profile stayed refused as unsupported.
 - The clear profile is no longer applied while the presence of an Area cannot be measured (all sources unavailable; for a Meta Area: not every member reports absence).

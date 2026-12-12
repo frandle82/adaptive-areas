@@ -27,6 +27,7 @@ def activity_group(hass: HomeAssistant, monkeypatch):
     group.hass = hass
     group.area = Mock()
     group.area.id = "kitchen"
+    group.area.config = {}
     group.area.states = [AreaStates.OCCUPIED, AreaStates.BRIGHT]
     group.area.has_state.side_effect = lambda state: state in group.area.states
     group.area.is_occupied.side_effect = (

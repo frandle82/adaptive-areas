@@ -49,7 +49,7 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
 )
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     physical_lamps,
-    switch_reach,
+    resolve_lamps,
 )
 from custom_components.adaptive_areas.helpers.light_ownership import (
     GROUP_MEMBER_KEYS,
@@ -615,7 +615,7 @@ def _lamps_of_other_areas(
             item for key in GROUP_MEMBER_KEYS for item in feature.get(key) or []
         ]
         excluded = set(other.config.get(CONF_EXCLUDE_ENTITIES) or [])
-        for lamp in switch_reach(hass, configured).lamps - excluded:
+        for lamp in physical_lamps(hass, configured) - excluded:
             used.setdefault(lamp, set()).add(other.name)
     return used
 
@@ -642,7 +642,7 @@ def light_group_controls(
             continue
         lamps = physical_lamps(hass, state.attributes.get("lights", []))
         claimed = {claims[lamp].action.value for lamp in lamps if lamp in claims}
-        reach = switch_reach(hass, [entity_id])
+        reach = resolve_lamps(hass, [entity_id])
         controls.append(
             {
                 "category": str(category),
@@ -662,7 +662,7 @@ def light_group_controls(
                     else claimed.pop() if len(claimed) == 1 else "mixed"
                 ),
                 # A recognised group inside does not tell what it would switch.
-                "blocked": not reach.complete,
+                "blocked": bool(reach.unknown_groups or reach.unreadable),
                 "shared": [
                     {"entity_id": lamp, "areas": sorted(elsewhere[lamp])}
                     for lamp in sorted(reach.lamps & elsewhere.keys())
@@ -867,6 +867,7 @@ TRACE_REASON_CODES = frozenset(
         # Light group command execution (light.py, _run_group_command/_async_schedule_command).
         "stale_decision",
         "held_by_other_group",
+        "excluded_lamp_left_out",
         "command_pending",
         "failed_not_retried",
         "group_unavailable",

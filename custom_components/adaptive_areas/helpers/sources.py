@@ -36,9 +36,8 @@ from homeassistant.helpers.entity_registry import (
     async_get as async_get_entity_registry,
 )
 
-from custom_components.adaptive_areas.helpers.light_ownership import (
-    expand_members,
-    resolve_group_tree,
+from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
+    resolve_lamps,
 )
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
@@ -358,23 +357,8 @@ def automatic_group_lights(area: AdaptiveArea) -> frozenset[str]:
     listed = automatic_member_activations(groups)
     if not listed:
         return frozenset()
-    states = area.hass.states
-    registry = async_get_entity_registry(area.hass)
-
-    def attributes_of(entity_id: str) -> Mapping[str, Any] | None:
-        state = states.get(entity_id)
-        return None if state is None else state.attributes
-
-    members, unresolved, unknown = resolve_group_tree(
-        listed,
-        attributes_of,
-        lambda entity_id: registry.async_get(entity_id) is not None,
-    )
-    return (
-        frozenset(expand_members(listed, members))
-        | frozenset(unresolved)
-        | frozenset(unknown)
-    )
+    resolution = resolve_lamps(area.hass, listed)
+    return resolution.lamps | resolution.doubtful
 
 
 def is_illuminance_state(state: State) -> bool:

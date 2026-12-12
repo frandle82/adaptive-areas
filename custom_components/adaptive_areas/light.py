@@ -63,9 +63,12 @@ from custom_components.adaptive_areas.helpers.area import (
 )
 from custom_components.adaptive_areas.helpers.brightness import BrightnessState
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
+from custom_components.adaptive_areas.helpers.light_ownership import expand_members
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     resolve_lamps,
+    LampResolution,
     excluded_members_by_group,
+    listed_entries,
     light_group_configs_of_entry,
     physical_lamps,
 )
@@ -308,6 +311,30 @@ def automatic_lamps(hass: HomeAssistant) -> AutomaticLamps:
 _META_CONTROL = f"{DOMAIN}_meta_light_control"
 
 
+def _with_groups(
+    hass: HomeAssistant, lamps: Iterable[str], state: str
+) -> frozenset[str]:
+    """Add the groups that will report `state` because these lamps are switched.
+
+    A device group answers with a Context of its own. Without the expectation that report
+    would look like a manual intervention once single lamps are commanded or claimed.
+    """
+    wanted = frozenset(lamps)
+    entries = {item for group in _active_groups(hass) for item in group._entity_ids}
+    members = resolve_lamps(hass, entries).members
+    result = set(wanted)
+    for group in members:
+        reached = expand_members([group], members)
+        if not reached & wanted:
+            continue
+        if state == STATE_OFF and any(
+            hass.states.is_state(lamp, STATE_ON) for lamp in reached - wanted
+        ):
+            continue
+        result.add(group)
+    return frozenset(result)
+
+
 class _LightHost:
     """What the hierarchical Meta Area control needs from this platform."""
 
@@ -343,6 +370,20 @@ class _LightHost:
             for lamp in group._entity_ids
         )
 
+    def child_excluded_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
+        """Lamps these Areas exclude and none of them controls."""
+        slugs = set(child_slugs)
+        allowed: set[str] = set()
+        excluded: set[str] = set()
+        for group in _active_groups(self._hass):
+            if group.area.slug not in slugs:
+                continue
+            lamps = physical_lamps(self._hass, group._entity_ids)
+            blocked = set(group.area.config.get(CONF_EXCLUDE_ENTITIES) or [])
+            allowed |= lamps - blocked
+            excluded |= lamps & blocked
+        return frozenset(excluded - allowed)
+
     def new_context(self, service: str) -> Context:
         """Register a call under the holder for calls without an Area."""
         return new_light_group_context(
@@ -350,10 +391,10 @@ class _LightHost:
         )
 
     def expect(self, lamps: Iterable[str], state: str) -> None:
-        own_reports(self._hass).expect(lamps, state)
+        own_reports(self._hass).expect(_with_groups(self._hass, lamps, state), state)
 
     def forget(self, lamps: Iterable[str], state: str) -> None:
-        own_reports(self._hass).forget(lamps, state)
+        own_reports(self._hass).forget(_with_groups(self._hass, lamps, state), state)
 
     def mark_automatic(self, lamps: Iterable[str], on: bool) -> None:
         automatic = automatic_lamps(self._hass)
@@ -459,11 +500,16 @@ def _async_release_orphans(hass: HomeAssistant) -> None:
         if hass.states.is_state(lamp, STATE_ON)
     }
     targets = sorted(orphans - held - waiting)
+    entry_ids = {group.area.hass_config for group in groups}
+    if any(listed_entries(light_group_configs_of_entry(entry)) for entry in entry_ids):
+        # An unknown group could switch lamps that are still configured elsewhere.
+        unknown = resolve_lamps(hass, targets).unknown_groups
+        targets = [target for target in targets if target not in unknown]
     if not targets:
         return
     orphans.difference_update(targets)
     automatic.discard(targets)
-    own_reports(hass).expect(targets, STATE_OFF)
+    own_reports(hass).expect(_with_groups(hass, targets, STATE_OFF), STATE_OFF)
     for group in groups:
         group._set_wished_off(group._wished_off - frozenset(targets))
     context = new_light_group_context(
@@ -827,6 +873,8 @@ class AreaLightGroup(AdaptiveLightGroup):
     _renaming: bool = False
     # Lamps a Meta Area claim held back from the last automatic command (volatile).
     _meta_holding: frozenset[str] = frozenset()
+    # Why configuration kept lamps out of the last automatic command (trace reason).
+    _rule_holding: str | None = None
 
     def __init__(
         self,
@@ -1259,6 +1307,48 @@ class AreaLightGroup(AdaptiveLightGroup):
             and self.area.is_occupied()
         )
 
+    def _guards_a_rule(self, unknown_groups: frozenset[str]) -> bool:
+        """Whether switching unknown lamps could bypass an exclusion or a priority.
+
+        Judged from the stored configuration, so the answer does not depend on which
+        groups are loaded yet. Only when these unknown groups are all the light
+        automation knows, and nothing is excluded or claimed by a Meta Area, there is no
+        lamp whose exclusion, priority or manual choice they could get around.
+        """
+        if any(
+            str(item).startswith("light.")
+            for item in self.area.config.get(CONF_EXCLUDE_ENTITIES) or []
+        ):
+            return True
+        entry = self.area.hass_config
+        if meta_light_hierarchy_enabled(entry.options.get(CONF_GLOBAL_OPTIONS) or {}):
+            return True
+        configured = listed_entries(light_group_configs_of_entry(entry))
+        return bool(set(configured) - unknown_groups)
+
+    def _rule_held(self, resolution: LampResolution) -> frozenset[str]:
+        """Return the lamps the configuration keeps out of an automatic command.
+
+        Read with the current members: an excluded lamp is never commanded, and a group
+        with unknown members is left alone while it could bypass a rule. Its known
+        members are then commanded one by one.
+        """
+        excluded = resolution.lamps & set(
+            self.area.config.get(CONF_EXCLUDE_ENTITIES) or []
+        )
+        unknown = frozenset[str]()
+        self._rule_holding = "excluded_lamp_left_out" if excluded else None
+        if resolution.unknown_groups and self._guards_a_rule(resolution.unknown_groups):
+            unknown = resolution.unknown_groups
+            self._rule_holding = "membership_unresolved"
+        return excluded | (unknown & resolution.lamps)
+
+    def _held_reason(self) -> str:
+        """Return why lamps were left out of the last automatic command."""
+        if self._meta_holding:
+            return REASON_OUTRANKED
+        return self._rule_holding or "held_by_other_group"
+
     def _command_targets(self, turn_on: bool) -> tuple[list[str], bool]:
         """Return (targets of an automatic command, whether lamps are left out).
 
@@ -1272,7 +1362,9 @@ class AreaLightGroup(AdaptiveLightGroup):
         when that ends. A group that is only configured holds nothing.
         """
         priority = lamp_priority(self.hass)
-        own = physical_lamps(self.hass, self._entity_ids)
+        resolution = resolve_lamps(self.hass, self._entity_ids)
+        own = resolution.lamps
+        ruled_out = self._rule_held(resolution)
         others = [group for group in _active_groups(self.hass) if group is not self]
         for group in others:
             group._refresh_need()
@@ -1293,10 +1385,11 @@ class AreaLightGroup(AdaptiveLightGroup):
                 held |= group._switching_off
             # A lamp whose ON call is still unanswered is not lit yet, but it is lit when
             # that call ends: its OFF is wished like the OFF of a lit lamp.
-            waiting = own & claimed - manual
+            waiting = own & claimed - manual - ruled_out
             self._set_wished_off(self._lit(waiting) | (waiting & _coming_on(self.hass)))
-        held |= manual | meta_held
-        if not own & held:
+        held |= manual | meta_held | ruled_out
+        # An incomplete group is not commanded as a whole, also without a held lamp.
+        if not own & held and self._rule_holding is None:
             return [self.entity_id], False
         return sorted(own - held), True
 
@@ -1457,7 +1550,8 @@ class AreaLightGroup(AdaptiveLightGroup):
         for group in others:
             held |= group._switching_off
         manual = self._manually_held_by(others)
-        held |= self._meta_held(physical_lamps(self.hass, self._entity_ids))
+        resolution = resolve_lamps(self.hass, self._entity_ids)
+        held |= self._meta_held(resolution.lamps) | self._rule_held(resolution)
         # A manual choice ends the wish; a claim only keeps it waiting.
         self._set_wished_off(self._wished_off - manual)
         own = physical_lamps(self.hass, self._entity_ids)
@@ -1805,10 +1899,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         if held_back:
             wanted = STATE_OFF if turn_on else STATE_ON
             if not any(self.hass.states.is_state(item, wanted) for item in targets):
-                trace(
-                    "skipped",
-                    REASON_OUTRANKED if self._meta_holding else "held_by_other_group",
-                )
+                trace("skipped", self._held_reason())
                 return
 
         # Set before anything is awaited: other groups see which lamps are served.
@@ -1840,7 +1931,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             automatic.discard(served)
         reports = own_reports(self.hass)
         wanted_state = STATE_ON if turn_on else STATE_OFF
-        reports.expect(served, wanted_state)
+        reports.expect(_with_groups(self.hass, served, wanted_state), wanted_state)
         try:
             await self.hass.services.async_call(
                 LIGHT_DOMAIN,
@@ -1851,7 +1942,9 @@ class AreaLightGroup(AdaptiveLightGroup):
             )
         except Exception as err:  # noqa: BLE001 - reported, not retried
             others = _in_flight_lamps(self.hass, turn_on, skip=(self, seq))
-            reports.forget(served - others, wanted_state)
+            reports.forget(
+                _with_groups(self.hass, served - others, wanted_state), wanted_state
+            )
             automatic.discard(newly_automatic - others)
             if turn_on:
                 self._after_failed_on(seq, served, served - others)
@@ -1872,14 +1965,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         if seq == self._decision_seq:
             self._failed_action = None
         left_out = held_back and trigger != "release_check"
-        trace(
-            "executed",
-            (
-                REASON_OUTRANKED
-                if left_out and self._meta_holding
-                else "held_by_other_group" if left_out else "action_executed"
-            ),
-        )
+        trace("executed", self._held_reason() if left_out else "action_executed")
 
     # Control Release
 

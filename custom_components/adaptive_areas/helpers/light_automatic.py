@@ -68,7 +68,9 @@ def foreign_light_call(
     if data.get(ATTR_ENTITY_ID) == ENTITY_MATCH_ALL:
         return None
     selected = async_extract_referenced_entity_ids(hass, TargetSelection(data))
-    return physical_lamps(hass, selected.referenced | selected.indirectly_referenced)
+    called = selected.referenced | selected.indirectly_referenced
+    # The called entities too: a group may still be expected to report itself.
+    return physical_lamps(hass, called) | frozenset(called)
 
 
 class OwnReports:

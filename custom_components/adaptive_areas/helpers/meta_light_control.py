@@ -26,6 +26,7 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    ATTR_GROUP_ENTITIES,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
@@ -102,6 +103,9 @@ class MetaLightHost(Protocol):
 
     def child_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
         """Lamps the light groups of these Areas control (raw entries, not resolved)."""
+
+    def child_excluded_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
+        """Lamps these Areas exclude and none of them controls."""
 
     def new_context(self, service: str) -> Context:
         """Return the registered Context of one automatic call (so it is not manual)."""
@@ -288,8 +292,9 @@ class MetaLightControl:
             if old is None or old.state in ("unavailable", "unknown"):
                 self.request("lamp_available")
                 return
-        if old is not None and old.attributes.get(ATTR_ENTITY_ID) != new.attributes.get(
-            ATTR_ENTITY_ID
+        if old is not None and any(
+            old.attributes.get(key) != new.attributes.get(key)
+            for key in (ATTR_ENTITY_ID, ATTR_GROUP_ENTITIES)
         ):
             self.request("membership_changed")
 
@@ -328,9 +333,12 @@ class MetaLightControl:
             if not area.has_feature(CONF_FEATURE_LIGHT_GROUPS):
                 continue
             action, reason = desired_action(area)
-            raw = self._host.child_lamps(getattr(area, "child_areas", []) or [])
+            children = getattr(area, "child_areas", []) or []
+            raw = self._host.child_lamps(children)
             resolution = resolve_lamps(self.hass, raw)
             excluded = set(area.config.get(CONF_EXCLUDE_ENTITIES, []) or [])
+            # Members can change while running: an excluded lamp may now be in a group.
+            excluded |= self._host.child_excluded_lamps(children)
             watch |= resolution.groups | resolution.doubtful
             presence = {
                 resolve_generated_entity_id(

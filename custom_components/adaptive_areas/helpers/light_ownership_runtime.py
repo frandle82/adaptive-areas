@@ -94,7 +94,7 @@ def light_group_save_problem(
     stored: Mapping[str, Any] = {}
     for entry in hass.config_entries.async_entries(DOMAIN):
         stored = light_group_configs_of_entry(entry).get(own_key, stored)
-    known = set(_listed({own_key: stored}))
+    known = set(listed_entries({own_key: stored}))
     registry = entityreg_async_get(hass)
     for key in GROUP_MEMBER_KEYS:
         for item in map(str, _as_list(own_groups.get(key))):
@@ -187,7 +187,7 @@ def _group_lookup(hass: HomeAssistant) -> Callable[[str], bool]:
     return is_group
 
 
-def _listed(areas: Mapping[str, Mapping[str, Any]]) -> list[str]:
+def listed_entries(areas: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """Every entity configured in any light group of the given Areas."""
     return [
         str(item)
@@ -229,80 +229,33 @@ def new_excluded_hit(
     return member, sorted(lamp for item, lamp in new if item == member)
 
 
-def physical_lamps(hass: HomeAssistant, configured: Iterable[str]) -> frozenset[str]:
-    """Return the physical lamps behind the configured entries, nested groups included.
+def _member_lookup(
+    hass: HomeAssistant,
+) -> tuple[Callable[[str], Mapping[str, Any] | None], set[str]]:
+    """Return the member lookup of one resolution and the groups it found incomplete.
 
-    A group whose members are unknown counts as one entry of its own.
-    """
-    items = sorted({str(item) for item in configured})
-    members, _unresolved, _unknown = resolve_group_tree(
-        items, _attributes_lookup(hass), lambda _entity_id: False
-    )
-    return expand_members(items, members)
-
-
-@dataclass(frozen=True, slots=True)
-class LampResolution:
-    """What a set of light entries resolves to, and what could not be resolved."""
-
-    lamps: frozenset[str]  # physical lamps (an unreadable group counts as itself)
-    doubtful: frozenset[
-        str
-    ]  # entries whose members are unknown: never switched as a group
-    groups: frozenset[str]  # every group that was walked, to watch its membership
-
-
-def resolve_lamps(hass: HomeAssistant, configured: Iterable[str]) -> LampResolution:
-    """Resolve entries like `physical_lamps`, and report what stayed unclear.
-
-    A group that cannot be read, or whose walk hit the bound, is `doubtful`: unknown
-    membership is never treated as conflict-free, so the hierarchy never switches it.
-    """
-    items = sorted({str(item) for item in configured})
-    members, unresolved, unknown = resolve_group_tree(
-        items, _attributes_lookup(hass), lambda _entity_id: False
-    )
-    lamps = expand_members(items, members)
-    return LampResolution(
-        lamps=lamps,
-        doubtful=frozenset(unresolved) | frozenset(unknown),
-        groups=frozenset(members),
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class SwitchReach:
-    """What one light action on some entries reaches, as far as Home Assistant tells."""
-
-    lamps: frozenset[str]  # physical lamps (an unreadable group counts as itself)
-    complete: bool  # False: a recognised group does not tell all its members
-
-
-def switch_reach(hass: HomeAssistant, configured: Iterable[str]) -> SwitchReach:
-    """Resolve entries for manual switching and its shared lamp notice.
-
-    Unlike `physical_lamps` this also reads what Home Assistant's group entities declare
-    in `group_entities` (for example ZHA groups and MQTT groups with `group`), and it
-    reports recognised groups whose members are not all known. A group that nothing marks
-    as one cannot be told apart from a lamp. The automatic control does not use this.
+    Members are the state's `entity_id`, the declared members of a Home Assistant group
+    and `group_entities` of integration groups (for example ZHA, and MQTT with `group`).
+    A recognised group whose members are not all known is collected. A group that nothing
+    marks as one cannot be told apart from a lamp.
     """
     base = _attributes_lookup(hass)
     is_group = _group_lookup(hass)
     declared = get_group_entities(hass)
     registry = entityreg_async_get(hass)
-    partial: set[str] = set()
-
-    def enabled_entry(entity_id: str) -> bool:
-        entry = registry.async_get(entity_id)
-        # A disabled entity cannot be switched, so it cannot switch other lamps.
-        return entry is not None and not entry.disabled
+    incomplete: set[str] = set()
 
     def attributes_of(entity_id: str) -> Mapping[str, Any] | None:
         attributes = base(entity_id)
-        state = hass.states.get(entity_id)
         entry = registry.async_get(entity_id)
-        if attributes is None or (entry is not None and entry.disabled):
+        # A disabled entity cannot be switched, so it cannot switch other lamps.
+        if entry is not None and entry.disabled:
             return attributes
+        if attributes is None:
+            if is_group(entity_id):
+                incomplete.add(entity_id)
+            return None
+        state = hass.states.get(entity_id)
         listed = [str(item) for item in _as_list(attributes.get(ATTR_ENTITY_ID))]
         if state is not None:
             listed += map(str, _as_list(state.attributes.get(ATTR_GROUP_ENTITIES)))
@@ -311,7 +264,7 @@ def switch_reach(hass: HomeAssistant, configured: Iterable[str]) -> SwitchReach:
         if isinstance(grouped, IntegrationSpecificGroup) and len(
             grouped.member_entity_ids
         ) < len(set(grouped.member_unique_ids)):
-            partial.add(entity_id)
+            incomplete.add(entity_id)
         recognised = (
             ATTR_ENTITY_ID in attributes
             or entity is not None
@@ -327,18 +280,62 @@ def switch_reach(hass: HomeAssistant, configured: Iterable[str]) -> SwitchReach:
         if not recognised:
             return attributes
         if not listed:
-            partial.add(entity_id)
+            incomplete.add(entity_id)
             return attributes
-        return {ATTR_ENTITY_ID: listed}
+        return {ATTR_ENTITY_ID: list(dict.fromkeys(listed))}
+
+    return attributes_of, incomplete
+
+
+@dataclass(frozen=True, slots=True)
+class LampResolution:
+    """What a set of light entries resolves to, and what could not be resolved."""
+
+    lamps: frozenset[str]  # physical lamps (an unreadable group counts as itself)
+    doubtful: frozenset[str]  # everything whose content is not fully known
+    groups: frozenset[str]  # every group that was walked, to watch its membership
+    unknown_groups: frozenset[str]  # recognised groups with unknown members
+    unreadable: frozenset[str]  # enabled entities without a state: group or lamp
+    members: Mapping[str, list[str]]  # direct members of every walked group
+
+
+def resolve_lamps(hass: HomeAssistant, configured: Iterable[str]) -> LampResolution:
+    """Resolve light entries to physical lamps, nested groups included.
+
+    The one resolution of the integration: automatic control, shared lamps, exclusions,
+    the Meta Area hierarchy and the dashboard use it. A single lamp that is unavailable
+    or missing is no unknown group.
+    """
+    attributes_of, incomplete = _member_lookup(hass)
+    registry = entityreg_async_get(hass)
+
+    def enabled_entry(entity_id: str) -> bool:
+        entry = registry.async_get(entity_id)
+        return entry is not None and not entry.disabled
 
     items = sorted({str(item) for item in configured})
-    members, unresolved, _unknown = resolve_group_tree(
+    members, unresolved, unknown = resolve_group_tree(
         items, attributes_of, enabled_entry
     )
-    return SwitchReach(
+    unreadable = frozenset(e for e in unresolved if hass.states.get(e) is None)
+    # Unresolved with a state: the walk hit its bound.
+    unknown_groups = frozenset(incomplete) | (frozenset(unresolved) - unreadable)
+    return LampResolution(
         lamps=expand_members(items, members),
-        complete=not (unresolved or partial),
+        doubtful=frozenset(unresolved) | frozenset(unknown) | unknown_groups,
+        groups=frozenset(members),
+        unknown_groups=unknown_groups,
+        unreadable=unreadable,
+        members=members,
     )
+
+
+def physical_lamps(hass: HomeAssistant, configured: Iterable[str]) -> frozenset[str]:
+    """Return the physical lamps behind the configured entries, nested groups included.
+
+    A group whose members are unknown counts as one entry of its own.
+    """
+    return resolve_lamps(hass, configured).lamps
 
 
 def excluded_members_by_group(
@@ -354,9 +351,7 @@ def excluded_members_by_group(
     if not excluded_set:
         return {}
     items = sorted({str(item) for item in configured})
-    members, _unresolved, _unknown = resolve_group_tree(
-        items, _attributes_lookup(hass), lambda _entity_id: False
-    )
+    members = resolve_lamps(hass, items).members
     result: dict[str, list[str]] = {}
     for item in items:
         hit = sorted(expand_members([item], members) & excluded_set)
