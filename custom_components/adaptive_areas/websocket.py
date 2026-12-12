@@ -28,7 +28,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.loader import async_get_integration
@@ -71,9 +70,6 @@ from custom_components.adaptive_areas.area_config import (
 from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
-)
-from custom_components.adaptive_areas.helpers.light_ownership import (
-    resolve_group_tree,
 )
 from custom_components.adaptive_areas.helpers.sources import is_illuminance_state
 from custom_components.adaptive_areas.const import (
@@ -347,22 +343,6 @@ async def websocket_get_climate_runtime_status(
     )
 
 
-def _has_unresolved_members(hass: HomeAssistant, entity_id: str) -> bool:
-    """Whether a light group contains members whose content cannot be determined."""
-    registry = er.async_get(hass)
-
-    def attributes_of(member: str) -> Any:
-        state = hass.states.get(member)
-        return None if state is None else state.attributes
-
-    def may_be_a_group(member: str) -> bool:
-        entry = registry.async_get(member)
-        # A disabled entity cannot be switched, so it cannot switch other lamps.
-        return entry is not None and not entry.disabled
-
-    return bool(resolve_group_tree([entity_id], attributes_of, may_be_a_group)[1])
-
-
 def _switch_refused(key: str) -> ServiceValidationError:
     return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
@@ -404,7 +384,7 @@ async def websocket_switch_light_group(
     state = hass.states.get(entity_id)
     if state is None or state.state == STATE_UNAVAILABLE:
         raise _switch_refused("light_group_unavailable")
-    if _has_unresolved_members(hass, entity_id):
+    if group["blocked"]:
         raise _switch_refused("light_group_members_unknown")
     try:
         await hass.services.async_call(

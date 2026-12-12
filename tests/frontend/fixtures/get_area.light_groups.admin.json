@@ -85,15 +85,33 @@
   "light_group_controls": [
     {
       "activation": "occupied",
+      "blocked": false,
       "category": "overhead_lights",
       "entity_id": "light.adaptive_areas_light_groups_hall_overhead_lights",
-      "meta_claim": "turn_off"
+      "meta_claim": "turn_off",
+      "shared": [
+        {
+          "areas": [
+            "Office"
+          ],
+          "entity_id": "light.lamp_hall"
+        }
+      ]
     },
     {
       "activation": null,
+      "blocked": false,
       "category": "all_lights",
       "entity_id": "light.adaptive_areas_light_groups_hall_all_lights",
-      "meta_claim": "turn_off"
+      "meta_claim": "turn_off",
+      "shared": [
+        {
+          "areas": [
+            "Office"
+          ],
+          "entity_id": "light.lamp_hall"
+        }
+      ]
     }
   ],
   "light_groups": [

@@ -1013,6 +1013,8 @@
     "meta_turn_on": "Eine Meta-Area hält Leuchten an",
     "meta_turn_off": "Eine Meta-Area hält Leuchten aus",
     "meta_mixed": "Eine Meta-Area hält Leuchten",
+    "shared": "{lamp} wird auch in {areas} verwendet",
+    "blocked": "Schalten gesperrt: Die Mitglieder einer enthaltenen Lichtgruppe können nicht ermittelt werden.",
     "sent": "Gesendet. Die Gruppe hat die Änderung noch nicht gemeldet.",
     "errors": {
       "light_group_area_not_found": "Diese Area gibt es nicht oder sie ist nicht geladen.",

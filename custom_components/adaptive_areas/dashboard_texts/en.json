@@ -1013,6 +1013,8 @@
     "meta_turn_on": "A Meta Area holds lamps on",
     "meta_turn_off": "A Meta Area holds lamps off",
     "meta_mixed": "A Meta Area holds lamps",
+    "shared": "{lamp} is also used in {areas}",
+    "blocked": "Switching is locked: the members of a light group inside this group cannot be determined.",
     "sent": "Sent. The group has not reported the change yet.",
     "errors": {
       "light_group_area_not_found": "This Area does not exist or is not loaded.",

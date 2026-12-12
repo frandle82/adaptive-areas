@@ -424,8 +424,8 @@ async def test_export_meta_area_configuration_fixture(hass: HomeAssistant) -> No
 
 
 async def test_export_light_group_area_fixture(hass: HomeAssistant) -> None:
-    """Room details with real light groups and a Meta Area claim."""
-    scene = await make_scene(hass, floor_off=["sleep"])
+    """Room details with real light groups, a Meta Area claim and a shared lamp."""
+    scene = await make_scene(hass, floor_off=["sleep"], shared_lamp=True)
     await scene.sleep("hall")
     async_register_websocket_commands(hass)
     payload = await _call(
@@ -435,6 +435,7 @@ async def test_export_light_group_area_fixture(hass: HomeAssistant) -> None:
         "overhead_lights",
         "all_lights",
     ]
+    assert payload["light_group_controls"][0]["shared"][0]["areas"] == ["Office"]
     if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
         FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
         (FIXTURE_DIR / "get_area.light_groups.admin.json").write_text(

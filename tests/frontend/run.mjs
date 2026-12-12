@@ -3821,7 +3821,30 @@ async function lightGroupControlRegression(browser) {
   check("LG11 an unavailable group cannot be switched and shows no on/off state", gone.state === "Unavailable" && gone.disabled.every(Boolean), JSON.stringify(gone));
   check("LG12 an unknown state is named as unknown; the switched off light automation is named", unknown.state === "Unknown" && unknown.disabled.every((v) => !v) && unknown.notes.startsWith("Light automation is switched off"), JSON.stringify(unknown));
 
+  const shared = () => info(`[...p.querySelectorAll("[data-lg=overhead_lights] [data-lg-shared]")].map((n) => n.textContent)`);
+  await ccOpen(browser, { lightGroups: true });
+  const named = await shared();
+  check("LG15 a lamp that another Area uses is named with that Area; the group stays usable", named.length === 1 && named[0].endsWith(" is also used in Office") && (await row("overhead_lights")).disabled.every((v) => !v), JSON.stringify(named));
+
+  // The server marks a group that contains a light group with unknown members.
+  await intercept();
+  await browser.evaluate(`(() => { const p = ${P}; p._data.areaDetail.light_group_controls[0].blocked = true; p._patchDetail(); return true; })()`);
+  const blocked = await row("overhead_lights");
+  const reason = await info(`p.querySelector("[data-lg=overhead_lights] [data-lg-blocked]")?.textContent || ""`);
+  await click("overhead_lights", "on");
+  check("LG16 a locked group explains why, disables both buttons and sends nothing", blocked.disabled.every(Boolean) && reason === "Switching is locked: the members of a light group inside this group cannot be determined." && (await sent()).length === 0 && (await info(`p.querySelector("[data-lg=all_lights] [data-lg-blocked]")`)) === null, JSON.stringify({ blocked, reason }));
+
+  await ccOpen(browser, { lightGroups: true });
+  await intercept();
+  await click("overhead_lights", "on");
+  await browser.evaluate(`window.__lg[0].reject({ code: "service_validation_error", translation_key: "light_group_members_unknown" })`);
+  await sleep(60);
+  const refused = await row("overhead_lights");
+  check("LG17 a command the server refuses as locked shows that reason", refused.alert === "The light group has members whose content cannot be determined. Nothing was switched.", JSON.stringify(refused));
+
   await ccOpen(browser, { lightGroups: true, language: "de" });
+  const germanShared = await shared();
+  check("LG18 the shared lamp note is German", germanShared.length === 1 && germanShared[0].endsWith(" wird auch in Office verwendet"), JSON.stringify(germanShared));
   await intercept();
   await click("overhead_lights", "off");
   await browser.evaluate(`window.__lg[0].reject({ code: "service_validation_error", translation_key: "light_group_unavailable" })`);

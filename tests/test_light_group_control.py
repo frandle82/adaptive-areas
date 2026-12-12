@@ -15,7 +15,10 @@ import pytest
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.helpers.group import IntegrationSpecificGroup
 from homeassistant.helpers.translation import async_get_translations
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.const import (
     CONF_AREAS,
@@ -307,6 +310,181 @@ async def test_nested_members_with_unreadable_content(
     else:
         assert _refused(response) == "light_group_members_unknown"
         assert panel.calls == []
+
+
+# Which groups can be seen through ------------------------------------------------------
+
+NESTED = "light.nested_office"
+
+
+async def _native_group(hass: HomeAssistant, name: str, members: list[str]) -> str:
+    """Create a real Home Assistant light group helper."""
+    entry = MockConfigEntry(
+        domain="group",
+        title=name,
+        options={
+            "group_type": "light",
+            "name": name,
+            "entities": members,
+            "hide_members": False,
+            "all": False,
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return f"light.{name}"
+
+
+async def _integration_group(hass: HomeAssistant, member_unique_ids: list[str]) -> str:
+    """Add a group as ZHA and MQTT declare it, in `group_entities`."""
+    entity = MockLight(name="device_group", state=STATE_OFF, unique_id="device_group")
+    entity.group = IntegrationSpecificGroup(entity, member_unique_ids)
+    platform = next(
+        item for item in async_get_platforms(hass, "test") if item.domain == "light"
+    )
+    await platform.async_add_entities([entity])
+    await hass.async_block_till_done()
+    return entity.entity_id
+
+
+async def _nest(hass: HomeAssistant, members: list[str]) -> None:
+    """Set what the office's configured group entry contains."""
+    hass.states.async_set(NESTED, STATE_OFF, {"entity_id": members})
+    await hass.async_block_till_done()
+
+
+async def _office(panel: Panel) -> dict[str, Any]:
+    return (await panel.controls("office"))[0]
+
+
+async def test_nested_native_groups_are_resolved_to_their_lamps(
+    hass, hass_ws_client
+) -> None:
+    """Helper in helper in an unregistered group: every member is known."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    lamps = panel.scene.lamps
+    inner = await _native_group(hass, "inner", [lamps["office"], lamps["hall"]])
+    outer = await _native_group(hass, "outer", [inner])
+    await _nest(hass, [outer])
+    control = await _office(panel)
+    assert control["blocked"] is False
+    assert control["shared"] == [{"entity_id": lamps["hall"], "areas": ["Hall"]}]
+    assert (await panel.switch("office", True))["success"]
+    assert ("turn_on", group("office")) in panel.calls
+
+
+async def test_a_native_group_member_is_switched_through_to_its_lamps(
+    hass, hass_ws_client
+) -> None:
+    """A real helper as the configured entry: the lamps follow the action."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    lamp = panel.scene.lamps["office"]
+    hass.states.async_remove(NESTED)
+    assert await _native_group(hass, "nested_office", [lamp]) == NESTED
+    assert (await _office(panel))["blocked"] is False
+    assert (await panel.switch("office", True))["success"]
+    assert panel.state(lamp) == STATE_ON
+
+
+async def test_an_integration_group_with_all_members_is_resolved(
+    hass, hass_ws_client
+) -> None:
+    """ZHA and MQTT groups list their members in `group_entities`."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    device_group = await _integration_group(hass, ["lamp_office", "lamp_hall"])
+    assert "entity_id" not in hass.states.get(device_group).attributes
+    await _nest(hass, [device_group])
+    control = await _office(panel)
+    assert control["blocked"] is False
+    assert [item["entity_id"] for item in control["shared"]] == [
+        panel.scene.lamps["hall"]
+    ]
+    assert (await panel.switch("office", True))["success"]
+    assert ("turn_on", group("office")) in panel.calls
+
+
+@pytest.mark.parametrize(
+    "unique_ids",
+    [[], ["not_there"], ["lamp_office", "not_there"]],
+    ids=["no-members", "none-found", "partly-found"],
+)
+async def test_an_integration_group_with_unknown_members_is_locked(
+    hass, hass_ws_client, unique_ids
+) -> None:
+    """A declared member that cannot be found locks the whole action."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    await _nest(hass, [await _integration_group(hass, unique_ids)])
+    assert (await _office(panel))["blocked"] is True
+    for on in (True, False):
+        assert _refused(await panel.switch("office", on)) == (
+            "light_group_members_unknown"
+        )
+    assert panel.calls == []
+
+
+@pytest.mark.parametrize("mark", ["is_deconz_group", "is_hue_group"])
+async def test_a_marked_group_without_a_member_list_is_locked(
+    hass, hass_ws_client, mark
+) -> None:
+    """DeCONZ and Hue mark their groups without naming the lamps."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    hass.states.async_set("light.bridge_room", STATE_OFF, {mark: True})
+    await _nest(hass, ["light.bridge_room"])
+    assert (await _office(panel))["blocked"] is True
+    assert _refused(await panel.switch("office", True)) == (
+        "light_group_members_unknown"
+    )
+    assert panel.calls == []
+
+
+@pytest.mark.parametrize(
+    "attributes", [{}, {"is_hue_group": False}], ids=["plain", "hue-lamp"]
+)
+async def test_a_group_nothing_marks_cannot_be_told_from_a_lamp(
+    hass, hass_ws_client, attributes
+) -> None:
+    """The documented limit, for example MQTT groups without `group`."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    hass.states.async_set("light.broker_room", STATE_OFF, attributes)
+    await _nest(hass, ["light.broker_room"])
+    assert (await _office(panel))["blocked"] is False
+    assert (await panel.switch("office", True))["success"]
+
+
+@pytest.mark.parametrize("member", ["unavailable", "not_existing"])
+async def test_a_single_unreachable_member_does_not_lock_the_group(
+    hass, hass_ws_client, member
+) -> None:
+    """It receives nothing, and it is not a group with unknown content."""
+    panel = await _panel(hass, hass_ws_client, office_kind="nested")
+    other = "light.single_lamp"
+    if member == "unavailable":
+        hass.states.async_set(other, STATE_UNAVAILABLE)
+    await _nest(hass, [panel.scene.lamps["office"], other])
+    assert (await _office(panel))["blocked"] is False
+    assert (await panel.switch("office", True))["success"]
+    assert ("turn_on", group("office")) in panel.calls
+
+
+async def test_a_lamp_shared_with_another_area_is_named_and_switched(
+    hass, hass_ws_client
+) -> None:
+    """A configured shared lamp stays usable; the other Area is named."""
+    panel = await _panel(hass, hass_ws_client, shared_lamp=True)
+    lamp = panel.scene.lamps["hall"]
+    for name, other in (("hall", "Office"), ("office", "Hall")):
+        control = (await panel.controls(name))[0]
+        assert control["blocked"] is False
+        assert control["shared"] == [{"entity_id": lamp, "areas": [other]}]
+    assert (await panel.switch("hall", True))["success"]
+    assert panel.state(lamp) == STATE_ON
+
+
+async def test_unshared_groups_name_no_other_area(hass, hass_ws_client) -> None:
+    """Meta Areas aggregate the same lamps; that is not sharing."""
+    panel = await _panel(hass, hass_ws_client)
+    assert [c["shared"] for c in await panel.controls("hall")] == [[], []]
 
 
 # Manual intervention and automation --------------------------------------------------

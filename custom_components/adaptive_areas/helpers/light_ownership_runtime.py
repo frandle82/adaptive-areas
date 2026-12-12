@@ -25,10 +25,11 @@ from custom_components.adaptive_areas.const import (
 )
 from homeassistant.components.light.const import DATA_COMPONENT as LIGHT_COMPONENT
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
-from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITIES
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_GROUP_ENTITIES, CONF_ENTITIES
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.entity_registry import async_get as entityreg_async_get
 from homeassistant.helpers.entity_registry import async_validate_entity_ids
+from homeassistant.helpers.group import IntegrationSpecificGroup, get_group_entities
 
 from custom_components.adaptive_areas.helpers.light_ownership import (
     GROUP_MEMBER_KEYS,
@@ -39,6 +40,8 @@ from custom_components.adaptive_areas.global_entry import is_global_entry
 
 _LOGGER = logging.getLogger(__name__)
 LIGHT_SAVE_ERRORS = frozenset({"light_entity_unknown", "light_excluded_member"})
+# State attributes of integrations that mark a group without listing its members.
+GROUP_MARKERS = ("is_deconz_group", "is_hue_group")
 
 
 def _as_list(value: Any) -> list[Any]:
@@ -264,6 +267,77 @@ def resolve_lamps(hass: HomeAssistant, configured: Iterable[str]) -> LampResolut
         lamps=lamps,
         doubtful=frozenset(unresolved) | frozenset(unknown),
         groups=frozenset(members),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SwitchReach:
+    """What one light action on some entries reaches, as far as Home Assistant tells."""
+
+    lamps: frozenset[str]  # physical lamps (an unreadable group counts as itself)
+    complete: bool  # False: a recognised group does not tell all its members
+
+
+def switch_reach(hass: HomeAssistant, configured: Iterable[str]) -> SwitchReach:
+    """Resolve entries for manual switching and its shared lamp notice.
+
+    Unlike `physical_lamps` this also reads what Home Assistant's group entities declare
+    in `group_entities` (for example ZHA groups and MQTT groups with `group`), and it
+    reports recognised groups whose members are not all known. A group that nothing marks
+    as one cannot be told apart from a lamp. The automatic control does not use this.
+    """
+    base = _attributes_lookup(hass)
+    is_group = _group_lookup(hass)
+    declared = get_group_entities(hass)
+    registry = entityreg_async_get(hass)
+    partial: set[str] = set()
+
+    def enabled_entry(entity_id: str) -> bool:
+        entry = registry.async_get(entity_id)
+        # A disabled entity cannot be switched, so it cannot switch other lamps.
+        return entry is not None and not entry.disabled
+
+    def attributes_of(entity_id: str) -> Mapping[str, Any] | None:
+        attributes = base(entity_id)
+        state = hass.states.get(entity_id)
+        entry = registry.async_get(entity_id)
+        if attributes is None or (entry is not None and entry.disabled):
+            return attributes
+        listed = [str(item) for item in _as_list(attributes.get(ATTR_ENTITY_ID))]
+        if state is not None:
+            listed += map(str, _as_list(state.attributes.get(ATTR_GROUP_ENTITIES)))
+        entity = declared.get(entity_id)
+        grouped = entity.group if entity is not None else None
+        if isinstance(grouped, IntegrationSpecificGroup) and len(
+            grouped.member_entity_ids
+        ) < len(set(grouped.member_unique_ids)):
+            partial.add(entity_id)
+        recognised = (
+            ATTR_ENTITY_ID in attributes
+            or entity is not None
+            or is_group(entity_id)
+            or (
+                state is not None
+                and (
+                    ATTR_GROUP_ENTITIES in state.attributes
+                    or any(state.attributes.get(mark) is True for mark in GROUP_MARKERS)
+                )
+            )
+        )
+        if not recognised:
+            return attributes
+        if not listed:
+            partial.add(entity_id)
+            return attributes
+        return {ATTR_ENTITY_ID: listed}
+
+    items = sorted({str(item) for item in configured})
+    members, unresolved, _unknown = resolve_group_tree(
+        items, attributes_of, enabled_entry
+    )
+    return SwitchReach(
+        lamps=expand_members(items, members),
+        complete=not (unresolved or partial),
     )
 
 
