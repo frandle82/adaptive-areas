@@ -681,6 +681,8 @@ TRACE_TRIGGERS = frozenset(
         "environment_changed",
         # Climate control: the thermostat became available again.
         "climate_available",
+        # Climate control: a refused profile became possible on the thermostat.
+        "climate_capabilities_changed",
         # Light groups: setup/reload, automation switched on, own group state, restore.
         "initial",
         "automation_enabled",

@@ -3,7 +3,9 @@
 Adaptive Areas only decides which climate profile applies and sends it once through
 Home Assistant's native climate services. The temperature regulation stays with the
 climate entity: no control loop, no retry. The profile is evaluated when the switch is
-added, when the Area state changes and when the climate entity becomes available.
+added, when the Area state changes and when the climate entity becomes available. A
+profile refused as unsupported is evaluated again once the entity reports the functions
+it needs.
 """
 
 import asyncio
@@ -115,6 +117,8 @@ class ClimateControlSwitch(SwitchBase):
     _initial_done = False
     # Whether the current unknown presence is already in the decision trace.
     _unknown_traced = False
+    # Action refused because the entity did not offer it; nothing was sent for it.
+    _refused_identity: tuple[Any, ...] | None = None
 
     def __init__(self, area: AdaptiveArea) -> None:
         """Initialize the Climate control switch."""
@@ -195,13 +199,32 @@ class ClimateControlSwitch(SwitchBase):
 
     @callback
     def _climate_state_changed(self, event: Event[EventStateChangedData]) -> None:
-        """Decide from the current Area state when the climate entity returns."""
+        """Decide again when the climate entity returns or offers a refused action."""
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None or not is_available(new):
             return
-        if old is not None and is_available(old):
+        returned = old is None or not is_available(old)
+        trigger = "climate_available" if returned else "climate_capabilities_changed"
+        if self._refused_action_supported(new):
+            self.handled_identity = self._refused_identity = None
+        elif not returned:
             return
-        self.hass.async_create_task(self._evaluate("climate_available"))
+        self.hass.async_create_task(self._evaluate(trigger))
+
+    def _refused_action_supported(self, state: State) -> bool:
+        """Return whether the refused current action has become possible."""
+        if (
+            self._unloaded
+            or not self.is_on
+            or self._refused_identity is None
+            or self._refused_identity != self.handled_identity
+        ):
+            return False
+        profile = self._decide().profile
+        if profile is None or self._identity(profile) != self._refused_identity:
+            return False
+        wanted = wanted_settings(profile, self.hass.config.units.temperature_unit)
+        return not unsupported_settings(wanted, state)
 
     async def area_state_changed(
         self, area_id: str, states_tuple: tuple[Collection[str], Collection[str]]
@@ -390,6 +413,7 @@ class ClimateControlSwitch(SwitchBase):
         identity = self._identity(profile)
         # Remembered before waiting: further events with this action add nothing.
         self.handled_identity = identity
+        self._refused_identity = None
         self._sequence += 1
         sequence = self._sequence
         # An older sequence is still sending: the reported state may not show its
@@ -421,6 +445,7 @@ class ClimateControlSwitch(SwitchBase):
                     problem.replace("_", " "),
                     self.climate_entity_id,
                 )
+                self._refused_identity = identity
                 self._report_failure(
                     state_name,
                     profile,

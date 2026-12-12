@@ -544,6 +544,7 @@
       "initial": "Setup or reload",
       "automation_enabled": "Light automation switched on",
       "climate_available": "Thermostat available again",
+      "climate_capabilities_changed": "Thermostat reports the needed function",
       "group_state_changed": "Light group changed"
     },
     "state": {

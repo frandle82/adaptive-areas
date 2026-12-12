@@ -544,6 +544,7 @@
       "initial": "Einrichtung oder Neuladen",
       "automation_enabled": "Lichtautomatik eingeschaltet",
       "climate_available": "Thermostat wieder verfügbar",
+      "climate_capabilities_changed": "Thermostat meldet die nötige Funktion",
       "group_state_changed": "Lichtgruppe geändert"
     },
     "state": {

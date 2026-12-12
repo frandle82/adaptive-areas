@@ -142,6 +142,7 @@ class House:
         device: dict[MockAreaIds, Any] | None = None,
         clear_timeout: int = 0,
         profile_clear: dict[str, Any] | None = None,
+        profile_occupied: dict[str, Any] | None = None,
         meta: bool = False,
     ) -> None:
         """Cold start. `areas` maps an Area to the motion state it starts with.
@@ -181,6 +182,8 @@ class House:
             }
             if profile_clear is not None:
                 feature["profile_clear"] = profile_clear
+            if profile_occupied is not None:
+                feature["profile_occupied"] = profile_occupied
             data[CONF_ENABLED_FEATURES] = {"climate_control": feature}
             configs.append(data)
         if meta:
@@ -425,6 +428,96 @@ async def test_16_a_failed_call_is_not_repeated(house) -> None:
     await house.thermostat()
     assert house.sent() == ["away"]
     assert ("initial", "failed", "action_failed") in house.trace()
+
+
+# Incomplete device data --------------------------------------------------------------
+
+NO_PRESETS: dict[str, Any] = {"preset_modes": [], "supported_features": 0}
+
+
+@pytest.mark.parametrize(
+    "first",
+    [None, {"state": "unavailable"}, dict(NO_PRESETS)],
+    ids=["appears-later", "unavailable-first", "available-at-once"],
+)
+async def test_late_functions_apply_the_profile_once(house, first) -> None:
+    """An available thermostat adds its presets afterwards, without a dropout."""
+    await house.start(device={KITCHEN: first})
+    await house.thermostat(**NO_PRESETS)
+    assert house.sent() == []
+    await house.thermostat()
+    assert house.sent() == ["away"]
+    assert (
+        "climate_capabilities_changed",
+        "executed",
+        "area_state_matched",
+    ) in house.trace()
+    # A manual change and further reports stay without a command.
+    await house.thermostat(preset_mode="none", current_temperature=20)
+    await house.thermostat(**NO_PRESETS)
+    await house.thermostat()
+    assert house.sent() == ["away"]
+
+
+async def test_reports_without_the_needed_function_change_nothing(house) -> None:
+    """No command and no further failure while the preset is still missing."""
+    await house.start(device={KITCHEN: dict(NO_PRESETS)})
+    entries = house.trace()
+    await house.thermostat(**NO_PRESETS, current_temperature=20)
+    await house.thermostat(preset_modes=["comfort"])
+    await house.move(STATE_OFF)
+    assert house.sent() == []
+    assert house.trace() == entries
+
+
+async def test_a_dropout_before_the_functions_arrive(house) -> None:
+    """Nothing while unavailable; the returning, complete device gets the profile."""
+    await house.start(device={KITCHEN: dict(NO_PRESETS)})
+    await house.thermostat("unavailable")
+    await house.thermostat(**NO_PRESETS)
+    await house.thermostat("unavailable")
+    assert house.sent() == []
+    await house.thermostat()
+    assert house.sent() == ["away"]
+
+
+async def test_the_newest_room_decision_wins_after_late_functions(house) -> None:
+    """A refused profile is not kept: the state of the room decides."""
+    await house.start(device={KITCHEN: dict(NO_PRESETS)})
+    await house.move(STATE_ON)
+    await house.thermostat()
+    assert house.sent() == ["comfort"]
+
+
+async def test_an_applied_profile_forgets_its_earlier_refusal(house) -> None:
+    """A report after a successful command never sends the profile again."""
+    await house.start(
+        device={KITCHEN: dict(NO_PRESETS)}, profile_occupied={"type": "keep"}
+    )
+    await house.move(STATE_ON)  # "no change" replaces the refused profile
+    await house.thermostat()
+    await house.move(STATE_OFF)
+    assert house.sent() == ["away"]
+    await house.thermostat(preset_mode="none", current_temperature=20)
+    assert house.sent() == ["away"]
+
+
+async def test_late_functions_after_unload_send_nothing(house) -> None:
+    """The listener ends with the entry."""
+    await house.start(device={KITCHEN: dict(NO_PRESETS)})
+    await house.unload()
+    await house.thermostat()
+    assert house.sent() == []
+
+
+async def test_late_functions_with_disabled_control_send_nothing(house) -> None:
+    """A switched off automation stays off."""
+    await house.start(device={KITCHEN: dict(NO_PRESETS)})
+    await house.hass.services.async_call(
+        "switch", "turn_off", {ATTR_ENTITY_ID: switch(KITCHEN)}, blocking=True
+    )
+    await house.thermostat()
+    assert house.sent() == []
 
 
 # Order, stale decisions, unload ------------------------------------------------------
