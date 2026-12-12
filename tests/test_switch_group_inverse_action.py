@@ -41,13 +41,14 @@ from tests.helpers import (
     setup_mock_entities,
     shutdown_integration,
 )
-from tests.mocks import MockBinarySensor, MockSwitch
+from tests.mocks import MockBinarySensor
 from tests.test_switch_group_configuration import (  # noqa: F401  (fixtures)
     CONTROL,
     FEATURE,
     FOREIGN,
     HOLD,
     OWN,
+    ImmediateSwitch,
     _record_switch_calls,
     _automated,
     _entry_with_hold,
@@ -349,7 +350,11 @@ async def _sleep_cycle(
     await setup_mock_entities(
         hass,
         SWITCH_DOMAIN,
-        {DEFAULT_MOCK_AREA: [MockSwitch(name="mock_tv", state="on", unique_id="s1")]},
+        {
+            DEFAULT_MOCK_AREA: [
+                ImmediateSwitch(name="mock_tv", state="on", unique_id="s1")
+            ]
+        },
     )
     await setup_mock_entities(
         hass,

@@ -56,6 +56,26 @@ SPARE = "switch.spare_switch"
 FEATURE = "switch_groups"
 
 
+class ImmediateSwitch(MockSwitch):
+    """A switch whose new state is written while the command runs.
+
+    MockSwitch switches in an executor thread. Whether that thread finishes before the
+    event loop waits for it decides if the state is written at once, in the middle of
+    the Area event, or later. The combined group reads its members during that event,
+    so the calls differed between runs. This mock always writes at once.
+    """
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on and write the state."""
+        self.turn_on(**kwargs)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off and write the state."""
+        self.turn_off(**kwargs)
+        self.async_write_ha_state()
+
+
 @pytest.fixture(name="switches")
 async def switches_fixture(hass: HomeAssistant) -> dict[str, MockSwitch]:
     """One switch of the controlling Area and two of another Area."""
@@ -63,7 +83,7 @@ async def switches_fixture(hass: HomeAssistant) -> dict[str, MockSwitch]:
     for area_id in (KITCHEN, LIVING):
         areas.async_create(name=area_id)
     mocks = {
-        name: MockSwitch(name=name, state=STATE_OFF, unique_id=name)
+        name: ImmediateSwitch(name=name, state=STATE_OFF, unique_id=name)
         for name in ("own_switch", "foreign_switch", "spare_switch")
     }
     await setup_mock_entities(
