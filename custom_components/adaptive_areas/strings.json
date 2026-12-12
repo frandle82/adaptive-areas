@@ -818,19 +818,19 @@
       "message": "The Cleaning Tracker is not enabled for, or the Area is unknown: {areas}."
     },
     "light_group_area_not_found": {
-      "message": {"message": "This Area does not exist or is not loaded."}
+      "message": "This Area does not exist or is not loaded."
     },
     "light_group_not_found": {
-      "message": {"message": "This Area has no such light group."}
+      "message": "This Area has no such light group."
     },
     "light_group_unavailable": {
-      "message": {"message": "The light group is not available."}
+      "message": "The light group is not available."
     },
     "light_group_members_unknown": {
-      "message": {"message": "The light group has members whose content cannot be determined. Nothing was switched."}
+      "message": "The light group has members whose content cannot be determined. Nothing was switched."
     },
     "light_group_command_failed": {
-      "message": {"message": "Home Assistant could not switch the light group."}
+      "message": "Home Assistant could not switch the light group."
     }
   }
 }

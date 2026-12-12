@@ -7,6 +7,8 @@ the light actions that were called from the states the lamps reported.
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -446,3 +448,11 @@ async def test_every_refusal_is_translated(hass, hass_ws_client, language) -> No
         "light_group_command_failed",
     ):
         assert texts[f"component.{DOMAIN}.exceptions.{key}.message"]
+
+
+def test_the_source_strings_carry_the_same_errors() -> None:
+    """strings.json is what Hassfest validates: it must match the English texts."""
+    base = Path("custom_components/adaptive_areas")
+    source = json.loads((base / "strings.json").read_text(encoding="utf-8"))
+    english = json.loads((base / "translations/en.json").read_text(encoding="utf-8"))
+    assert source["exceptions"] == english["exceptions"]
