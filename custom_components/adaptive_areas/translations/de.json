@@ -960,6 +960,21 @@
     },
     "cleaning_tracker_unavailable": {
       "message": "Der Reinigungs-Tracker ist nicht aktiviert oder der Bereich ist unbekannt: {areas}."
+    },
+    "light_group_area_not_found": {
+      "message": "Diese Area gibt es nicht oder sie ist nicht geladen."
+    },
+    "light_group_not_found": {
+      "message": "Diese Area hat keine solche Lichtgruppe."
+    },
+    "light_group_unavailable": {
+      "message": "Die Lichtgruppe ist nicht verfügbar."
+    },
+    "light_group_members_unknown": {
+      "message": "Die Lichtgruppe enthält Mitglieder, deren Inhalt nicht ermittelt werden kann. Es wurde nichts geschaltet."
+    },
+    "light_group_command_failed": {
+      "message": "Home Assistant konnte die Lichtgruppe nicht schalten."
     }
   }
 }

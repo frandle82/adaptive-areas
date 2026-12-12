@@ -1,0 +1,193 @@
+{
+  "active_states": [
+    "clear",
+    "dark",
+    "sleep"
+  ],
+  "aggregates": [],
+  "automation": {
+    "light": {
+      "entity_id": "switch.adaptive_areas_light_groups_hall_light_control"
+    }
+  },
+  "brightness": {
+    "illuminance": null,
+    "state": "dark",
+    "unit": null
+  },
+  "brightness_detail": {
+    "dark_source": {
+      "available": true,
+      "device_class": null,
+      "entity_id": "sensor.global_lux",
+      "name": "sensor.global_lux",
+      "state": "50",
+      "status": "available",
+      "unit": "lx"
+    },
+    "default_dark": false,
+    "reason": "configured_source",
+    "state": {
+      "illuminance": null,
+      "state": "dark",
+      "unit": null
+    }
+  },
+  "cleaning": null,
+  "controls": [
+    {
+      "controls": [
+        {
+          "actions": [
+            "turn_on",
+            "turn_off"
+          ],
+          "available": true,
+          "controllable": true,
+          "domain": "light",
+          "entity_id": "light.lamp_hall",
+          "icon": null,
+          "name": "lamp_hall",
+          "state": "off"
+        }
+      ],
+      "id": "overhead_lights",
+      "name": "Overhead"
+    },
+    {
+      "controls": [
+        {
+          "actions": [
+            "turn_on",
+            "turn_off"
+          ],
+          "available": true,
+          "controllable": true,
+          "domain": "switch",
+          "entity_id": "switch.adaptive_areas_light_groups_hall_light_control",
+          "icon": "mdi:lightbulb-auto-outline",
+          "name": "Hall Light Control",
+          "state": "on"
+        }
+      ],
+      "id": "switches",
+      "name": "Controls"
+    }
+  ],
+  "enabled_features": [
+    "light",
+    "light_groups"
+  ],
+  "environment": null,
+  "floor_id": "og",
+  "floor_name": "OG",
+  "id": "hall",
+  "light_group_controls": [
+    {
+      "activation": "occupied",
+      "blocked": false,
+      "category": "overhead_lights",
+      "entity_id": "light.adaptive_areas_light_groups_hall_overhead_lights",
+      "meta_claim": "turn_off",
+      "shared": [
+        {
+          "areas": [
+            "Office"
+          ],
+          "entity_id": "light.lamp_hall"
+        }
+      ]
+    },
+    {
+      "activation": null,
+      "blocked": false,
+      "category": "all_lights",
+      "entity_id": "light.adaptive_areas_light_groups_hall_all_lights",
+      "meta_claim": "turn_off",
+      "shared": [
+        {
+          "areas": [
+            "Office"
+          ],
+          "entity_id": "light.lamp_hall"
+        }
+      ]
+    }
+  ],
+  "light_groups": [
+    {
+      "id": "overhead_lights",
+      "name": "Overhead",
+      "on": 0,
+      "sources": [
+        {
+          "available": true,
+          "device_class": null,
+          "entity_id": "light.lamp_hall",
+          "name": "lamp_hall",
+          "state": "off",
+          "status": "available",
+          "unit": null
+        }
+      ],
+      "total": 1
+    }
+  ],
+  "lights": {
+    "groups": [
+      {
+        "id": "overhead_lights",
+        "name": "Overhead",
+        "on": 0,
+        "total": 1
+      }
+    ],
+    "on": 0,
+    "total": 1
+  },
+  "measurements": {},
+  "name": "Hall",
+  "occupied": false,
+  "presence": {
+    "occupied": false,
+    "sources": [
+      {
+        "available": true,
+        "device_class": "motion",
+        "entity_id": "binary_sensor.motion_hall",
+        "name": "motion_hall",
+        "state": "off",
+        "status": "available",
+        "unit": null
+      }
+    ],
+    "state": "clear"
+  },
+  "room_usage": null,
+  "sources": [
+    {
+      "available": true,
+      "device_class": "motion",
+      "entity_id": "binary_sensor.motion_hall",
+      "name": "motion_hall",
+      "state": "off",
+      "status": "available",
+      "unit": null
+    },
+    {
+      "available": true,
+      "device_class": null,
+      "entity_id": "light.lamp_hall",
+      "name": "lamp_hall",
+      "state": "off",
+      "status": "available",
+      "unit": null
+    }
+  ],
+  "type": "area",
+  "warning_count": 0,
+  "warning_details": {
+    "aggregates": 0,
+    "secondary_states": 0
+  }
+}

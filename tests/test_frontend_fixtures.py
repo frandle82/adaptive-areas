@@ -28,6 +28,7 @@ from custom_components.adaptive_areas.const import (
     AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
+from tests.test_meta_light_hierarchy import make_scene
 
 FIXTURE_DIR = Path(__file__).parent / "frontend" / "fixtures"
 
@@ -420,3 +421,25 @@ async def test_export_meta_area_configuration_fixture(hass: HomeAssistant) -> No
             json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+
+
+async def test_export_light_group_area_fixture(hass: HomeAssistant) -> None:
+    """Room details with real light groups, a Meta Area claim and a shared lamp."""
+    scene = await make_scene(hass, floor_off=["sleep"], shared_lamp=True)
+    await scene.sleep("hall")
+    async_register_websocket_commands(hass)
+    payload = await _call(
+        hass, _Connection(is_admin=True), "adaptive_areas/get_area", area_id="hall"
+    )
+    assert [item["category"] for item in payload["light_group_controls"]] == [
+        "overhead_lights",
+        "all_lights",
+    ]
+    assert payload["light_group_controls"][0]["shared"][0]["areas"] == ["Office"]
+    if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
+        FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+        (FIXTURE_DIR / "get_area.light_groups.admin.json").write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    json.dumps(payload)

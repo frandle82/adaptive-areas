@@ -32,6 +32,7 @@ from custom_components.adaptive_areas.const import (
     LightGroupCategory,
     LIGHT_GROUP_CATEGORIES,
     CONF_ENABLED_FEATURES,
+    CONF_EXCLUDE_ENTITIES,
     CONF_OVERHEAD_LIGHTS,
     CONF_SLEEP_LIGHTS,
     CONF_TASK_LIGHTS,
@@ -46,7 +47,17 @@ from custom_components.adaptive_areas.const import (
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
-from custom_components.adaptive_areas.light import ATTR_MANUAL_OVERRIDE
+from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
+    physical_lamps,
+    switch_reach,
+)
+from custom_components.adaptive_areas.helpers.light_ownership import (
+    GROUP_MEMBER_KEYS,
+)
+from custom_components.adaptive_areas.light import (
+    ATTR_MANUAL_OVERRIDE,
+    meta_light_control,
+)
 from custom_components.adaptive_areas.helpers.climate_profile import (
     action_identity,
     wanted_settings,
@@ -586,6 +597,81 @@ def _aggregate_without_entities(aggregate: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _lamps_of_other_areas(
+    hass: HomeAssistant, area: AdaptiveArea
+) -> dict[str, set[str]]:
+    """Map each lamp configured in light groups of other Areas to their names."""
+    used: dict[str, set[str]] = {}
+    for other in _areas(hass):
+        # Meta Areas aggregate the lamps of their members; that is not sharing.
+        if (
+            other.id == area.id
+            or other.is_meta()
+            or not other.has_feature(CONF_FEATURE_LIGHT_GROUPS)
+        ):
+            continue
+        feature = other.feature_config(CONF_FEATURE_LIGHT_GROUPS) or {}
+        configured = [
+            item for key in GROUP_MEMBER_KEYS for item in feature.get(key) or []
+        ]
+        excluded = set(other.config.get(CONF_EXCLUDE_ENTITIES) or [])
+        for lamp in switch_reach(hass, configured).lamps - excluded:
+            used.setdefault(lamp, set()).add(other.name)
+    return used
+
+
+def light_group_controls(
+    hass: HomeAssistant, area: AdaptiveArea
+) -> list[dict[str, Any]]:
+    """Return the light groups of a regular Area that can be switched by hand.
+
+    Only groups that exist at runtime are listed. State, availability and manual override
+    are not copied: the panel reads them from the group entity itself. Meta Areas have
+    none, their combined group would switch other Areas.
+    """
+    if area.is_meta() or not area.has_feature(CONF_FEATURE_LIGHT_GROUPS):
+        return []
+    feature = area.feature_config(CONF_FEATURE_LIGHT_GROUPS) or {}
+    claims = meta_light_control(hass).holders()
+    elsewhere = _lamps_of_other_areas(hass, area)
+    controls: list[dict[str, Any]] = []
+    for category in (*LIGHT_GROUP_CATEGORIES, LightGroupCategory.ALL):
+        entity_id = _light_group_entity_id(hass, area, category)
+        state = _live_state(hass, entity_id)
+        if state is None:
+            continue
+        lamps = physical_lamps(hass, state.attributes.get("lights", []))
+        claimed = {claims[lamp].action.value for lamp in lamps if lamp in claims}
+        reach = switch_reach(hass, [entity_id])
+        controls.append(
+            {
+                "category": str(category),
+                "entity_id": entity_id,
+                "activation": (
+                    None
+                    if category == LightGroupCategory.ALL
+                    else feature.get(
+                        LIGHT_GROUP_ACTIVATION[category],
+                        LIGHT_GROUP_ACTIVATION_DEFAULTS[category],
+                    )
+                ),
+                # What a Meta Area currently claims for lamps of this group.
+                "meta_claim": (
+                    None
+                    if not claimed
+                    else claimed.pop() if len(claimed) == 1 else "mixed"
+                ),
+                # A recognised group inside does not tell what it would switch.
+                "blocked": not reach.complete,
+                "shared": [
+                    {"entity_id": lamp, "areas": sorted(elsewhere[lamp])}
+                    for lamp in sorted(reach.lamps & elsewhere.keys())
+                ],
+            }
+        )
+    return controls
+
+
 def build_area_detail(
     hass: HomeAssistant, area: AdaptiveArea, include_entities: bool = True
 ) -> dict[str, Any]:
@@ -644,6 +730,7 @@ def build_area_detail(
             "default_dark": dark_source_id is None and area.has_state(AREA_STATE_DARK),
         },
         "light_groups": _light_groups(hass, area),
+        "light_group_controls": light_group_controls(hass, area),
         "aggregates": aggregates,
         "environment": _environment(hass, area),
         "sources": [

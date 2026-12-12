@@ -19,7 +19,7 @@ Smart areas that just work, every time, out of the box. Fully customizable if yo
 
 ### Adaptive Areas Dashboard
 
-Adaptive Areas includes an administrator-only, read-only sidebar dashboard at **Adaptive Areas**. It shows area status, sources, aggregates, environment data, and runtime diagnostics. The dashboard never changes configuration or automations.
+Adaptive Areas includes a sidebar dashboard at **Adaptive Areas**. It shows area status, sources, aggregates, environment data, and runtime diagnostics. Administrators can configure Areas there and switch an Area's light groups on and off; other users can only view.
 
 #### Download and install through [HACS (Home Assistant Community Store)](https://hacs.xyz/):
 

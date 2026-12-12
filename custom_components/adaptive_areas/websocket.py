@@ -1,6 +1,7 @@
-"""Read-only WebSocket commands for the Adaptive Areas dashboard."""
+"""WebSocket commands for the Adaptive Areas dashboard."""
 
 from collections.abc import Callable
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -14,11 +15,19 @@ from homeassistant.components.websocket_api.decorators import (
     websocket_command,
 )
 from homeassistant.components.climate.const import ClimateEntityFeature
+from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+)
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.loader import async_get_integration
@@ -36,6 +45,7 @@ from custom_components.adaptive_areas.dashboard import (
     build_area_summary,
     build_diagnostics,
     build_overview,
+    light_group_controls,
 )
 from custom_components.adaptive_areas.aggregate_sources import aggregate_source_counts
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
@@ -84,6 +94,8 @@ from custom_components.adaptive_areas.helpers.global_entities import (
     read_global_entity_settings,
     validate_global_entity_options,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _validate_global_options(
@@ -329,6 +341,65 @@ async def websocket_get_climate_runtime_status(
     connection.send_result(
         msg["id"], build_climate_runtime_status(hass, _get_area(hass, msg["area_id"]))
     )
+
+
+def _switch_refused(key: str) -> ServiceValidationError:
+    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
+
+
+@require_admin
+@websocket_command(
+    {
+        vol.Required("type"): "adaptive_areas/switch_light_group",
+        vol.Required("area_id"): str,
+        vol.Required("category"): str,
+        vol.Required("on"): bool,
+    }
+)
+@async_response
+async def websocket_switch_light_group(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Switch one light group of an Area by hand (administrators only).
+
+    The client names an Area and a group category, never an entity. The native light
+    action is called with the user's Context, so the group handles it like the same
+    action from anywhere else in Home Assistant: it is a manual intervention. The result
+    only says that the action was carried out, not what the lamps report.
+    """
+    area = next((item for item in _areas(hass) if str(item.id) == msg["area_id"]), None)
+    if area is None:
+        raise _switch_refused("light_group_area_not_found")
+    group = next(
+        (
+            item
+            for item in light_group_controls(hass, area)
+            if item["category"] == msg["category"]
+        ),
+        None,
+    )
+    if group is None:
+        raise _switch_refused("light_group_not_found")
+    entity_id = group["entity_id"]
+    state = hass.states.get(entity_id)
+    if state is None or state.state == STATE_UNAVAILABLE:
+        raise _switch_refused("light_group_unavailable")
+    if group["blocked"]:
+        raise _switch_refused("light_group_members_unknown")
+    try:
+        await hass.services.async_call(
+            LIGHT_DOMAIN,
+            SERVICE_TURN_ON if msg["on"] else SERVICE_TURN_OFF,
+            {ATTR_ENTITY_ID: entity_id},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except Exception as err:
+        _LOGGER.warning("Switching light group %s failed: %s", entity_id, err)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="light_group_command_failed"
+        ) from err
+    connection.send_result(msg["id"], {"sent": True})
 
 
 @require_admin
@@ -633,6 +704,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         websocket_get_area_configuration,
         websocket_get_light_runtime_status,
         websocket_get_climate_runtime_status,
+        websocket_switch_light_group,
         websocket_get_global_configuration,
         websocket_update_global_configuration,
         websocket_create_area,

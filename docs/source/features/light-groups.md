@@ -63,6 +63,29 @@ In the Area editor, the section **Light control** combines the former light auto
     - **State only:** Light group reacts when a secondary state changes but **not** when first entering the room.
     - **Both selected (default):** Reacts on room entry **and** secondary state changes.
 
+## 🕹️ Switching light groups in the dashboard
+
+Administrators find the light groups of an Area under **Room details → Light groups**. Each configured group that exists shows its name, the state reported by Home Assistant (on, off, unavailable or unknown), its automation mode, an active manual override and a lamp that a Meta Area currently holds. The buttons **On** and **Off** call `light.turn_on` or `light.turn_off` for that group only; there is no dimming, colour or group management.
+
+- The state shown is the real one. A sent command is reported as sent until the group reports the new state; a failed command keeps the old state and shows an error.
+- Switching here counts like switching in Home Assistant itself: the same [manual override](#-manual-override-and-ungrouped-lamps) rules apply, so no override is recorded while the Area is clear, and switching to the state a group already has changes nothing.
+- Manual control wins over a Meta Area that holds a lamp. The hint only tells you that such a claim exists.
+- A [shared lamp](#-shared-lamps) is switched as part of the group, and the other Area may record a manual override for it. The row names each such lamp and the other Areas that use it.
+- Unavailable groups cannot be switched.
+- A group that contains a light group with unknown members is locked: the row says so, and the server refuses the command without calling any light action. An unavailable or missing single lamp does not lock a group.
+
+What manual switching can see through:
+
+| Member of the group | How Home Assistant tells the lamps | Manual switching |
+| --- | --- | --- |
+| Home Assistant light group (helper or YAML), Adaptive Areas group, Hue room or zone | `entity_id` | resolved, nested groups included |
+| ZHA group, MQTT group with the `group` option | `group_entities` | resolved; locked when a declared member cannot be found |
+| deCONZ group, Hue group of the older bridge API | only marked as a group | locked |
+| Any other group, for example MQTT or Zigbee2MQTT without the `group` option | not at all | cannot be told apart from a lamp; switched as configured |
+
+So the dashboard cannot guarantee that every lamp a command reaches is known.
+- Meta Areas offer no manual light control.
+
 ## 🔁 Automatic Control
 
 Adaptive Areas can automatically turn lights on or off based on:
@@ -209,7 +232,7 @@ At a Home Assistant start there is nothing to carry over: a clear Area switches 
 
 Unavailable lamps and groups are saved like any other. Where the members of a group are known (a loaded Home Assistant light group or the stored members of a UI light group helper) they are used also while the group is unavailable. Where they are unknown, the group is saved and controlled as configured, and nothing is assumed about its content.
 
-ZHA, Zigbee2MQTT, other MQTT and deCONZ groups report no members. Sharing a lamp through such a group is not detected: no priority applies, and several automations can switch the lamp. The same holds for any group whose members are currently unknown.
+For the automatic control, ZHA, Zigbee2MQTT, other MQTT and deCONZ groups have no members: it reads only the `entity_id` member list, also where a group declares `group_entities` (see [manual switching](#-switching-light-groups-in-the-dashboard)). Sharing a lamp through such a group is not detected: no priority applies, and several automations can switch the lamp. The same holds for any group whose members are currently unknown.
 
 ### What a save still refuses
 

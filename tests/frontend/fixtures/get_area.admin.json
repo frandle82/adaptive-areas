@@ -18,6 +18,7 @@
   "floor_id": "first_floor",
   "floor_name": "first_floor",
   "id": "kitchen",
+  "light_group_controls": [],
   "light_groups": [],
   "lights": null,
   "measurements": {},
