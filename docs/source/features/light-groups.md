@@ -63,6 +63,17 @@ In the Area editor, the section **Light control** combines the former light auto
     - **State only:** Light group reacts when a secondary state changes but **not** when first entering the room.
     - **Both selected (default):** Reacts on room entry **and** secondary state changes.
 
+## 🕹️ Switching light groups in the dashboard
+
+Administrators find the light groups of an Area under **Room details → Light groups**. Each configured group that exists shows its name, the state reported by Home Assistant (on, off, unavailable or unknown), its automation mode, an active manual override and a lamp that a Meta Area currently holds. The buttons **On** and **Off** call `light.turn_on` or `light.turn_off` for that group only; there is no dimming, colour or group management.
+
+- The state shown is the real one. A sent command is reported as sent until the group reports the new state; a failed command keeps the old state and shows an error.
+- Switching here counts like switching in Home Assistant itself: the same [manual override](#-manual-override-and-ungrouped-lamps) rules apply, so no override is recorded while the Area is clear, and switching to the state a group already has changes nothing.
+- Manual control wins over a Meta Area that holds a lamp. The hint only tells you that such a claim exists.
+- A [shared lamp](#-shared-lamps) is switched as part of the group, and the other Area may record a manual override for it.
+- Unavailable groups cannot be switched. A group containing a nested group whose members are unknown is refused, because it could not be said which lamps would be switched.
+- Meta Areas offer no manual light control.
+
 ## 🔁 Automatic Control
 
 Adaptive Areas can automatically turn lights on or off based on:

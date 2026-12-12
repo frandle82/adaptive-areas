@@ -46,7 +46,13 @@ from custom_components.adaptive_areas.const import (
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
-from custom_components.adaptive_areas.light import ATTR_MANUAL_OVERRIDE
+from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
+    physical_lamps,
+)
+from custom_components.adaptive_areas.light import (
+    ATTR_MANUAL_OVERRIDE,
+    meta_light_control,
+)
 from custom_components.adaptive_areas.helpers.climate_profile import (
     action_identity,
     wanted_settings,
@@ -586,6 +592,50 @@ def _aggregate_without_entities(aggregate: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def light_group_controls(
+    hass: HomeAssistant, area: AdaptiveArea
+) -> list[dict[str, Any]]:
+    """Return the light groups of a regular Area that can be switched by hand.
+
+    Only groups that exist at runtime are listed. State, availability and manual override
+    are not copied: the panel reads them from the group entity itself. Meta Areas have
+    none, their combined group would switch other Areas.
+    """
+    if area.is_meta() or not area.has_feature(CONF_FEATURE_LIGHT_GROUPS):
+        return []
+    feature = area.feature_config(CONF_FEATURE_LIGHT_GROUPS) or {}
+    claims = meta_light_control(hass).holders()
+    controls: list[dict[str, Any]] = []
+    for category in (*LIGHT_GROUP_CATEGORIES, LightGroupCategory.ALL):
+        entity_id = _light_group_entity_id(hass, area, category)
+        state = _live_state(hass, entity_id)
+        if state is None:
+            continue
+        lamps = physical_lamps(hass, state.attributes.get("lights", []))
+        claimed = {claims[lamp].action.value for lamp in lamps if lamp in claims}
+        controls.append(
+            {
+                "category": str(category),
+                "entity_id": entity_id,
+                "activation": (
+                    None
+                    if category == LightGroupCategory.ALL
+                    else feature.get(
+                        LIGHT_GROUP_ACTIVATION[category],
+                        LIGHT_GROUP_ACTIVATION_DEFAULTS[category],
+                    )
+                ),
+                # What a Meta Area currently claims for lamps of this group.
+                "meta_claim": (
+                    None
+                    if not claimed
+                    else claimed.pop() if len(claimed) == 1 else "mixed"
+                ),
+            }
+        )
+    return controls
+
+
 def build_area_detail(
     hass: HomeAssistant, area: AdaptiveArea, include_entities: bool = True
 ) -> dict[str, Any]:
@@ -644,6 +694,7 @@ def build_area_detail(
             "default_dark": dark_source_id is None and area.has_state(AREA_STATE_DARK),
         },
         "light_groups": _light_groups(hass, area),
+        "light_group_controls": light_group_controls(hass, area),
         "aggregates": aggregates,
         "environment": _environment(hass, area),
         "sources": [

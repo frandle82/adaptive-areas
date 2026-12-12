@@ -62,8 +62,10 @@ Genau drei Hauptreiter (`MAIN_TABS`):
 | Reiter | Schlüssel | Sichtbar für | Inhalt |
 |---|---|---|---|
 | Übersicht | `dashboard` | alle | Kennzahlen (aktivierte, aktuell arbeitende Funktionen, Belegung, technische Probleme) als Filter, Suche, Bereichskarten nach Etage; Karte öffnet Raumdetails |
-| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Schreibgeschützt: Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; Ansichten „Funktionen“ und „Entscheidungen“ |
+| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; für Admins der Abschnitt „Lichtgruppen“ (Ein/Aus, nicht in Meta-Bereichen); sonst schreibgeschützte Ansichten „Funktionen“ und „Entscheidungen“ |
 | Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration in vier Gruppen: Allgemein; Präsenz & Zustände; Geräte & Automationen; Sensorik & Auswertung |
+
+Lichtgruppen (einzige Steuerung in den Raumdetails): je vorhandener Gruppe Name, gemeldeter Zustand (an, aus, nicht verfügbar, unbekannt), Automatikmodus, manuelle Übersteuerung, Meta-Anspruch und die Tasten Ein/Aus. Kein optimistischer Zustand: „gesendet“ bleibt stehen, bis die Gruppe den neuen Zustand meldet; ein Fehler lässt den alten Zustand stehen. Verhalten: `docs/source/features/light-groups.md`.
 
 Raumdetails trennen je Funktion strikt: konfiguriert, Laufzeitstatus, Auslöser, Bedingung, Entscheidung, Aktion. Unbekannte Bedingungen zeigen „Unbekannt“. Entscheidungen stammen nur aus `get_decision_trace`; „ausgeführt“ heißt, dass ein Dienstaufruf gesendet wurde, nicht dass das Gerät reagiert hat. Der Laufzeitstatus wird nur für Licht und Klima aus den Automatikschaltern abgeleitet; alle anderen Funktionen zeigen „Unbekannt“ oder „informativ“. Jede Funktion verlinkt auf ihren Konfigurationsabschnitt desselben Bereichs. Der Wechsel von Reiter, Bereich oder Editor speichert nie und verwirft keine ungespeicherte Eingabe. Browser-Zurück/Vorwärts wird nicht unterstützt, weil das Panel kein Routing hat.
 
@@ -111,6 +113,7 @@ Grundlage: `websocket.py` (registrierte Befehle, verifiziert in `async_register_
 | `adaptive_areas/create_area` | Write | ja | **ja** | neue Area | – | ja | Non-Admin-Negativtest |
 | `adaptive_areas/update_area` | Write | ja | **ja** | Area-Konfiguration | Erhalt anderer Daten | ja | Non-Admin-Negativtest |
 | `adaptive_areas/delete_area` | Write | ja | **ja** | Area löschen | irreversibel | ja | Non-Admin-Negativtest |
+| `adaptive_areas/switch_light_group` | Aktion (`light.turn_on`/`turn_off` mit Kontext des Nutzers) | ja | **ja** | `{sent}`; Parameter `area_id`, `category`, `on`, keine Entity-ID vom Client | schreibt keine Konfiguration | ja (`tests/test_light_group_control.py`) | – |
 | `adaptive_areas/subscribe_updates` | Read (Stream) | ja | nein | Änderungs-Signal ohne Daten | keine Nutzdaten | ja | Abmeldung bei Verbindungsende |
 | `adaptive_areas/get_decision_trace` (neu) | Read | ja | **ja** | Trace-DTO (§4) | Allowlist | – | Siehe §4 |
 

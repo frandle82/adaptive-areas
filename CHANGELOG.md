@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Added
+
+- Administrators can switch the light groups of an Area on and off in the Control Center (Room details → Light groups). The buttons use the Home Assistant light actions; automatic light control, manual override and Meta-Area priority are unchanged.
+
 ### Fixed
 
 - Climate control now evaluates the current state after a Home Assistant restart. Before, a room that stayed empty (or occupied) usually got no profile, because nothing changed after the start; a thermostat that became available later was not handled either.
