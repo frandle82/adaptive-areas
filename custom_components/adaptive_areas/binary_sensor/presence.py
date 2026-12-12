@@ -14,7 +14,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
 )
 from homeassistant.components.sun.const import STATE_ABOVE_HORIZON
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_OPEN, STATE_PLAYING
+from homeassistant.const import STATE_ON, STATE_OPEN, STATE_PLAYING
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
     HomeAssistant,
@@ -47,7 +47,7 @@ from custom_components.adaptive_areas.helpers.entity_identity import (
 )
 from custom_components.adaptive_areas.helpers.meta_summary import meta_area_summary
 from custom_components.adaptive_areas.helpers.sources import (
-    area_absence_measurable,
+    area_absence_confirmed,
     entity_device_class,
     is_presence_source_active,
     light_illuminance_entity_id,
@@ -155,6 +155,8 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
         self._pending_reason: str | None = None
         self._remove_update_callback: Callable[[], object] | None = None
         self._pending_activity_reason: str | None = None
+        # True only during the first evaluation after setup.
+        self._initial_evaluation = False
 
         self._load_presence_sensors()
 
@@ -879,6 +881,10 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
                         "%s: Area not on timeout, setting call_later", self.area.name
                     )
                     self._set_clear_timeout()
+                    # At setup, a timeout that is already over ends the occupancy
+                    # now: nothing may act on it as still occupied.
+                    if self._initial_evaluation and self._timeout_exceeded():
+                        return False
         else:
             self._remove_clear_timeout()
 
@@ -1125,7 +1131,9 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
         # Setup the listeners
         await self._setup_listeners()
 
+        self._initial_evaluation = True
         self._update_state(datetime.now(UTC))
+        self._initial_evaluation = False
 
         _LOGGER.debug("%s: area presence binary sensor initialized", self.area.name)
 
@@ -1295,7 +1303,7 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
         """
         if self.area.is_occupied():
             return True
-        return False if area_absence_measurable(self.area) else None
+        return False if area_absence_confirmed(self.area) else None
 
 
 class MetaAreaStateBinarySensor(AreaStateBinarySensor):
@@ -1328,15 +1336,7 @@ class MetaAreaStateBinarySensor(AreaStateBinarySensor):
         """Return off only when every loaded member detected absence."""
         if self.area.is_occupied():
             return True
-        members = [
-            self.hass.states.get(entity_id)
-            for entity_id in self.area.get_presence_sensors()
-        ]
-        if members and all(
-            member is not None and member.state == STATE_OFF for member in members
-        ):
-            return False
-        return None
+        return False if area_absence_confirmed(self.area) else None
 
     async def restore_state(self) -> None:
         """Restore the entity; a Meta Area without members restores no presence."""

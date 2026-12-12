@@ -17,6 +17,7 @@ from homeassistant.components.remote import DOMAIN as REMOTE_DOMAIN
 from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
+    STATE_OFF,
     STATE_ON,
     STATE_OPEN,
     STATE_PLAYING,
@@ -462,6 +463,20 @@ def area_absence_measurable(area: AdaptiveArea) -> bool:
         )
     return any(
         _state_available(area.hass.states.get(entity_id)) for entity_id in measuring
+    )
+
+
+def area_absence_confirmed(area: AdaptiveArea) -> bool:
+    """Return True when an unoccupied Area is known to be empty, not merely unmeasured.
+
+    The rule behind the published `off` of the presence sensor: a regular Area needs a
+    usable measuring source, a Meta Area needs every member to report absence.
+    """
+    if not area.is_meta():
+        return area_absence_measurable(area)
+    members = [area.hass.states.get(item) for item in area.get_presence_sensors()]
+    return bool(members) and all(
+        member is not None and member.state == STATE_OFF for member in members
     )
 
 

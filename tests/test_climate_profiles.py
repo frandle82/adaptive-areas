@@ -131,6 +131,7 @@ class Harness:
         control.logger = SimpleNamespace(
             debug=lambda *a: None, error=lambda *a: None, warning=lambda *a: None
         )
+        control._absence_confirmed = lambda: True
         control.area = SimpleNamespace(
             id="a",
             name="A",
@@ -406,7 +407,7 @@ async def test_unavailable_entity_sends_nothing_until_a_later_event(hass) -> Non
     assert harness.calls == []
     assert harness.control.last_result["reason"] == "entity_unavailable"
     harness.set_device()
-    assert harness.calls == []  # no listener and no retry
+    assert harness.calls == []  # the listener is set up with the entity, no retry
     await harness.event("occupied")
     assert harness.services() == ["set_preset_mode"]
 
