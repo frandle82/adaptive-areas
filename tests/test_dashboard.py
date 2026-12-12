@@ -187,6 +187,7 @@ def test_climate_runtime_status_reports_effective_runtime_state(
         has_state=lambda state: state in states,
     )
     controller = object.__new__(ClimateControlSwitch)
+    controller._absence_confirmed = lambda: True
     controller.area = area
     controller._attr_is_on = True
     controller.preset_map = {

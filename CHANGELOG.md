@@ -2,6 +2,9 @@
 
 ### Fixed
 
+- Climate control now evaluates the current state after a Home Assistant restart. Before, a room that stayed empty (or occupied) usually got no profile, because nothing changed after the start; a thermostat that became available later was not handled either.
+- The clear profile is no longer applied while the presence of an Area cannot be measured (all sources unavailable; for a Meta Area: not every member reports absence).
+- A clear timeout that ran out while Home Assistant was down no longer leaves the Area occupied for a moment at the start.
 - An Area with its own brightness sensor (`area_illuminance_sensor`) now re-evaluates when that sensor changes. Before, only the global brightness sensor was watched: after a restart with a late Area sensor, or when the Area turned dark or bright, the light control did not react until another event (for example motion) occurred.
 
 ## 1.7.0-rc.22 - 2026-12-12

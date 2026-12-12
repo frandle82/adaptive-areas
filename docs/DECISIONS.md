@@ -147,6 +147,8 @@ Ported from the reference commits on `fix/light-manual-override-lifecycle` (1b57
 
 ## Climate profiles (2026-12-04, for 1.7.0-rc.17)
 
+- Decided (2026-12-12, restart behaviour; replaces the former limit that unavailable presence counted as clear for climate): the clear profile needs a measured absence (`helpers/sources.py`: `area_absence_confirmed`, the rule of the published presence `off`). The climate switch evaluates the Area state when it is added and when the climate entity becomes available; the existing action identity prevents repeats, so no command is queued or replayed. Light control is unchanged. Tests: `tests/test_climate_restart.py`.
+
 - Decided (model): additive optional `profile_<state>` with `type` `keep` or `custom`; `preset_<state>` stays the only preset assignment. No ConfigEntry version change, no migration. Consequence: after a downgrade a still stored preset applies again and profiles are dropped on the next save.
 - Decided (temperatures): value plus `temperature_unit`; converted once into Home Assistant's unit, which climate state attributes and actions use.
 - Decided (actions): operating mode and temperature are sent as two actions, because Home Assistant passes `hvac_mode` of `set_temperature` to the integration without any way to know whether it is applied.
