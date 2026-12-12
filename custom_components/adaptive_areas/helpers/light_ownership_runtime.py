@@ -297,6 +297,65 @@ class LampResolution:
     unknown_groups: frozenset[str]  # recognised groups with unknown members
     unreadable: frozenset[str]  # enabled entities without a state: group or lamp
     members: Mapping[str, list[str]]  # direct members of every walked group
+    legacy_groups: frozenset[str]  # unknown deCONZ / Hue bridge v1 groups
+
+
+def _is_legacy_group(hass: HomeAssistant, entity_id: str) -> bool:
+    """Whether a group is a deCONZ or Hue bridge v1 group, which list no members.
+
+    Both only mark themselves. A Hue bridge v2 group carries the same mark but lists
+    `entity_id`, so it is resolved like every other group and never counts here.
+    """
+    state = hass.states.get(entity_id)
+    return (
+        state is not None
+        and any(state.attributes.get(mark) is True for mark in GROUP_MARKERS)
+        and ATTR_ENTITY_ID not in state.attributes
+        and ATTR_GROUP_ENTITIES not in state.attributes
+    )
+
+
+def gateway_of(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Return the config entry an entity belongs to, None when it cannot be told.
+
+    Two entries of one integration are two gateways.
+    """
+    entry = entityreg_async_get(hass).async_get(entity_id)
+    return None if entry is None else entry.config_entry_id
+
+
+def legacy_block_reason(
+    hass: HomeAssistant,
+    gateway: str,
+    *,
+    excluded: Iterable[str] = (),
+    overridden: Iterable[str] = (),
+    opposed: Iterable[str] = (),
+) -> str | None:
+    """Return why a legacy group on this gateway is not switched automatically.
+
+    A legacy group can only contain lamps of its own gateway. There is a concrete
+    occasion to leave it alone when such a lamp is excluded, held by a manual override or
+    claimed by a Meta Area for the opposite action. A lamp whose gateway cannot be told
+    counts as one of this gateway.
+    """
+
+    def concerns(entity_ids: Iterable[str]) -> bool:
+        return any(gateway_of(hass, item) in (gateway, None) for item in entity_ids)
+
+    lights = [str(e) for e in excluded if str(e).startswith("light.")]
+    # An entry that exists neither as state nor in the registry is no lamp.
+    if concerns(
+        lamp
+        for lamp in resolve_lamps(hass, lights).lamps
+        if hass.states.get(lamp) is not None or gateway_of(hass, lamp) is not None
+    ):
+        return "legacy_group_excluded_lamp"
+    if concerns(overridden):
+        return "legacy_group_manual_override"
+    if concerns(opposed):
+        return "legacy_group_meta_claim"
+    return None
 
 
 def resolve_lamps(hass: HomeAssistant, configured: Iterable[str]) -> LampResolution:
@@ -327,6 +386,9 @@ def resolve_lamps(hass: HomeAssistant, configured: Iterable[str]) -> LampResolut
         unknown_groups=unknown_groups,
         unreadable=unreadable,
         members=members,
+        legacy_groups=frozenset(
+            group for group in unknown_groups if _is_legacy_group(hass, group)
+        ),
     )
 
 

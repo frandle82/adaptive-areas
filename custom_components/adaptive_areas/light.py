@@ -69,6 +69,8 @@ from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
     LampResolution,
     excluded_members_by_group,
     listed_entries,
+    gateway_of,
+    legacy_block_reason,
     light_group_configs_of_entry,
     physical_lamps,
 )
@@ -335,6 +337,32 @@ def _with_groups(
     return frozenset(result)
 
 
+def _overridden_lamps(
+    hass: HomeAssistant, area_ids: set[str] | None, skip: Any = None
+) -> set[str]:
+    """Lamps a person's choice holds in these Areas (None: in every Area)."""
+    held: set[str] = set()
+    for group in _active_groups(hass):
+        if area_ids is not None and group.area.id not in area_ids:
+            continue
+        if group is not skip and group._manually_held():
+            held |= physical_lamps(hass, group._entity_ids)
+        if group._carried_lamps and group.area.is_occupied():
+            held |= group._carried_lamps
+    return held
+
+
+def _claimed_by_meta(hass: HomeAssistant, turn_on: bool) -> set[str]:
+    """Lamps a Meta Area claim wants on (turn_on) or off."""
+    control = hass.data.get(_META_CONTROL)
+    if control is None or not control.active:
+        return set()
+    wanted = SERVICE_TURN_ON if turn_on else SERVICE_TURN_OFF
+    return {
+        lamp for lamp, wish in control.holders().items() if str(wish.action) == wanted
+    }
+
+
 class _LightHost:
     """What the hierarchical Meta Area control needs from this platform."""
 
@@ -343,13 +371,7 @@ class _LightHost:
 
     def manual_lamps(self) -> frozenset[str]:
         """Lamps a person's choice protects (the same rule normal Areas apply to each other)."""
-        held: set[str] = set()
-        for group in _active_groups(self._hass):
-            if group._manually_held():
-                held |= physical_lamps(self._hass, group._entity_ids)
-            if group._carried_lamps and group.area.is_occupied():
-                held |= group._carried_lamps
-        return frozenset(held)
+        return frozenset(_overridden_lamps(self._hass, None))
 
     def in_flight_lamps(self) -> frozenset[str]:
         """Lamps an automatic call of a normal Area is still switching."""
@@ -383,6 +405,30 @@ class _LightHost:
             allowed |= lamps - blocked
             excluded |= lamps & blocked
         return frozenset(excluded - allowed)
+
+    def legacy_block(
+        self, child_slugs: Iterable[str], group: str, excluded: Iterable[str]
+    ) -> str | None:
+        """Why a Meta Area must not claim a legacy group of its child Areas."""
+        gateway = gateway_of(self._hass, group)
+        if gateway is None:
+            return "legacy_group_gateway_unknown"
+        slugs = set(child_slugs)
+        areas = {
+            item.area.id: item.area
+            for item in _active_groups(self._hass)
+            if item.area.slug in slugs
+            and group in physical_lamps(self._hass, item._entity_ids)
+        }
+        blocked = set(excluded)
+        for area in areas.values():
+            blocked |= set(area.config.get(CONF_EXCLUDE_ENTITIES) or [])
+        return legacy_block_reason(
+            self._hass,
+            gateway,
+            excluded=blocked,
+            overridden=_overridden_lamps(self._hass, set(areas)),
+        )
 
     def new_context(self, service: str) -> Context:
         """Register a call under the holder for calls without an Area."""
@@ -500,11 +546,7 @@ def _async_release_orphans(hass: HomeAssistant) -> None:
         if hass.states.is_state(lamp, STATE_ON)
     }
     targets = sorted(orphans - held - waiting)
-    entry_ids = {group.area.hass_config for group in groups}
-    if any(listed_entries(light_group_configs_of_entry(entry)) for entry in entry_ids):
-        # An unknown group could switch lamps that are still configured elsewhere.
-        unknown = resolve_lamps(hass, targets).unknown_groups
-        targets = [target for target in targets if target not in unknown]
+    targets = _releasable(hass, groups, targets)
     if not targets:
         return
     orphans.difference_update(targets)
@@ -519,6 +561,43 @@ def _async_release_orphans(hass: HomeAssistant) -> None:
         _async_switch_off_removed(hass, targets, context),
         "adaptive_areas release removed claim",
     )
+
+
+def _releasable(
+    hass: HomeAssistant, groups: Iterable[Any], targets: list[str]
+) -> list[str]:
+    """Leave out unknown groups whose switching off could get around a rule."""
+    resolution = resolve_lamps(hass, targets)
+    if not resolution.unknown_groups:
+        return targets
+    configured = any(
+        listed_entries(light_group_configs_of_entry(entry))
+        for entry in {group.area.hass_config for group in groups}
+    )
+    excluded = {
+        str(item)
+        for group in groups
+        for item in group.area.config.get(CONF_EXCLUDE_ENTITIES) or []
+    }
+
+    def blocked(target: str) -> bool:
+        if target not in resolution.unknown_groups:
+            return False
+        gateway = gateway_of(hass, target)
+        if target not in resolution.legacy_groups or gateway is None:
+            return configured
+        return (
+            legacy_block_reason(
+                hass,
+                gateway,
+                excluded=excluded - {target},
+                overridden=_overridden_lamps(hass, None),
+                opposed=_claimed_by_meta(hass, True),
+            )
+            is not None
+        )
+
+    return [target for target in targets if not blocked(target)]
 
 
 async def _async_switch_off_removed(
@@ -1326,28 +1405,60 @@ class AreaLightGroup(AdaptiveLightGroup):
         configured = listed_entries(light_group_configs_of_entry(entry))
         return bool(set(configured) - unknown_groups)
 
-    def _rule_held(self, resolution: LampResolution) -> frozenset[str]:
-        """Return the lamps the configuration keeps out of an automatic command.
+    def _rule_held(self, resolution: LampResolution, turn_on: bool) -> frozenset[str]:
+        """Return the lamps kept out of an automatic command.
 
-        Read with the current members: an excluded lamp is never commanded, and a group
-        with unknown members is left alone while it could bypass a rule. Its known
-        members are then commanded one by one.
+        Read with the current members: an excluded lamp is never commanded. A group with
+        unknown members is left alone while it could bypass a rule; its known members
+        are then commanded one by one. A legacy group (deCONZ, Hue bridge v1) of a known
+        gateway is only left alone for a concrete occasion on that gateway.
         """
         excluded = resolution.lamps & set(
             self.area.config.get(CONF_EXCLUDE_ENTITIES) or []
         )
-        unknown = frozenset[str]()
         self._rule_holding = "excluded_lamp_left_out" if excluded else None
-        if resolution.unknown_groups and self._guards_a_rule(resolution.unknown_groups):
-            unknown = resolution.unknown_groups
-            self._rule_holding = "membership_unresolved"
-        return excluded | (unknown & resolution.lamps)
+        legacy = {
+            group: gateway
+            for group in sorted(resolution.legacy_groups)
+            if (gateway := gateway_of(self.hass, group)) is not None
+        }
+        blocked: set[str] = set()
+        strict = resolution.unknown_groups - legacy.keys()
+        if strict and self._guards_a_rule(resolution.unknown_groups):
+            blocked |= strict
+            self._rule_holding = (
+                "legacy_group_gateway_unknown"
+                if strict & resolution.legacy_groups
+                else "membership_unresolved"
+            )
+        for group, gateway in legacy.items():
+            reason = legacy_block_reason(
+                self.hass,
+                gateway,
+                excluded=self.area.config.get(CONF_EXCLUDE_ENTITIES) or [],
+                overridden=_overridden_lamps(self.hass, {self.area.id}, skip=self),
+                opposed=_claimed_by_meta(self.hass, not turn_on),
+            )
+            if reason is not None:
+                blocked.add(group)
+                self._rule_holding = reason
+        return excluded | (blocked & resolution.lamps)
 
     def _held_reason(self) -> str:
         """Return why lamps were left out of the last automatic command."""
+        if (self._rule_holding or "").startswith("legacy_"):
+            return str(self._rule_holding)
         if self._meta_holding:
             return REASON_OUTRANKED
         return self._rule_holding or "held_by_other_group"
+
+    def _executed_reason(self, served: frozenset[str], left_out: bool) -> str:
+        """Return the trace reason of a sent command."""
+        if left_out:
+            return self._held_reason()
+        if served & resolve_lamps(self.hass, self._entity_ids).legacy_groups:
+            return "legacy_group_members_unknown"
+        return "action_executed"
 
     def _command_targets(self, turn_on: bool) -> tuple[list[str], bool]:
         """Return (targets of an automatic command, whether lamps are left out).
@@ -1364,7 +1475,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         priority = lamp_priority(self.hass)
         resolution = resolve_lamps(self.hass, self._entity_ids)
         own = resolution.lamps
-        ruled_out = self._rule_held(resolution)
+        ruled_out = self._rule_held(resolution, turn_on)
         others = [group for group in _active_groups(self.hass) if group is not self]
         for group in others:
             group._refresh_need()
@@ -1397,14 +1508,21 @@ class AreaLightGroup(AdaptiveLightGroup):
         """Return the lamps a Meta Area claim holds against this Area's automatic command.
 
         Only with the hierarchy switched on. A group that cannot be read might contain a
-        held lamp, so it is never switched as a group while any claim exists.
+        held lamp, so it is never switched as a group while any claim exists. A legacy
+        group of a known gateway is judged by its gateway instead (`_rule_held`).
         """
         self._meta_holding = frozenset()
         control = self.hass.data.get(_META_CONTROL)
         if control is None or not control.active or not control.holders():
             return frozenset()
         held = frozenset(control.hold_for(str(self.area.id), own))
-        held |= resolve_lamps(self.hass, self._entity_ids).doubtful & own
+        resolution = resolve_lamps(self.hass, self._entity_ids)
+        judged = {
+            group
+            for group in resolution.legacy_groups
+            if gateway_of(self.hass, group) is not None
+        }
+        held |= (resolution.doubtful - judged) & own
         self._meta_holding = held
         return held
 
@@ -1551,7 +1669,8 @@ class AreaLightGroup(AdaptiveLightGroup):
             held |= group._switching_off
         manual = self._manually_held_by(others)
         resolution = resolve_lamps(self.hass, self._entity_ids)
-        held |= self._meta_held(resolution.lamps) | self._rule_held(resolution)
+        held |= self._meta_held(resolution.lamps)
+        held |= self._rule_held(resolution, False)
         # A manual choice ends the wish; a claim only keeps it waiting.
         self._set_wished_off(self._wished_off - manual)
         own = physical_lamps(self.hass, self._entity_ids)
@@ -1965,7 +2084,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         if seq == self._decision_seq:
             self._failed_action = None
         left_out = held_back and trigger != "release_check"
-        trace("executed", self._held_reason() if left_out else "action_executed")
+        trace("executed", self._executed_reason(served, left_out))
 
     # Control Release
 

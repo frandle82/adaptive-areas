@@ -83,7 +83,7 @@ What Adaptive Areas can see through, for manual switching and for the [automatic
 | deCONZ group, Hue group of the older bridge API | only marked as a group | members unknown |
 | Any other group, for example MQTT or Zigbee2MQTT without the `group` option | not at all | cannot be told apart from a lamp; switched as configured |
 
-A group with unknown or incomplete members is locked for manual switching in the dashboard. Adaptive Areas cannot guarantee that every lamp a command reaches is known.
+A group with unknown or incomplete members, including every deCONZ group and older Hue group, is locked for manual switching in the dashboard. Adaptive Areas cannot guarantee that every lamp a command reaches is known.
 - Meta Areas offer no manual light control.
 
 ## 🔁 Automatic Control
@@ -234,9 +234,27 @@ Unavailable lamps and groups are saved like any other. Where the members of a gr
 
 The automatic control, shared lamps, exclusions and the Meta-Area hierarchy use the same resolution as the dashboard (see the [table](#-switching-light-groups-in-the-dashboard)). Members that change while running are read at the next decision.
 
-A group that is recognised as one but does not tell all its members is **not switched automatically** whenever that could get around a rule: the Area excludes a light, the Meta-Area hierarchy is enabled, or any Area has another light group entry. Its known members are switched one by one, and all other groups keep working. The decision trace says "Light group members unknown". The group is saved and stays configured; switch it yourself, or list its lamps instead. Where such a group is all that any light group contains and nothing is excluded, it is switched as before.
+#### deCONZ groups and Hue groups of the older bridge API
 
-> **deCONZ groups and Hue groups of the older bridge API never tell their members.** With more than one light group entry they are therefore no longer switched automatically, and a lamp such a group switched on earlier is not switched off through it. List the lamps of those groups instead.
+These two never tell their lamps. So that existing setups keep working, they are **switched automatically as before**, unless their gateway gives a concrete occasion to leave them alone. The gateway is the config entry of the integration; two deCONZ entries are two gateways.
+
+| Occasion on the same gateway | Effect on the group |
+| --- | --- |
+| The Area excludes a lamp of that gateway | not switched automatically |
+| A lamp or group of the Area is held by a manual override | not switched while the override lasts |
+| A Meta Area claims a lamp of that gateway for the opposite action | not switched while the claim lasts |
+
+The number of light groups plays no role. A lamp whose config entry cannot be told (for example a YAML light) counts as one of the gateway. The same conditions apply to the claims of a Meta Area on such a group. An action that is left out is not repeated later; the next decision of the Area starts afresh, so a lamp can stay on after such an omission.
+
+> **This is a compromise, not a guarantee.** Two such groups of one gateway may share lamps that Adaptive Areas cannot see: one Area can then switch off a lamp another Area still needs. An override or exclusion in one Area does not protect its lamps from a group of another Area. If that matters, list the single lamps instead of the group.
+
+If the group has no config entry, the rule for other unknown groups below applies.
+
+#### Other groups with unknown or incomplete members
+
+Any other group that is recognised as one but does not tell all its members (for example a ZHA group with a missing member) is **not switched automatically** whenever that could get around a rule: the Area excludes a light, the Meta-Area hierarchy is enabled, or any Area has another light group entry. Its known members are switched one by one, and all other groups keep working. Where such a group is all that any light group contains and nothing is excluded, it is switched as before.
+
+The decision trace tells these cases apart: switched with unknown lamps, left out because of an exclusion, a manual override, a Meta claim or a gateway that cannot be determined.
 
 A group that nothing marks as one (for example MQTT or Zigbee2MQTT without the `group` option) cannot be told apart from a lamp: it is switched as configured, and sharing a lamp through it is not detected.
 

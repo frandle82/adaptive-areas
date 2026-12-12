@@ -8,6 +8,7 @@ their targets, and what the lamps report afterwards.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -127,6 +128,7 @@ async def build(
     exclude: dict[str, list[str]] | None = None,
     floor: dict[str, Any] | None = None,
     everywhere: dict[str, Any] | None = None,
+    device_type: Callable[[str, list[MockLight]], MockLight] | None = None,
 ) -> Home:
     """Set up lamps, device groups, state groups, helpers and the Areas.
 
@@ -139,7 +141,7 @@ async def build(
         n: MockLight(name=f"lamp_{n}", state=STATE_OFF, unique_id=n) for n in LAMPS
     }
     home.devices = {
-        name: DeviceGroup(name, [lamps[m] for m in members])
+        name: (device_type or DeviceGroup)(name, [lamps[m] for m in members])
         for name, members in (devices or {}).items()
     }
     motions = [
@@ -208,6 +210,7 @@ async def build(
             everywhere.get("on", []),
             everywhere.get("off", []),
             "any",
+            exclude=[entity_id(e) for e in everywhere.get("exclude", [])] or None,
         )
     home.entry = _global_entry(stored, **{CONF_GLOBAL_OPTIONS: options})
     for name in areas:
@@ -375,7 +378,8 @@ async def test_a_member_added_while_running_respects_the_exclusion(hass) -> None
 
 # Unknown membership ----------------------------------------------------------------------
 
-BRIDGE = {"bridge": {"is_deconz_group": True}}
+# A recognised group without members that is no deCONZ or Hue v1 group.
+BRIDGE = {"bridge": {"group_entities": []}}
 
 
 @pytest.mark.parametrize(
