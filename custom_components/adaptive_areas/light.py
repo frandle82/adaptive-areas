@@ -1291,7 +1291,10 @@ class AreaLightGroup(AdaptiveLightGroup):
             held = set(claimed)
             for group in others:
                 held |= group._switching_off
-            self._set_wished_off(self._lit(own & claimed - manual))
+            # A lamp whose ON call is still unanswered is not lit yet, but it is lit when
+            # that call ends: its OFF is wished like the OFF of a lit lamp.
+            waiting = own & claimed - manual
+            self._set_wished_off(self._lit(waiting) | (waiting & _coming_on(self.hass)))
         held |= manual | meta_held
         if not own & held:
             return [self.entity_id], False
