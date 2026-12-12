@@ -2,7 +2,8 @@
 
 Adaptive Areas only decides which climate profile applies and sends it once through
 Home Assistant's native climate services. The temperature regulation stays with the
-climate entity: no control loop, no retry, no further listener or timer.
+climate entity: no control loop, no retry. The profile is evaluated when the switch is
+added, when the Area state changes and when the climate entity becomes available.
 """
 
 import asyncio
@@ -38,9 +39,18 @@ from homeassistant.const import (
     SERVICE_TURN_OFF,
     EntityCategory,
 )
-from homeassistant.core import CALLBACK_TYPE, State, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    State,
+    callback,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+)
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
@@ -74,6 +84,7 @@ from custom_components.adaptive_areas.helpers.climate_profile import (
     wanted_settings,
 )
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
+from custom_components.adaptive_areas.helpers.sources import area_absence_confirmed
 from custom_components.adaptive_areas.switch.base import SwitchBase
 
 _LOGGER = logging.getLogger(__name__)
@@ -100,6 +111,10 @@ class ClimateControlSwitch(SwitchBase):
     _unloaded = False
     # Number of the newest command sequence; only that one may still send.
     _sequence = 0
+    # Until a first decision was possible, evaluations are traced as initial.
+    _initial_done = False
+    # Whether the current unknown presence is already in the decision trace.
+    _unknown_traced = False
 
     def __init__(self, area: AdaptiveArea) -> None:
         """Initialize the Climate control switch."""
@@ -156,6 +171,14 @@ class ClimateControlSwitch(SwitchBase):
             )
         )
         self.async_on_remove(self._clear_occupancy_threshold_timer)
+        self.async_on_remove(
+            async_track_state_change_event(
+                self.hass, [self.climate_entity_id], self._climate_state_changed
+            )
+        )
+        # The Area may have reported its state before this switch listened, and a
+        # permanently empty room reports nothing further.
+        self.hass.async_create_task(self._evaluate())
 
     async def async_will_remove_from_hass(self) -> None:
         """Drop the transient Area reference when the controller unloads."""
@@ -170,22 +193,47 @@ class ClimateControlSwitch(SwitchBase):
             self.handled_identity = None
         await super().async_turn_on(**kwargs)
 
+    @callback
+    def _climate_state_changed(self, event: Event[EventStateChangedData]) -> None:
+        """Decide from the current Area state when the climate entity returns."""
+        old, new = event.data["old_state"], event.data["new_state"]
+        if new is None or not is_available(new):
+            return
+        if old is not None and is_available(old):
+            return
+        self.hass.async_create_task(self._evaluate("climate_available"))
+
     async def area_state_changed(
         self, area_id: str, states_tuple: tuple[Collection[str], Collection[str]]
     ) -> None:
         """Handle area state change event."""
-
-        if not self.is_on:
-            self.logger.debug("%s: Control disabled. Skipping.", self.name)
-            self._trace("no_action", "skipped", ["control_disabled"], target_count=0)
-            return
-
         if area_id != self.area.id:
             _LOGGER.debug(
                 "%s: Area state change event not for us. Skipping. (event: %s/self: %s)",
                 self.name,
                 area_id,
                 self.area.id,
+            )
+            return
+
+        await self._evaluate("area_state_changed")
+
+    async def _evaluate(self, trigger: str = "initial") -> None:
+        """Apply the profile of the current Area state, if it is not handled yet."""
+        # A presence sensor that has not evaluated yet reports its state afterwards.
+        if self._unloaded or not self.area.states:
+            return
+        if not self._initial_done:
+            trigger = "initial"
+
+        if not self.is_on:
+            self.logger.debug("%s: Control disabled. Skipping.", self.name)
+            self._trace(
+                "no_action",
+                "skipped",
+                ["control_disabled"],
+                target_count=0,
+                trigger=trigger,
             )
             return
 
@@ -201,13 +249,28 @@ class ClimateControlSwitch(SwitchBase):
             self._reset_occupancy_tracking()
 
         decision = self._decide()
+        if decision.reason == "presence_unknown":
+            # Nothing is sent or forgotten; the recovered source reports again.
+            if not self._unknown_traced:
+                self._unknown_traced = True
+                self._trace(
+                    "no_action", "skipped", ["presence_unknown"], trigger=trigger
+                )
+            return
+        self._initial_done = True
+        self._unknown_traced = False
         if decision.profile is None or decision.state is None:
             if decision.reason == "occupancy_pending":
                 self.logger.debug(
                     "%s: Occupancy threshold not met. Skipping occupied profile.",
                     self.name,
                 )
-                self._trace("no_action", "skipped", ["occupancy_threshold_not_met"])
+                self._trace(
+                    "no_action",
+                    "skipped",
+                    ["occupancy_threshold_not_met"],
+                    trigger=trigger,
+                )
             elif decision.state == AreaStates.CLEAR:
                 # A vacancy ends the cycle: the next occupancy applies its profile again.
                 self.handled_identity = None
@@ -221,9 +284,9 @@ class ClimateControlSwitch(SwitchBase):
             # "No change": a deliberate selection without any command.
             self.handled_identity = identity
             self.last_result = None
-            self._trace("no_action", "skipped", ["profile_keep"])
+            self._trace("no_action", "skipped", ["profile_keep"], trigger=trigger)
             return
-        await self.apply_profile(decision.state, decision.profile)
+        await self.apply_profile(decision.state, decision.profile, trigger)
 
     def profiles(self) -> dict[str, ClimateProfile]:
         """Return the configured profile of every Area state."""
@@ -232,7 +295,14 @@ class ClimateControlSwitch(SwitchBase):
             for state, preset in self.preset_map.items()
         }
 
+    def _absence_confirmed(self) -> bool:
+        """Return whether a clear Area is known to be empty."""
+        return area_absence_confirmed(self.area)
+
     def _decide(self) -> ClimateDecision:
+        if self.area.has_state(AreaStates.CLEAR) and not self._absence_confirmed():
+            # Missing presence data never selects the clear profile.
+            return ClimateDecision("presence_unknown")
         return decide(
             self.profiles(), self.area.has_state, self._occupancy_threshold_met
         )
@@ -306,7 +376,12 @@ class ClimateControlSwitch(SwitchBase):
             self.area_state_changed(self.area.id, (self.area.states, []))
         )
 
-    async def apply_profile(self, state_name: str, profile: ClimateProfile) -> None:
+    async def apply_profile(
+        self,
+        state_name: str,
+        profile: ClimateProfile,
+        trigger: str = "area_state_changed",
+    ) -> None:
         """Send the commands one profile still needs.
 
         Nothing is sent when any part of the action is unsupported. A failing command
@@ -331,7 +406,10 @@ class ClimateControlSwitch(SwitchBase):
                 self._forget(identity, sequence)
                 self._set_result(state_name, "skipped", "entity_unavailable")
                 self._trace(
-                    self._decision_code(profile), "skipped", ["entity_unavailable"]
+                    self._decision_code(profile),
+                    "skipped",
+                    ["entity_unavailable"],
+                    trigger=trigger,
                 )
                 return
             if problems := unsupported_settings(wanted, state):
@@ -344,11 +422,16 @@ class ClimateControlSwitch(SwitchBase):
                     self.climate_entity_id,
                 )
                 self._report_failure(
-                    state_name, profile, setting, "unsupported_setting", []
+                    state_name,
+                    profile,
+                    setting,
+                    "unsupported_setting",
+                    [],
+                    trigger=trigger,
                 )
                 return
             await self._send_sequence(
-                state_name, profile, wanted, state, sequence, overtakes
+                state_name, profile, wanted, state, sequence, overtakes, trigger
             )
 
     async def _send_sequence(
@@ -359,6 +442,7 @@ class ClimateControlSwitch(SwitchBase):
         state: State,
         sequence: int,
         overtakes: bool,
+        trigger: str,
     ) -> None:
         identity = self._identity(profile)
         changes_mode = "hvac_mode" in wanted and state.state != wanted["hvac_mode"]
@@ -377,7 +461,12 @@ class ClimateControlSwitch(SwitchBase):
                     or unsupported_settings({key: value}, current)
                 ):
                     self._report_failure(
-                        state_name, profile, key, "unsupported_setting", done
+                        state_name,
+                        profile,
+                        key,
+                        "unsupported_setting",
+                        done,
+                        trigger=trigger,
                     )
                     return
             try:
@@ -397,6 +486,7 @@ class ClimateControlSwitch(SwitchBase):
                     "service_failed",
                     done,
                     type(err).__name__,
+                    trigger=trigger,
                 )
                 return
             done.append(key)
@@ -405,7 +495,10 @@ class ClimateControlSwitch(SwitchBase):
         if not done:
             self._set_result(state_name, "unchanged", "already_set")
             self._trace(
-                self._decision_code(profile), "skipped", ["climate_already_set"]
+                self._decision_code(profile),
+                "skipped",
+                ["climate_already_set"],
+                trigger=trigger,
             )
             return
         self._set_result(state_name, "executed", None, done)
@@ -413,6 +506,7 @@ class ClimateControlSwitch(SwitchBase):
             self._decision_code(profile),
             "executed",
             ["area_state_matched", "action_executed"],
+            trigger=trigger,
         )
 
     async def _async_send(self, key: str, value: Any, state: State) -> None:
@@ -458,6 +552,8 @@ class ClimateControlSwitch(SwitchBase):
         reason: str,
         done: list[str],
         exception_class: str | None = None,
+        *,
+        trigger: str,
     ) -> None:
         """Record a failed or partial action. Only another action tries again."""
         self._set_result(
@@ -491,6 +587,7 @@ class ClimateControlSwitch(SwitchBase):
             "failed",
             reason_codes,
             exception_class=exception_class,
+            trigger=trigger,
         )
 
     def _set_result(
@@ -521,13 +618,14 @@ class ClimateControlSwitch(SwitchBase):
         outcome: str,
         reason_codes: list[str],
         *,
+        trigger: str,
         target_count: int = 1,
         exception_class: str | None = None,
     ) -> None:
         extra = {"exception_class": exception_class} if exception_class else {}
         self.area.trace_decision(
             feature="climate_control",
-            trigger="area_state_changed",
+            trigger=trigger,
             decision=decision,
             outcome=outcome,
             reason_codes=reason_codes,

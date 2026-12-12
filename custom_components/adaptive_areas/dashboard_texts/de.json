@@ -462,6 +462,7 @@
       "climate_already_set": "Thermostat meldet diese Werte bereits",
       "entity_unavailable": "Thermostat nicht verfügbar",
       "profile_keep": "Profil „Keine Änderung“",
+      "presence_unknown": "Präsenz unbekannt",
       "unsupported_setting": "Einstellung nicht unterstützt",
       "motion_detected": "Bewegung erkannt",
       "ble_presence": "BLE-Präsenz erkannt",
@@ -542,6 +543,7 @@
       "other": "Anderer Auslöser",
       "initial": "Einrichtung oder Neuladen",
       "automation_enabled": "Lichtautomatik eingeschaltet",
+      "climate_available": "Thermostat wieder verfügbar",
       "group_state_changed": "Lichtgruppe geändert"
     },
     "state": {

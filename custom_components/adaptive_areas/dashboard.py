@@ -679,6 +679,8 @@ TRACE_TRIGGERS = frozenset(
         "primary_environment_source_changed",
         "area_input_changed",
         "environment_changed",
+        # Climate control: the thermostat became available again.
+        "climate_available",
         # Light groups: setup/reload, automation switched on, own group state, restore.
         "initial",
         "automation_enabled",
@@ -730,6 +732,7 @@ TRACE_REASON_CODES = frozenset(
         "climate_already_set",
         "entity_unavailable",
         "profile_keep",
+        "presence_unknown",
         "unsupported_setting",
         "activation_disabled",
         "activation_state_matched",

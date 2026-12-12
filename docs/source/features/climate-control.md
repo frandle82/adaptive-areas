@@ -50,10 +50,11 @@ The panel edits all control types.
 
 ## 🔁 When commands are sent
 
+- The current state is also evaluated **after a Home Assistant start or a reload**, without waiting for a change. A thermostat that already reports the values gets no command.
 - A profile is sent when it **starts to apply**. Further state changes that lead to the same action send nothing, also if two states have identical profiles.
 - **Manual changes stay** until another action applies, "No change" is selected, the Area is vacated without a clear profile, the automation switch is turned off and on, or Home Assistant reloads the integration. This is not a full manual override detection.
 - Settings the device already reports are not sent again. After an operating mode change, all further settings of the profile are sent, also values the device reported before the change.
-- If the device is unavailable, nothing is sent; a later area state change tries again. There is no retry loop and no timer.
+- If the device is unavailable, nothing is sent and nothing is queued. When it becomes available, the state of the Area at that moment decides. There is no retry loop and no timer. A profile that was already sent is not sent again after a dropout.
 - If any part of a profile is unsupported, nothing of it is sent.
 - If a command fails, the remaining ones are not sent and earlier ones are not reverted. The result is shown as partly applied; the next different action is a new attempt.
 - A newer profile stops an older, unfinished sequence; only the newest one keeps sending. Because the device may not report the older commands yet, the overtaking profile then sends all of its settings without skipping any.
@@ -67,7 +68,7 @@ A successfully completed action does not confirm that the physical device has ex
 - On devices with temperature features per operating mode, the check after the mode change may still see the old features and stop the profile as partly applied.
 - If a device changes values on its own *after* it has received them (for example a late reset to the defaults of the new mode), they are not sent again.
 
-There is no waiting time, listener or retry for these cases; the next different action sends again.
+There is no waiting time, attribute listener or retry for these cases; the next different action sends again.
 
 The number of commands per application is at most one for a preset, six for individual settings and none for "Not configured" and "No change".
 
@@ -80,7 +81,9 @@ The analysis page shows the effective profile, its action, the reason (for examp
 - One climate entity per Area. Adaptive Areas does **not** prevent the same climate entity from being selected in several Areas or Meta Areas; they would then send competing commands. The Area editor and the runtime status name the other Areas as a hint; nothing is changed or blocked. Assign each climate entity to one Area only.
 - Devices that offer different temperature features per operating mode are checked again after the mode change.
 - Selecting a temperature does not leave an active device preset; how the two interact depends on the integration.
-- If all presence sources of an Area are unavailable, the Area counts as clear, as in the rest of Adaptive Areas. The **clear profile** can then be applied, although it is not known whether somebody is there. Consider this when the clear profile switches off or lowers the temperature strongly.
+- The **clear profile** is applied only when the absence is measured, the same rule by which the presence sensor shows `off` and not `unknown`. If all measuring sources of an Area are unavailable, nothing is sent until one returns; a Meta Area needs every member to report absence.
+- After a Home Assistant restart an occupancy of the previous run continues for the rest of its clear timeout. If a source was still active at shutdown, no deadline was stored: the full clear timeout starts again when the source is found inactive. A deadline that passed meanwhile ends the occupancy at once. How long a room was already empty before the restart is not known.
+- A thermostat that is available but has not yet loaded its preset or mode lists counts as not supporting the profile; the next different action tries again.
 
 ## 🔄 Upgrading and downgrading
 
