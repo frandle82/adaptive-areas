@@ -1,11 +1,28 @@
-# Changelog
+## 1.7.0-rc.22 - 2026-12-12
 
-## Unreleased
+**Pre-release.** Create a Home Assistant backup before updating.
+
+**Migration:** this release has no migrations. It supports only the single "Adaptive Areas" entry at configuration version 3.12 (the GlobalEntry); the entry version and every stored format are unchanged. An entry below 3.12 is refused unchanged and not deleted, and no automatic migration of older installations is offered (see 1.7.0-rc.21). An older release cannot load a 3.12 entry: to go back, restore the backup.
+
+**Defaults:** global entities stay enabled (as before; their kinds still depend on the configured features). The hierarchical Meta-Area light control is **off** and must be enabled explicitly in the global settings.
+
+### Added
 
 ### Added
 
 - **Global entities** (Phase 20): the new setting "Enable global entities" in the global settings and a submenu with the selection of the kinds the Global Meta-Area provides (presence, aggregates, health, light groups, climate switch, cover groups, media player groups, area-aware media player). Stored as the optional keys `global_entities_enabled` and `global_entities` in `global_options`; the default keeps today's behaviour, so there is no migration and the entry version stays 3.12. Light groups and the climate switch require presence. Switching off suspends the entities (disabled by the integration, registry identity kept) instead of deleting them; Areas, other Meta-Areas, energy baselines and automatic light control are untouched and no device is commanded. See [Global Entities](docs/source/features/global-entities.md).
 - **Hierarchical Meta-Area light control** (Phase 21, optional, off by default): the new global setting "Hierarchical Meta-Area light control" (`meta_light_hierarchy_enabled`) lets Meta-Areas coordinate automatic light commands per physical lamp: Global, then Floor, then Interior/Exterior, then normal Areas; a higher level wins for ON and for OFF, equal normal Areas keep first come, first served. A Meta-Area claims lamps only for the states you configure in its light group settings (extended, sleep, accented, dark, bright); presence alone never creates a claim and a Meta-Area never switches off because nobody is present. Manual ON/OFF keeps priority, unresolved groups are treated conservatively, claims are runtime data and are released on reload, removal or when the state ends (the lower Areas then decide again from their current state). The decision trace shows claims, suppressed wishes and sent calls with translated reason codes. With the switch off nothing changes; no migration, the entry version stays 3.12. A lamp that a call of a normal Area is still switching is withheld from the Meta call until that call ends (no timeout ever frees a conflict); a changed claim holder, level or action starts a new claim and is traced; a failed call is tried once per claim. See [Meta-Areas](docs/source/concepts/meta-areas.md) and `docs/specifications/meta-area-light-hierarchy.md`.
+
+### Fixed
+
+- An OFF decision that arrived while the ON service call of a lamp was still unanswered no longer loses that lamp: the lamp is part of the withheld OFF and is switched off when the call ends, if the area still does not need it. The decision is validated again before it is executed; a new need, a manual ON/OFF, a higher-priority claim or a lamp another area needs keeps precedence, a failed ON leaves no wish and no retry. Only `light.py` changed; eight regression tests were added.
+
+### Known limits
+
+- Disabling a global aggregate entity as a user logs one Home Assistant warning ("incorrectly being triggered for updates while it is disabled"). The effect is cosmetic; it is not fixed in this release.
+- On Home Assistant OS, the Meta-Area hierarchy scenarios were assessed partly by hand, not all by automated evaluation. The unit tests cover the hierarchy; not every conceivable tie between Meta-Areas can be configured in practice.
+- Tested on an isolated Home Assistant OS clone (Core 2026.12.0, Supervisor 2026.12.0, HAOS 18.4); the automated test harness supports up to 2026.10.4 and CI also tests 2026.8.0. No statement about long-term production stability is made.
+- The limits of 1.7.0-rc.21 still apply where they are not mentioned above.
 
 ## 1.7.0-rc.21 - 2026-12-10
 
