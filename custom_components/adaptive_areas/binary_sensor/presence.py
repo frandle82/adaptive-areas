@@ -50,6 +50,7 @@ from custom_components.adaptive_areas.helpers.sources import (
     area_absence_measurable,
     entity_device_class,
     is_presence_source_active,
+    light_illuminance_entity_id,
 )
 from custom_components.adaptive_areas.const import (
     DOMAIN,
@@ -77,8 +78,6 @@ from custom_components.adaptive_areas.const import (
     CONF_EXTENDED_TIMEOUT,
     CONF_KEEP_ONLY_ENTITIES,
     CONF_PRESENCE_CONTROL_ENTITIES,
-    CONF_GLOBAL_LIGHT_SENSOR,
-    CONF_GLOBAL_OPTIONS,
     CONF_SECONDARY_STATES,
     CONF_SECONDARY_STATES_CALCULATION_MODE,
     CONF_SLEEP_TIMEOUT,
@@ -219,7 +218,8 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
                 )
             )
 
-        brightness_source = self._brightness_source_id()
+        # The same source the brightness is classified from: a change must be followed.
+        brightness_source = light_illuminance_entity_id(self.area)
         if brightness_source and not self.area.is_meta():
             self.async_on_remove(
                 async_track_state_change_event(
@@ -229,17 +229,9 @@ class AreaStateTrackerEntity(BinaryAdaptiveEntity):
 
         self.async_on_remove(self._cleanup_timers)
 
-    def _brightness_source_id(self) -> str | None:
-        """Return the configured global brightness sensor (E2: no area fallback)."""
-        options = self.area.hass_config.options.get(CONF_GLOBAL_OPTIONS, {})
-        source = (
-            options.get(CONF_GLOBAL_LIGHT_SENSOR) if isinstance(options, dict) else None
-        )
-        return source if isinstance(source, str) and source else None
-
     @callback
     def _brightness_source_change(self, _event: Event[EventStateChangedData]) -> None:
-        """Recalculate the area state when the global brightness sensor changes."""
+        """Recalculate the area state when the brightness sensor changes."""
         self._schedule_update()
 
     @callback

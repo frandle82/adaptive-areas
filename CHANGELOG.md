@@ -1,3 +1,9 @@
+## Unreleased
+
+### Fixed
+
+- An Area with its own brightness sensor (`area_illuminance_sensor`) now re-evaluates when that sensor changes. Before, only the global brightness sensor was watched: after a restart with a late Area sensor, or when the Area turned dark or bright, the light control did not react until another event (for example motion) occurred.
+
 ## 1.7.0-rc.22 - 2026-12-12
 
 **Pre-release.** Create a Home Assistant backup before updating.
