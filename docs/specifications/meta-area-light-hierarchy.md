@@ -28,7 +28,7 @@ reassigns a group member.
 | Topic | Where | Fact |
 | --- | --- | --- |
 | Per-lamp claims | `helpers/light_priority.py` (`LampPriority`) | `request`/`release`/`owners`/`claim`; queue per lamp; the Area whose automatic ON executed first owns the lamp until it releases. Ties on restore are ordered by Area id. |
-| Group resolution | `helpers/light_ownership.py` (`expand_members`, `resolve_group_tree`) | Nested `light.group` resolved to physical lamps, bounded by `MAX_GROUP_NODES=500` and `MAX_GROUP_DEPTH=16`; unresolved or unknown members are reported, never treated as conflict-free. |
+| Group resolution | `helpers/light_ownership.py` (`expand_members`, `resolve_group_tree`) | One resolution (`resolve_lamps`) over `entity_id`, declared members and `group_entities`: nested groups resolved to physical lamps, bounded by `MAX_GROUP_NODES=500` and `MAX_GROUP_DEPTH=16`; unresolved or unknown members are reported, never treated as conflict-free. |
 | Ownership save/runtime | `helpers/light_ownership_runtime.py` | Sharing detection on physical entity ids; findings are informational and never block a save. |
 | Command path | `light.py` `AreaLightGroup._run_group_command`, `_command_targets`, `_claimed_lamps`, `_manually_held_by` | ON leaves out lamps another Area owns; OFF releases the own need and leaves out lamps any group still needs or is about to switch on. With lamps left out, the remaining physical lamps are switched instead of the group entity. |
 | Meta lights | `light.py` `AdaptiveLightGroup` (ALL group), `_meta_member_lights` | A Meta-Area has an ALL group whose members are the groups its children created. It is a presentation aggregate; it has no automatic decision and no claim. |

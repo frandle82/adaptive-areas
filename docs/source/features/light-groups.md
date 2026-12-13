@@ -74,16 +74,16 @@ Administrators find the light groups of an Area under **Room details → Light g
 - Unavailable groups cannot be switched.
 - A group that contains a light group with unknown members is locked: the row says so, and the server refuses the command without calling any light action. An unavailable or missing single lamp does not lock a group.
 
-What manual switching can see through:
+What Adaptive Areas can see through, for manual switching and for the [automatic control](#groups-with-unknown-members) alike:
 
-| Member of the group | How Home Assistant tells the lamps | Manual switching |
+| Member of the group | How Home Assistant tells the lamps | Result |
 | --- | --- | --- |
 | Home Assistant light group (helper or YAML), Adaptive Areas group, Hue room or zone | `entity_id` | resolved, nested groups included |
-| ZHA group, MQTT group with the `group` option | `group_entities` | resolved; locked when a declared member cannot be found |
-| deCONZ group, Hue group of the older bridge API | only marked as a group | locked |
+| ZHA group, MQTT group with the `group` option | `group_entities` | resolved; incomplete when a declared member cannot be found |
+| deCONZ group, Hue group of the older bridge API | only marked as a group | members unknown |
 | Any other group, for example MQTT or Zigbee2MQTT without the `group` option | not at all | cannot be told apart from a lamp; switched as configured |
 
-So the dashboard cannot guarantee that every lamp a command reaches is known.
+A group with unknown or incomplete members, including every deCONZ group and older Hue group, is locked for manual switching in the dashboard. Adaptive Areas cannot guarantee that every lamp a command reaches is known.
 - Meta Areas offer no manual light control.
 
 ## 🔁 Automatic Control
@@ -230,9 +230,33 @@ At a Home Assistant start there is nothing to carry over: a clear Area switches 
 
 ### Groups with unknown members
 
-Unavailable lamps and groups are saved like any other. Where the members of a group are known (a loaded Home Assistant light group or the stored members of a UI light group helper) they are used also while the group is unavailable. Where they are unknown, the group is saved and controlled as configured, and nothing is assumed about its content.
+Unavailable lamps and groups are saved like any other. Where the members of a group are known (`entity_id` or `group_entities`, a loaded Home Assistant light group or the stored members of a UI light group helper) they are used also while the group is unavailable. A single lamp that is unavailable or missing is no unknown group.
 
-For the automatic control, ZHA, Zigbee2MQTT, other MQTT and deCONZ groups have no members: it reads only the `entity_id` member list, also where a group declares `group_entities` (see [manual switching](#-switching-light-groups-in-the-dashboard)). Sharing a lamp through such a group is not detected: no priority applies, and several automations can switch the lamp. The same holds for any group whose members are currently unknown.
+The automatic control, shared lamps, exclusions and the Meta-Area hierarchy use the same resolution as the dashboard (see the [table](#-switching-light-groups-in-the-dashboard)). Members that change while running are read at the next decision.
+
+#### deCONZ groups and Hue groups of the older bridge API
+
+These two never tell their lamps. So that existing setups keep working, they are **switched automatically as before**, unless their gateway gives a concrete occasion to leave them alone. The gateway is the config entry of the integration; two deCONZ entries are two gateways.
+
+| Occasion on the same gateway | Effect on the group |
+| --- | --- |
+| The Area excludes a lamp of that gateway | not switched automatically |
+| A lamp or group of the Area is held by a manual override | not switched while the override lasts |
+| A Meta Area claims a lamp of that gateway for the opposite action | not switched while the claim lasts |
+
+The number of light groups plays no role. A lamp whose config entry cannot be told (for example a YAML light) counts as one of the gateway. The same conditions apply to the claims of a Meta Area on such a group. An action that is left out is not repeated later; the next decision of the Area starts afresh, so a lamp can stay on after such an omission.
+
+> **This is a compromise, not a guarantee.** Two such groups of one gateway may share lamps that Adaptive Areas cannot see: one Area can then switch off a lamp another Area still needs. An override or exclusion in one Area does not protect its lamps from a group of another Area. If that matters, list the single lamps instead of the group.
+
+If the group has no config entry, the rule for other unknown groups below applies.
+
+#### Other groups with unknown or incomplete members
+
+Any other group that is recognised as one but does not tell all its members (for example a ZHA group with a missing member) is **not switched automatically** whenever that could get around a rule: the Area excludes a light, the Meta-Area hierarchy is enabled, or any Area has another light group entry. Its known members are switched one by one, and all other groups keep working. Where such a group is all that any light group contains and nothing is excluded, it is switched as before.
+
+The decision trace tells these cases apart: switched with unknown lamps, left out because of an exclusion, a manual override, a Meta claim or a gateway that cannot be determined.
+
+A group that nothing marks as one (for example MQTT or Zigbee2MQTT without the `group` option) cannot be told apart from a lamp: it is switched as configured, and sharing a lamp through it is not detected.
 
 ### What a save still refuses
 
@@ -241,7 +265,7 @@ For the automatic control, ZHA, Zigbee2MQTT, other MQTT and deCONZ groups have n
 
 ### Excluded lamps
 
-A group with a known excluded member is not controlled automatically as a whole. A group whose members are unknown is not treated as containing an excluded lamp.
+A group with a known excluded member is not controlled automatically as a whole; this includes members declared in `group_entities`, also when they were added while running. A group whose members are unknown is not treated as containing an excluded lamp when saving; for the automatic control see [groups with unknown members](#groups-with-unknown-members).
 
 ## ✋ Manual Override and Ungrouped Lamps
 

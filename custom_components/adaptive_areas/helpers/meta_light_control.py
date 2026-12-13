@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 from typing import Any, Protocol
 
@@ -26,6 +26,7 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    ATTR_GROUP_ENTITIES,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
@@ -63,6 +64,7 @@ from custom_components.adaptive_areas.helpers.light_hierarchy import (
     plan_calls,
 )
 from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
+    gateway_of,
     resolve_lamps,
 )
 
@@ -103,6 +105,14 @@ class MetaLightHost(Protocol):
     def child_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
         """Lamps the light groups of these Areas control (raw entries, not resolved)."""
 
+    def child_excluded_lamps(self, child_slugs: Iterable[str]) -> frozenset[str]:
+        """Lamps these Areas exclude and none of them controls."""
+
+    def legacy_block(
+        self, child_slugs: Iterable[str], group: str, excluded: Iterable[str]
+    ) -> str | None:
+        """Why a Meta Area must not claim a legacy group of its child Areas."""
+
     def new_context(self, service: str) -> Context:
         """Return the registered Context of one automatic call (so it is not manual)."""
 
@@ -128,6 +138,8 @@ class MetaSource:
     lamps: frozenset[str]
     doubtful: frozenset[str]
     reason: str
+    legacy: frozenset[str] = frozenset()  # claimed legacy groups (deCONZ, Hue v1)
+    blocked: tuple[str, ...] = ()  # why legacy groups are not claimed
 
 
 def desired_action(area: Any) -> tuple[WishAction | None, str]:
@@ -288,8 +300,9 @@ class MetaLightControl:
             if old is None or old.state in ("unavailable", "unknown"):
                 self.request("lamp_available")
                 return
-        if old is not None and old.attributes.get(ATTR_ENTITY_ID) != new.attributes.get(
-            ATTR_ENTITY_ID
+        if old is not None and any(
+            old.attributes.get(key) != new.attributes.get(key)
+            for key in (ATTR_ENTITY_ID, ATTR_GROUP_ENTITIES)
         ):
             self.request("membership_changed")
 
@@ -328,9 +341,12 @@ class MetaLightControl:
             if not area.has_feature(CONF_FEATURE_LIGHT_GROUPS):
                 continue
             action, reason = desired_action(area)
-            raw = self._host.child_lamps(getattr(area, "child_areas", []) or [])
+            children = getattr(area, "child_areas", []) or []
+            raw = self._host.child_lamps(children)
             resolution = resolve_lamps(self.hass, raw)
             excluded = set(area.config.get(CONF_EXCLUDE_ENTITIES, []) or [])
+            # Members can change while running: an excluded lamp may now be in a group.
+            excluded |= self._host.child_excluded_lamps(children)
             watch |= resolution.groups | resolution.doubtful
             presence = {
                 resolve_generated_entity_id(
@@ -343,9 +359,16 @@ class MetaLightControl:
             }
             self._presence_watch |= presence
             watch |= presence
+            legacy: set[str] = set()
+            blocked: set[str] = set()
+            for group in sorted(resolution.legacy_groups - excluded):
+                if why := self._host.legacy_block(children, group, excluded):
+                    blocked.add(why)
+                else:
+                    legacy.add(group)
             lamps = frozenset(
                 lamp
-                for lamp in resolution.lamps - resolution.doubtful
+                for lamp in resolution.lamps - (resolution.doubtful - legacy)
                 if lamp not in excluded
             )
             watch |= lamps
@@ -363,11 +386,41 @@ class MetaLightControl:
                         else None
                     ),
                     lamps=lamps,
-                    doubtful=resolution.doubtful - excluded,
+                    doubtful=resolution.doubtful - excluded - legacy,
                     reason=reason,
+                    legacy=frozenset(legacy),
+                    blocked=tuple(sorted(blocked)),
                 )
             )
         return sources, frozenset(watch)
+
+    def _drop_opposed_legacy(
+        self, sources: list[MetaSource], verdicts: dict[str, LampVerdict]
+    ) -> frozenset[str]:
+        """Drop claims on legacy groups that another claim on the gateway contradicts.
+
+        The group could contain the other lamp, so two opposite calls must not be sent.
+        Returns the Areas that lost such a claim.
+        """
+        legacy = frozenset[str]().union(*(source.legacy for source in sources))
+        claimed = {
+            lamp: verdict.winner.action
+            for lamp, verdict in verdicts.items()
+            if verdict.winner is not None
+        }
+        owners: set[str] = set()
+        for group in sorted(legacy & claimed.keys()):
+            gateway = gateway_of(self.hass, group)
+            if any(
+                action is not claimed[group]
+                and gateway_of(self.hass, lamp) in (gateway, None)
+                for lamp, action in claimed.items()
+            ):
+                winner = verdicts[group].winner
+                assert winner is not None
+                owners.add(winner.owner)
+                verdicts[group] = replace(verdicts[group], winner=None, agreeing=())
+        return frozenset(owners)
 
     async def _async_wait_for_setup(self) -> None:
         for entry in self.hass.config_entries.async_entries("adaptive_areas"):
@@ -399,12 +452,13 @@ class MetaLightControl:
             for lamp in source.lamps:
                 wishes.setdefault(lamp, []).append(source.level_wish)
         verdicts = arbitrate(wishes, self._host.manual_lamps())
+        opposed = self._drop_opposed_legacy(sources, verdicts)
         winners = {
             lamp: verdict.winner
             for lamp, verdict in verdicts.items()
             if verdict.winner is not None
         }
-        self._trace_claims(sources, verdicts, trigger)
+        self._trace_claims(sources, verdicts, trigger, opposed)
 
         released = {
             lamp: wish for lamp, wish in self._winners.items() if lamp not in winners
@@ -600,6 +654,7 @@ class MetaLightControl:
         sources: list[MetaSource],
         verdicts: Mapping[str, LampVerdict],
         trigger: str,
+        opposed: frozenset[str],
     ) -> None:
         """Trace a claim only when it starts or changes, so a stable claim is not repeated."""
         suppressed: dict[tuple[str, str], int] = {}
@@ -622,6 +677,14 @@ class MetaLightControl:
                         [source.reason],
                         len(source.lamps),
                     )
+            blocked = set(source.blocked if source.level_wish is not None else ())
+            if area_id in opposed:
+                blocked.add("legacy_group_meta_claim")
+            for why in sorted(blocked):
+                signature = (area_id, why, "")
+                active.add(signature)
+                if signature not in self._traced:
+                    self._trace(source.area, trigger, "no_action", "skipped", [why], 1)
             if source.doubtful:
                 signature = (area_id, "doubtful", str(len(source.doubtful)))
                 active.add(signature)
