@@ -226,6 +226,15 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Consequence: where the combined group switches off at clear (both groups, or the only group, with the opposite action on), a turn-off group's opposite "on" is superseded. Before, it took effect only when the device had not yet reported.
 - Decided by Andreas: two active main actions of equal rank that contradict each other leave the shared switch untouched. No group priority, no opposite action overrides them, no retry. It is traced (`conflicting_group_actions`) and decided again at a later valid event.
 
+## Manual climate control and override (2026-12-13)
+
+- Order by Andreas (work package E). The Control Center applies configured climate profiles (`adaptive_areas/apply_climate_profile`, `adaptive_areas/end_climate_override`, administrators). The client names an Area and a profile state, never an entity. No control loop, retry or automation engine.
+- An override lasts until the confirmed presence (occupied, or a measured absence) differs from the one it began in, or an administrator ends it. Unknown never counts.
+- Recognition: `call_service` events of the `climate` domain that reach the thermostat with a Context Adaptive Areas did not create. Users, automations and scripts are alike. Device reports are not used: they cannot be told apart from the device's own schedule. Proposal for a later decision, not implemented: a per-Area opt-in that also treats an unattributed change of target temperature, mode or preset as manual, after the pending own commands are matched, accepting false overrides from device schedules.
+- Stored in the attributes of the Climate control switch: no new file, no new entry version. Restored after a restart only for the same thermostat and compared with the measured presence; a transition that happened and was reversed while Home Assistant was down is not visible and keeps the override.
+- Shared thermostat: every Area using it is held; each ends its own override. No ownership rule was added.
+- Turning the automation on evaluates the current state at once; off and override are independent.
+
 ## Manual switch group control (2026-12-13)
 
 - Order by Andreas (work package C2). The Control Center switches existing switch groups through `switch.turn_on`/`turn_off` with the user's context. No second automation: the decision of 2026-12-13 above stays the only source of automatic commands.

@@ -3,13 +3,17 @@
 Adaptive Areas only decides which climate profile applies and sends it once through
 Home Assistant's native climate services. The temperature regulation stays with the
 climate entity: no control loop, no retry. The profile is evaluated when the switch is
-added, when the Area state changes and when the climate entity becomes available. A
-profile refused as unsupported is evaluated again once the entity reports the functions
-it needs.
+added, when the Area state changes, when the switch is turned on and when the climate
+entity becomes available. A profile refused as unsupported is evaluated again once the
+entity reports the functions it needs.
+
+A manual command (helpers/climate_override.py) stops the automation until the confirmed
+presence changes or the override is ended.
 """
 
 import asyncio
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime
 import logging
 from time import monotonic
@@ -38,16 +42,19 @@ from homeassistant.components.climate.const import (
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
+    EVENT_CALL_SERVICE,
     SERVICE_TURN_OFF,
     EntityCategory,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
+    Context,
     Event,
     EventStateChangedData,
     State,
     callback,
 )
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import (
     async_call_later,
@@ -62,6 +69,7 @@ from custom_components.adaptive_areas.const import (
     CONF_CLIMATE_CONTROL_PRESET_EXTENDED,
     CONF_CLIMATE_CONTROL_PRESET_OCCUPIED,
     CONF_CLIMATE_CONTROL_PRESET_SLEEP,
+    DOMAIN,
     DEFAULT_CLIMATE_CONTROL_PRESET_CLEAR,
     DEFAULT_CLIMATE_CONTROL_PRESET_EXTENDED,
     DEFAULT_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
@@ -71,6 +79,19 @@ from custom_components.adaptive_areas.const import (
     AdaptiveAreasEvents,
     AdaptiveAreasFeatureInfoClimateControl,
     AdaptiveAreasFeatures,
+)
+from custom_components.adaptive_areas.helpers.climate_override import (
+    MANUAL_SERVICES,
+    OVERRIDE_ATTRIBUTES,
+    PRESENCE_CLEAR,
+    PRESENCE_OCCUPIED,
+    SOURCE_CONTROL_CENTER,
+    SOURCE_EXTERNAL,
+    ClimateOverride,
+    action_targets,
+    is_own_climate_context,
+    own_climate_context,
+    restored_override,
 )
 from custom_components.adaptive_areas.helpers.climate_profile import (
     PROFILE_PRESET,
@@ -85,6 +106,7 @@ from custom_components.adaptive_areas.helpers.climate_profile import (
     unsupported_settings,
     wanted_settings,
 )
+from custom_components.adaptive_areas.helpers.area import iter_runtime_areas
 from custom_components.adaptive_areas.helpers.diagnostics import async_log_functional
 from custom_components.adaptive_areas.helpers.sources import area_absence_confirmed
 from custom_components.adaptive_areas.switch.base import SwitchBase
@@ -92,6 +114,20 @@ from custom_components.adaptive_areas.switch.base import SwitchBase
 _LOGGER = logging.getLogger(__name__)
 
 _TEMPERATURE_SETTINGS = ("temperature", "target_temp_range")
+
+
+@dataclass(frozen=True)
+class _Sent:
+    """What one command sequence did; ``problem`` is None when it completed."""
+
+    done: list[str]
+    failed: str | None = None
+    problem: str | None = None
+    error: Exception | None = None
+
+
+def _refused(key: str) -> ServiceValidationError:
+    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
 
 class ClimateControlSwitch(SwitchBase):
@@ -119,6 +155,12 @@ class ClimateControlSwitch(SwitchBase):
     _unknown_traced = False
     # Action refused because the entity did not offer it; nothing was sent for it.
     _refused_identity: tuple[Any, ...] | None = None
+    # The valid manual override, mirrored into the switch attributes.
+    override: ClimateOverride | None = None
+    # Last confirmed presence; unknown presence never replaces it.
+    _presence: str | None = None
+    # Whether the suppression by the current override is already traced.
+    _suppression_traced = False
 
     def __init__(self, area: AdaptiveArea) -> None:
         """Initialize the Climate control switch."""
@@ -166,7 +208,19 @@ class ClimateControlSwitch(SwitchBase):
     async def async_added_to_hass(self) -> None:
         """Call when entity about to be added to hass."""
         await super().async_added_to_hass()
+        self.override = restored_override(
+            getattr(self, "_attr_extra_state_attributes", None) or {},
+            self.climate_entity_id,
+        )
+        self._write_override()
 
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_CALL_SERVICE,
+                self._climate_action_called,
+                event_filter=self._is_climate_action,
+            )
+        )
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
@@ -192,10 +246,13 @@ class ClimateControlSwitch(SwitchBase):
         await super().async_will_remove_from_hass()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the automation; the next area state applies its profile again."""
-        if not self.is_on:
+        """Enable the automation and evaluate the current Area state at once."""
+        enabled = not self.is_on
+        if enabled:
             self.handled_identity = None
         await super().async_turn_on(**kwargs)
+        if enabled:
+            self.hass.async_create_task(self._evaluate("automation_enabled"))
 
     @callback
     def _climate_state_changed(self, event: Event[EventStateChangedData]) -> None:
@@ -249,6 +306,14 @@ class ClimateControlSwitch(SwitchBase):
         if not self._initial_done:
             trigger = "initial"
 
+        self._observe_presence()
+        if self.area.has_state(AreaStates.OCCUPIED):
+            if self._occupied_since is None:
+                self._occupied_since = monotonic()
+                self._set_occupancy_threshold_timer()
+        else:
+            self._reset_occupancy_tracking()
+
         if not self.is_on:
             self.logger.debug("%s: Control disabled. Skipping.", self.name)
             self._trace(
@@ -260,16 +325,16 @@ class ClimateControlSwitch(SwitchBase):
             )
             return
 
-        if self.area.has_state(AreaStates.OCCUPIED):
-            if self._occupied_since is None:
-                self._occupied_since = monotonic()
-                self._set_occupancy_threshold_timer()
-        else:
-            self._reset_occupancy_tracking()
-
-        # Handle area clear because the other states doesn't matter
-        if self.area.has_state(AreaStates.CLEAR):
-            self._reset_occupancy_tracking()
+        if self.override is not None:
+            if not self._suppression_traced:
+                self._suppression_traced = True
+                self._trace(
+                    "no_action",
+                    "skipped",
+                    ["manual_override_active"],
+                    trigger=trigger,
+                )
+            return
 
         decision = self._decide()
         if decision.reason == "presence_unknown":
@@ -336,6 +401,8 @@ class ClimateControlSwitch(SwitchBase):
     def _still_wanted(self, identity: tuple[Any, ...], sequence: int) -> bool:
         """Return whether a command sequence may still send commands."""
         if sequence != self._sequence or self._unloaded or not self.is_on:
+            return False
+        if self.override is not None:
             return False
         profile = self._decide().profile
         return profile is not None and self._identity(profile) == identity
@@ -470,51 +537,29 @@ class ClimateControlSwitch(SwitchBase):
         trigger: str,
     ) -> None:
         identity = self._identity(profile)
-        changes_mode = "hvac_mode" in wanted and state.state != wanted["hvac_mode"]
-        done: list[str] = []
-        for key, value in pending_settings(wanted, state, resend=overtakes):
-            if done and not self._still_wanted(identity, sequence):
-                self._forget(identity, sequence)
-                self._set_result(state_name, "partial", "superseded", done)
-                return
-            if changes_mode and key in _TEMPERATURE_SETTINGS:
-                # The new mode may offer other temperature features and limits.
-                current = self.hass.states.get(self.climate_entity_id)
-                if (
-                    current is None
-                    or not is_available(current)
-                    or unsupported_settings({key: value}, current)
-                ):
-                    self._report_failure(
-                        state_name,
-                        profile,
-                        key,
-                        "unsupported_setting",
-                        done,
-                        trigger=trigger,
-                    )
-                    return
-            try:
-                await self._async_send(key, value, state)
-            # pylint: disable-next=broad-exception-caught
-            except Exception as err:
-                self.logger.error(
-                    "%s: Error applying climate setting %s: %s",
-                    self.name,
-                    key,
-                    str(err),
-                )
-                self._report_failure(
-                    state_name,
-                    profile,
-                    key,
-                    "service_failed",
-                    done,
-                    type(err).__name__,
-                    trigger=trigger,
-                )
-                return
-            done.append(key)
+        sent = await self._send_settings(
+            wanted,
+            state,
+            resend=overtakes,
+            still_wanted=lambda: self._still_wanted(identity, sequence),
+            context=own_climate_context(self.hass),
+        )
+        done = sent.done
+        if sent.problem == "superseded":
+            self._forget(identity, sequence)
+            self._set_result(state_name, "partial", "superseded", done)
+            return
+        if sent.problem is not None and sent.failed is not None:
+            self._report_failure(
+                state_name,
+                profile,
+                sent.failed,
+                sent.problem,
+                done,
+                type(sent.error).__name__ if sent.error else None,
+                trigger=trigger,
+            )
+            return
 
         self._logged_failure = None
         if not done:
@@ -534,7 +579,47 @@ class ClimateControlSwitch(SwitchBase):
             trigger=trigger,
         )
 
-    async def _async_send(self, key: str, value: Any, state: State) -> None:
+    async def _send_settings(
+        self,
+        wanted: Mapping[str, Any],
+        state: State,
+        *,
+        resend: bool,
+        still_wanted: Callable[[], bool],
+        context: Context,
+    ) -> _Sent:
+        """Send the pending settings in order; stop at the first problem."""
+        changes_mode = "hvac_mode" in wanted and state.state != wanted["hvac_mode"]
+        done: list[str] = []
+        for key, value in pending_settings(wanted, state, resend=resend):
+            if done and not still_wanted():
+                return _Sent(done, key, "superseded")
+            if changes_mode and key in _TEMPERATURE_SETTINGS:
+                # The new mode may offer other temperature features and limits.
+                current = self.hass.states.get(self.climate_entity_id)
+                if (
+                    current is None
+                    or not is_available(current)
+                    or unsupported_settings({key: value}, current)
+                ):
+                    return _Sent(done, key, "unsupported_setting")
+            try:
+                await self._async_send(key, value, state, context)
+            # pylint: disable-next=broad-exception-caught
+            except Exception as err:
+                self.logger.error(
+                    "%s: Error applying climate setting %s: %s",
+                    self.name,
+                    key,
+                    str(err),
+                )
+                return _Sent(done, key, "service_failed", err)
+            done.append(key)
+        return _Sent(done)
+
+    async def _async_send(
+        self, key: str, value: Any, state: State, context: Context
+    ) -> None:
         """Send one native climate command."""
         data: dict[str, Any] = {ATTR_ENTITY_ID: self.climate_entity_id}
         if key == "preset":
@@ -561,8 +646,236 @@ class ClimateControlSwitch(SwitchBase):
             service = SERVICE_SET_SWING_HORIZONTAL_MODE
             data[ATTR_SWING_HORIZONTAL_MODE] = value
         await self.hass.services.async_call(
-            CLIMATE_DOMAIN, service, data, blocking=True
+            CLIMATE_DOMAIN, service, data, blocking=True, context=context
         )
+
+    # Manual override ----------------------------------------------------------
+
+    def _confirmed_presence(self) -> str | None:
+        """Return the measured presence of the Area, or None when it is unknown."""
+        if self.area.has_state(AreaStates.OCCUPIED):
+            return PRESENCE_OCCUPIED
+        if self.area.has_state(AreaStates.CLEAR) and self._absence_confirmed():
+            return PRESENCE_CLEAR
+        return None
+
+    def _observe_presence(self) -> None:
+        """End the override when the confirmed presence differs from the one it began in."""
+        presence = self._confirmed_presence()
+        if presence is None:
+            return
+        self._presence = presence
+        if self.override is None or self.override.presence == presence:
+            return
+        if self.override.presence is None:
+            self.override = replace(self.override, presence=presence)
+            self._write_override()
+            return
+        self._end_override("presence_changed", "presence_changed")
+
+    def _start_override(self, source: str, profile: str | None = None) -> None:
+        """Block the automation; every older command sequence stops."""
+        self._sequence += 1
+        self.handled_identity = self._refused_identity = None
+        self._suppression_traced = False
+        self.override = ClimateOverride(
+            source,
+            self.climate_entity_id,
+            self._confirmed_presence() or self._presence,
+            profile,
+        )
+        self._write_override()
+
+    def _end_override(self, reason: str, trigger: str) -> None:
+        self._sequence += 1
+        self.handled_identity = self._refused_identity = None
+        self.override = None
+        self._write_override()
+        self._trace("manual_override_ended", "executed", [reason], trigger=trigger)
+
+    def _write_override(self) -> None:
+        """Mirror the override into the attributes Home Assistant restores."""
+        attributes = {
+            key: value
+            for key, value in (
+                getattr(self, "_attr_extra_state_attributes", None) or {}
+            ).items()
+            if key not in OVERRIDE_ATTRIBUTES
+        }
+        if self.override is not None:
+            attributes.update(self.override.as_attributes())
+        else:
+            attributes["manual_override"] = False
+        self._attr_extra_state_attributes = attributes
+        if not self._unloaded and self.hass is not None:
+            self.async_write_ha_state()
+
+    @callback
+    def _is_climate_action(self, data: Mapping[str, Any]) -> bool:
+        return bool(
+            data.get("domain") == CLIMATE_DOMAIN
+            and data.get("service") in MANUAL_SERVICES
+        )
+
+    @callback
+    def _climate_action_called(self, event: Event[Any]) -> None:
+        """Treat a climate action Adaptive Areas did not send as a manual choice."""
+        if is_own_climate_context(self.hass, event.context.id):
+            return
+        if not action_targets(
+            self.hass, event.data.get("service_data") or {}, self.climate_entity_id
+        ):
+            return
+        known = self.override is not None and self.override.source == SOURCE_EXTERNAL
+        self._start_override(SOURCE_EXTERNAL)
+        if not known:
+            self._trace(
+                "manual_override_started",
+                "executed",
+                ["external_change"],
+                trigger="external_change",
+            )
+
+    def _sharing_controllers(self) -> list[ClimateControlSwitch]:
+        """Return every loaded controller of this thermostat, this one first."""
+        others = [
+            controller
+            for area in iter_runtime_areas(self.hass)
+            if (controller := getattr(area, "climate_control_switch", None)) is not None
+            and controller is not self
+            and controller.climate_entity_id == self.climate_entity_id
+        ]
+        return [self, *others]
+
+    def _checked_profile(
+        self, state_name: str
+    ) -> tuple[ClimateProfile, dict[str, Any], State]:
+        """Return what a manual command would send, or refuse it."""
+        profile = self.profiles().get(state_name)
+        wanted = (
+            wanted_settings(profile, self.hass.config.units.temperature_unit)
+            if profile
+            else {}
+        )
+        if profile is None or not wanted:
+            raise _refused("climate_profile_not_configured")
+        state = self.hass.states.get(self.climate_entity_id)
+        if state is None or not is_available(state):
+            self._trace_manual("skipped", ["entity_unavailable"])
+            raise _refused("climate_entity_unavailable")
+        if unsupported_settings(wanted, state):
+            self._trace_manual("skipped", ["unsupported_setting"])
+            raise _refused("climate_profile_unsupported")
+        return profile, wanted, state
+
+    def _trace_manual(
+        self, outcome: str, reason_codes: list[str], exception_class: str | None = None
+    ) -> None:
+        self._trace(
+            "manual_profile",
+            outcome,
+            reason_codes,
+            trigger="manual_command",
+            exception_class=exception_class,
+        )
+
+    async def async_apply_manual_profile(
+        self, state_name: str, context: Context
+    ) -> dict[str, Any]:
+        """Send one configured profile by hand and hold it as manual override.
+
+        The override starts before the first command, so no automatic command can
+        interleave. It is taken back only when nothing was certainly carried out.
+        """
+        self._checked_profile(state_name)
+        overtakes = self._command_lock.locked()
+        own_climate_context(self.hass, context)
+        controllers = self._sharing_controllers()
+        previous = [(item.override, item.handled_identity) for item in controllers]
+        for item in controllers:
+            item._start_override(
+                SOURCE_CONTROL_CENTER, state_name if item is self else None
+            )
+        sequences = [item._sequence for item in controllers]
+        sequence = self._sequence
+        self._trace_manual("executed", ["manual_requested"])
+
+        def _take_back() -> None:
+            """Restore what was valid before; a newer decision stays."""
+            for item, (override, identity), number in zip(
+                controllers, previous, sequences
+            ):
+                if item._unloaded or item._sequence != number:
+                    continue
+                item.override = override
+                # An overtaken sequence may have stopped halfway.
+                item.handled_identity = None if overtakes else identity
+                item._write_override()
+                item.hass.async_create_task(item._evaluate("area_state_changed"))
+
+        def _current() -> bool:
+            return sequence == self._sequence and not self._unloaded
+
+        async with self._command_lock:
+            if not _current():
+                return {"outcome": "superseded"}
+            try:
+                _, wanted, state = self._checked_profile(state_name)
+            except ServiceValidationError:
+                _take_back()
+                raise
+            sent = await self._send_settings(
+                wanted,
+                state,
+                resend=overtakes,
+                still_wanted=_current,
+                context=context,
+            )
+
+        if sent.problem is None:
+            outcome = "executed" if sent.done else "unchanged"
+            self._set_result(state_name, outcome, None, sent.done)
+            self._trace_manual(
+                "executed" if sent.done else "skipped",
+                ["command_sent" if sent.done else "climate_already_set"],
+            )
+            return {"outcome": outcome}
+        if sent.problem == "superseded":
+            self._set_result(state_name, "partial", "superseded", sent.done)
+            self._trace_manual("skipped", ["superseded", "action_partial"])
+            return {"outcome": "superseded"}
+
+        error = type(sent.error).__name__ if sent.error else None
+        # A timeout does not say whether the device carried the command out.
+        unconfirmed = isinstance(sent.error, TimeoutError)
+        reason = "action_failed" if sent.problem == "service_failed" else sent.problem
+        self._set_result(
+            state_name,
+            "partial" if sent.done or unconfirmed else "failed",
+            sent.problem,
+            sent.done,
+            sent.failed,
+        )
+        if not sent.done and not unconfirmed:
+            self._trace_manual("failed", [reason], error)
+            _take_back()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="climate_command_failed"
+            ) from sent.error
+        self._trace_manual(
+            "failed",
+            [reason, "action_partial" if sent.done else "command_unconfirmed"],
+            error,
+        )
+        return {"outcome": "partial"}
+
+    async def async_end_manual_override(self) -> bool:
+        """End the override by hand; the automation takes over at once."""
+        if self.override is None:
+            return False
+        self._end_override("override_released", "override_ended")
+        await self._evaluate("override_ended")
+        return True
 
     def _forget(self, identity: tuple[Any, ...], sequence: int) -> None:
         """Forget an action that was not completed, unless a newer one replaced it."""

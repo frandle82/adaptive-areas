@@ -78,6 +78,7 @@ function loadFixtures() {
     global: read("get_global_configuration.admin.json"),
     light: read("get_light_runtime_status.admin.json"),
     climate: read("get_climate_runtime_status.admin.json"),
+    climateControl: read("get_climate_runtime_status.control.admin.json"),
     trace: read("get_decision_trace.admin.json"),
     diagnostics: read("get_diagnostics.admin.json"),
     retainedBefore: read("get_area_configuration.retained_before.admin.json"),
@@ -138,6 +139,7 @@ function mountCode(options) {
     if (opts.featureLight) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); opts.fixtures.overview.areas[0].enabled_features = ["light"]; }
     if (opts.lightGroups && admin) opts.fixtures.area = { ...f.areaLightGroups, id: "kitchen", name: "kitchen" };
     if (opts.switchGroups && admin) opts.fixtures.area = { ...opts.fixtures.area, switch_group_controls: f.areaSwitchGroups.switch_group_controls };
+    if (opts.climateControl) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); opts.fixtures.overview.areas[0].enabled_features = ["climate_control"]; opts.fixtures.climate = { ...f.climateControl, area_id: "kitchen" }; }
     if (opts.retained) { opts.fixtures.config = opts.retained === "parked" ? f.retainedParked : f.retainedBefore; opts.fixtures.overview = f.overviewRetained; }
     if (opts.meta) opts.fixtures.config = f.metaConfig;
     window.__h = AAHarness.mount(opts); return true; })()`;
@@ -4237,7 +4239,118 @@ async function controlCenterVisual(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, metaHierarchyRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, lightGroupControlRegression, switchGroupControlRegression, controlCenterVisual];
+// CL-series: manual climate control in the room details. Thermostat values come from the
+// reported state; the panel names an Area and a profile, never an entity.
+const THERMOSTAT = "climate.thermostat_kitchen";
+const CLIMATE_SWITCH = "switch.adaptive_areas_climate_control_kitchen";
+const CLIMATE_STATES = {
+  [THERMOSTAT]: { state: "heat", attributes: { friendly_name: "Kitchen thermostat", preset_mode: "comfort", temperature: 21, current_temperature: 19.5 } },
+  [CLIMATE_SWITCH]: { state: "on", attributes: { manual_override: false } },
+};
+
+async function climateControlRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const info = (expression) => browser.evaluate(`(() => { const p = ${P}; return ${expression}; })()`);
+  const section = () => info(`(() => { const box = p.querySelector("[data-climate-control]"); if (!box) return null; const value = (key) => box.querySelector("[data-clim=" + key + "]")?.textContent ?? null; const apply = box.querySelector("[data-clim-apply]"), end = box.querySelector("[data-clim-end]"), select = box.querySelector("[data-clim-profile]"); return { thermostat: value("thermostat"), availability: value("availability"), mode: value("mode"), target: value("target"), preset: value("preset"), current: value("current"), automation: value("automation"), planned: value("planned"), override: value("override"), options: select ? [...select.options].map((o) => ({ value: o.value, disabled: o.disabled, text: o.textContent })) : [], selected: select?.value ?? null, apply: apply ? { disabled: apply.disabled, pending: apply.getAttribute("aria-disabled"), height: apply.getBoundingClientRect().height } : null, end: Boolean(end), alert: box.querySelector("[role=alert]")?.textContent || "", status: box.querySelector("[role=status]")?.textContent || "", overflow: box.scrollWidth > box.clientWidth + 1, text: box.textContent }; })()`);
+  const open = async (options = {}) => {
+    await browser.evaluate(mountCode({ admin: true, language: "en", climateControl: true, states: CLIMATE_STATES, ...options }));
+    await waitFor(browser, `${P}.querySelector("[data-open-area]") !== null`);
+    await browser.evaluate(`${P}.querySelector("[data-open-area]").click()`);
+  };
+  const ready = () => waitFor(browser, `${P}.querySelector("[data-climate-control] [data-clim=thermostat]") !== null`);
+  const report = async (entityId, value) => {
+    await browser.evaluate(`(() => { const p = ${P}, old = window.__h.hass; const next = Object.assign(Object.create(Object.getPrototypeOf(old)), old); next.states = { ...old.states, ${JSON.stringify(entityId)}: ${JSON.stringify(value)} }; window.__h.hass = next; p.hass = next; return true; })()`);
+    await sleep(80);
+  };
+  const commands = () => browser.evaluate(`window.__h.hass.__state.climateCommands || []`);
+
+  await open();
+  await ready();
+  const shown = await section();
+  check("CL1 the section shows thermostat, mode, target, preset and measured temperature as reported", shown && shown.thermostat === "Kitchen thermostat" && shown.availability === "Available" && /21/.test(shown.target) && shown.preset === "comfort" && /19.5/.test(shown.current), JSON.stringify(shown));
+  check("CL2 automation, planned profile and inactive override are shown", shown.automation === "Active" && /comfort/.test(shown.planned) && shown.override === "Not active" && !shown.end, JSON.stringify(shown));
+  check("CL3 only configured profiles are offered; an unsupported one is disabled and the usable one selected", shown.options.length === 2 && shown.options[0].disabled && shown.options[0].text.includes("not supported") && shown.selected === "occupied", JSON.stringify(shown.options));
+
+  await browser.evaluate(`${P}.querySelector("[data-clim-apply]").focus()`);
+  await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await sleep(150);
+  const sent = await commands();
+  check("CL4 the keyboard applies the profile; only Area and profile are sent", sent.length === 1 && sent[0].type === "adaptive_areas/apply_climate_profile" && sent[0].area_id === "kitchen" && sent[0].profile === "occupied" && !("entity_id" in sent[0]), JSON.stringify(sent));
+  const after = await section();
+  check("CL5 nothing is shown ahead of a report: the override stays inactive and the result says sent", after.override === "Not active" && after.status.startsWith("Command sent"), JSON.stringify(after));
+
+  await report(CLIMATE_SWITCH, { state: "on", attributes: { manual_override: true, manual_override_source: "control_center", manual_override_profile: "occupied" } });
+  const held = await section();
+  check("CL6 a reported override is shown with its source and can be ended", held.override.startsWith("Set here") && held.end && held.text.includes("end the override"), JSON.stringify(held));
+  await browser.evaluate(`${P}.querySelector("[data-clim-end]").click()`);
+  await sleep(150);
+  check("CL7 ending the override sends the Area only", (await commands()).at(-1).type === "adaptive_areas/end_climate_override");
+  await report(CLIMATE_SWITCH, { state: "off", attributes: { manual_override: false } });
+  check("CL8 the automation status follows the switch", (await section()).automation === "Inactive");
+
+  await report(THERMOSTAT, { state: "unavailable", attributes: {} });
+  const gone = await section();
+  check("CL9 an unavailable thermostat is named as such and shows no values", gone.availability === "Unavailable" && gone.mode === "Unknown" && gone.target === "Unknown" && gone.current === null, JSON.stringify(gone));
+  await report(THERMOSTAT, { state: "unknown", attributes: {} });
+  check("CL10 an unknown state stays unknown", (await section()).mode === "Unknown");
+
+  await open({ failures: {} });
+  await ready();
+  await browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); window.__clim = []; h.callWS = (msg) => msg.type === "adaptive_areas/apply_climate_profile" ? new Promise((resolve, reject) => window.__clim.push({ msg, resolve, reject })) : orig(msg); return true; })()`);
+  await browser.evaluate(`${P}.querySelector("[data-clim-apply]").click()`);
+  await browser.evaluate(`${P}.querySelector("[data-clim-apply]").click()`);
+  const busy = await section();
+  check("CL11 one command at a time", busy.apply.pending === "true" && (await browser.evaluate(`window.__clim.length`)) === 1, JSON.stringify(busy.apply));
+  await browser.evaluate(`window.__clim[0].reject({ code: "home_assistant_error", translation_key: "climate_command_failed", message: "raw backend text" })`);
+  await sleep(150);
+  const failed = await section();
+  check("CL12 a failure is shown translated, without the backend text", failed.alert === "Home Assistant could not send the climate profile." && !failed.text.includes("raw backend text"), failed.alert);
+
+  await open({ admin: false });
+  await waitFor(browser, `${P}.querySelector("[data-detail]") !== null`);
+  await sleep(200);
+  check("CL13 non-administrators see no climate control", (await section()) === null);
+
+  await open({ language: "de" });
+  await ready();
+  const german = await section();
+  check("CL14 German labels", german.text.includes("Klimasteuerung") && german.override === "Nicht aktiv" && german.text.includes("Profil anwenden"), german.text.slice(0, 120));
+
+  // The same probe and simulated Home Assistant themes as the visual checks of the control center.
+  const shotDir = process.env.AA_SCREENSHOT_DIR, problems = [];
+  const unsized = [];
+  let measured = 0;
+  for (const theme of ["light", "dark"]) {
+    for (const language of ["en", "de"]) {
+      await open({ language });
+      await ready();
+      await browser.evaluate(`(() => { const r = document.documentElement; for (const [k, v] of Object.entries(${JSON.stringify(HA_THEMES[theme])})) { if (k === "color-scheme") r.style.colorScheme = v; else r.style.setProperty(k, v); } document.body.style.background = "var(--primary-background-color)"; document.body.style.color = "var(--primary-text-color)"; return true; })()`);
+      if (process.env.AA_WIDE_FONT) await browser.evaluate(`(() => { const wide = document.createElement("style"); wide.textContent = ${JSON.stringify("*{font-family:" + process.env.AA_WIDE_FONT + " !important}")}; document.querySelector("adaptive-areas-panel").append(wide); return true; })()`);
+      await report(CLIMATE_SWITCH, { state: "on", attributes: { manual_override: true, manual_override_source: "external" } });
+      for (const width of [195, 320, 390, 768, 1280]) {
+        await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 1600, deviceScaleFactor: 1, mobile: false });
+        await sleep(120);
+        const probe = await browser.evaluate(VISUAL_PROBE);
+        for (const key of ["overlaps", "clipped", "outside", "contrast", "focus", "buttons"]) for (const entry of probe[key]) problems.push(`${theme}/${language}/${width} ${key}: ${entry}`);
+        if (probe.scroll[0] > probe.scroll[1]) problems.push(`${theme}/${language}/${width} scroll ${probe.scroll.join(">")}`);
+        const layout = await section();
+        measured += 1;
+        if (layout.overflow || !layout.end || layout.apply.height < 44) unsized.push(`${theme}/${language}/${width} overflow=${layout.overflow} end=${layout.end} height=${layout.apply.height}`);
+        if (shotDir && language === "de" && (width === 390 || width === 1280)) {
+          const clip = await browser.evaluate(`(() => { const r = ${P}.querySelector("[data-climate-control]").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()`);
+          writeFileSync(join(shotDir, `climate-${width}-${theme}.png`), Buffer.from((await browser.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true })).data, "base64"));
+        }
+      }
+    }
+  }
+  check("CL15 light/dark × en/de × 195–1280 px: no overlap, clipping, horizontal scroll, low contrast or missing focus ring", problems.length === 0, problems.slice(0, 10).join(" || "));
+  check("CL16 the section never overflows and its buttons are at least 44px high", measured === 20 && unsized.length === 0, unsized.join(" || "));
+  await browser.evaluate(`(() => { document.documentElement.removeAttribute("style"); document.body.removeAttribute("style"); return true; })()`);
+  await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+}
+
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, metaHierarchyRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, lightGroupControlRegression, switchGroupControlRegression, climateControlRegression, controlCenterVisual];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

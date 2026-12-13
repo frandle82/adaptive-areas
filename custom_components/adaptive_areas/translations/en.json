@@ -990,6 +990,24 @@
     },
     "switch_group_command_failed": {
       "message": "Home Assistant reported an error while switching the switch group. Check the reported states."
+    },
+    "climate_area_not_found": {
+      "message": "This Area does not exist or is not loaded."
+    },
+    "climate_control_not_available": {
+      "message": "Climate control of this Area is not available."
+    },
+    "climate_profile_not_configured": {
+      "message": "This Area has no such climate profile."
+    },
+    "climate_entity_unavailable": {
+      "message": "The thermostat is not available. Nothing was sent."
+    },
+    "climate_profile_unsupported": {
+      "message": "The thermostat does not support this profile. Nothing was sent."
+    },
+    "climate_command_failed": {
+      "message": "Home Assistant could not send the climate profile."
     }
   }
 }

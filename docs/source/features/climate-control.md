@@ -52,8 +52,9 @@ The panel edits all control types.
 
 - The current state is also evaluated **after a Home Assistant start or a reload**, without waiting for a change. A thermostat that already reports the values gets no command.
 - A profile is sent when it **starts to apply**. Further state changes that lead to the same action send nothing, also if two states have identical profiles.
-- **Manual changes stay** until another action applies, "No change" is selected, the Area is vacated without a clear profile, the automation switch is turned off and on, or Home Assistant reloads the integration. This is not a full manual override detection.
-- **A reload can overwrite a change made at the thermostat.** A reload of the integration (for example after saving in the panel) evaluates the profile again and sends it where the device differs. There is currently no way to keep a manual setting across a reload.
+- **Turning the automation switch on** evaluates the current state at once, also in a room that stays empty. A thermostat that already reports the values gets no command; unknown presence sends nothing. Turning it off sends nothing.
+- A **manual override** (below) stops the automatic commands.
+- A change made **at the thermostat itself** is not recognised as manual. It stays only until another action applies or the integration is reloaded and finds that the device differs.
 - Settings the device already reports are not sent again. After an operating mode change, all further settings of the profile are sent, also values the device reported before the change.
 - If the device is unavailable, nothing is sent and nothing is queued. When it becomes available, the state of the Area at that moment decides. There is no retry loop and no timer. A profile that was already sent is not sent again after a dropout.
 - If any part of a profile is unsupported, nothing of it is sent. Once the device reports what was missing, without a state change of the Area (for example a preset list that is loaded after a restart), the profile that applies at that moment is sent. Reports that still lack it change nothing.
@@ -72,6 +73,35 @@ A successfully completed action does not confirm that the physical device has ex
 There is no waiting time and no retry for these cases; the next different action sends again.
 
 The number of commands per application is at most one for a preset, six for individual settings and none for "Not configured" and "No change".
+
+## ✋ Manual control and override
+
+Administrators find **Climate control** in the room details of the Control Center. It shows the reported thermostat values, the automation switch, the planned profile, the override and the last decision. **Apply profile** sends one of the profiles configured for the Area; states with "Not configured" or "No change" are not offered, and a profile the thermostat cannot take is disabled. It works while the automation is off. There is no full thermostat remote control.
+
+A **manual override** starts when
+
+- a profile is applied there, or
+- any Home Assistant climate action reaches the thermostat that Adaptive Areas did not send itself: from the dashboard, an automation, a script or a scene, all treated alike.
+
+While it is active no automatic climate command is sent: not for sleep or extended changes, not when the thermostat returns, not after a reload and not when the automation is turned on.
+
+It ends
+
+- when the Area changes between **occupied** and **clear** (a measured absence; `unknown` or `unavailable` never counts, and repeated reports of the same presence do not either), or
+- with **End override**.
+
+The automation then judges the current state. Reload and restart keep the override; it is stored with the Climate control switch (attribute `manual_override`). After a restart it applies only if the measured presence is still the one it was made in. A change that happened and was reversed **while Home Assistant was not running** cannot be seen, so the override then stays.
+
+**Failures of a manual command:** refused before sending, or failed without anything carried out, leaves no new override (an earlier one stays). If only a part was sent, or the call timed out, the override stays and no counter command is sent. A successful command is not a confirmation by the device.
+
+**What is not recognised:**
+
+- A change made at the device, in its app or by its own schedule. Home Assistant reports it like any other state report, so it cannot be told apart reliably.
+- An action sent while the integration is being reloaded or is not running.
+- An automation that reacts to a command of Adaptive Areas with its own climate action counts as manual, too.
+- The other way round: an automation or a second thermostat controller that writes to the same entity regularly keeps it in manual override. Select the entity that controller offers, or let only one of the two write.
+
+**Shared thermostat:** a manual command or action holds every Area that uses the thermostat. Each Area ends its own override with its own presence; its automation can then send although another Area is still held. Assign each thermostat to one Area.
 
 ## 🔎 Diagnostics
 

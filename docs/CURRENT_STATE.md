@@ -1,6 +1,11 @@
 # Current state
 
-## Manual switch group control (work package C2, 2026-12-13, branch `feat/switch-group-manual-control`, pull request not merged)
+## Manual climate control (work package E, 2026-12-13, branch `feat/climate-manual-control`, pull request not merged)
+
+- Room details → Climate control; manual override until a real occupied/clear change, kept over reload and restart (switch attributes). Recognised from climate actions only, not from changes at the device. Turning the automation on evaluates at once. Tests: `tests/test_climate_manual_override.py`, browser checks CL1–CL15. Not verified on a real installation.
+- Merged before it: A (brightness sensor after restart, PR #78), D (climate after restart, PR #79), B (manual light groups, PR #82), #83 (device light groups, PR #84), C1 (switch group decision, PR #85), C2 (manual switch groups, PR #86, `main` df5b08a).
+
+## Manual switch group control (work package C2, 2026-12-13, merged with PR #86, `main` df5b08a)
 
 - Room details → Switch groups; `adaptive_areas/switch_switch_group` (administrators). Manual choices are recognised by context; a failed command holds only what it may have switched. Tests: `tests/test_switch_group_control.py`, browser checks SW1–SW13. Not verified on a real installation.
 

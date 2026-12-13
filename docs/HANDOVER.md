@@ -1,6 +1,12 @@
 # Handover – Dashboard redesign (Phase 5)
 
-## Manuelle Schaltergruppensteuerung (C2, 2026-12-13, Branch `feat/switch-group-manual-control`, nicht gemergt)
+## Manuelle Klimasteuerung (E, 2026-12-13, Branch `feat/climate-manual-control`, nicht gemergt)
+
+- Raumdetails → Klimasteuerung; Override bis zum echten Wechsel Belegt/Frei, über Reload und Neustart in den Attributen des Klima-Schalters. Erkennung nur über `climate.*`-Aktionen, nicht am Gerät. Details: `DECISIONS.md` („Manual climate control and override“).
+- Offen: Abnahme auf HAOS; Vorschlag zur Erkennung von Eingriffen am Gerät ist nicht beschlossen.
+- Gemergt sind A (PR #78), D (PR #79), B (PR #82), #83 (PR #84), C1 (PR #85) und C2 (PR #86, `main` df5b08a).
+
+## Manuelle Schaltergruppensteuerung (C2, 2026-12-13, gemergt mit PR #86, `main` df5b08a)
 
 - Raumdetails → Schaltergruppen über `adaptive_areas/switch_switch_group`; Handeingriffe werden am Kontext erkannt; ein fehlgeschlagener Befehl hält nur, was er möglicherweise geschaltet hat (Teil-Haltungen nur im Speicher). Details: `DECISIONS.md` („Manual switch group control“).
 - Offen: Abnahme auf HAOS.

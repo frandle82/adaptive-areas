@@ -420,7 +420,8 @@
       "presence_stopped": "Präsenz beendet",
       "other": "Andere Entscheidung",
       "manual_override_started": "Manuelle Übersteuerung begonnen",
-      "manual_override_ended": "Manuelle Übersteuerung beendet"
+      "manual_override_ended": "Manuelle Übersteuerung beendet",
+      "manual_profile": "Manuelles Klimaprofil"
     },
     "outcome": {
       "claimed": "Anspruch gehalten",
@@ -523,7 +524,14 @@
       "manual_off": "Von anderer Stelle ausgeschaltet",
       "origin_user_account": "Ursprung: Aufruf unter einem Benutzerkonto (Oberfläche, App, API oder Sprachassistent)",
       "origin_parent_context": "Ursprung: abgeleiteter Context (zum Beispiel Automation, Skript oder Szene; nicht gesichert)",
-      "origin_unattributed": "Ursprung: nicht zuordenbar (Gerät, Schalter, Integration, Automation ohne auslösenden Context oder verspätete Geräterückmeldung)"
+      "origin_unattributed": "Ursprung: nicht zuordenbar (Gerät, Schalter, Integration, Automation ohne auslösenden Context oder verspätete Geräterückmeldung)",
+      "manual_requested": "Manuelles Profil angefordert",
+      "command_sent": "Befehl gesendet (Gerätezustand nicht bestätigt)",
+      "command_unconfirmed": "Befehl nicht bestätigt",
+      "external_change": "Klima-Aktion von außerhalb von Adaptive Areas",
+      "presence_changed": "Belegung gewechselt",
+      "override_released": "Von Hand beendet",
+      "superseded": "Durch eine neuere Entscheidung ersetzt"
     },
     "issue": {
       "diagnostics_unavailable": "Einige Diagnosedaten sind nicht verfügbar.",
@@ -556,11 +564,15 @@
       "environment_changed": "Raumklima geändert",
       "other": "Anderer Auslöser",
       "initial": "Einrichtung oder Neuladen",
-      "automation_enabled": "Lichtautomatik eingeschaltet",
+      "automation_enabled": "Automatik eingeschaltet",
       "climate_available": "Thermostat wieder verfügbar",
       "climate_capabilities_changed": "Thermostat meldet die nötige Funktion",
       "manual": "Manueller Befehl",
-      "group_state_changed": "Lichtgruppe geändert"
+      "group_state_changed": "Lichtgruppe geändert",
+      "manual_command": "Manueller Befehl",
+      "external_change": "Klima-Aktion",
+      "presence_changed": "Belegung gewechselt",
+      "override_ended": "Übersteuerung beendet"
     },
     "state": {
       "clear": "Frei",
@@ -1316,5 +1328,7 @@
   "mlOff": "Lampen ausschalten, solange aktiv",
   "mlHelp": "Treffen beide Listen zu, gewinnt Aus. Ohne Auswahl beansprucht dieser Meta-Bereich nichts.",
   "mlStateDark": "Dunkel",
-  "mlStateBright": "Hell"
+  "mlStateBright": "Hell",
+  "cpReason_manual_override": "Manuelle Übersteuerung aktiv",
+  "clim": {"title": "Klimasteuerung", "error": "Der Klimastatus konnte nicht geladen werden.", "loading": "Klimastatus wird geladen …", "notConfigured": "Für diesen Bereich ist kein Thermostat konfiguriert.", "notRegistered": "Die Klimasteuerung ist für diesen Bereich nicht registriert, daher kann nichts angewendet werden.", "noProfiles": "Es ist kein Klimaprofil konfiguriert, das einen Befehl sendet.", "mode": "Betriebsart", "target": "Solltemperatur", "current": "Gemessene Temperatur", "planned": "Vorgesehenes Profil", "override": "Manuelle Übersteuerung", "overrideNone": "Nicht aktiv", "sourceCenter": "Hier gesetzt", "sourceExternal": "Durch eine Home-Assistant-Aktion geändert", "overrideHint": "Die Automatik wartet, bis der Bereich zwischen belegt und frei wechselt oder du die Übersteuerung beendest.", "select": "Klimaprofil", "apply": "Profil anwenden", "end": "Übersteuerung beenden", "unsupported": "nicht unterstützt", "limit": "Eine Änderung direkt am Thermostat wird nicht als manuell erkannt.", "notes": {"executed": "Befehl gesendet. Den Zustand meldet das Thermostat selbst.", "unchanged": "Das Thermostat meldet dieses Profil bereits. Es wird manuell gehalten.", "partial": "Nur teilweise gesendet. Bitte den gemeldeten Zustand des Thermostats prüfen.", "superseded": "Durch eine neuere Entscheidung ersetzt.", "ended": "Übersteuerung beendet. Die Automatik entscheidet wieder."}, "errors": {"climate_area_not_found": "Dieser Bereich existiert nicht oder ist nicht geladen.", "climate_control_not_available": "Die Klimasteuerung dieses Bereichs ist nicht verfügbar.", "climate_profile_not_configured": "Dieser Bereich hat kein solches Klimaprofil.", "climate_entity_unavailable": "Das Thermostat ist nicht verfügbar. Es wurde nichts gesendet.", "climate_profile_unsupported": "Das Thermostat unterstützt dieses Profil nicht. Es wurde nichts gesendet.", "climate_command_failed": "Home Assistant konnte das Klimaprofil nicht senden.", "failed": "Der Befehl konnte nicht ausgeführt werden."}}
 }

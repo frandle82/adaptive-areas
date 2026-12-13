@@ -990,6 +990,24 @@
     },
     "switch_group_command_failed": {
       "message": "Home Assistant hat beim Schalten der Schaltergruppe einen Fehler gemeldet. Prüfe die gemeldeten Zustände."
+    },
+    "climate_area_not_found": {
+      "message": "Dieser Bereich existiert nicht oder ist nicht geladen."
+    },
+    "climate_control_not_available": {
+      "message": "Die Klimasteuerung dieses Bereichs ist nicht verfügbar."
+    },
+    "climate_profile_not_configured": {
+      "message": "Dieser Bereich hat kein solches Klimaprofil."
+    },
+    "climate_entity_unavailable": {
+      "message": "Das Thermostat ist nicht verfügbar. Es wurde nichts gesendet."
+    },
+    "climate_profile_unsupported": {
+      "message": "Das Thermostat unterstützt dieses Profil nicht. Es wurde nichts gesendet."
+    },
+    "climate_command_failed": {
+      "message": "Home Assistant konnte das Klimaprofil nicht senden."
     }
   }
 }

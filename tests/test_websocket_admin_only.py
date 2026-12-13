@@ -21,6 +21,8 @@ ADMIN_ONLY = [
     "adaptive_areas/get_area_configuration",
     "adaptive_areas/get_light_runtime_status",
     "adaptive_areas/get_climate_runtime_status",
+    "adaptive_areas/apply_climate_profile",
+    "adaptive_areas/end_climate_override",
     "adaptive_areas/get_global_configuration",
     "adaptive_areas/update_global_configuration",
     "adaptive_areas/create_area",

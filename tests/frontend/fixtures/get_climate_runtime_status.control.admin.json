@@ -1,0 +1,52 @@
+{
+  "action": {
+    "preset": "comfort"
+  },
+  "active_state": "occupied",
+  "area_id": "kitchen",
+  "area_states": [
+    "occupied"
+  ],
+  "automation_entity": "switch.adaptive_areas_climate_control_kitchen",
+  "configured_preset": "comfort",
+  "control_type": "preset",
+  "controller_on": true,
+  "current_preset": "comfort",
+  "decision": "occupied",
+  "enabled": true,
+  "last_result": {
+    "executed": [
+      "preset"
+    ],
+    "failed": null,
+    "outcome": "executed",
+    "reason": null,
+    "state": "occupied"
+  },
+  "manual_override": null,
+  "occupancy_pending": false,
+  "occupancy_threshold": 0,
+  "profiles": [
+    {
+      "action": {
+        "hvac_mode": "cool"
+      },
+      "control_type": "custom",
+      "state": "clear",
+      "supported": false
+    },
+    {
+      "action": {
+        "preset": "comfort"
+      },
+      "control_type": "preset",
+      "state": "occupied",
+      "supported": true
+    }
+  ],
+  "reason": "unchanged",
+  "shared_with": [],
+  "target_available": true,
+  "target_entity": "climate.thermostat_kitchen",
+  "temperature_unit": "°C"
+}

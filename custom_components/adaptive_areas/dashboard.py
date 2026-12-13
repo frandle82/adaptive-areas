@@ -67,6 +67,8 @@ from custom_components.adaptive_areas.light import (
 )
 from custom_components.adaptive_areas.helpers.climate_profile import (
     action_identity,
+    is_available,
+    unsupported_settings,
     wanted_settings,
 )
 from custom_components.adaptive_areas.helpers.area import (
@@ -835,6 +837,10 @@ TRACE_TRIGGERS = frozenset(
         "initial",
         "automation_enabled",
         "group_state_changed",
+        "manual_command",
+        "external_change",
+        "presence_changed",
+        "override_ended",
         # Hierarchical Meta Area light control (helpers/meta_light_control.py).
         "meta_state_changed",
         "child_state_changed",
@@ -858,6 +864,7 @@ TRACE_DECISIONS = frozenset(
         "state_transition",
         "manual_override_started",
         "manual_override_ended",
+        "manual_profile",
     }
 )
 TRACE_OUTCOMES = frozenset(
@@ -964,6 +971,25 @@ TRACE_REASON_CODES = frozenset(
         "manual_override_holds_lamp",
         "membership_unresolved",
         "lamp_unavailable",
+        # Manual climate control and its override (switch/climate_control.py).
+        "manual_requested",
+        "command_sent",
+        "command_unconfirmed",
+        "external_change",
+        "presence_changed",
+        "override_released",
+        "superseded",
+        "control_disabled",
+        "presence_unknown",
+        "climate_already_set",
+        "entity_unavailable",
+        "profile_keep",
+        "unsupported_setting",
+        "action_executed",
+        "action_failed",
+        "action_partial",
+        "area_state_matched",
+        "manual_override_active",
         # Every reason of the shared light transition decision, without drift.
         *(reason.value for reason in TransitionReason),
     }
@@ -1313,10 +1339,20 @@ def build_climate_runtime_status(
         and (controller.last_result or {}).get("outcome") in ("executed", "unchanged")
     ):
         reason = "unchanged"
+    override = controller.override if controller else None
+    if override is not None:
+        reason = "manual_override"
     return {
         "area_id": str(area.id),
         "enabled": enabled,
         "controller_on": controller_on,
+        "automation_entity": getattr(controller, "entity_id", None),
+        "manual_override": (
+            {"source": override.source, "profile": override.profile}
+            if override
+            else None
+        ),
+        "profiles": _manual_climate_profiles(controller, target_state, unit),
         "target_entity": target_entity,
         "target_available": target_available,
         "area_states": relevant_states,
@@ -1348,6 +1384,32 @@ def build_climate_runtime_status(
         "last_result": controller.last_result if controller else None,
         "shared_with": _areas_sharing_thermostat(hass, area, target_entity),
     }
+
+
+def _manual_climate_profiles(
+    controller: Any, target_state: State | None, unit: str
+) -> list[dict[str, Any]]:
+    """Return the profiles that send something, for manual use in the panel."""
+    if controller is None:
+        return []
+    out: list[dict[str, Any]] = []
+    for state, profile in controller.profiles().items():
+        action = wanted_settings(profile, unit)
+        if not action:
+            continue
+        out.append(
+            {
+                "state": str(state),
+                "control_type": profile.control_type,
+                "action": action,
+                "supported": bool(
+                    target_state is not None
+                    and is_available(target_state)
+                    and not unsupported_settings(action, target_state)
+                ),
+            }
+        )
+    return out
 
 
 def _areas_sharing_thermostat(

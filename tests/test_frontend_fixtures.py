@@ -28,6 +28,7 @@ from custom_components.adaptive_areas.const import (
     AdaptiveConfigEntryVersion,
 )
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
+from tests.test_climate_restart import KITCHEN, House
 from tests.test_meta_light_hierarchy import make_scene
 from tests.test_switch_group_configuration import entries_fixture  # noqa: F401
 from tests.test_switch_group_timing import (  # noqa: F401  (fixtures)
@@ -479,3 +480,28 @@ async def test_export_switch_group_area_fixture(
             encoding="utf-8",
         )
     json.dumps(payload)
+
+
+async def test_export_climate_control_fixture(hass: HomeAssistant) -> None:
+    """Room details with manual climate control: one usable and one unusable profile."""
+    house = House(hass)
+    await house.start(
+        {KITCHEN: "on"}, profile_clear={"type": "custom", "hvac_mode": "cool"}
+    )
+    payload = await _call(
+        hass,
+        _Connection(is_admin=True),
+        "adaptive_areas/get_climate_runtime_status",
+        area_id=KITCHEN.value,
+    )
+    assert [(item["state"], item["supported"]) for item in payload["profiles"]] == [
+        ("clear", False),
+        ("occupied", True),
+    ]
+    if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
+        FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+        (FIXTURE_DIR / "get_climate_runtime_status.control.admin.json").write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    await house.unload()

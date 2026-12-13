@@ -62,6 +62,10 @@
             return respond(message.type, fixtures.light);
           case "adaptive_areas/get_climate_runtime_status":
             return respond(message.type, fixtures.climate);
+          case "adaptive_areas/apply_climate_profile":
+          case "adaptive_areas/end_climate_override":
+            (state.climateCommands = state.climateCommands || []).push(clone(message));
+            return respond(message.type, message.type.endsWith("end_climate_override") ? { ended: true } : { outcome: "executed" });
           case "adaptive_areas/get_decision_trace":
             return respond(message.type, fixtures.trace);
           case "adaptive_areas/get_diagnostics":
