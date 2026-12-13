@@ -2,6 +2,8 @@
 
 ### Added
 
+- Administrators can control the climate of an Area in the Control Center (Room details → Climate control): apply one of its configured climate profiles and end a manual override. Thermostat state, automation, planned profile, override and last decision are shown.
+- Manual climate override: after a profile applied there, or after any Home Assistant climate action on the thermostat that Adaptive Areas did not send, the automation waits until the Area changes between occupied and clear or the override is ended. It survives a reload and a restart. A change made at the thermostat itself is not recognised.
 - Administrators can switch the switch groups of an Area on and off in the Control Center (Room details → Switch groups). The buttons use the Home Assistant switch actions and count as a manual choice. A command that fails completely leaves no manual hold; after a partly failed one only the switches it may have reached are held.
 - Administrators can switch the light groups of an Area on and off in the Control Center (Room details → Light groups). The buttons use the Home Assistant light actions; automatic light control, manual override and Meta-Area priority are unchanged. A lamp that another Area uses is named; a group that contains a light group with unknown members is locked.
 
@@ -14,6 +16,8 @@
 - The automatic light control now resolves ZHA groups and MQTT groups with the `group` option (`group_entities`), also nested ones. Shared lamps, excluded lamps and Meta-Area priorities apply to their members; before, they could be missed and several automations could switch the same lamp ([#83](https://github.com/frandle82/adaptive-areas/issues/83)).
 - **Behaviour change:** a light group with unknown or incomplete members is no longer switched automatically when that could get around an exclusion, a shared lamp or a Meta-Area priority.
 - deCONZ groups and Hue groups of the older bridge API, which never tell their members, stay switched automatically. They are left out only when their gateway has an excluded lamp or a manual override in the Area, or an opposite Meta-Area claim. **Remaining risk:** two such groups of one gateway can share lamps unnoticed, so one Area may switch off a lamp another Area still needs; overrides and exclusions of one Area do not protect against a group of another. List single lamps if that matters.
+- Turning Climate control on now applies the profile of the current state at once. Before, a room that stayed empty got none until the next movement.
+- **Behaviour change:** a climate action from a dashboard, automation or script is no longer overwritten by sleep or extended changes or by a reload.
 - Climate control now evaluates the current state after a Home Assistant restart. Before, a room that stayed empty (or occupied) usually got no profile, because nothing changed after the start; a thermostat that became available later was not handled either.
 - A thermostat that reports its presets or modes only after it became available now gets the current profile. Before, the profile stayed refused as unsupported.
 - The clear profile is no longer applied while the presence of an Area cannot be measured (all sources unavailable; for a Meta Area: not every member reports absence).

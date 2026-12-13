@@ -144,6 +144,7 @@ class House:
         profile_clear: dict[str, Any] | None = None,
         profile_occupied: dict[str, Any] | None = None,
         meta: bool = False,
+        options: dict[str, Any] | None = None,
     ) -> None:
         """Cold start. `areas` maps an Area to the motion state it starts with.
 
@@ -152,8 +153,13 @@ class House:
         areas = areas or {KITCHEN: STATE_OFF}
         device = device or {}
         hass = self.hass
+        given = {state.entity_id for state in restore or []}
         mock_restore_cache(
-            hass, [*(State(switch(a), STATE_ON) for a in areas), *(restore or [])]
+            hass,
+            [
+                *(State(switch(a), STATE_ON) for a in areas if switch(a) not in given),
+                *(restore or []),
+            ],
         )
         hass.set_state(CoreState.not_running)
         assert await async_setup_component(hass, "binary_sensor", {})
@@ -185,6 +191,7 @@ class House:
             if profile_occupied is not None:
                 feature["profile_occupied"] = profile_occupied
             data[CONF_ENABLED_FEATURES] = {"climate_control": feature}
+            data.update(options or {})
             configs.append(data)
         if meta:
             hass.states.async_set(climate(META), "heat", ATTRIBUTES)

@@ -62,10 +62,12 @@ Genau drei Hauptreiter (`MAIN_TABS`):
 | Reiter | Schlüssel | Sichtbar für | Inhalt |
 |---|---|---|---|
 | Übersicht | `dashboard` | alle | Kennzahlen (aktivierte, aktuell arbeitende Funktionen, Belegung, technische Probleme) als Filter, Suche, Bereichskarten nach Etage; Karte öffnet Raumdetails |
-| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; für Admins der Abschnitt „Lichtgruppen“ (Ein/Aus, nicht in Meta-Bereichen); sonst schreibgeschützte Ansichten „Funktionen“ und „Entscheidungen“ |
+| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; für Admins der Abschnitt „Lichtgruppen“ (Ein/Aus, nicht in Meta-Bereichen); Abschnitt „Klimasteuerung“ (nur Admins); sonst schreibgeschützte Ansichten „Funktionen“ und „Entscheidungen“ |
 | Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration in vier Gruppen: Allgemein; Präsenz & Zustände; Geräte & Automationen; Sensorik & Auswertung |
 
-Lichtgruppen (einzige Steuerung in den Raumdetails): je vorhandener Gruppe Name, gemeldeter Zustand (an, aus, nicht verfügbar, unbekannt), Automatikmodus, manuelle Übersteuerung, Meta-Anspruch und die Tasten Ein/Aus. Kein optimistischer Zustand: „gesendet“ bleibt stehen, bis die Gruppe den neuen Zustand meldet; ein Fehler lässt den alten Zustand stehen. Verhalten: `docs/source/features/light-groups.md`.
+Lichtgruppen: je vorhandener Gruppe Name, gemeldeter Zustand (an, aus, nicht verfügbar, unbekannt), Automatikmodus, manuelle Übersteuerung, Meta-Anspruch und die Tasten Ein/Aus. Kein optimistischer Zustand: „gesendet“ bleibt stehen, bis die Gruppe den neuen Zustand meldet; ein Fehler lässt den alten Zustand stehen. Verhalten: `docs/source/features/light-groups.md`.
+
+Klimasteuerung: gemeldeter Thermostatzustand (Betriebsart, Solltemperatur, Preset, gemessene Temperatur), Verfügbarkeit, Automatik, vorgesehenes Profil, manuelle Übersteuerung und letzte Entscheidung; Auswahl nur konfigurierter Profile, „Profil anwenden“ und „Übersteuerung beenden“. Keine Thermostat-Fernbedienung, kein optimistischer Zustand. Verhalten: `docs/source/features/climate-control.md`.
 
 Raumdetails trennen je Funktion strikt: konfiguriert, Laufzeitstatus, Auslöser, Bedingung, Entscheidung, Aktion. Unbekannte Bedingungen zeigen „Unbekannt“. Entscheidungen stammen nur aus `get_decision_trace`; „ausgeführt“ heißt, dass ein Dienstaufruf gesendet wurde, nicht dass das Gerät reagiert hat. Der Laufzeitstatus wird nur für Licht und Klima aus den Automatikschaltern abgeleitet; alle anderen Funktionen zeigen „Unbekannt“ oder „informativ“. Jede Funktion verlinkt auf ihren Konfigurationsabschnitt desselben Bereichs. Der Wechsel von Reiter, Bereich oder Editor speichert nie und verwirft keine ungespeicherte Eingabe. Browser-Zurück/Vorwärts wird nicht unterstützt, weil das Panel kein Routing hat.
 
@@ -115,6 +117,8 @@ Grundlage: `websocket.py` (registrierte Befehle, verifiziert in `async_register_
 | `adaptive_areas/delete_area` | Write | ja | **ja** | Area löschen | irreversibel | ja | Non-Admin-Negativtest |
 | `adaptive_areas/switch_light_group` | Aktion (`light.turn_on`/`turn_off` mit Kontext des Nutzers) | ja | **ja** | `{sent}`; Parameter `area_id`, `category`, `on`, keine Entity-ID vom Client | schreibt keine Konfiguration | ja (`tests/test_light_group_control.py`) | – |
 | `adaptive_areas/switch_switch_group` | Aktion (`switch.turn_on`/`turn_off` mit Kontext des Nutzers) | ja | **ja** | `{sent}`; Parameter `area_id`, `category`, `on`, keine Entity-ID vom Client | schreibt keine Konfiguration | ja (`tests/test_switch_group_control.py`) | – |
+| `adaptive_areas/apply_climate_profile` | Aktion (`climate.*` mit Kontext des Nutzers) | ja | **ja** | `{outcome}`; Parameter `area_id`, `profile`, keine Entity-ID vom Client | schreibt keine Konfiguration | ja (`tests/test_climate_manual_override.py`) | – |
+| `adaptive_areas/end_climate_override` | Aktion (Automatik übernimmt) | ja | **ja** | `{ended}`; Parameter `area_id` | schreibt keine Konfiguration | ja (`tests/test_climate_manual_override.py`) | – |
 | `adaptive_areas/subscribe_updates` | Read (Stream) | ja | nein | Änderungs-Signal ohne Daten | keine Nutzdaten | ja | Abmeldung bei Verbindungsende |
 | `adaptive_areas/get_decision_trace` (neu) | Read | ja | **ja** | Trace-DTO (§4) | Allowlist | – | Siehe §4 |
 

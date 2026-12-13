@@ -5,6 +5,7 @@
   "area_states": [
     "occupied"
   ],
+  "automation_entity": null,
   "configured_preset": null,
   "control_type": null,
   "controller_on": false,
@@ -12,8 +13,10 @@
   "decision": "no_action",
   "enabled": false,
   "last_result": null,
+  "manual_override": null,
   "occupancy_pending": false,
   "occupancy_threshold": null,
+  "profiles": [],
   "reason": null,
   "shared_with": [],
   "target_available": false,

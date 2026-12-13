@@ -207,6 +207,17 @@ def test_climate_runtime_status_reports_effective_runtime_state(
         "area_id": "living",
         "enabled": True,
         "controller_on": True,
+        "automation_entity": None,
+        "manual_override": None,
+        "profiles": [
+            {
+                "state": state,
+                "control_type": "preset",
+                "action": {"preset": preset},
+                "supported": False,
+            }
+            for state, preset in (("clear", "away"), ("occupied", "comfort"))
+        ],
         "target_entity": "climate.test",
         "target_available": True,
         "area_states": ["occupied"],
@@ -256,6 +267,9 @@ def test_climate_runtime_status_reports_effective_runtime_state(
         "area_id": "disabled",
         "enabled": False,
         "controller_on": False,
+        "automation_entity": None,
+        "manual_override": None,
+        "profiles": [],
         "target_entity": None,
         "target_available": False,
         "area_states": [],

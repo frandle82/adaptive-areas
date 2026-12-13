@@ -344,6 +344,59 @@ async def websocket_get_climate_runtime_status(
     )
 
 
+def _climate_controller(hass: HomeAssistant, area_id: str) -> Any:
+    """Return the loaded Climate control of an Area; the client names no entity."""
+    area = next((item for item in _areas(hass) if str(item.id) == area_id), None)
+    if area is None:
+        raise _switch_refused("climate_area_not_found")
+    controller = getattr(area, "climate_control_switch", None)
+    if controller is None:
+        raise _switch_refused("climate_control_not_available")
+    return controller
+
+
+@require_admin
+@websocket_command(
+    {
+        vol.Required("type"): "adaptive_areas/apply_climate_profile",
+        vol.Required("area_id"): str,
+        vol.Required("profile"): str,
+    }
+)
+@async_response
+async def websocket_apply_climate_profile(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Apply one configured climate profile by hand (administrators only).
+
+    The client names an Area and the Area state of the profile. The native climate
+    actions are called with the user's Context and the profile is held as manual
+    override. The result says what was sent, not what the thermostat reports.
+    """
+    controller = _climate_controller(hass, msg["area_id"])
+    result = await controller.async_apply_manual_profile(
+        msg["profile"], connection.context(msg)
+    )
+    connection.send_result(msg["id"], result)
+
+
+@require_admin
+@websocket_command(
+    {
+        vol.Required("type"): "adaptive_areas/end_climate_override",
+        vol.Required("area_id"): str,
+    }
+)
+@async_response
+async def websocket_end_climate_override(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """End the manual climate override of an Area (administrators only)."""
+    controller = _climate_controller(hass, msg["area_id"])
+    ended = await controller.async_end_manual_override()
+    connection.send_result(msg["id"], {"ended": ended})
+
+
 def _switch_refused(key: str) -> ServiceValidationError:
     return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
@@ -762,6 +815,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         websocket_get_climate_runtime_status,
         websocket_switch_light_group,
         websocket_switch_switch_group,
+        websocket_apply_climate_profile,
+        websocket_end_climate_override,
         websocket_get_global_configuration,
         websocket_update_global_configuration,
         websocket_create_area,

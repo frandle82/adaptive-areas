@@ -420,7 +420,8 @@
       "presence_stopped": "Presence stopped",
       "other": "Other decision",
       "manual_override_started": "Manual override started",
-      "manual_override_ended": "Manual override ended"
+      "manual_override_ended": "Manual override ended",
+      "manual_profile": "Manual climate profile"
     },
     "outcome": {
       "claimed": "Claim held",
@@ -523,7 +524,14 @@
       "manual_off": "Switched off by something else",
       "origin_user_account": "Origin: a call under a user account (frontend, app, API or voice assistant)",
       "origin_parent_context": "Origin: a derived context (for example an automation, script or scene; not proven)",
-      "origin_unattributed": "Origin: not attributable (device, switch, integration, automation without a triggering context, or late device answer)"
+      "origin_unattributed": "Origin: not attributable (device, switch, integration, automation without a triggering context, or late device answer)",
+      "manual_requested": "Manual profile requested",
+      "command_sent": "Command sent (device state not confirmed)",
+      "command_unconfirmed": "Command not confirmed",
+      "external_change": "Climate action from outside Adaptive Areas",
+      "presence_changed": "Occupancy changed",
+      "override_released": "Ended by hand",
+      "superseded": "Replaced by a newer decision"
     },
     "issue": {
       "diagnostics_unavailable": "Some diagnostics are unavailable.",
@@ -556,11 +564,15 @@
       "environment_changed": "Environment changed",
       "other": "Other trigger",
       "initial": "Setup or reload",
-      "automation_enabled": "Light automation switched on",
+      "automation_enabled": "Automation switched on",
       "climate_available": "Thermostat available again",
       "climate_capabilities_changed": "Thermostat reports the needed function",
       "manual": "Manual command",
-      "group_state_changed": "Light group changed"
+      "group_state_changed": "Light group changed",
+      "manual_command": "Manual command",
+      "external_change": "Climate action",
+      "presence_changed": "Occupancy changed",
+      "override_ended": "Override ended"
     },
     "state": {
       "clear": "Clear",
@@ -1316,5 +1328,7 @@
   "mlOff": "Switch the lamps off while active",
   "mlHelp": "If both lists match, off wins. Without a selection this Meta Area claims nothing.",
   "mlStateDark": "Dark",
-  "mlStateBright": "Bright"
+  "mlStateBright": "Bright",
+  "cpReason_manual_override": "Manual override active",
+  "clim": {"title": "Climate control", "error": "The climate status could not be loaded.", "loading": "Loading climate status …", "notConfigured": "No thermostat is configured for this Area.", "notRegistered": "Climate control is not registered for this Area, so nothing can be applied.", "noProfiles": "No climate profile is configured that sends a command.", "mode": "Operating mode", "target": "Target temperature", "current": "Measured temperature", "planned": "Planned profile", "override": "Manual override", "overrideNone": "Not active", "sourceCenter": "Set here", "sourceExternal": "Changed by a Home Assistant action", "overrideHint": "The automation waits until the Area changes between occupied and clear, or until you end the override.", "select": "Climate profile", "apply": "Apply profile", "end": "End override", "unsupported": "not supported", "limit": "A change made at the thermostat itself is not recognised as manual.", "notes": {"executed": "Command sent. The thermostat reports its own state.", "unchanged": "The thermostat already reports this profile. It is held manually.", "partial": "Only partly sent. Check the reported state of the thermostat.", "superseded": "Replaced by a newer decision.", "ended": "Override ended. The automation decides again."}, "errors": {"climate_area_not_found": "This Area does not exist or is not loaded.", "climate_control_not_available": "Climate control of this Area is not available.", "climate_profile_not_configured": "This Area has no such climate profile.", "climate_entity_unavailable": "The thermostat is not available. Nothing was sent.", "climate_profile_unsupported": "The thermostat does not support this profile. Nothing was sent.", "climate_command_failed": "Home Assistant could not send the climate profile.", "failed": "The command could not be carried out."}}
 }
