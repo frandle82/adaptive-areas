@@ -975,6 +975,21 @@
     },
     "light_group_command_failed": {
       "message": "Home Assistant konnte die Lichtgruppe nicht schalten."
+    },
+    "switch_group_area_not_found": {
+      "message": "Diese Area gibt es nicht oder sie ist nicht geladen."
+    },
+    "switch_group_not_found": {
+      "message": "Diese Area hat keine solche Schaltergruppe."
+    },
+    "switch_group_unavailable": {
+      "message": "Die Schaltergruppe ist nicht verfügbar."
+    },
+    "switch_group_members_unknown": {
+      "message": "Die Schaltergruppe enthält eine Gruppe, deren Mitglieder nicht bestimmt werden können. Es wurde nichts geschaltet."
+    },
+    "switch_group_command_failed": {
+      "message": "Home Assistant konnte die Schaltergruppe nicht schalten."
     }
   }
 }

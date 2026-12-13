@@ -114,6 +114,7 @@ Grundlage: `websocket.py` (registrierte Befehle, verifiziert in `async_register_
 | `adaptive_areas/update_area` | Write | ja | **ja** | Area-Konfiguration | Erhalt anderer Daten | ja | Non-Admin-Negativtest |
 | `adaptive_areas/delete_area` | Write | ja | **ja** | Area löschen | irreversibel | ja | Non-Admin-Negativtest |
 | `adaptive_areas/switch_light_group` | Aktion (`light.turn_on`/`turn_off` mit Kontext des Nutzers) | ja | **ja** | `{sent}`; Parameter `area_id`, `category`, `on`, keine Entity-ID vom Client | schreibt keine Konfiguration | ja (`tests/test_light_group_control.py`) | – |
+| `adaptive_areas/switch_switch_group` | Aktion (`switch.turn_on`/`turn_off` mit Kontext des Nutzers) | ja | **ja** | `{sent}`; Parameter `area_id`, `category`, `on`, keine Entity-ID vom Client | schreibt keine Konfiguration | ja (`tests/test_switch_group_control.py`) | – |
 | `adaptive_areas/subscribe_updates` | Read (Stream) | ja | nein | Änderungs-Signal ohne Daten | keine Nutzdaten | ja | Abmeldung bei Verbindungsende |
 | `adaptive_areas/get_decision_trace` (neu) | Read | ja | **ja** | Trace-DTO (§4) | Allowlist | – | Siehe §4 |
 

@@ -11,6 +11,10 @@ Order between the groups for one switch:
 2. The main action of a group whose states apply beats any opposite action.
 3. Among opposite actions, switching off wins.
 
+A command to a group entity that this controller did not send itself is a manual
+choice, told apart by its Context. It holds the group's switches, also behind nested
+groups and for other groups that share them.
+
 Two main actions that contradict each other have equal rank: no group wins and no
 opposite action overrides them. The switch gets no command and the conflict is traced,
 until a later event finds at most one of them valid.
@@ -18,7 +22,7 @@ until a later event finds at most one of them valid.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from itertools import count
 import logging
@@ -33,7 +37,13 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Context,
+    Event,
+    EventStateChangedData,
+    callback,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -44,6 +54,7 @@ from custom_components.adaptive_areas.const import (
     AreaStates,
     SwitchGroupCategory,
 )
+from custom_components.adaptive_areas.helpers.switch_reach import switch_reach
 
 if TYPE_CHECKING:
     from custom_components.adaptive_areas.switch import AreaSwitchGroup
@@ -81,6 +92,8 @@ class SwitchGroupController:
         # Commanded states a switch has not reported yet: switch -> (state, until).
         self._unconfirmed: dict[str, tuple[str, float]] = {}
         self._numbers = count()
+        # Contexts of the commands this controller is sending right now.
+        self._own_contexts: set[str] = set()
 
     @property
     def hass(self) -> Any:
@@ -121,7 +134,15 @@ class SwitchGroupController:
             self._pending(entity_id),
             STATE_UNAVAILABLE,
         ):
-            self._unconfirmed.pop(entity_id, None)
+            if self._unconfirmed.pop(entity_id, None) is not None:
+                # After the groups have seen this report.
+                self.hass.loop.call_soon(self._settle_groups)
+
+    @callback
+    def _settle_groups(self) -> None:
+        for group in self._groups:
+            if not any(self._pending(e) for e in group.members):
+                group.expect_any(0.0)
 
     def _pending(self, entity_id: str) -> str | None:
         """Return the commanded state a switch is still expected to report."""
@@ -142,22 +163,133 @@ class SwitchGroupController:
         """Make one decision for all groups and send what is needed."""
         if not self._groups:
             return
+        self._decide(states_tuple[0])
+        self.publish()
+
+    @callback
+    def _decide(self, new_states: Collection[str]) -> None:
         if not self._groups[0].is_control_enabled():
+            # A manual choice ends with the Area becoming clear, automation or not.
+            if AreaStates.CLEAR in new_states:
+                for group in self._groups:
+                    group.reset_control()
             for _group in self._groups:
                 self._trace("no_action", "skipped", "control_disabled")
             return
-        new_states = states_tuple[0]
-        categories = [
-            group for group in self._groups if group.category != SwitchGroupCategory.ALL
-        ]
+        categories = self._categories()
         if AreaStates.CLEAR in new_states:
             requests = self._clear_requests()
         elif self.area.is_occupied():
             requests = self._occupied_requests(categories, new_states)
         else:
             return
-        targets = self._resolve(categories, requests)
+        targets = self._resolve(requests)
         self._send(self._needed(targets), requests)
+
+    def _categories(self) -> list[AreaSwitchGroup]:
+        return [g for g in self._groups if g.category != SwitchGroupCategory.ALL]
+
+    def _held(self) -> frozenset[str]:
+        """Switches a manual choice holds, those behind nested groups included."""
+        return switch_reach(
+            self.hass,
+            (
+                entity_id
+                for group in self._categories()
+                if not group.controlling
+                for entity_id in group.members
+            ),
+        )[0]
+
+    def _is_held(self, entity_id: str, held: frozenset[str]) -> bool:
+        return bool(switch_reach(self.hass, [entity_id])[0] & held)
+
+    def _mains(self, entity_id: str) -> set[str]:
+        """States the currently valid main actions ask of a switch."""
+        return {
+            group.main_state
+            for group in self._categories()
+            if entity_id in group.members and group.controlling and group.states_apply()
+        }
+
+    @callback
+    def publish(self) -> None:
+        """Let every group show what is held or contradictory among its members."""
+        if not self._groups:
+            return
+        held = self._held()
+        enabled = self._groups[0].is_control_enabled()
+        for group in self._groups:
+            group.show(
+                [e for e in group.members if self._is_held(e, held)],
+                [e for e in group.members if enabled and len(self._mains(e)) > 1],
+            )
+
+    async def async_group_command(
+        self,
+        group: AreaSwitchGroup,
+        state: str,
+        context: Context | None,
+        forward: Callable[[], Awaitable[None]],
+    ) -> None:
+        """Carry out a command to a group entity; a foreign one is a manual choice."""
+        if context is not None and context.id in self._own_contexts:
+            await forward()
+            return
+        if self.area.is_occupied():
+            # The combined group stands for all its members.
+            for item in (
+                self._categories()
+                if group.category == SwitchGroupCategory.ALL
+                else [group]
+            ):
+                item.pause_control()
+            if group.category == SwitchGroupCategory.ALL:
+                group.pause_control()
+            self.publish()
+        # Registered like an own command: it is the latest one the switches got, and
+        # their reports must not count as a further manual choice.
+        number = self._register(state, group.members)
+        try:
+            await forward()
+        except Exception as err:
+            self._forget(number, state, group.members)
+            self._trace_manual(state, "failed", group, type(err).__name__)
+            raise
+        else:
+            self._trace_manual(state, "executed", group)
+        finally:
+            self._release(number, group.members)
+
+    def _trace_manual(
+        self,
+        state: str,
+        outcome: str,
+        group: AreaSwitchGroup,
+        exception_class: str | None = None,
+    ) -> None:
+        self.area.trace_decision(
+            feature="switch_groups",
+            trigger="manual",
+            decision=_SERVICES[state],
+            outcome=outcome,
+            reason_codes=["manual_command"],
+            target_count=len(group.members),
+            **({"exception_class": exception_class} if exception_class else {}),
+        )
+
+    def _forget(self, number: int, state: str, switches: list[str]) -> None:
+        """Stop waiting for the reports of a failed command."""
+        for entity_id in switches:
+            if self._in_flight.get(entity_id, (None,))[0] == number:
+                self._unconfirmed.pop(entity_id, None)
+        for group in self._groups:
+            group.forget_expected(state)
+
+    def _release(self, number: int, switches: list[str]) -> None:
+        for entity_id in switches:
+            if self._in_flight.get(entity_id, (None,))[0] == number:
+                del self._in_flight[entity_id]
 
     def _clear_requests(self) -> list[_Request]:
         """Every group with the opposite action asks for it; overrides end."""
@@ -204,32 +336,19 @@ class SwitchGroupController:
                     )
         return requests
 
-    def _resolve(
-        self, categories: list[AreaSwitchGroup], requests: list[_Request]
-    ) -> dict[str, str]:
+    def _resolve(self, requests: list[_Request]) -> dict[str, str]:
         """Derive one target per switch; a switch without a target is left alone."""
-        held = {
-            entity_id
-            for group in categories
-            if not group.controlling
-            for entity_id in group.members
-        }
+        held = self._held()
         targets: dict[str, str] = {}
         dropped: dict[str, list[str]] = {}
         for entity_id in dict.fromkeys(
             entity_id for request in requests for entity_id in request.group.members
         ):
             asked = [r for r in requests if entity_id in r.group.members]
-            if entity_id in held:
+            if self._is_held(entity_id, held):
                 dropped.setdefault("manual_override_active", []).append(entity_id)
                 continue
-            mains = {
-                group.main_state
-                for group in categories
-                if entity_id in group.members
-                and group.controlling
-                and group.states_apply()
-            }
+            mains = self._mains(entity_id)
             if len(mains) > 1:
                 dropped.setdefault("conflicting_group_actions", []).append(entity_id)
                 continue
@@ -320,6 +439,10 @@ class SwitchGroupController:
             new = self._group_state(group)
             if new != old:
                 group.expect(new, until)
+            # Members heading different ways: the group may pass through either
+            # state while their reports arrive, which says nothing about a person.
+            if len({self._pending(e) for e in group.members} - {None}) > 1:
+                group.expect_any(until)
         return number
 
     def _group_state(self, group: AreaSwitchGroup) -> str:
@@ -331,16 +454,18 @@ class SwitchGroupController:
         self, state: str, target: str | list[str], switches: list[str], number: int
     ) -> None:
         service = _SERVICES[state]
+        context = Context()
+        self._own_contexts.add(context.id)
         try:
             await self.hass.services.async_call(
-                SWITCH_DOMAIN, service, {ATTR_ENTITY_ID: target}, blocking=True
+                SWITCH_DOMAIN,
+                service,
+                {ATTR_ENTITY_ID: target},
+                blocking=True,
+                context=context,
             )
         except Exception as err:
-            for entity_id in switches:
-                if self._in_flight.get(entity_id, (None,))[0] == number:
-                    self._unconfirmed.pop(entity_id, None)
-            for group in self._groups:
-                group.forget_expected(state)
+            self._forget(number, state, switches)
             self._trace(
                 service, "failed", "action_failed", switches, type(err).__name__
             )
@@ -348,9 +473,8 @@ class SwitchGroupController:
         else:
             self._trace(service, "executed", "action_executed", switches)
         finally:
-            for entity_id in switches:
-                if self._in_flight.get(entity_id, (None,))[0] == number:
-                    del self._in_flight[entity_id]
+            self._own_contexts.discard(context.id)
+            self._release(number, switches)
 
     async def async_call_group(self, group: AreaSwitchGroup, service: str) -> None:
         """Run one action on a group; a failure is raised to the caller."""

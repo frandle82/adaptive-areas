@@ -46,6 +46,7 @@ from custom_components.adaptive_areas.dashboard import (
     build_diagnostics,
     build_overview,
     light_group_controls,
+    switch_group_controls,
 )
 from custom_components.adaptive_areas.aggregate_sources import aggregate_source_counts
 from custom_components.adaptive_areas.helpers.aggregate_selection import (
@@ -403,6 +404,61 @@ async def websocket_switch_light_group(
 
 
 @require_admin
+@websocket_command(
+    {
+        vol.Required("type"): "adaptive_areas/switch_switch_group",
+        vol.Required("area_id"): str,
+        vol.Required("category"): str,
+        vol.Required("on"): bool,
+    }
+)
+@async_response
+async def websocket_switch_switch_group(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Switch one switch group of an Area by hand (administrators only).
+
+    The client names an Area and a group category, never an entity. The native switch
+    action is called with the user's Context, which the group treats as a manual
+    choice. The result only says that the action was carried out, not what the
+    switches report.
+    """
+    area = next((item for item in _areas(hass) if str(item.id) == msg["area_id"]), None)
+    if area is None:
+        raise _switch_refused("switch_group_area_not_found")
+    group = next(
+        (
+            item
+            for item in switch_group_controls(hass, area)
+            if item["category"] == msg["category"]
+        ),
+        None,
+    )
+    if group is None:
+        raise _switch_refused("switch_group_not_found")
+    entity_id = group["entity_id"]
+    state = hass.states.get(entity_id)
+    if state is None or state.state == STATE_UNAVAILABLE:
+        raise _switch_refused("switch_group_unavailable")
+    if group["blocked"]:
+        raise _switch_refused("switch_group_members_unknown")
+    try:
+        await hass.services.async_call(
+            SWITCH_DOMAIN,
+            SERVICE_TURN_ON if msg["on"] else SERVICE_TURN_OFF,
+            {ATTR_ENTITY_ID: entity_id},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except Exception as err:
+        _LOGGER.warning("Switching switch group %s failed: %s", entity_id, err)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="switch_group_command_failed"
+        ) from err
+    connection.send_result(msg["id"], {"sent": True})
+
+
+@require_admin
 @websocket_command({vol.Required("type"): "adaptive_areas/get_global_configuration"})
 @async_response
 async def websocket_get_global_configuration(
@@ -705,6 +761,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         websocket_get_light_runtime_status,
         websocket_get_climate_runtime_status,
         websocket_switch_light_group,
+        websocket_switch_switch_group,
         websocket_get_global_configuration,
         websocket_update_global_configuration,
         websocket_create_area,

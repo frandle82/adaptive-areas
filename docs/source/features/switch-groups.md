@@ -45,8 +45,21 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 * While the Area is occupied and one of the selected states applies, the group carries out its **main action**. When that no longer holds, or when the Area becomes clear, it carries out the **opposite action** (for a group set to **turn off** that is switching on, subject to the order below). Without a selected state it only reacts to the Area becoming clear.
 * With **Run the opposite action automatically** set to **no**, a group never carries out the opposite action by itself: Adaptive Areas leaves the switches as they are when the conditions end and when the Area becomes clear; other automations and manual use can still switch them. The main action, the manual override and the Switch group control switch are not affected, and the other group is independent. Existing installations have no stored value, which counts as **yes**.
 * When the Area becomes clear, the combined group is turned off, but only if the opposite action is on for both groups. If one group opted out, the combined group does nothing at that point; the groups that still have the opposite action switch their own members.
-* Switching a group by hand while the Area is occupied pauses its automation until the Area is clear.
+* Switching a group by hand while the Area is occupied holds its switches until the Area is clear (see **Switching by hand**).
 * Selected switches that are excluded, disabled or unknown to Home Assistant are not used. Unavailable switches stay selected; Home Assistant skips them.
+
+## Switching by hand
+
+Administrators find the switch groups of an Area under **Room details → Switch groups**. Each group that exists shows its name and category, the state Home Assistant reports (on, off, unavailable or unknown), what the automation does with it, held switches and contradicting group requests. **On** and **Off** call `switch.turn_on` or `switch.turn_off` for that group with the user's context. The view shows only reported states; a sent command is not yet a confirmed change.
+
+Every command to a switch group that does not come from its own automation is a manual choice: from the panel, from any other Home Assistant surface and from your own automations or scripts. It is recognised by its context, so it counts even if the group state does not change or an automatic command has not been reported yet. While the Area is occupied:
+
+* The operated group's automation is paused, and its switches are held.
+* A held switch is also left alone by every other group that contains it; their other switches stay automated.
+* The combined group stands for all its switches, so operating it holds them all.
+* The hold ends when the Area becomes clear. A choice made while the Area is already clear holds nothing.
+
+A group that contains another switch group is switched as a whole, and the switches behind the inner group are held too. If the members of an inner group cannot be determined, the panel locks the affected group and says why; the other groups stay usable. The lock applies to the panel only: Home Assistant's own group entity can still be operated, and is then treated as a manual choice as far as the members are known.
 
 ## One decision for all groups
 
@@ -67,6 +80,6 @@ A switch gets a command only if it needs one: not if it already has the state or
 * The panel always offers the four states.
 * A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn.
 * A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
-* Groups that contain other switch group entities are not resolved to their devices.
+* Nested switch groups are followed only as far as they declare their members. A group that declares none cannot be told from a single switch. The rule for contradicting group requests compares the listed members, not the switches behind them.
 * After a restart or reload the stored setting applies at once.
 * The summary describes the settings; whether a switch actually reacts still depends on the device.

@@ -226,6 +226,14 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Consequence: where the combined group switches off at clear (both groups, or the only group, with the opposite action on), a turn-off group's opposite "on" is superseded. Before, it took effect only when the device had not yet reported.
 - Decided by Andreas: two active main actions of equal rank that contradict each other leave the shared switch untouched. No group priority, no opposite action overrides them, no retry. It is traced (`conflicting_group_actions`) and decided again at a later valid event.
 
+## Manual switch group control (2026-12-13)
+
+- Order by Andreas (work package C2). The Control Center switches existing switch groups through `switch.turn_on`/`turn_off` with the user's context. No second automation: the decision of 2026-12-13 above stays the only source of automatic commands.
+- A command to a group entity whose context is not one of the controller's own is a manual choice, from any surface. No time window and no report matching is involved. Changes at the devices are still recognised from the group state as before.
+- The hold is the existing group override (`controlling`), cleared when the Area becomes clear, also while switch group control is off. A held switch is held for every group; the combined group holds all its members.
+- While commands in different directions are unreported, a group may pass through either state; that is not read as a manual change. It ends with the last expected report or after 60 seconds.
+- A group with a nested group of unknown content is refused by the panel command; the native group entity is unchanged.
+
 ## Supported installation base (2026-12-10)
 
 - Decision (order by Andreas): Adaptive Areas supports one configuration and runtime architecture, the GlobalEntry (`options[areas]`, `options[global_options]`, `options[lifecycles]`) at config entry version 3.12. The reference baseline is 1.7.0-rc.20. The manifest version and published releases and tags are unchanged.

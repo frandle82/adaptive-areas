@@ -463,6 +463,7 @@
       "conflicting_group_actions": "Two active switch groups contradict each other: the switch is left as it is",
       "already_in_target_state": "Switches already have the wanted state or are being switched to it",
       "switch_unavailable": "Switch unavailable: nothing sent",
+      "manual_command": "Switched by hand",
       "legacy_group_members_unknown": "Switched: deCONZ or Hue group whose lamps are unknown",
       "legacy_group_excluded_lamp": "Group with unknown lamps left alone: a lamp of this gateway is excluded",
       "legacy_group_manual_override": "Group with unknown lamps left alone: a lamp of this gateway was switched by hand",
@@ -556,6 +557,7 @@
       "automation_enabled": "Light automation switched on",
       "climate_available": "Thermostat available again",
       "climate_capabilities_changed": "Thermostat reports the needed function",
+      "manual": "Manual command",
       "group_state_changed": "Light group changed"
     },
     "state": {
@@ -1034,6 +1036,40 @@
       "light_group_members_unknown": "The light group has members whose content cannot be determined. Nothing was switched.",
       "light_group_command_failed": "Home Assistant could not switch the light group.",
       "failed": "The light group could not be switched."
+    }
+  },
+  "swg": {
+    "title": "Switch groups",
+    "on": "On",
+    "off": "Off",
+    "turnOn": "Switch {name} on",
+    "turnOff": "Switch {name} off",
+    "stateOn": "On",
+    "stateOff": "Off",
+    "stateUnavailable": "Unavailable",
+    "stateUnknown": "Unknown",
+    "categories": {
+      "sleep_switches": "Sleep",
+      "task_switches": "Tasks",
+      "all_switches": "Combined group"
+    },
+    "auto": "Automation active",
+    "autoOff": "Switch group control is switched off",
+    "clearOnly": "Only switched automatically when the Area is clear",
+    "noAuto": "Not switched automatically",
+    "paused": "Automation paused",
+    "override": "Manual override",
+    "held": "Held by hand: {switches}",
+    "conflict": "Groups ask for opposite states, left unchanged: {switches}",
+    "blocked": "Switching is locked: the members of a group inside this group cannot be determined.",
+    "sent": "Sent. The group has not reported the change yet.",
+    "errors": {
+      "switch_group_area_not_found": "This Area does not exist or is not loaded.",
+      "switch_group_not_found": "This Area has no such switch group.",
+      "switch_group_unavailable": "The switch group is not available.",
+      "switch_group_members_unknown": "The switch group contains a group whose members cannot be determined. Nothing was switched.",
+      "switch_group_command_failed": "Home Assistant could not switch the switch group.",
+      "failed": "The switch group could not be switched."
     }
   },
   "rd": {

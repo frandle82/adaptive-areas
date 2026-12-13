@@ -1,9 +1,14 @@
 # Handover – Dashboard redesign (Phase 5)
 
-## Schaltergruppen (C1, Issue #81, 2026-12-13, Branch `fix/switch-group-clear-decision`, nicht gemergt)
+## Manuelle Schaltergruppensteuerung (C2, 2026-12-13, Branch `feat/switch-group-manual-control`, nicht gemergt)
+
+- Raumdetails → Schaltergruppen über `adaptive_areas/switch_switch_group`; Handeingriffe werden am Kontext erkannt. Details: `DECISIONS.md` („Manual switch group control“).
+- Offen: Abnahme auf HAOS.
+
+## Schaltergruppen (C1, Issue #81, 2026-12-13, gemergt mit PR #85, `main` 23dc736, Issue geschlossen)
 
 - Eine Entscheidung pro Area in `switch/group_control.py`; die Gruppen reagieren nicht mehr einzeln. Details: `DECISIONS.md` („One switch group decision per Area“).
-- Widersprüchliche aktive Hauptaktionen: Der gemeinsame Schalter bleibt unangetastet. C2 (manuelle Steuerung im Control Center) ist nicht begonnen.
+- Widersprüchliche aktive Hauptaktionen: Der gemeinsame Schalter bleibt unangetastet.
 
 ## Globale Entitäten (Phase 20/21, 2026-12-10, Branch `feat/global-entities-setting`, nicht gemergt)
 

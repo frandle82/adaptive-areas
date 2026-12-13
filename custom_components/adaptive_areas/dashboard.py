@@ -16,6 +16,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.components.climate.const import ATTR_PRESET_MODE
+from homeassistant.components.switch.const import DOMAIN as SWITCH_DOMAIN
 from homeassistant.components.light.const import DOMAIN as LIGHT_DOMAIN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.floor_registry import async_get as async_get_floor_registry
@@ -30,6 +31,9 @@ from custom_components.adaptive_areas.const import (
     LIGHT_GROUP_ACTIVATION_DEFAULTS,
     LIGHT_GROUP_ACTIVATION_DISABLED,
     LightGroupCategory,
+    SwitchGroupCategory,
+    SWITCH_GROUP_CATEGORIES,
+    SWITCH_GROUP_STATES,
     LIGHT_GROUP_CATEGORIES,
     CONF_ENABLED_FEATURES,
     CONF_EXCLUDE_ENTITIES,
@@ -42,8 +46,11 @@ from custom_components.adaptive_areas.const import (
     CONF_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
     DEFAULT_CLIMATE_CONTROL_OCCUPANCY_THRESHOLD,
     AdaptiveAreasFeatureInfoLightGroups,
+    AdaptiveAreasFeatureInfoSwitchGroups,
+    AdaptiveAreasFeatures,
     AreaStates,
 )
+from custom_components.adaptive_areas.helpers.switch_reach import switch_reach
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
@@ -672,6 +679,57 @@ def light_group_controls(
     return controls
 
 
+def switch_group_controls(
+    hass: HomeAssistant, area: AdaptiveArea
+) -> list[dict[str, Any]]:
+    """Return the switch groups of a regular Area that exist at runtime.
+
+    State, held and contradictory members are not copied: the panel reads them from
+    the group entity itself.
+    """
+    if area.is_meta() or not area.has_feature(AdaptiveAreasFeatures.SWITCH_GROUPS):
+        return []
+
+    def _entity_id(key: str) -> str:
+        return resolve_generated_entity_id(
+            hass,
+            AdaptiveAreasFeatureInfoSwitchGroups,
+            SWITCH_DOMAIN,
+            area.slug,
+            key,
+        )
+
+    feature = area.feature_config(AdaptiveAreasFeatures.SWITCH_GROUPS) or {}
+    controls: list[dict[str, Any]] = []
+    for category in (*SWITCH_GROUP_CATEGORIES, SwitchGroupCategory.ALL):
+        entity_id = _entity_id(
+            "switch_group" if category == SwitchGroupCategory.ALL else str(category)
+        )
+        state = _live_state(hass, entity_id)
+        if state is None:
+            continue
+        # What the automation does with this group at all.
+        if category != SwitchGroupCategory.ALL and feature.get(
+            SWITCH_GROUP_STATES[category]
+        ):
+            automatic = "active"
+        else:
+            automatic = (
+                "clear_only" if state.attributes.get("inverse_action", True) else "none"
+            )
+        controls.append(
+            {
+                "category": str(category),
+                "entity_id": entity_id,
+                "automatic": automatic,
+                "control_entity_id": _entity_id("switch_group_control"),
+                # What a nested group would switch must be known.
+                "blocked": switch_reach(hass, state.attributes.get("switches", []))[1],
+            }
+        )
+    return controls
+
+
 def build_area_detail(
     hass: HomeAssistant, area: AdaptiveArea, include_entities: bool = True
 ) -> dict[str, Any]:
@@ -731,6 +789,7 @@ def build_area_detail(
         },
         "light_groups": _light_groups(hass, area),
         "light_group_controls": light_group_controls(hass, area),
+        "switch_group_controls": switch_group_controls(hass, area),
         "aggregates": aggregates,
         "environment": _environment(hass, area),
         "sources": [
@@ -770,6 +829,8 @@ TRACE_TRIGGERS = frozenset(
         "climate_available",
         # Climate control: a refused profile became possible on the thermostat.
         "climate_capabilities_changed",
+        # Switch groups: a command from outside their automation.
+        "manual",
         # Light groups: setup/reload, automation switched on, own group state, restore.
         "initial",
         "automation_enabled",
@@ -873,6 +934,7 @@ TRACE_REASON_CODES = frozenset(
         "conflicting_group_actions",
         "already_in_target_state",
         "switch_unavailable",
+        "manual_command",
         "legacy_group_members_unknown",
         "legacy_group_excluded_lamp",
         "legacy_group_manual_override",

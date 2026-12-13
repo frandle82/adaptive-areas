@@ -975,6 +975,21 @@
     },
     "light_group_command_failed": {
       "message": "Home Assistant could not switch the light group."
+    },
+    "switch_group_area_not_found": {
+      "message": "This Area does not exist or is not loaded."
+    },
+    "switch_group_not_found": {
+      "message": "This Area has no such switch group."
+    },
+    "switch_group_unavailable": {
+      "message": "The switch group is not available."
+    },
+    "switch_group_members_unknown": {
+      "message": "The switch group contains a group whose members cannot be determined. Nothing was switched."
+    },
+    "switch_group_command_failed": {
+      "message": "Home Assistant could not switch the switch group."
     }
   }
 }
