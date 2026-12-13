@@ -4319,12 +4319,14 @@ async function climateControlRegression(browser) {
 
   // The same probe and simulated Home Assistant themes as the visual checks of the control center.
   const shotDir = process.env.AA_SCREENSHOT_DIR, problems = [];
-  let sized = 0;
+  const unsized = [];
+  let measured = 0;
   for (const theme of ["light", "dark"]) {
     for (const language of ["en", "de"]) {
       await open({ language });
       await ready();
       await browser.evaluate(`(() => { const r = document.documentElement; for (const [k, v] of Object.entries(${JSON.stringify(HA_THEMES[theme])})) { if (k === "color-scheme") r.style.colorScheme = v; else r.style.setProperty(k, v); } document.body.style.background = "var(--primary-background-color)"; document.body.style.color = "var(--primary-text-color)"; return true; })()`);
+      if (process.env.AA_WIDE_FONT) await browser.evaluate(`(() => { const wide = document.createElement("style"); wide.textContent = ${JSON.stringify("*{font-family:" + process.env.AA_WIDE_FONT + " !important}")}; document.querySelector("adaptive-areas-panel").append(wide); return true; })()`);
       await report(CLIMATE_SWITCH, { state: "on", attributes: { manual_override: true, manual_override_source: "external" } });
       for (const width of [195, 320, 390, 768, 1280]) {
         await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 1600, deviceScaleFactor: 1, mobile: false });
@@ -4333,7 +4335,8 @@ async function climateControlRegression(browser) {
         for (const key of ["overlaps", "clipped", "outside", "contrast", "focus", "buttons"]) for (const entry of probe[key]) problems.push(`${theme}/${language}/${width} ${key}: ${entry}`);
         if (probe.scroll[0] > probe.scroll[1]) problems.push(`${theme}/${language}/${width} scroll ${probe.scroll.join(">")}`);
         const layout = await section();
-        if (!layout.overflow && layout.end && layout.apply.height >= 44) sized += 1;
+        measured += 1;
+        if (layout.overflow || !layout.end || layout.apply.height < 44) unsized.push(`${theme}/${language}/${width} overflow=${layout.overflow} end=${layout.end} height=${layout.apply.height}`);
         if (shotDir && language === "de" && (width === 390 || width === 1280)) {
           const clip = await browser.evaluate(`(() => { const r = ${P}.querySelector("[data-climate-control]").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()`);
           writeFileSync(join(shotDir, `climate-${width}-${theme}.png`), Buffer.from((await browser.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true })).data, "base64"));
@@ -4342,7 +4345,7 @@ async function climateControlRegression(browser) {
     }
   }
   check("CL15 light/dark × en/de × 195–1280 px: no overlap, clipping, horizontal scroll, low contrast or missing focus ring", problems.length === 0, problems.slice(0, 10).join(" || "));
-  check("CL16 the section never overflows and its buttons are at least 44px high", sized === 20, String(sized));
+  check("CL16 the section never overflows and its buttons are at least 44px high", measured === 20 && unsized.length === 0, unsized.join(" || "));
   await browser.evaluate(`(() => { document.documentElement.removeAttribute("style"); document.body.removeAttribute("style"); return true; })()`);
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 }

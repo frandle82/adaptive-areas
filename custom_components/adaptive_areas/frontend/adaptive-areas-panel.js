@@ -206,14 +206,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .lg-btn{min-width:64px;min-height:44px}
 .clim dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:4px 12px;margin:8px 0}
 .clim dd{margin:0;overflow-wrap:anywhere}
-.clim dt{font-weight:600}
+.clim dt{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.clim p,.clim small,.clim label{min-width:0;overflow-wrap:anywhere}
 .clim-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px}
 .clim .lg-actions{flex-wrap:wrap;min-width:0;max-width:100%}
 .clim .lg-btn{max-width:100%;overflow-wrap:anywhere}
 .clim .clim-controls>p{margin:0;min-width:0}
 .clim-select{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%}
 .clim-select select{min-height:44px;max-width:100%;padding:0 12px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
-@media(max-width:480px){.clim dl{grid-template-columns:1fr}.clim dd{margin-bottom:8px}.clim-select{flex:1 1 100%}}
+@media(max-width:480px){.clim dl{grid-template-columns:minmax(0,1fr)}.clim dd{margin-bottom:8px}.clim-select{flex:1 1 100%}}
 .lg-btn[aria-disabled="true"]{opacity:.6}
 .auto-row+.auto-row{border-top:1px solid var(--divider-color)}
 .auto-label{display:flex;flex-direction:column;min-width:0}
