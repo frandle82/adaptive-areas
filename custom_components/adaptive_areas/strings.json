@@ -845,7 +845,7 @@
       "message": "The switch group contains a group whose members cannot be determined. Nothing was switched."
     },
     "switch_group_command_failed": {
-      "message": "Home Assistant could not switch the switch group."
+      "message": "Home Assistant reported an error while switching the switch group. Check the reported states."
     }
   }
 }

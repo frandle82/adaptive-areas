@@ -989,7 +989,7 @@
       "message": "Die Schaltergruppe enthält eine Gruppe, deren Mitglieder nicht bestimmt werden können. Es wurde nichts geschaltet."
     },
     "switch_group_command_failed": {
-      "message": "Home Assistant konnte die Schaltergruppe nicht schalten."
+      "message": "Home Assistant hat beim Schalten der Schaltergruppe einen Fehler gemeldet. Prüfe die gemeldeten Zustände."
     }
   }
 }

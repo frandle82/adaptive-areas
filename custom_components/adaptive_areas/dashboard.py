@@ -935,6 +935,8 @@ TRACE_REASON_CODES = frozenset(
         "already_in_target_state",
         "switch_unavailable",
         "manual_command",
+        "manual_command_failed",
+        "manual_command_partly_failed",
         "legacy_group_members_unknown",
         "legacy_group_excluded_lamp",
         "legacy_group_manual_override",

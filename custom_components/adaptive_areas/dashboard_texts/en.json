@@ -464,6 +464,8 @@
       "already_in_target_state": "Switches already have the wanted state or are being switched to it",
       "switch_unavailable": "Switch unavailable: nothing sent",
       "manual_command": "Switched by hand",
+      "manual_command_failed": "Manual command failed: no new override",
+      "manual_command_partly_failed": "Manual command partly failed: the other switches stay held",
       "legacy_group_members_unknown": "Switched: deCONZ or Hue group whose lamps are unknown",
       "legacy_group_excluded_lamp": "Group with unknown lamps left alone: a lamp of this gateway is excluded",
       "legacy_group_manual_override": "Group with unknown lamps left alone: a lamp of this gateway was switched by hand",
@@ -1068,7 +1070,7 @@
       "switch_group_not_found": "This Area has no such switch group.",
       "switch_group_unavailable": "The switch group is not available.",
       "switch_group_members_unknown": "The switch group contains a group whose members cannot be determined. Nothing was switched.",
-      "switch_group_command_failed": "Home Assistant could not switch the switch group.",
+      "switch_group_command_failed": "Home Assistant reported an error while switching the switch group. Check the reported states.",
       "failed": "The switch group could not be switched."
     }
   },

@@ -23,6 +23,7 @@ from homeassistant.const import (
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.adaptive_areas.const import (
@@ -507,8 +508,262 @@ async def test_a_failing_action_is_reported_without_details(
     assert _refused(response) == "switch_group_command_failed"
     assert "rejected" not in response["error"]["message"]
     assert room.state("b") == [STATE_OFF]
-    assert "action_failed" not in room.reasons()
-    assert "manual_command" in room.reasons()
+    assert "manual_command_failed" in room.reasons()
+    assert "manual_command" not in room.reasons()
+    assert _attr(room, TASK, "controlling") is True
+
+
+# Failed and partly failed commands -------------------------------------------------------
+
+# The task group turns b and c on while occupied.
+PAIR = groups(task=([B, C], "turn_on", ["occupied"]))
+
+
+def _answer(switch: Any, *steps: tuple[asyncio.Event | None, bool]) -> None:
+    """Script the next calls of a switch: (wait for, raise); later ones succeed."""
+    queue = list(steps)
+    original = switch._command
+
+    async def _command(state: str) -> None:
+        gate, fail = queue.pop(0) if queue else (None, False)
+        if gate is not None:
+            await gate.wait()
+        if fail:
+            switch.log.append((state, switch.entity_id))
+            raise RuntimeError("device rejected the command")
+        await original(state)
+
+    switch._command = _command
+
+
+def _held(room: Room, category: str = TASK) -> tuple[bool, list[str]]:
+    return (
+        _attr(room, category, "controlling"),
+        _attr(room, category, "held_switches"),
+    )
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
+@pytest.mark.parametrize("category", [TASK, ALL])
+async def test_a_wholly_failed_command_leaves_no_override(
+    hass, entries, devices, hass_ws_client, category, on
+) -> None:
+    """Nothing changed: the automation goes on, without a replacement command."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, PAIR)
+    await room.occupy()
+    for name in ("b", "c"):
+        _answer(room.switches[name], (None, True))
+    room.log.clear()
+    response = await panel.switch(category, on)
+    assert _refused(response) == "switch_group_command_failed"
+    assert _held(room, category) == (True, [])
+    assert _held(room) == (True, [])
+    assert "manual_command_failed" in room.reasons()
+    assert len(room.log) == 2  # the two refused calls, nothing else
+    assert room.state("b", "c") == [STATE_ON, STATE_ON]
+
+
+@pytest.mark.parametrize("source", ["command", "device"])
+async def test_a_failed_command_keeps_an_earlier_override(
+    hass, entries, devices, hass_ws_client, source
+) -> None:
+    """Whether the earlier one came from a command or from the device."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, TASKS)
+    await room.occupy()
+    if source == "command":
+        await panel.switch(TASK, False)
+    else:
+        room.switches["b"]._state = STATE_OFF
+        room.switches["b"].async_write_ha_state()
+        await _settle(hass)
+    assert _held(room) == (False, [B])
+    _answer(room.switches["b"], (None, True))
+    assert (await panel.switch(TASK, True))["success"] is False
+    assert _held(room) == (False, [B])
+    room.log.clear()
+    await _decide(room)
+    assert room.log == []
+
+
+@pytest.mark.parametrize("category", [TASK, ALL])
+async def test_a_partly_failed_command_holds_only_what_it_reached(
+    hass, entries, devices, hass_ws_client, category
+) -> None:
+    """The failed switch stays with the automation, the switched one is held."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, PAIR)
+    await room.occupy()
+    _answer(room.switches["c"], (None, True))
+    assert (await panel.switch(category, False))["success"] is False
+    assert room.state("b", "c") == [STATE_OFF, STATE_ON]
+    assert _held(room) == (True, [B])
+    assert "manual_command_partly_failed" in room.reasons()
+    # The automation still works with c, but leaves b alone.
+    room.switches["c"]._state = STATE_OFF
+    room.switches["c"].async_write_ha_state()
+    await _settle(hass)
+    room.log.clear()
+    hass.states.async_set("binary_sensor.unrelated", STATE_ON)
+    await _decide(room)
+    assert room.sent("b") == []
+    await room.occupy(False)
+    assert _held(room) == (True, [])
+
+
+async def test_success_without_a_report_keeps_the_override(
+    hass, entries, devices, hass_ws_client
+) -> None:
+    """A successful call is no proof; a device that stays unchanged is still held."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, TASKS)
+    await room.occupy()
+    room.slow()
+    assert (await panel.switch(TASK, False))["success"]
+    room.switches["b"].pending.clear()  # the device never does it
+    assert room.state("b") == [STATE_ON]
+    assert _held(room) == (False, [B])
+
+
+async def test_an_error_after_the_switch_changed_keeps_the_override(
+    hass, entries, devices, hass_ws_client
+) -> None:
+    """The reported state shows that the command did reach the switch."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, TASKS)
+    await room.occupy()
+    switch = room.switches["b"]
+    original = switch._command
+
+    async def _switch_then_fail(state: str) -> None:
+        await original(state)
+        raise RuntimeError("the answer was lost")
+
+    switch._command = _switch_then_fail
+    assert (await panel.switch(TASK, False))["success"] is False
+    assert room.state("b") == [STATE_OFF]
+    assert _held(room) == (False, [B])
+
+
+async def test_a_failed_nested_group_stays_held(
+    hass, entries, devices, hass_ws_client
+) -> None:
+    """What a failed inner group reached cannot be told."""
+    inner = await _native_group(hass, "inner", [B, C])
+    config = groups(task=([inner], "turn_on", ["occupied"]))
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, config)
+    await room.occupy()
+    _answer(room.switches["c"], (None, True))
+    assert (await panel.switch(TASK, False))["success"] is False
+    assert _attr(room, TASK, "controlling") is False
+
+
+@pytest.mark.parametrize("late_fails", [True, False], ids=["first-fails", "both-fail"])
+async def test_overlapping_commands_do_not_undo_each_other(
+    hass, entries, devices, hass_ws_client, late_fails
+) -> None:
+    """A late failure of the first command leaves the second one's override."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, TASKS)
+    await room.occupy()
+    gate = asyncio.Event()
+    _answer(room.switches["b"], (gate, True), (None, not late_fails))
+    try:
+        await panel.client.send_json_auto_id(
+            {"type": COMMAND, "area_id": KITCHEN, "category": TASK, "on": False}
+        )
+        await asyncio.sleep(0.05)
+        await panel.client.send_json_auto_id(
+            {"type": COMMAND, "area_id": KITCHEN, "category": ALL, "on": True}
+        )
+        second = await asyncio.wait_for(panel.client.receive_json(), 5)
+        assert second["success"] is late_fails
+        # The first command is still running and holds its switch meanwhile.
+        assert _attr(room, TASK, "held_switches") == [B]
+    finally:
+        gate.set()
+    assert (await panel.client.receive_json())["success"] is False
+    await _settle(hass)
+    assert _held(room) == ((False, [B]) if late_fails else (True, []))
+
+
+async def test_a_failure_while_an_automatic_command_is_unreported(
+    hass, entries, devices, hass_ws_client
+) -> None:
+    """The automatic report that follows is not read as a person."""
+    room, panel = await _panel(hass, entries, devices, hass_ws_client, TASKS)
+    room.slow()
+    await room.occupy()  # ON sent, not reported
+    _answer(room.switches["b"], (None, True))
+    assert (await panel.switch(TASK, False))["success"] is False
+    await room.report()
+    assert room.state("b") == [STATE_ON]
+    assert _held(room) == (True, [])
+    await _decide(room)
+    assert room.sent("b") == [STATE_ON, STATE_OFF]  # no replacement command
+
+
+@pytest.mark.parametrize("source", ["script", "automation"])
+async def test_scripts_and_automations_are_manual_choices(
+    hass, entries, devices, source
+) -> None:
+    """Every command from outside Adaptive Areas counts."""
+    room = await build(hass, entries, devices, TASKS)
+    await room.occupy()
+    action = {
+        "action": "switch.turn_off",
+        "target": {"entity_id": _group(hass, TASK).entity_id},
+    }
+    if source == "script":
+        assert await async_setup_component(
+            hass, "script", {"script": {"press": {"sequence": [action]}}}
+        )
+        await hass.services.async_call("script", "press", blocking=True)
+    else:
+        assert await async_setup_component(
+            hass,
+            "automation",
+            {
+                "automation": {
+                    "trigger": {"platform": "event", "event_type": "press"},
+                    "action": action,
+                }
+            },
+        )
+        hass.bus.async_fire("press")
+    await _settle(hass)
+    assert room.state("b") == [STATE_OFF]
+    assert _held(room) == (False, [B])
+    await room.occupy(False)
+    assert _held(room) == (True, [])
+
+
+@pytest.mark.parametrize("action", ["reload", "unload"])
+async def test_a_command_failing_after_reload_or_unload(
+    hass, entries, devices, hass_ws_client, action
+) -> None:
+    """The error is reported; no hold appears and nothing is sent."""
+    room, panel = await _panel(
+        hass,
+        entries,
+        devices,
+        hass_ws_client,
+        groups(task=([B], "turn_on", ["accented"])),
+    )
+    await room.occupy()
+    gate = asyncio.Event()
+    _answer(room.switches["b"], (gate, True))
+    try:
+        await panel.client.send_json_auto_id(
+            {"type": COMMAND, "area_id": KITCHEN, "category": TASK, "on": True}
+        )
+        await asyncio.sleep(0.05)
+        method = getattr(hass.config_entries, f"async_{action}")
+        lifecycle = hass.async_create_task(method(entries[0].entry_id))
+        await asyncio.sleep(0.05)
+    finally:
+        gate.set()
+    assert (await panel.client.receive_json())["success"] is False
+    assert await lifecycle
+    await _settle(hass)
+    assert room.sent("b") == [STATE_ON]
+    if action == "reload":
+        assert _held(room) == (True, [])
 
 
 # Nested groups ---------------------------------------------------------------------------

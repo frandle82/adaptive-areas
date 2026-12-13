@@ -2,7 +2,7 @@
 
 ## Manual switch group control (work package C2, 2026-12-13, branch `feat/switch-group-manual-control`, pull request not merged)
 
-- Room details → Switch groups; `adaptive_areas/switch_switch_group` (administrators). Manual choices are recognised by context. Tests: `tests/test_switch_group_control.py`, browser checks SW1–SW13. Not verified on a real installation.
+- Room details → Switch groups; `adaptive_areas/switch_switch_group` (administrators). Manual choices are recognised by context; a failed command holds only what it may have switched. Tests: `tests/test_switch_group_control.py`, browser checks SW1–SW13. Not verified on a real installation.
 
 ## Switch group decision (issue #81, 2026-12-13, merged with PR #85, `main` 23dc736, issue closed)
 

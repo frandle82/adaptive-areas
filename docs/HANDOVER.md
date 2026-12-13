@@ -2,7 +2,7 @@
 
 ## Manuelle Schaltergruppensteuerung (C2, 2026-12-13, Branch `feat/switch-group-manual-control`, nicht gemergt)
 
-- Raumdetails → Schaltergruppen über `adaptive_areas/switch_switch_group`; Handeingriffe werden am Kontext erkannt. Details: `DECISIONS.md` („Manual switch group control“).
+- Raumdetails → Schaltergruppen über `adaptive_areas/switch_switch_group`; Handeingriffe werden am Kontext erkannt; ein fehlgeschlagener Befehl hält nur, was er möglicherweise geschaltet hat (Teil-Haltungen nur im Speicher). Details: `DECISIONS.md` („Manual switch group control“).
 - Offen: Abnahme auf HAOS.
 
 ## Schaltergruppen (C1, Issue #81, 2026-12-13, gemergt mit PR #85, `main` 23dc736, Issue geschlossen)

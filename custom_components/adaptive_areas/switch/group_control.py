@@ -15,6 +15,11 @@ A command to a group entity that this controller did not send itself is a manual
 choice, told apart by its Context. It holds the group's switches, also behind nested
 groups and for other groups that share them.
 
+A manual command goes to each member on its own, so its outcome is known per switch.
+While it runs, all of them are held. Afterwards a switch is released again if its call
+failed and nothing shows that it switched; a failed call of a nested group stays held,
+because what it reached cannot be told. Holds from earlier commands are never touched.
+
 Two main actions that contradict each other have equal rank: no group wins and no
 opposite action overrides them. The switch gets no command and the conflict is traced,
 until a later event finds at most one of them valid.
@@ -22,9 +27,10 @@ until a later event finds at most one of them valid.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from itertools import count
+from itertools import chain, count
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -71,6 +77,17 @@ _GROUP_ORDER: dict[str, int] = {
 }
 
 
+@dataclass(slots=True)
+class _Command:
+    """A command on its way: what it wrote, so that a failure can be taken back."""
+
+    number: int
+    state: str
+    switches: list[str]
+    # Switch -> (the unconfirmed entry this command wrote, what it replaced).
+    written: dict[str, tuple[tuple[str, float], tuple[str, float] | None]]
+
+
 @dataclass(frozen=True, slots=True)
 class _Request:
     """What one group asks for in this decision."""
@@ -87,13 +104,18 @@ class SwitchGroupController:
         self.area = area
         self._groups: list[AreaSwitchGroup] = []
         self._unsubscribe: CALLBACK_TYPE | None = None
-        # Commands not answered yet: switch -> (number, state).
-        self._in_flight: dict[str, tuple[int, str]] = {}
+        # Commands not answered yet: switch -> {command number: state}, oldest first.
+        self._in_flight: dict[str, dict[int, str]] = {}
         # Commanded states a switch has not reported yet: switch -> (state, until).
         self._unconfirmed: dict[str, tuple[str, float]] = {}
         self._numbers = count()
         # Contexts of the commands this controller is sending right now.
         self._own_contexts: set[str] = set()
+        # Manual holds besides paused groups: running commands, and the switches of
+        # partly carried out ones. Both end with the Area becoming clear.
+        self._claims: dict[int, frozenset[str]] = {}
+        self._manual: set[str] = set()
+        self._releases = 0
 
     @property
     def hass(self) -> Any:
@@ -163,6 +185,8 @@ class SwitchGroupController:
         """Make one decision for all groups and send what is needed."""
         if not self._groups:
             return
+        if AreaStates.CLEAR in states_tuple[0]:
+            self.release_manual()
         self._decide(states_tuple[0])
         self.publish()
 
@@ -191,15 +215,22 @@ class SwitchGroupController:
 
     def _held(self) -> frozenset[str]:
         """Switches a manual choice holds, those behind nested groups included."""
+        paused = (
+            entity_id
+            for group in self._categories()
+            if not group.controlling
+            for entity_id in group.members
+        )
         return switch_reach(
-            self.hass,
-            (
-                entity_id
-                for group in self._categories()
-                if not group.controlling
-                for entity_id in group.members
-            ),
+            self.hass, {*paused, *self._manual, *chain(*self._claims.values())}
         )[0]
+
+    @callback
+    def release_manual(self) -> None:
+        """End the holds that no group pause carries."""
+        self._manual.clear()
+        self._claims.clear()
+        self._releases += 1
 
     def _is_held(self, entity_id: str, held: frozenset[str]) -> bool:
         return bool(switch_reach(self.hass, [entity_id])[0] & held)
@@ -236,30 +267,92 @@ class SwitchGroupController:
         if context is not None and context.id in self._own_contexts:
             await forward()
             return
-        if self.area.is_occupied():
-            # The combined group stands for all its members.
-            for item in (
-                self._categories()
-                if group.category == SwitchGroupCategory.ALL
-                else [group]
-            ):
-                item.pause_control()
-            if group.category == SwitchGroupCategory.ALL:
-                group.pause_control()
+        members = list(dict.fromkeys(group.members))
+        before = {entity_id: self._reported(entity_id) for entity_id in members}
+        occupied = self.area.is_occupied()
+        releases = self._releases
+        command = self._register(state, members)
+        if occupied:
+            self._claims[command.number] = frozenset(members)
             self.publish()
-        # Registered like an own command: it is the latest one the switches got, and
-        # their reports must not count as a further manual choice.
-        number = self._register(state, group.members)
+        errors: list[Exception] = []
+        untouched: list[str] = []
         try:
-            await forward()
-        except Exception as err:
-            self._forget(number, state, group.members)
-            self._trace_manual(state, "failed", group, type(err).__name__)
-            raise
-        else:
-            self._trace_manual(state, "executed", group)
+            results = await asyncio.gather(
+                *(
+                    self._async_call_member(state, entity_id, context)
+                    for entity_id in members
+                ),
+                return_exceptions=True,
+            )
+            for entity_id, result in zip(members, results, strict=True):
+                if isinstance(result, Exception):
+                    errors.append(result)
+                    if not self._may_have_switched(entity_id, state, before[entity_id]):
+                        untouched.append(entity_id)
+                elif result is not None:
+                    raise result
         finally:
-            self._release(number, group.members)
+            # Also when cancelled: what is not known to be untouched stays held.
+            affected = [e for e in members if e not in untouched]
+            self._forget(command, untouched)
+            self._release(command.number, members)
+            self._claims.pop(command.number, None)
+            # A clear Area in between ended the choice; a removed group holds nothing.
+            if (
+                occupied
+                and releases == self._releases
+                and self.area.is_occupied()
+                and group in self._groups
+            ):
+                self._hold(group, affected)
+            self.publish()
+        if not errors:
+            self._trace_manual(state, "executed", group)
+            return
+        self._trace_manual(
+            state,
+            "failed",
+            group,
+            type(errors[0]).__name__,
+            "manual_command_partly_failed" if affected else "manual_command_failed",
+        )
+        raise errors[0]
+
+    async def _async_call_member(
+        self, state: str, entity_id: str, context: Context | None
+    ) -> None:
+        await self.hass.services.async_call(
+            SWITCH_DOMAIN,
+            _SERVICES[state],
+            {ATTR_ENTITY_ID: entity_id},
+            blocking=True,
+            context=context or Context(),
+        )
+
+    def _reported(self, entity_id: str) -> str | None:
+        state = self.hass.states.get(entity_id)
+        return None if state is None else state.state
+
+    def _may_have_switched(
+        self, entity_id: str, state: str, before: str | None
+    ) -> bool:
+        """Whether a failed call may still have changed something."""
+        reached, incomplete = switch_reach(self.hass, [entity_id])
+        if incomplete or reached != {entity_id}:
+            return True  # a nested group may have switched some of its members
+        return before != state and self._reported(entity_id) == state
+
+    def _hold(self, group: AreaSwitchGroup, affected: list[str]) -> None:
+        """Keep the manual choice for the switches it reached."""
+        if set(affected) != set(group.members):
+            self._manual.update(affected)
+            return
+        # The combined group stands for all its members.
+        if group.category == SwitchGroupCategory.ALL:
+            for item in self._categories():
+                item.pause_control()
+        group.pause_control()
 
     def _trace_manual(
         self,
@@ -267,29 +360,54 @@ class SwitchGroupController:
         outcome: str,
         group: AreaSwitchGroup,
         exception_class: str | None = None,
+        reason: str = "manual_command",
     ) -> None:
         self.area.trace_decision(
             feature="switch_groups",
             trigger="manual",
             decision=_SERVICES[state],
             outcome=outcome,
-            reason_codes=["manual_command"],
+            reason_codes=[reason],
             target_count=len(group.members),
             **({"exception_class": exception_class} if exception_class else {}),
         )
 
-    def _forget(self, number: int, state: str, switches: list[str]) -> None:
-        """Stop waiting for the reports of a failed command."""
-        for entity_id in switches:
-            if self._in_flight.get(entity_id, (None,))[0] == number:
-                self._unconfirmed.pop(entity_id, None)
+    def _forget(self, command: _Command, failed: list[str]) -> None:
+        """Stop waiting for the reports of switches a command did not reach.
+
+        Only what this command wrote is taken back: an earlier unreported command
+        counts again, a later one stays as it is.
+        """
+        if not failed:
+            return
+        until = self.hass.loop.time() + REPORT_TIMEOUT
+        for entity_id in failed:
+            pending = self._in_flight.get(entity_id, {})
+            pending.pop(command.number, None)
+            written = command.written.get(entity_id)
+            if written and self._unconfirmed.get(entity_id) == written[0]:
+                if written[1] is None:
+                    del self._unconfirmed[entity_id]
+                else:
+                    self._unconfirmed[entity_id] = written[1]
+            if pending:
+                self._unconfirmed[entity_id] = (list(pending.values())[-1], until)
+        succeeded = set(command.switches) - set(failed)
         for group in self._groups:
-            group.forget_expected(state)
+            members = set(group.members)
+            if not members & succeeded and not any(
+                self._in_flight.get(e) for e in members - set(failed)
+            ):
+                group.forget_expected(command.number)
+        self._settle_groups()
 
     def _release(self, number: int, switches: list[str]) -> None:
         for entity_id in switches:
-            if self._in_flight.get(entity_id, (None,))[0] == number:
-                del self._in_flight[entity_id]
+            pending = self._in_flight.get(entity_id)
+            if pending is not None:
+                pending.pop(number, None)
+                if not pending:
+                    del self._in_flight[entity_id]
 
     def _clear_requests(self) -> list[_Request]:
         """Every group with the opposite action asks for it; overrides end."""
@@ -370,8 +488,8 @@ class SwitchGroupController:
 
     def _effective(self, entity_id: str) -> str | None:
         """Return the state a switch is heading for, else the reported one."""
-        if entity_id in self._in_flight:
-            return self._in_flight[entity_id][1]
+        if commands := self._in_flight.get(entity_id):
+            return list(commands.values())[-1]
         if pending := self._pending(entity_id):
             return pending
         state = self.hass.states.get(entity_id)
@@ -414,11 +532,11 @@ class SwitchGroupController:
     def _schedule(
         self, state: str, target: str | list[str], switches: list[str]
     ) -> None:
-        number = self._register(state, switches)
+        command = self._register(state, switches)
 
         async def _run() -> None:
             try:
-                await self._async_call(state, target, switches, number)
+                await self._async_call(target, command)
             except Exception as err:  # noqa: BLE001 - traced, not retried
                 _LOGGER.warning(
                     "%s: switch group %s failed: %s", self.area.name, state, err
@@ -426,34 +544,36 @@ class SwitchGroupController:
 
         self.hass.async_create_task(_run())
 
-    def _register(self, state: str, switches: list[str]) -> int:
+    def _register(self, state: str, switches: list[str]) -> _Command:
         """Remember a command before it is sent: reports may arrive during the call."""
-        number = next(self._numbers)
+        command = _Command(next(self._numbers), state, switches, {})
         before = {group: self._group_state(group) for group in self._groups}
         until = self.hass.loop.time() + REPORT_TIMEOUT
         for entity_id in switches:
             if self._effective(entity_id) != state:
+                previous = self._unconfirmed.get(entity_id)
                 self._unconfirmed[entity_id] = (state, until)
-            self._in_flight[entity_id] = (number, state)
+                command.written[entity_id] = ((state, until), previous)
+            self._in_flight.setdefault(entity_id, {})[command.number] = state
         for group, old in before.items():
             new = self._group_state(group)
             if new != old:
-                group.expect(new, until)
+                group.expect(new, until, command.number)
             # Members heading different ways: the group may pass through either
             # state while their reports arrive, which says nothing about a person.
             if len({self._pending(e) for e in group.members} - {None}) > 1:
                 group.expect_any(until)
-        return number
+        return command
 
     def _group_state(self, group: AreaSwitchGroup) -> str:
         """State of a group once every outstanding command has arrived."""
         on = any(self._effective(e) == STATE_ON for e in group.members)
         return STATE_ON if on else STATE_OFF
 
-    async def _async_call(
-        self, state: str, target: str | list[str], switches: list[str], number: int
-    ) -> None:
-        service = _SERVICES[state]
+    async def _async_call(self, target: str | list[str], command: _Command) -> None:
+        """Send one command of the automation."""
+        service = _SERVICES[command.state]
+        switches = command.switches
         context = Context()
         self._own_contexts.add(context.id)
         try:
@@ -465,7 +585,7 @@ class SwitchGroupController:
                 context=context,
             )
         except Exception as err:
-            self._forget(number, state, switches)
+            self._forget(command, switches)
             self._trace(
                 service, "failed", "action_failed", switches, type(err).__name__
             )
@@ -474,13 +594,13 @@ class SwitchGroupController:
             self._trace(service, "executed", "action_executed", switches)
         finally:
             self._own_contexts.discard(context.id)
-            self._release(number, switches)
+            self._release(command.number, switches)
 
     async def async_call_group(self, group: AreaSwitchGroup, service: str) -> None:
         """Run one action on a group; a failure is raised to the caller."""
         state = STATE_ON if service == SWITCH_GROUP_ACTION_TURN_ON else STATE_OFF
-        number = self._register(state, group.members)
-        await self._async_call(state, group.entity_id, group.members, number)
+        command = self._register(state, group.members)
+        await self._async_call(group.entity_id, command)
 
     def _trace(
         self,

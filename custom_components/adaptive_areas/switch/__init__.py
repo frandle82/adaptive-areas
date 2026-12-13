@@ -300,9 +300,9 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         self.inverse_action = DEFAULT_SWITCH_GROUP_INVERSE_ACTION
         self.controlling = True
         self.area_controller = controller
-        # On/off changes of this group that own commands will cause, in order, each
-        # with the time until which it is waited for.
-        self._expected: list[tuple[str, float]] = []
+        # On/off changes of this group that commands will cause, in order, each
+        # with the time until which it is waited for and the command behind it.
+        self._expected: list[tuple[str, float, int]] = []
         # Until this time any on/off change is one the own commands can cause.
         self._any_expected_until = 0.0
 
@@ -415,18 +415,17 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             )
         )
 
-    def expect(self, state: str, until: float) -> None:
-        """Remember a change an own command is about to cause."""
-        self._expected.append((state, until))
+    def expect(self, state: str, until: float, command: int) -> None:
+        """Remember a change a command is about to cause."""
+        self._expected.append((state, until, command))
 
     def expect_any(self, until: float) -> None:
         """Accept every change while commands in different directions arrive."""
         self._any_expected_until = until
 
-    def forget_expected(self, state: str) -> None:
-        """Drop the latest expectation of a command that failed."""
-        if self._expected and self._expected[-1][0] == state:
-            self._expected.pop()
+    def forget_expected(self, command: int) -> None:
+        """Drop what was expected of a command that did not reach this group."""
+        self._expected = [item for item in self._expected if item[2] != command]
 
     @staticmethod
     def _normalize_act_on(act_on: list[str] | str | None) -> list[str]:
@@ -529,6 +528,7 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
 
         if not self.area.is_occupied():
             self.reset_control()
+            self.area_controller.release_manual()
             self.area_controller.publish()
             return
 

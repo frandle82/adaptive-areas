@@ -2,7 +2,7 @@
 
 ### Added
 
-- Administrators can switch the switch groups of an Area on and off in the Control Center (Room details → Switch groups). The buttons use the Home Assistant switch actions and count as a manual choice.
+- Administrators can switch the switch groups of an Area on and off in the Control Center (Room details → Switch groups). The buttons use the Home Assistant switch actions and count as a manual choice. A command that fails completely leaves no manual hold; after a partly failed one only the switches it may have reached are held.
 - Administrators can switch the light groups of an Area on and off in the Control Center (Room details → Light groups). The buttons use the Home Assistant light actions; automatic light control, manual override and Meta-Area priority are unchanged. A lamp that another Area uses is named; a group that contains a light group with unknown members is locked.
 
 ### Fixed

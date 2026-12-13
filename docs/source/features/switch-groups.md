@@ -59,6 +59,20 @@ Every command to a switch group that does not come from its own automation is a 
 * The combined group stands for all its switches, so operating it holds them all.
 * The hold ends when the Area becomes clear. A choice made while the Area is already clear holds nothing.
 
+### When a command fails
+
+A manual command is sent to each switch of the group separately, with the context of the caller, so its outcome is known per switch. While it runs, all of them are held. Afterwards:
+
+| Outcome | Manual hold of this command |
+| --- | --- |
+| Every call succeeds | All switches, as described above. A successful call does not prove that a device switched; the hold stays even if the device never reports the new state. |
+| Every call fails and no switch reports the new state | None. The automation goes on as before. |
+| Some calls fail | Only the switches that may have been switched. The failed ones stay with the automation. |
+| A call fails but the switch reports the new state | That switch, because the command did reach it. |
+| A call of an inner switch group fails | That group's switches stay held, because what it reached cannot be told. |
+
+Holds from earlier commands or from changes at a device are never removed by a failed command, and two overlapping commands do not remove each other's holds. Nothing is sent to make up for the error: the next change of the Area state decides again. The error is shown to the caller and recorded in the Decision Trace (`manual_command_failed` or `manual_command_partly_failed`). If a device carries out a reported failure later and the group state changes with it, that counts as a manual change.
+
 A group that contains another switch group is switched as a whole, and the switches behind the inner group are held too. If the members of an inner group cannot be determined, the panel locks the affected group and says why; the other groups stay usable. The lock applies to the panel only: Home Assistant's own group entity can still be operated, and is then treated as a manual choice as far as the members are known.
 
 ## One decision for all groups
@@ -79,6 +93,7 @@ A switch gets a command only if it needs one: not if it already has the state or
 
 * The panel always offers the four states.
 * A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn.
+* A hold on only part of a group, after a partly failed command, is kept in memory: a restart or reload ends it. A hold of a whole group is restored as before.
 * A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
 * Nested switch groups are followed only as far as they declare their members. A group that declares none cannot be told from a single switch. The rule for contradicting group requests compares the listed members, not the switches behind them.
 * After a restart or reload the stored setting applies at once.

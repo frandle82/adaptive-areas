@@ -3818,7 +3818,7 @@ async function switchGroupControlRegression(browser) {
   await browser.evaluate(`window.__swg[1].reject({ code: "home_assistant_error", translation_key: "switch_group_command_failed", message: "raw backend text" })`);
   await sleep(60);
   const failed = await row("all_switches");
-  check("SW8 a refused command shows the translated reason at the group", failed.alert === "Home Assistant could not switch the switch group." && failed.pending.every((v) => v === null), JSON.stringify(failed));
+  check("SW8 a refused command shows the translated reason at the group", failed.alert === "Home Assistant reported an error while switching the switch group. Check the reported states." && failed.pending.every((v) => v === null), JSON.stringify(failed));
 
   await report(SWITCH_GROUPS[0], { state: "unavailable", attributes: {} });
   await report(SWITCH_GROUPS[1], { state: "unknown" });

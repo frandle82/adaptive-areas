@@ -464,6 +464,8 @@
       "already_in_target_state": "Schalter haben den gewünschten Zustand bereits oder werden gerade dorthin geschaltet",
       "switch_unavailable": "Schalter nicht verfügbar: nichts gesendet",
       "manual_command": "Von Hand geschaltet",
+      "manual_command_failed": "Handbefehl fehlgeschlagen: keine neue Übersteuerung",
+      "manual_command_partly_failed": "Handbefehl teilweise fehlgeschlagen: die übrigen Schalter bleiben gehalten",
       "legacy_group_members_unknown": "Geschaltet: deCONZ- oder Hue-Gruppe mit unbekannten Lampen",
       "legacy_group_excluded_lamp": "Gruppe mit unbekannten Lampen nicht geschaltet: eine Lampe dieses Gateways ist ausgeschlossen",
       "legacy_group_manual_override": "Gruppe mit unbekannten Lampen nicht geschaltet: eine Lampe dieses Gateways wurde von Hand geschaltet",
@@ -1068,7 +1070,7 @@
       "switch_group_not_found": "Diese Area hat keine solche Schaltergruppe.",
       "switch_group_unavailable": "Die Schaltergruppe ist nicht verfügbar.",
       "switch_group_members_unknown": "Die Schaltergruppe enthält eine Gruppe, deren Mitglieder nicht bestimmt werden können. Es wurde nichts geschaltet.",
-      "switch_group_command_failed": "Home Assistant konnte die Schaltergruppe nicht schalten.",
+      "switch_group_command_failed": "Home Assistant hat beim Schalten der Schaltergruppe einen Fehler gemeldet. Prüfe die gemeldeten Zustände.",
       "failed": "Die Schaltergruppe konnte nicht geschaltet werden."
     }
   },

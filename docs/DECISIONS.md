@@ -233,6 +233,7 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - The hold is the existing group override (`controlling`), cleared when the Area becomes clear, also while switch group control is off. A held switch is held for every group; the combined group holds all its members.
 - While commands in different directions are unreported, a group may pass through either state; that is not read as a manual change. It ends with the last expected report or after 60 seconds.
 - A group with a nested group of unknown content is refused by the panel command; the native group entity is unchanged.
+- Failure handling (order by Andreas, 2026-12-13): a manual command calls each member on its own with the caller's context, because the bundled group call does not say which member failed. The members are claimed while it runs; afterwards a member is released only if its call raised, it does not newly report the commanded state and it is a plain switch. Nested or incompletely declared groups count as possibly switched. All members affected: the group is paused as before. Some: only those are held, in memory and until the Area is clear; no new stored state. Earlier holds are never removed, and no replacement command is sent.
 
 ## Supported installation base (2026-12-10)
 
