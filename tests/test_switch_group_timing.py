@@ -26,8 +26,14 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.adaptive_areas.const import (
+    CONF_ACCENT_ENTITY,
+    CONF_AREAS,
+    CONF_SECONDARY_STATES,
+    CONF_SLEEP_ENTITY,
+)
 from tests.const import MockAreaIds
-from tests.helpers import setup_mock_entities
+from tests.helpers import global_config_entry, setup_mock_entities
 from tests.mocks import MockSwitch
 from tests.test_switch_group_configuration import (  # noqa: F401  (fixtures)
     CONTROL,
@@ -42,6 +48,8 @@ from tests.test_switch_group_configuration import (  # noqa: F401  (fixtures)
 )
 
 A, B, C = "switch.a", "switch.b", "switch.c"
+SLEEPING, ACCENTING = "binary_sensor.sleeping", "binary_sensor.accenting"
+SECONDARY = {CONF_SLEEP_ENTITY: SLEEPING, CONF_ACCENT_ENTITY: ACCENTING}
 ORDERS = {
     "a-first": ("a", "b", "c"),
     "b-first": ("b", "a", "c"),
@@ -179,13 +187,24 @@ def groups(
     return result
 
 
-async def build(hass, entries, devices, config, on: tuple[str, ...] = ()) -> Room:
+async def build(
+    hass,
+    entries,
+    devices,
+    config,
+    on: tuple[str, ...] = (),
+    secondary: dict[str, str] | None = None,
+) -> Room:
     """Set up the Area with group control on and some switches already on."""
     switches, log = devices
     for name in on:
         switches[name]._state = STATE_ON
         switches[name].async_write_ha_state()
-    await _setup(hass, entries, _entry_with_hold(config))
+    entry = _entry_with_hold(config)
+    if secondary:
+        area = entry.options[CONF_AREAS][KITCHEN]
+        entry = global_config_entry({**area, CONF_SECONDARY_STATES: secondary})
+    await _setup(hass, entries, entry)
     await hass.services.async_call(
         SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: CONTROL}, blocking=True
     )
@@ -499,17 +518,94 @@ async def test_reload_and_unload_with_commands_on_the_way(
     assert room.log == []
 
 
-# Not decided by any product rule ----------------------------------------------------------------
+# Two active main actions that contradict each other ------------------------------------------
 
 
-async def test_two_active_contradicting_actions_are_reported(
+@pytest.mark.parametrize("reports", [None, *ORDERS], ids=["immediate", *ORDERS])
+@pytest.mark.parametrize("on", [(), ("a",)], ids=["a-off", "a-on"])
+@pytest.mark.parametrize(
+    ("sleep_action", "task_action"),
+    [("turn_off", "turn_on"), ("turn_on", "turn_off")],
+    ids=["sleep-off-tasks-on", "sleep-on-tasks-off"],
+)
+async def test_contradicting_main_actions_leave_the_switch_alone(
+    hass, entries, devices, sleep_action, task_action, on, reports
+) -> None:
+    """Neither group wins; the switch only one of them wants is switched as usual."""
+    config = groups(
+        ([A], sleep_action, ["occupied"]), ([A, B], task_action, ["occupied"])
+    )
+    wanted = STATE_ON if task_action == "turn_on" else STATE_OFF
+    room = await build(
+        hass, entries, devices, config, on if wanted == STATE_ON else (*on, "b")
+    )
+    before = room.state("a")
+    if reports:
+        room.slow()
+    await room.occupy()  # both become valid at the same moment
+    if reports:
+        await room.report(*ORDERS[reports])
+    assert room.sent("a") == []
+    assert room.sent("b") == [wanted]
+    assert room.state("a") == before
+    assert room.state("b") == [wanted]
+    assert "conflicting_group_actions" in room.reasons()
+    # Nothing is repeated on its own.
+    room.log.clear()
+    await _settle(hass)
+    assert room.log == []
+
+
+@pytest.mark.parametrize(
+    ("ends", "on", "expected"),
+    [(SLEEPING, (), STATE_ON), (ACCENTING, ("a",), STATE_OFF)],
+    ids=["off-group-ends", "on-group-ends"],
+)
+async def test_a_resolved_conflict_is_decided_again(
+    hass, entries, devices, ends, on, expected
+) -> None:
+    """Once only one main action is valid, exactly its command is sent."""
+    config = groups(([A], "turn_off", ["sleep"]), ([A], "turn_on", ["accented"]))
+    for entity_id in (SLEEPING, ACCENTING):
+        hass.states.async_set(entity_id, STATE_ON)
+    room = await build(hass, entries, devices, config, on, SECONDARY)
+    await room.occupy()
+    assert room.sent("a") == []
+    assert "conflicting_group_actions" in room.reasons()
+    hass.states.async_set(ends, STATE_OFF)
+    await _settle(hass)
+    assert room.sent("a") == [expected]
+    assert room.state("a") == [expected]
+
+
+async def test_a_manual_choice_during_a_conflict_holds_the_switch(
     hass, entries, devices
 ) -> None:
-    """Behaviour unchanged, but visible: no priority exists between the two groups."""
-    config = groups(([A], "turn_off", ["occupied"]), ([A], "turn_on", ["occupied"]))
-    room = await build(hass, entries, devices, config)
+    """Also after the conflict has ended; the Area becoming clear releases it."""
+    config = groups(([A], "turn_off", ["sleep"]), ([A], "turn_on", ["accented"]))
+    for entity_id in (SLEEPING, ACCENTING):
+        hass.states.async_set(entity_id, STATE_ON)
+    room = await build(hass, entries, devices, config, (), SECONDARY)
     await room.occupy()
-    assert "conflicting_group_actions" in room.reasons()
-    assert room.sent("a") == [STATE_ON]  # the off group saw its switch off already
+    await hass.services.async_call(
+        SWITCH_DOMAIN,
+        SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: A},
+        blocking=True,
+        context=Context(),
+    )
+    await _settle(hass)
+    assert room.group("sleep_switches").controlling is False
+    assert room.group("task_switches").controlling is False
+    room.log.clear()
+    hass.states.async_set(ACCENTING, STATE_OFF)  # only the OFF group is left
+    await _settle(hass)
+    assert room.log == []
+    assert room.state("a") == [STATE_ON]
+    # The sleep state has a longer clear timeout; end it before presence ends.
+    hass.states.async_set(SLEEPING, STATE_OFF)
+    await _settle(hass)
+    assert room.log == []
     await room.occupy(False)
+    assert room.group("task_switches").controlling is True
     assert room.state("a") == [STATE_OFF]

@@ -56,6 +56,8 @@ The groups of an Area do not act one after the other. On a change of the Area st
 2. The main action of a group whose states apply beats the opposite action of any group.
 3. Among opposite actions, switching off wins over switching on.
 
+Two main actions have equal rank. If one active group turns a switch on while another turns the same switch off, neither wins and no opposite action overrides them: the switch gets no command and keeps the state it has. The other switches of the Area are decided as usual, and the Decision Trace records the conflict. The next change of the Area state that leaves only one of the two active decides the switch again.
+
 Because the combined group switches off at clear when both groups have the opposite action on, or when only one group exists and has it on, a group set to **turn off** does not switch its members back on in that case. It does so only if the other group exists and has the opposite action off.
 
 A switch gets a command only if it needs one: not if it already has the state or a command to that state is still waiting for its report (for up to 60 seconds), and not while it is unavailable. An unknown state is not read as off. A failed call is not repeated; a later change of the Area state decides again.
@@ -63,7 +65,7 @@ A switch gets a command only if it needs one: not if it already has the state or
 ## Known limits
 
 * The panel always offers the four states.
-* If both groups are active at the same time and one turns a shared switch on while the other turns it off, no order between them is defined. Each group acts for itself, so the result depends on which command arrives last. The Decision Trace records this as two contradicting active groups.
+* A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn.
 * A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
 * Groups that contain other switch group entities are not resolved to their devices.
 * After a restart or reload the stored setting applies at once.

@@ -460,7 +460,7 @@
       "excluded_lamp_left_out": "Excluded lamp left out of the command",
       "superseded_by_active_group": "Left out: another switch group still asks for this switch",
       "superseded_by_switch_off": "Not switched on: switching off takes precedence",
-      "conflicting_group_actions": "Two active switch groups contradict each other",
+      "conflicting_group_actions": "Two active switch groups contradict each other: the switch is left as it is",
       "already_in_target_state": "Switches already have the wanted state or are being switched to it",
       "switch_unavailable": "Switch unavailable: nothing sent",
       "legacy_group_members_unknown": "Switched: deCONZ or Hue group whose lamps are unknown",

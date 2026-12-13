@@ -224,7 +224,7 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Issue #81. The groups of an Area are decided together from the Area states and the configured actions, never from what a device currently reports. The reported state only spares commands that are not needed.
 - Order per physical switch: manual choice until clear, then the main action of a group whose states apply, then opposite actions, where off wins. No new product rule: it applies the combined group decision of 2026-12-09 independently of report timing.
 - Consequence: where the combined group switches off at clear (both groups, or the only group, with the opposite action on), a turn-off group's opposite "on" is superseded. Before, it took effect only when the device had not yet reported.
-- Open: two active main actions that contradict each other on a shared switch have no priority. Behaviour is unchanged there and traced (`conflicting_group_actions`); a rule needs a decision.
+- Decided by Andreas: two active main actions of equal rank that contradict each other leave the shared switch untouched. No group priority, no opposite action overrides them, no retry. It is traced (`conflicting_group_actions`) and decided again at a later valid event.
 
 ## Supported installation base (2026-12-10)
 

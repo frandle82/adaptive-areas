@@ -11,8 +11,9 @@ Order between the groups for one switch:
 2. The main action of a group whose states apply beats any opposite action.
 3. Among opposite actions, switching off wins.
 
-Two main actions that contradict each other have no defined order. That case is left as
-it was and reported.
+Two main actions that contradict each other have equal rank: no group wins and no
+opposite action overrides them. The switch gets no command and the conflict is traced,
+until a later event finds at most one of them valid.
 """
 
 from __future__ import annotations
@@ -64,7 +65,6 @@ class _Request:
     """What one group asks for in this decision."""
 
     group: AreaSwitchGroup
-    main: bool  # False: the opposite action
     state: str
 
 
@@ -156,11 +156,8 @@ class SwitchGroupController:
             requests = self._occupied_requests(categories, new_states)
         else:
             return
-        targets, unchanged = self._resolve(categories, requests)
+        targets = self._resolve(categories, requests)
         self._send(self._needed(targets), requests)
-        # Contradicting main actions: each group acts on its own, as it always did.
-        for request, entity_id in unchanged:
-            self._send({entity_id: request.state}, [request])
 
     def _clear_requests(self) -> list[_Request]:
         """Every group with the opposite action asks for it; overrides end."""
@@ -173,7 +170,7 @@ class SwitchGroupController:
                 )
                 continue
             # The combined group has the action "on", so its opposite switches off.
-            requests.append(_Request(group, False, group.opposite_state))
+            requests.append(_Request(group, group.opposite_state))
         return requests
 
     def _occupied_requests(
@@ -188,7 +185,7 @@ class SwitchGroupController:
                     "no_action", "skipped", "manual_override_active", group.members
                 )
             elif group.states_apply():
-                requests.append(_Request(group, True, group.main_state))
+                requests.append(_Request(group, group.main_state))
             else:
                 self._trace(
                     "no_action",
@@ -197,7 +194,7 @@ class SwitchGroupController:
                     group.members,
                 )
                 if group.inverse_action:
-                    requests.append(_Request(group, False, group.opposite_state))
+                    requests.append(_Request(group, group.opposite_state))
                 else:
                     self._trace(
                         "no_action",
@@ -209,8 +206,8 @@ class SwitchGroupController:
 
     def _resolve(
         self, categories: list[AreaSwitchGroup], requests: list[_Request]
-    ) -> tuple[dict[str, str], list[tuple[_Request, str]]]:
-        """Derive one target per switch; return it and the undecidable commands."""
+    ) -> dict[str, str]:
+        """Derive one target per switch; a switch without a target is left alone."""
         held = {
             entity_id
             for group in categories
@@ -218,7 +215,6 @@ class SwitchGroupController:
             for entity_id in group.members
         }
         targets: dict[str, str] = {}
-        unchanged: list[tuple[_Request, str]] = []
         dropped: dict[str, list[str]] = {}
         for entity_id in dict.fromkeys(
             entity_id for request in requests for entity_id in request.group.members
@@ -236,12 +232,6 @@ class SwitchGroupController:
             }
             if len(mains) > 1:
                 dropped.setdefault("conflicting_group_actions", []).append(entity_id)
-                unchanged.extend(
-                    (request, entity_id)
-                    for request in asked
-                    if request.main
-                    and request.group.is_on != (request.state == STATE_ON)
-                )
                 continue
             if mains:
                 target = mains.pop()
@@ -257,7 +247,7 @@ class SwitchGroupController:
                 targets[entity_id] = target
         for reason, entity_ids in dropped.items():
             self._trace("no_action", "suppressed", reason, entity_ids)
-        return targets, unchanged
+        return targets
 
     def _effective(self, entity_id: str) -> str | None:
         """Return the state a switch is heading for, else the reported one."""
