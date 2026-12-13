@@ -42,16 +42,29 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 ## Behaviour
 
 * Nothing happens while the **Switch group control** switch of the Area is off.
-* While the Area is occupied and one of the selected states applies, the group carries out its **main action**. When that no longer holds, or when the Area becomes clear, it carries out the **opposite action** (a group set to **turn off** is therefore turned on). Without a selected state it only reacts to the Area becoming clear.
+* While the Area is occupied and one of the selected states applies, the group carries out its **main action**. When that no longer holds, or when the Area becomes clear, it carries out the **opposite action** (for a group set to **turn off** that is switching on, subject to the order below). Without a selected state it only reacts to the Area becoming clear.
 * With **Run the opposite action automatically** set to **no**, a group never carries out the opposite action by itself: Adaptive Areas leaves the switches as they are when the conditions end and when the Area becomes clear; other automations and manual use can still switch them. The main action, the manual override and the Switch group control switch are not affected, and the other group is independent. Existing installations have no stored value, which counts as **yes**.
 * When the Area becomes clear, the combined group is turned off, but only if the opposite action is on for both groups. If one group opted out, the combined group does nothing at that point; the groups that still have the opposite action switch their own members.
 * Switching a group by hand while the Area is occupied pauses its automation until the Area is clear.
-* A switch that belongs to both groups follows each group's own setting.
 * Selected switches that are excluded, disabled or unknown to Home Assistant are not used. Unavailable switches stay selected; Home Assistant skips them.
+
+## One decision for all groups
+
+The groups of an Area do not act one after the other. On a change of the Area state Adaptive Areas first collects what every group asks for, derives one target per switch and only then switches. The result does not depend on how quickly the devices report. For one switch this order applies:
+
+1. A manual choice holds the switch until the Area is clear, also against another group that shares it.
+2. The main action of a group whose states apply beats the opposite action of any group.
+3. Among opposite actions, switching off wins over switching on.
+
+Because the combined group switches off at clear when both groups have the opposite action on, or when only one group exists and has it on, a group set to **turn off** does not switch its members back on in that case. It does so only if the other group exists and has the opposite action off.
+
+A switch gets a command only if it needs one: not if it already has the state or a command to that state is still waiting for its report (for up to 60 seconds), and not while it is unavailable. An unknown state is not read as off. A failed call is not repeated; a later change of the Area state decides again.
 
 ## Known limits
 
 * The panel always offers the four states.
-* A switch that belongs to both groups is switched by whichever group acts first; a group with the opposite action off never switches it back, but the other group may, according to its own setting.
+* If both groups are active at the same time and one turns a shared switch on while the other turns it off, no order between them is defined. Each group acts for itself, so the result depends on which command arrives last. The Decision Trace records this as two contradicting active groups.
+* A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
+* Groups that contain other switch group entities are not resolved to their devices.
 * After a restart or reload the stored setting applies at once.
 * The summary describes the settings; whether a switch actually reacts still depends on the device.

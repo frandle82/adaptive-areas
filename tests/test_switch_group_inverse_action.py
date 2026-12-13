@@ -490,22 +490,21 @@ async def test_combined_group_calls_with_different_main_actions(
     assert (SERVICE_TURN_ON, task) in result["occupied"]
     clear = result["clear"]
 
-    # The opposite action of a group appears only if that group has it on.
-    assert ((SERVICE_TURN_ON, sleep) in clear) is sleep_inverse
+    # With both opposite actions on, the combined group asks for off too, and switching
+    # off wins over sleep's "on": the sleep member is not switched back and forth.
+    both_on = sleep_inverse and task_inverse
+    sleep_switches_back = sleep_inverse and not task_inverse
+    assert ((SERVICE_TURN_ON, sleep) in clear) is sleep_switches_back
     assert ((SERVICE_TURN_OFF, task) in clear) is task_inverse
     # Group entity and member calls agree: an opted-out group's member is not touched.
-    assert ((SERVICE_TURN_ON, OWN) in clear) is sleep_inverse
+    assert ((SERVICE_TURN_ON, OWN) in clear) is sleep_switches_back
     assert ((SERVICE_TURN_OFF, FOREIGN) in clear) is task_inverse
-    # The combined group acts only if no category group opted out.
-    both_on = sleep_inverse and task_inverse
-    assert ((SERVICE_TURN_OFF, combined) in clear) is both_on
     assert hass.states.get(combined).attributes["inverse_action"] is both_on
-    if not both_on:
-        assert not [call for call in clear if call[1] == combined]
-    if not task_inverse:
-        assert hass.states.get(FOREIGN).state == STATE_ON
-    if not sleep_inverse and task_inverse:
-        assert hass.states.get(OWN).state == STATE_OFF
+    assert not [call for call in clear if call[1] == combined]
+    assert hass.states.get(OWN).state == (
+        STATE_ON if sleep_switches_back else STATE_OFF
+    )
+    assert hass.states.get(FOREIGN).state == (STATE_OFF if task_inverse else STATE_ON)
 
 
 @pytest.mark.parametrize(
@@ -534,24 +533,16 @@ async def test_shared_switch_follows_each_group_setting(
     combined = _group(hass, "switch_group").entity_id
     clear = result["clear"]
 
-    # Both groups turn it off while occupied; at clear each group acts for itself.
-    assert ((SERVICE_TURN_ON, sleep) in clear) is sleep_inverse
-    if not sleep_inverse:
-        assert ((SERVICE_TURN_ON, task) in clear) is task_inverse
-    else:
-        # The first acting group turns the shared member on; the second sees it on.
-        assert (SERVICE_TURN_ON, FOREIGN) in clear
-    # No call is made by an opted-out group, and the combined group is silent unless all opt in.
-    both_on = sleep_inverse and task_inverse
-    assert ((SERVICE_TURN_OFF, combined) in clear) is both_on
-    switched_by_opted_out_only = [
-        call
-        for call in clear
-        if call[1] == FOREIGN and not (sleep_inverse or task_inverse)
-    ]
-    assert switched_by_opted_out_only == []
-    if not sleep_inverse and not task_inverse:
+    # Both groups turn it off while occupied. At clear one group alone switches it back
+    # on; with both opted in the combined group's off wins, with none nobody asks.
+    switched_back = sleep_inverse != task_inverse
+    assert ((SERVICE_TURN_ON, sleep) in clear) is (sleep_inverse and switched_back)
+    assert ((SERVICE_TURN_ON, task) in clear) is (task_inverse and switched_back)
+    assert ((SERVICE_TURN_ON, FOREIGN) in clear) is switched_back
+    assert not [call for call in clear if call[1] == combined]
+    if not switched_back:
         assert clear == []
+    assert hass.states.get(FOREIGN).state == (STATE_ON if switched_back else STATE_OFF)
 
 
 async def test_combined_group_silent_with_control_switch_off(

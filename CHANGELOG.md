@@ -6,6 +6,8 @@
 
 ### Fixed
 
+- Switch groups decide together from the Area state instead of from what the devices currently report. A slowly reporting switch no longer stays on when the Area becomes clear, and groups that share a switch no longer switch it back and forth ([#81](https://github.com/frandle82/adaptive-areas/issues/81)).
+- **Behaviour change:** when the combined switch group switches off at clear, a group set to turn off no longer switches its members on there. Before, that depended on how quickly the device reported. A group switches them back on if the other group has the opposite action off.
 - The automatic light control now resolves ZHA groups and MQTT groups with the `group` option (`group_entities`), also nested ones. Shared lamps, excluded lamps and Meta-Area priorities apply to their members; before, they could be missed and several automations could switch the same lamp ([#83](https://github.com/frandle82/adaptive-areas/issues/83)).
 - **Behaviour change:** a light group with unknown or incomplete members is no longer switched automatically when that could get around an exclusion, a shared lamp or a Meta-Area priority.
 - deCONZ groups and Hue groups of the older bridge API, which never tell their members, stay switched automatically. They are left out only when their gateway has an excluded lamp or a manual override in the Area, or an opposite Meta-Area claim. **Remaining risk:** two such groups of one gateway can share lamps unnoticed, so one Area may switch off a lamp another Area still needs; overrides and exclusions of one Area do not protect against a group of another. List single lamps if that matters.

@@ -1,5 +1,10 @@
 # Handover – Dashboard redesign (Phase 5)
 
+## Schaltergruppen (C1, Issue #81, 2026-12-13, Branch `fix/switch-group-clear-decision`, nicht gemergt)
+
+- Eine Entscheidung pro Area in `switch/group_control.py`; die Gruppen reagieren nicht mehr einzeln. Details: `DECISIONS.md` („One switch group decision per Area“).
+- Offen: Priorität bei zwei widersprüchlichen aktiven Hauptaktionen (Produktentscheidung). C2 (manuelle Steuerung im Control Center) ist nicht begonnen.
+
 ## Globale Entitäten (Phase 20/21, 2026-12-10, Branch `feat/global-entities-setting`, nicht gemergt)
 
 - Phase 20 umgesetzt: Einstellung „Globale Entitäten“ (Hauptschalter und Auswahl) in den globalen Einstellungen; Suspendierung statt Löschung, Abhängigkeiten Licht/Klima → Präsenz. Kein Versions-Bump, keine Migration. Details: `CURRENT_STATE.md`, `DECISIONS.md`.
