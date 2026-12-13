@@ -1,0 +1,104 @@
+{
+  "active_states": [
+    "clear"
+  ],
+  "aggregates": [],
+  "automation": {},
+  "brightness": null,
+  "brightness_detail": {
+    "dark_source": null,
+    "default_dark": false,
+    "reason": "not_configured",
+    "state": null
+  },
+  "cleaning": null,
+  "controls": [],
+  "enabled_features": [
+    "presence_hold",
+    "switch_groups"
+  ],
+  "environment": null,
+  "floor_id": null,
+  "floor_name": null,
+  "id": "kitchen",
+  "light_group_controls": [],
+  "light_groups": [],
+  "lights": null,
+  "measurements": {},
+  "name": "kitchen",
+  "occupied": false,
+  "presence": {
+    "occupied": false,
+    "sources": [
+      {
+        "available": true,
+        "device_class": "switch",
+        "entity_id": "switch.adaptive_areas_presence_hold_kitchen",
+        "name": "kitchen Presence Hold",
+        "state": "off",
+        "status": "available",
+        "unit": null
+      }
+    ],
+    "state": "unknown"
+  },
+  "room_usage": null,
+  "sources": [
+    {
+      "available": true,
+      "device_class": null,
+      "entity_id": "switch.a",
+      "name": "a",
+      "state": "off",
+      "status": "available",
+      "unit": null
+    },
+    {
+      "available": true,
+      "device_class": null,
+      "entity_id": "switch.b",
+      "name": "b",
+      "state": "off",
+      "status": "available",
+      "unit": null
+    },
+    {
+      "available": true,
+      "device_class": null,
+      "entity_id": "switch.c",
+      "name": "c",
+      "state": "off",
+      "status": "available",
+      "unit": null
+    }
+  ],
+  "switch_group_controls": [
+    {
+      "automatic": "active",
+      "blocked": false,
+      "category": "sleep_switches",
+      "control_entity_id": "switch.adaptive_areas_switch_groups_kitchen_switch_group_control",
+      "entity_id": "switch.adaptive_areas_switch_groups_kitchen_sleep_switches"
+    },
+    {
+      "automatic": "active",
+      "blocked": false,
+      "category": "task_switches",
+      "control_entity_id": "switch.adaptive_areas_switch_groups_kitchen_switch_group_control",
+      "entity_id": "switch.adaptive_areas_switch_groups_kitchen_task_switches"
+    },
+    {
+      "automatic": "clear_only",
+      "blocked": false,
+      "category": "all_switches",
+      "control_entity_id": "switch.adaptive_areas_switch_groups_kitchen_switch_group_control",
+      "entity_id": "switch.adaptive_areas_switch_groups_kitchen_switch_group"
+    }
+  ],
+  "type": "area",
+  "warning_count": 0,
+  "warning_details": {
+    "aggregates": 0,
+    "secondary_states": 0
+  }
+}

@@ -45,8 +45,35 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 * While the Area is occupied and one of the selected states applies, the group carries out its **main action**. When that no longer holds, or when the Area becomes clear, it carries out the **opposite action** (for a group set to **turn off** that is switching on, subject to the order below). Without a selected state it only reacts to the Area becoming clear.
 * With **Run the opposite action automatically** set to **no**, a group never carries out the opposite action by itself: Adaptive Areas leaves the switches as they are when the conditions end and when the Area becomes clear; other automations and manual use can still switch them. The main action, the manual override and the Switch group control switch are not affected, and the other group is independent. Existing installations have no stored value, which counts as **yes**.
 * When the Area becomes clear, the combined group is turned off, but only if the opposite action is on for both groups. If one group opted out, the combined group does nothing at that point; the groups that still have the opposite action switch their own members.
-* Switching a group by hand while the Area is occupied pauses its automation until the Area is clear.
+* Switching a group by hand while the Area is occupied holds its switches until the Area is clear (see **Switching by hand**).
 * Selected switches that are excluded, disabled or unknown to Home Assistant are not used. Unavailable switches stay selected; Home Assistant skips them.
+
+## Switching by hand
+
+Administrators find the switch groups of an Area under **Room details → Switch groups**. Each group that exists shows its name and category, the state Home Assistant reports (on, off, unavailable or unknown), what the automation does with it, held switches and contradicting group requests. **On** and **Off** call `switch.turn_on` or `switch.turn_off` for that group with the user's context. The view shows only reported states; a sent command is not yet a confirmed change.
+
+Every command to a switch group that does not come from its own automation is a manual choice: from the panel, from any other Home Assistant surface and from your own automations or scripts. It is recognised by its context, so it counts even if the group state does not change or an automatic command has not been reported yet. While the Area is occupied:
+
+* The operated group's automation is paused, and its switches are held.
+* A held switch is also left alone by every other group that contains it; their other switches stay automated.
+* The combined group stands for all its switches, so operating it holds them all.
+* The hold ends when the Area becomes clear. A choice made while the Area is already clear holds nothing.
+
+### When a command fails
+
+A manual command is sent to each switch of the group separately, with the context of the caller, so its outcome is known per switch. While it runs, all of them are held. Afterwards:
+
+| Outcome | Manual hold of this command |
+| --- | --- |
+| Every call succeeds | All switches, as described above. A successful call does not prove that a device switched; the hold stays even if the device never reports the new state. |
+| Every call fails and no switch reports the new state | None. The automation goes on as before. |
+| Some calls fail | Only the switches that may have been switched. The failed ones stay with the automation. |
+| A call fails but the switch reports the new state | That switch, because the command did reach it. |
+| A call of an inner switch group fails | That group's switches stay held, because what it reached cannot be told. |
+
+Holds from earlier commands or from changes at a device are never removed by a failed command, and two overlapping commands do not remove each other's holds. Nothing is sent to make up for the error: the next change of the Area state decides again. The error is shown to the caller and recorded in the Decision Trace (`manual_command_failed` or `manual_command_partly_failed`). If a device carries out a reported failure later and the group state changes with it, that counts as a manual change.
+
+A group that contains another switch group is switched as a whole, and the switches behind the inner group are held too. If the members of an inner group cannot be determined, the panel locks the affected group and says why; the other groups stay usable. The lock applies to the panel only: Home Assistant's own group entity can still be operated, and is then treated as a manual choice as far as the members are known.
 
 ## One decision for all groups
 
@@ -66,7 +93,8 @@ A switch gets a command only if it needs one: not if it already has the state or
 
 * The panel always offers the four states.
 * A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn.
+* A hold on only part of a group, after a partly failed command, is kept in memory: a restart or reload ends it. A hold of a whole group is restored as before.
 * A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
-* Groups that contain other switch group entities are not resolved to their devices.
+* Nested switch groups are followed only as far as they declare their members. A group that declares none cannot be told from a single switch. The rule for contradicting group requests compares the listed members, not the switches behind them.
 * After a restart or reload the stored setting applies at once.
 * The summary describes the settings; whether a switch actually reacts still depends on the device.

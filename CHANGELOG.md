@@ -2,10 +2,12 @@
 
 ### Added
 
+- Administrators can switch the switch groups of an Area on and off in the Control Center (Room details → Switch groups). The buttons use the Home Assistant switch actions and count as a manual choice. A command that fails completely leaves no manual hold; after a partly failed one only the switches it may have reached are held.
 - Administrators can switch the light groups of an Area on and off in the Control Center (Room details → Light groups). The buttons use the Home Assistant light actions; automatic light control, manual override and Meta-Area priority are unchanged. A lamp that another Area uses is named; a group that contains a light group with unknown members is locked.
 
 ### Fixed
 
+- **Behaviour change:** every command to a switch group from outside its automation now holds its switches until the Area is clear, also when the group state does not change. Before, only a visible on/off change of the group counted, and a command sent while an automatic one was still unreported could be overridden again.
 - Switch groups decide together from the Area state instead of from what the devices currently report. A slowly reporting switch no longer stays on when the Area becomes clear, and groups that share a switch no longer switch it back and forth ([#81](https://github.com/frandle82/adaptive-areas/issues/81)).
 - **Behaviour change:** when two active switch groups want the same switch in opposite states, it is left as it is instead of being switched by whichever group acted first.
 - **Behaviour change:** when the combined switch group switches off at clear, a group set to turn off no longer switches its members on there. Before, that depended on how quickly the device reported. A group switches them back on if the other group has the opposite action off.

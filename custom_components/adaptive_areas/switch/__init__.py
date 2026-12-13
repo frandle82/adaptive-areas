@@ -1,6 +1,7 @@
 """Platform file for Adaptive Area's switch entities."""
 
 from collections.abc import Collection
+from functools import partial
 import logging
 from typing import Any
 
@@ -299,9 +300,11 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         self.inverse_action = DEFAULT_SWITCH_GROUP_INVERSE_ACTION
         self.controlling = True
         self.area_controller = controller
-        # On/off changes of this group that own commands will cause, in order, each
-        # with the time until which it is waited for.
-        self._expected: list[tuple[str, float]] = []
+        # On/off changes of this group that commands will cause, in order, each
+        # with the time until which it is waited for and the command behind it.
+        self._expected: list[tuple[str, float, int]] = []
+        # Until this time any on/off change is one the own commands can cause.
+        self._any_expected_until = 0.0
 
         self._icon = SWITCH_GROUP_DEFAULT_ICON
         if self.category and self.category != SwitchGroupCategory.ALL:
@@ -338,6 +341,8 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         self._attr_extra_state_attributes["controlling"] = self.controlling
         self._attr_extra_state_attributes["action"] = self.action
         self._attr_extra_state_attributes["inverse_action"] = self.inverse_action
+        self._attr_extra_state_attributes["held_switches"] = []
+        self._attr_extra_state_attributes["conflicting_switches"] = []
 
         if self.category == SwitchGroupCategory.ALL:
             self._attr_extra_state_attributes["child_ids"] = []
@@ -356,6 +361,8 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
 
         await self._setup_listeners()
         await super().async_added_to_hass()
+        # A restored manual choice is shown on every group that shares a switch.
+        self.area_controller.publish()
 
         if self.category == SwitchGroupCategory.ALL:
             self._attr_extra_state_attributes["child_ids"] = [
@@ -408,14 +415,17 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             )
         )
 
-    def expect(self, state: str, until: float) -> None:
-        """Remember a change an own command is about to cause."""
-        self._expected.append((state, until))
+    def expect(self, state: str, until: float, command: int) -> None:
+        """Remember a change a command is about to cause."""
+        self._expected.append((state, until, command))
 
-    def forget_expected(self, state: str) -> None:
-        """Drop the latest expectation of a command that failed."""
-        if self._expected and self._expected[-1][0] == state:
-            self._expected.pop()
+    def expect_any(self, until: float) -> None:
+        """Accept every change while commands in different directions arrive."""
+        self._any_expected_until = until
+
+    def forget_expected(self, command: int) -> None:
+        """Drop what was expected of a command that did not reach this group."""
+        self._expected = [item for item in self._expected if item[2] != command]
 
     @staticmethod
     def _normalize_act_on(act_on: list[str] | str | None) -> list[str]:
@@ -440,6 +450,39 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             normalized.append(trigger)
 
         return list(dict.fromkeys(normalized))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the members on; from outside the automation this is a manual choice."""
+        await self.area_controller.async_group_command(
+            self,
+            STATE_ON,
+            self._context,
+            partial(SwitchGroup.async_turn_on, self, **kwargs),
+        )
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn the members off; from outside the automation this is a manual choice."""
+        await self.area_controller.async_group_command(
+            self,
+            STATE_OFF,
+            self._context,
+            partial(SwitchGroup.async_turn_off, self, **kwargs),
+        )
+
+    def pause_control(self) -> None:
+        """Hold this group's switches until the Area is clear."""
+        self.controlling = False
+        self._attr_extra_state_attributes["controlling"] = self.controlling
+        self.schedule_update_ha_state()
+
+    def show(self, held: list[str], conflicting: list[str]) -> None:
+        """Publish which members are held or wanted both on and off."""
+        values = {"held_switches": held, "conflicting_switches": conflicting}
+        if all(self._attr_extra_state_attributes[k] == v for k, v in values.items()):
+            return
+        self._attr_extra_state_attributes.update(values)
+        if self.hass is not None and self.entity_id:
+            self.schedule_update_ha_state()
 
     async def _async_apply_service(self, service: str) -> None:
         """Run an action on this group and report a failure to the caller."""
@@ -477,12 +520,16 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         self._expected = [item for item in self._expected if now < item[1]]
         states = [item[0] for item in self._expected]
         own = switched and new.state in states
-        if own:
+        if switched and not own and now < self._any_expected_until:
+            own = True
+        elif own:
             # Earlier expectations were overtaken and will not be reported anymore.
             del self._expected[: states.index(new.state) + 1]
 
         if not self.area.is_occupied():
             self.reset_control()
+            self.area_controller.release_manual()
+            self.area_controller.publish()
             return
 
         if self.category == SwitchGroupCategory.ALL:
@@ -493,6 +540,5 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             return
 
         if switched and not own:
-            self.controlling = False
-            self._attr_extra_state_attributes["controlling"] = self.controlling
-            self.schedule_update_ha_state()
+            self.pause_control()
+            self.area_controller.publish()

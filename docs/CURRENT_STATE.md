@@ -1,6 +1,10 @@
 # Current state
 
-## Switch group decision (issue #81, 2026-12-13, branch `fix/switch-group-clear-decision`, pull request not merged)
+## Manual switch group control (work package C2, 2026-12-13, branch `feat/switch-group-manual-control`, pull request not merged)
+
+- Room details → Switch groups; `adaptive_areas/switch_switch_group` (administrators). Manual choices are recognised by context; a failed command holds only what it may have switched. Tests: `tests/test_switch_group_control.py`, browser checks SW1–SW13. Not verified on a real installation.
+
+## Switch group decision (issue #81, 2026-12-13, merged with PR #85, `main` 23dc736, issue closed)
 
 - `switch/group_control.py`: one controller per Area decides for all switch groups and derives one target per physical switch. Order: manual choice, active main action, opposite actions with off winning. Tests with delayed reports: `tests/test_switch_group_timing.py`.
 - Two contradicting active main actions leave the shared switch untouched (traced). Not verified on a real installation.

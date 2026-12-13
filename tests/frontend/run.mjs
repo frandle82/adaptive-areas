@@ -73,6 +73,7 @@ function loadFixtures() {
     areaAdmin: read("get_area.admin.json"),
     areaUser: read("get_area.user.json"),
     areaLightGroups: read("get_area.light_groups.admin.json"),
+    areaSwitchGroups: read("get_area.switch_groups.admin.json"),
     config: read("get_area_configuration.admin.json"),
     global: read("get_global_configuration.admin.json"),
     light: read("get_light_runtime_status.admin.json"),
@@ -136,6 +137,7 @@ function mountCode(options) {
     if (opts.warningsAggregatesOff) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); const a0 = opts.fixtures.overview.areas[0]; a0.warning_details = { aggregates: 1, secondary_states: 1 }; a0.warning_count = 2; a0.sources = { available: 1, total: 1 }; a0.enabled_features = []; }
     if (opts.featureLight) { opts.fixtures.overview = JSON.parse(JSON.stringify(opts.fixtures.overview)); opts.fixtures.overview.areas[0].enabled_features = ["light"]; }
     if (opts.lightGroups && admin) opts.fixtures.area = { ...f.areaLightGroups, id: "kitchen", name: "kitchen" };
+    if (opts.switchGroups && admin) opts.fixtures.area = { ...opts.fixtures.area, switch_group_controls: f.areaSwitchGroups.switch_group_controls };
     if (opts.retained) { opts.fixtures.config = opts.retained === "parked" ? f.retainedParked : f.retainedBefore; opts.fixtures.overview = f.overviewRetained; }
     if (opts.meta) opts.fixtures.config = f.metaConfig;
     window.__h = AAHarness.mount(opts); return true; })()`;
@@ -3743,12 +3745,13 @@ async function switchGroupRegression(browser) {
 // CC-series (Phase 15): control center. Three main views (Overview, Room details,
 // Configuration); the room details separate configured, runtime, trigger, condition,
 // decision and action; nothing in them writes configuration.
-async function ccOpen(browser, { admin = true, language = "en", twoAreas = false, tab = "detail", lightGroups = false } = {}) {
+async function ccOpen(browser, { admin = true, language = "en", twoAreas = false, tab = "detail", lightGroups = false, switchGroups = false } = {}) {
   const P = `document.querySelector("adaptive-areas-panel")`;
   const states = { "switch.kitchen_light_control": { state: "on", attributes: {} }, "switch.kitchen_climate_control": { state: "unavailable", attributes: {} } };
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   if (lightGroups) Object.assign(states, lightGroupStates());
-  await browser.evaluate(mountCode({ admin, language, states, twoAreas, lightGroups }));
+  if (switchGroups) Object.assign(states, switchGroupStates());
+  await browser.evaluate(mountCode({ admin, language, states, twoAreas, lightGroups, switchGroups }));
   await waitFor(browser, `${text()}.includes("${language === "de" ? "Verbunden" : "Connected"}")`);
   await browser.evaluate(`(() => { const p = ${P}; const area = p._data.overview.areas[0]; Object.assign(area, { enabled_features: ["light", "light_groups", "climate_control", "aggregates", "room_usage"], automation: { light: { entity_id: "switch.kitchen_light_control" }, climate: { entity_id: "switch.kitchen_climate_control" } }, brightness: { state: "dark", illuminance: 3, unit: "lx" }, active_states: ["occupied", "sleep"], occupied: true }); if (p._data.config) { const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = { light: { turn_on_below: 50, turn_off_above: 200 }, light_groups: {}, climate_control: {}, aggregates: {}, room_usage: {} }; p._data.config = config; } p._recount(); p._render(); return true; })()`);
   if (tab === "detail") {
@@ -3763,6 +3766,83 @@ const lightGroupStates = () => ({
   [LIGHT_GROUPS[0]]: { state: "off", attributes: { friendly_name: "Living room and dining area Overhead lights", manual_override: true, controlling: true } },
   [LIGHT_GROUPS[1]]: { state: "off", attributes: { friendly_name: "All lights", manual_override: false, controlling: true } },
 });
+
+// The three groups of the switch group fixture; the sleep group is held, one switch conflicts.
+const SWITCH_GROUPS = ["sleep_switches", "task_switches", "switch_group"].map((key) => `switch.adaptive_areas_switch_groups_kitchen_${key}`);
+const SWITCH_CONTROL = "switch.adaptive_areas_switch_groups_kitchen_switch_group_control";
+const switchGroupStates = () => ({
+  [SWITCH_CONTROL]: { state: "on", attributes: {} },
+  [SWITCH_GROUPS[0]]: { state: "off", attributes: { friendly_name: "Living room and dining area Sleep switches", controlling: false, held_switches: ["switch.a"], conflicting_switches: [] } },
+  [SWITCH_GROUPS[1]]: { state: "on", attributes: { friendly_name: "Living room and dining area Task switches", controlling: true, held_switches: ["switch.a"], conflicting_switches: ["switch.b"] } },
+  [SWITCH_GROUPS[2]]: { state: "on", attributes: { friendly_name: "All switches", controlling: true, held_switches: [], conflicting_switches: [] } },
+  "switch.a": { state: "off", attributes: { friendly_name: "Coffee machine" } },
+  "switch.b": { state: "on", attributes: { friendly_name: "Desk socket" } },
+});
+
+async function switchGroupControlRegression(browser) {
+  const P = `document.querySelector("adaptive-areas-panel")`;
+  const info = (expr) => browser.evaluate(`(() => { const p = ${P}; return ${expr}; })()`);
+  const row = (category) => info(`(() => { const li = p.querySelector("[data-swg=${category}]"); if (!li) return null; const b = [...li.querySelectorAll("[data-swg-switch]")]; return { name: li.querySelector(".lg-name").textContent, state: li.querySelector("[data-swg-state]").textContent, notes: li.querySelector("small").textContent, conflict: li.querySelector("[data-swg-conflict]")?.textContent || "", blocked: li.querySelector("[data-swg-blocked]")?.textContent || "", labels: b.map((n) => n.getAttribute("aria-label")), disabled: b.map((n) => n.disabled), pending: b.map((n) => n.getAttribute("aria-disabled")), alert: li.querySelector("[role=alert]")?.textContent || "", status: li.querySelector("[role=status]")?.textContent || "", height: Math.min(...b.map((n) => n.getBoundingClientRect().height)) }; })()`);
+  const intercept = () => browser.evaluate(`(() => { const h = window.__h.hass; const orig = h.callWS.bind(h); window.__swg = []; h.callWS = (msg) => msg.type === "adaptive_areas/switch_switch_group" ? new Promise((resolve, reject) => window.__swg.push({ msg, resolve, reject })) : orig(msg); return true; })()`);
+  const report = (entity, patch) => browser.evaluate(`(() => { const p = ${P}; const old = p._hass.states[${JSON.stringify(entity)}]; p.hass = { ...p._hass, states: { ...p._hass.states, [${JSON.stringify(entity)}]: { ...old, ...${JSON.stringify(patch)} } } }; return true; })()`);
+  const sent = () => browser.evaluate(`window.__swg.map((c) => c.msg)`);
+  const click = (category, on) => browser.evaluate(`${P}.querySelector('[data-swg=${category}] [data-swg-switch=${on}]').click()`);
+
+  await ccOpen(browser, { switchGroups: true });
+  await intercept();
+  const sleepRow = await row("sleep_switches");
+  check("SW1 each group shows name, category, reported state, automation and override", sleepRow.name === "Living room and dining area Sleep switches" && sleepRow.state === "Off" && sleepRow.notes === "Sleep · Automation paused · Manual override" && JSON.stringify(sleepRow.labels) === JSON.stringify(["Switch Living room and dining area Sleep switches on", "Switch Living room and dining area Sleep switches off"]) && sleepRow.height >= 44 && sleepRow.disabled.every((v) => !v), JSON.stringify(sleepRow));
+  const taskRow = await row("task_switches");
+  check("SW2 a held shared switch and a contradicting request are named", taskRow.notes === "Tasks · Automation active · Held by hand: Coffee machine" && taskRow.conflict === "Groups ask for opposite states, left unchanged: Desk socket", JSON.stringify(taskRow));
+  const all = await row("all_switches");
+  check("SW3 the combined group is offered and says when the automation switches it", all.notes === "Combined group · Only switched automatically when the Area is clear", JSON.stringify(all));
+
+  await browser.evaluate(`${P}.querySelector('[data-swg=task_switches] [data-swg-switch=off]').focus()`);
+  await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", unmodifiedText: "\r", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+  await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+  await click("task_switches", "off");
+  const calls = await sent();
+  check("SW4 the keyboard sends one command naming Area and category, no entity; nothing is sent twice", calls.length === 1 && JSON.stringify(calls[0]) === JSON.stringify({ type: "adaptive_areas/switch_switch_group", area_id: "kitchen", category: "task_switches", on: false }), JSON.stringify(calls));
+  const pending = await row("task_switches");
+  check("SW5 while pending the reported state stays", pending.state === "On" && pending.pending.every((v) => v === "true"), JSON.stringify(pending));
+  await browser.evaluate(`window.__swg[0].resolve({ sent: true })`);
+  await sleep(60);
+  const accepted = await row("task_switches");
+  check("SW6 an accepted command without a report says so", accepted.state === "On" && accepted.status === "Sent. The group has not reported the change yet.", JSON.stringify(accepted));
+  await report(SWITCH_GROUPS[1], { state: "off" });
+  await sleep(120);
+  const reported = await row("task_switches");
+  check("SW7 a report from anywhere updates the row and keeps the focus", reported.state === "Off" && reported.status === "" && (await info(`document.activeElement === p.querySelector("[data-swg=task_switches] [data-swg-switch=off]")`)), JSON.stringify(reported));
+
+  await click("all_switches", "on");
+  await browser.evaluate(`window.__swg[1].reject({ code: "home_assistant_error", translation_key: "switch_group_command_failed", message: "raw backend text" })`);
+  await sleep(60);
+  const failed = await row("all_switches");
+  check("SW8 a refused command shows the translated reason at the group", failed.alert === "Home Assistant reported an error while switching the switch group. Check the reported states." && failed.pending.every((v) => v === null), JSON.stringify(failed));
+
+  await report(SWITCH_GROUPS[0], { state: "unavailable", attributes: {} });
+  await report(SWITCH_GROUPS[1], { state: "unknown" });
+  await report(SWITCH_CONTROL, { state: "off" });
+  await sleep(120);
+  const gone = await row("sleep_switches");
+  const unknown = await row("task_switches");
+  check("SW9 unavailable disables the buttons; unknown is named and stays switchable", gone.state === "Unavailable" && gone.disabled.every(Boolean) && unknown.state === "Unknown" && unknown.disabled.every((v) => !v), JSON.stringify({ gone, unknown }));
+  check("SW10 the switched off control switch is named", unknown.notes.includes("Switch group control is switched off"), unknown.notes);
+
+  await ccOpen(browser, { switchGroups: true });
+  await intercept();
+  await browser.evaluate(`(() => { const p = ${P}; p._data.areaDetail.switch_group_controls[0].blocked = true; p._patchDetail(); return true; })()`);
+  const blocked = await row("sleep_switches");
+  await click("sleep_switches", "on");
+  check("SW11 a locked group explains why and sends nothing; others stay usable", blocked.disabled.every(Boolean) && blocked.blocked.startsWith("Switching is locked") && (await sent()).length === 0 && (await row("task_switches")).disabled.every((v) => !v), JSON.stringify(blocked));
+
+  await ccOpen(browser, { switchGroups: true, language: "de" });
+  const german = await row("sleep_switches");
+  check("SW12 German texts", german.state === "Aus" && german.notes === "Schlafen · Automatik pausiert · Manuelle Übersteuerung", JSON.stringify(german));
+
+  await ccOpen(browser, { admin: false, switchGroups: true });
+  check("SW13 non-administrators get no switch group section", await info(`p.querySelector("[data-switch-groups]") === null`), "");
+}
 
 async function lightGroupControlRegression(browser) {
   const P = `document.querySelector("adaptive-areas-panel")`;
@@ -4120,7 +4200,7 @@ async function controlCenterVisual(browser) {
   for (const theme of ["light", "dark"]) {
     for (const language of ["en", "de"]) {
       for (const [view, setup] of Object.entries(VIEWS)) {
-        await ccOpen(browser, { language, twoAreas: true, tab: "dashboard", lightGroups: true });
+        await ccOpen(browser, { language, twoAreas: true, tab: "dashboard", lightGroups: true, switchGroups: true });
         await browser.evaluate(`(() => { const r = document.documentElement; for (const [k, v] of Object.entries(${JSON.stringify(HA_THEMES[theme])})) { if (k === "color-scheme") r.style.colorScheme = v; else r.style.setProperty(k, v); } ${process.env.AA_WIDE_FONT ? `{ const wide = document.createElement("style"); wide.textContent = ${JSON.stringify("*{font-family:" + process.env.AA_WIDE_FONT + " !important}")}; document.head.append(wide); }` : ""} document.body.style.background = "var(--primary-background-color)"; document.body.style.color = "var(--primary-text-color)"; return true; })()`);
         for (const width of WIDTHS) {
           await browser.send("Emulation.setDeviceMetricsOverride", { width, height: width < 600 ? 1400 : 1000, deviceScaleFactor: 1, mobile: false });
@@ -4157,7 +4237,7 @@ async function controlCenterVisual(browser) {
 }
 
 const viewport = { width: 1280, height: 900 };
-const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, metaHierarchyRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, lightGroupControlRegression, controlCenterVisual];
+const GROUPS = [registrationRegression, regression, d07Regression, d08Regression, d02d03Regression, d05Regression, retainedRegression, featureFormRegression, climateMenuRegression, climateProfileRegression, configPageRegression, areaBarRegression, metaAreaRegression, globalSettingsRegression, globalEntitiesRegression, metaHierarchyRegression, sharedLookRegression, roomSensorMenuRegression, redesignRegression, dashboardCardRegression, aggregateSelectionRegression, switchGroupRegression, controlCenterRegression, lightGroupControlRegression, switchGroupControlRegression, controlCenterVisual];
 let browser = null;
 installSignalHandlers(() => browser?.cleanup());
 try {

@@ -29,6 +29,12 @@ from custom_components.adaptive_areas.const import (
 )
 from custom_components.adaptive_areas.websocket import async_register_websocket_commands
 from tests.test_meta_light_hierarchy import make_scene
+from tests.test_switch_group_configuration import entries_fixture  # noqa: F401
+from tests.test_switch_group_timing import (  # noqa: F401  (fixtures)
+    build as build_switch_room,
+    devices_fixture,
+    groups as switch_groups,
+)
 
 FIXTURE_DIR = Path(__file__).parent / "frontend" / "fixtures"
 
@@ -439,6 +445,36 @@ async def test_export_light_group_area_fixture(hass: HomeAssistant) -> None:
     if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
         FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
         (FIXTURE_DIR / "get_area.light_groups.admin.json").write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    json.dumps(payload)
+
+
+async def test_export_switch_group_area_fixture(
+    hass: HomeAssistant, entries, devices
+) -> None:
+    """Room details with the sleep, task and combined switch group."""
+    await build_switch_room(
+        hass,
+        entries,
+        devices,
+        switch_groups(
+            (["switch.a"], "turn_on", ["sleep"]),
+            (["switch.a", "switch.b"], "turn_on", ["occupied"]),
+        ),
+    )
+    payload = await _call(
+        hass, _Connection(is_admin=True), "adaptive_areas/get_area", area_id="kitchen"
+    )
+    assert [item["category"] for item in payload["switch_group_controls"]] == [
+        "sleep_switches",
+        "task_switches",
+        "all_switches",
+    ]
+    if os.environ.get("ADAPTIVE_AREAS_WRITE_FIXTURES") == "1":
+        FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+        (FIXTURE_DIR / "get_area.switch_groups.admin.json").write_text(
             json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
             encoding="utf-8",
         )
