@@ -1,5 +1,10 @@
 # Current state
 
+## Switch group decision (issue #81, 2026-12-13, branch `fix/switch-group-clear-decision`, pull request not merged)
+
+- `switch/group_control.py`: one controller per Area decides for all switch groups and derives one target per physical switch. Order: manual choice, active main action, opposite actions with off winning. Tests with delayed reports: `tests/test_switch_group_timing.py`.
+- Two contradicting active main actions leave the shared switch untouched (traced). Not verified on a real installation.
+
 ## Global entities (Phase 20, 2026-12-10, branch `feat/global-entities-setting`, pull request not merged)
 
 - `global_options` has two optional keys: `global_entities_enabled` (default true) and `global_entities` (list of kinds, default all). The panel shows them in the global settings (card "Global entities"). Entry version unchanged (3.12).

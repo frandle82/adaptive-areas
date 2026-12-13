@@ -219,6 +219,13 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Combined group (decision for the unclear case): it switches all members off when the Area becomes clear only if every category group has the opposite action on. If one group opted out it does nothing, so a member of an opted-out group is never switched off behind its back; the other group still switches its own members.
 - The panel receives the state of each Area's Switch group control as a read-only runtime field (`switch_group_control` in `get_area_configuration`) to show a notice; it is not stored.
 
+## One switch group decision per Area (2026-12-13)
+
+- Issue #81. The groups of an Area are decided together from the Area states and the configured actions, never from what a device currently reports. The reported state only spares commands that are not needed.
+- Order per physical switch: manual choice until clear, then the main action of a group whose states apply, then opposite actions, where off wins. No new product rule: it applies the combined group decision of 2026-12-09 independently of report timing.
+- Consequence: where the combined group switches off at clear (both groups, or the only group, with the opposite action on), a turn-off group's opposite "on" is superseded. Before, it took effect only when the device had not yet reported.
+- Decided by Andreas: two active main actions of equal rank that contradict each other leave the shared switch untouched. No group priority, no opposite action overrides them, no retry. It is traced (`conflicting_group_actions`) and decided again at a later valid event.
+
 ## Supported installation base (2026-12-10)
 
 - Decision (order by Andreas): Adaptive Areas supports one configuration and runtime architecture, the GlobalEntry (`options[areas]`, `options[global_options]`, `options[lifecycles]`) at config entry version 3.12. The reference baseline is 1.7.0-rc.20. The manifest version and published releases and tags are unchanged.
