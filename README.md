@@ -21,6 +21,13 @@ Smart areas that just work, every time, out of the box. Fully customizable if yo
 
 Adaptive Areas includes a sidebar dashboard at **Adaptive Areas**. It shows area status, sources, aggregates, environment data, and runtime diagnostics. Administrators can configure Areas there, switch an Area's light groups and switch groups on and off and apply configured climate profiles; other users can only view. See [Using the panel](docs/source/how-to/configuration.md#-using-the-panel).
 
+## Requirements
+
+* Home Assistant 2026.8.0 or newer.
+* [HACS](https://hacs.xyz/) with this repository added as a custom repository, or a [manual installation](docs/source/how-to/installation.md).
+
+## Installation
+
 #### Download and install through [HACS (Home Assistant Community Store)](https://hacs.xyz/):
 
 [![Open your Home Assistant instance and add the Adaptive Areas repository to HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=frandle82&repository=adaptive-areas&category=integration)
@@ -81,7 +88,9 @@ Enjoy smarter automations — and areas that finally understand you're still in 
 
 ## 🛠️ Problems/bugs, questions, feature requests?
 
-Visit the [Troubleshooting](docs/source/how-to/troubleshooting.md) documentation for instructions on getting help.
+Visit the [Troubleshooting](docs/source/how-to/troubleshooting.md) documentation for instructions on getting help. Report bugs and feature requests in [GitHub Issues](https://github.com/frandle82/adaptive-areas/issues).
+
+User documentation: [docs/source](docs/source/index.md). Technical documentation: [Architecture](docs/ARCHITECTURE.md) and [Contributing](CONTRIBUTING.md).
 
 ## 🌐 Adaptive Areas in your language!
 
@@ -89,9 +98,11 @@ Entities and configuration dialogs are translatable. Translation files exist for
 
 Translations live in [`custom_components/adaptive_areas/translations`](custom_components/adaptive_areas/translations). Contributions are welcome through pull requests.
 
-## Attribution
+## Origin and license
 
-Adaptive Areas is based on [Magic Areas](https://github.com/jseidl/magic-areas). The original copyright and license terms remain available in [LICENSE](LICENSE).
+Adaptive Areas is developed and maintained as its own project. It originated from [Magic Areas](https://github.com/jseidl/magic-areas) and contains work from that project. Please report problems with Adaptive Areas here, not to Magic Areas.
+
+Adaptive Areas is published under the MIT License. The [LICENSE](LICENSE) file keeps the original copyright notice.
 
 ## Development
 

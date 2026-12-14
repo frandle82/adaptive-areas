@@ -2,8 +2,8 @@
 
 What is true of `main` today. History with dates, branches and pull requests is in
 [history/current-state-log.md](history/current-state-log.md); decisions are in
-[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `a46747c`
-(PR #88). For a newer state ask Git (`git log origin/main`), not this file.
+[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `8e5cde6`
+(PR #89). For a newer state ask Git (`git log origin/main`), not this file.
 
 ## Versions and release status
 
@@ -98,6 +98,9 @@ summary; it contains neither the trace nor a presence evaluation.
   the same direction before the device answered cannot be told apart.
 - Changes at a thermostat, in its app or by its schedule are not recognised as manual.
 - The backend has no atomic compare-and-write for configuration; the panel compares before writing.
+- Areas that share a thermostat can compete: nothing prevents the same climate entity in several
+  Areas or Meta Areas, their automations can send contradicting commands, and ending one Area's
+  override lets it send while another is still held. Assign each thermostat to one Area.
 - Kept cleaning and energy copies have no restore and no permanent deletion.
 - Own climate contexts in `hass.data` (see above). Quality scale: self-assessment with no claimed
   tier and partly dated evidence, see [quality-scale/ASSESSMENT.md](quality-scale/ASSESSMENT.md).
@@ -120,5 +123,6 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | C switch groups (C1 decision, C2 manual) | merged, PR #85 and #86 |
 | E manual climate control | merged, PR #87 |
 | F stable release strategy | merged, PR #88 |
-| G documentation consolidation | this review |
-| H legal notices and project presentation, I Graphify view, K branch and folder cleanup | not started; each needs its own order |
+| G documentation consolidation | merged, PR #89 |
+| H licence, origin and project presentation | current work package; done once its pull request is merged |
+| I Graphify view, K branch and folder cleanup | open; each needs its own order |
