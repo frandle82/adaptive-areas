@@ -62,10 +62,12 @@ Genau drei Hauptreiter (`MAIN_TABS`):
 | Reiter | Schlüssel | Sichtbar für | Inhalt |
 |---|---|---|---|
 | Übersicht | `dashboard` | alle | Kennzahlen (aktivierte, aktuell arbeitende Funktionen, Belegung, technische Probleme) als Filter, Suche, Bereichskarten nach Etage; Karte öffnet Raumdetails |
-| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; für Admins der Abschnitt „Lichtgruppen“ (Ein/Aus, nicht in Meta-Bereichen); Abschnitt „Klimasteuerung“ (nur Admins); sonst schreibgeschützte Ansichten „Funktionen“ und „Entscheidungen“ |
+| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; für Admins die Abschnitte „Lichtgruppen“ (Ein/Aus, nicht in Meta-Bereichen) und „Schaltergruppen“ (Ein/Aus); Abschnitt „Klimasteuerung“ (nur Admins); sonst schreibgeschützte Ansichten „Funktionen“ und „Entscheidungen“ |
 | Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration in vier Gruppen: Allgemein; Präsenz & Zustände; Geräte & Automationen; Sensorik & Auswertung |
 
 Lichtgruppen: je vorhandener Gruppe Name, gemeldeter Zustand (an, aus, nicht verfügbar, unbekannt), Automatikmodus, manuelle Übersteuerung, Meta-Anspruch und die Tasten Ein/Aus. Kein optimistischer Zustand: „gesendet“ bleibt stehen, bis die Gruppe den neuen Zustand meldet; ein Fehler lässt den alten Zustand stehen. Verhalten: `docs/source/features/light-groups.md`.
+
+Schaltergruppen: je vorhandener Gruppe Name und Kategorie, gemeldeter Zustand, manuelle Übersteuerung und die Tasten Ein/Aus. Verhalten: `docs/source/features/switch-groups.md`.
 
 Klimasteuerung: gemeldeter Thermostatzustand (Betriebsart, Solltemperatur, Preset, gemessene Temperatur), Verfügbarkeit, Automatik, vorgesehenes Profil, manuelle Übersteuerung und letzte Entscheidung; Auswahl nur konfigurierter Profile, „Profil anwenden“ und „Übersteuerung beenden“. Keine Thermostat-Fernbedienung, kein optimistischer Zustand. Verhalten: `docs/source/features/climate-control.md`.
 

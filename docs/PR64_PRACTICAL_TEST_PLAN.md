@@ -1,5 +1,8 @@
 # PR #64 practical acceptance: Meta Area energy with a late source (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: prepared, **NOT TESTED**. No step counts as passed until *Actual* and *Result* are filled in.
 Instance: the isolated HAOS test instance only (`10.1.1.137`), never production. Virtual devices only.
 

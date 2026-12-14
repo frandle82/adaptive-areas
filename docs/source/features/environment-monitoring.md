@@ -12,7 +12,7 @@ Exterior Areas are the central outdoor reference. Their primary temperature and 
 
 ## Area Health
 
-Area Health is separate optional feature for smoke, gas, moisture alarms, safety, and problem binary sensors. It replaces no Area Climate measurement. Area Climate performs no generic binary environmental aggregation. Imported legacy Magic Areas `health`/German “Umweltsensoren” configuration is discarded rather than silently enabling Area Health.
+Area Health is separate optional feature for smoke, gas, moisture alarms, safety, and problem binary sensors. It replaces no Area Climate measurement. Area Climate performs no generic binary environmental aggregation.
 
 When both features are enabled, Area Climate reads the Area's own Health sensor (`binary_sensor.adaptive_areas_health_<area>_health_problem`, found by its unique ID, so a renamed sensor keeps working). `on` raises the `health_alert` notice, which outranks every other recommendation. Without a Health sensor (no tracked device class in the Area) there is no Health input; another entity that happens to hold the default entity ID is never read.
 
@@ -100,7 +100,7 @@ The optional **Cleaning Tracker** replaces the former daily Room Usage classifie
 
 For every regular Home Assistant Area, the tracker accumulates occupied time since the last cleaning. The value is persisted across Home Assistant restarts and config-entry reloads and is refreshed every minute while the Area remains occupied. Configure **Presence time until cleaning is due** in minutes per Area; the default is 480 minutes (8 hours).
 
-Each regular Area has at most one Cleaning entity: the canonical `binary_sensor.adaptive_areas_room_usage_<area>_cleaning_due`. Its binary state remains `off` below the configured threshold and `on` at or above it. The former score sensor is removed from the entity registry during upgrade.
+Each regular Area has at most one Cleaning entity: the canonical `binary_sensor.adaptive_areas_room_usage_<area>_cleaning_due`. Its binary state remains `off` below the configured threshold and `on` at or above it. There is no separate score sensor.
 
 The binary sensor exposes a numeric Cleaning Score from 0 to 100% as `cleaning_score`:
 
@@ -116,4 +116,4 @@ The following actions accept one or more Home Assistant Area IDs. Fields and exa
 - `adaptive_areas.reset` completely clears the saved tracker state, including `last_cleaned`.
 - `adaptive_areas.set_score` sets a value from 0 to 100% and recalculates the underlying occupied seconds so normal accumulation can continue.
 
-Manual Override remains limited to Light Groups. Area Climate and Room Usage do not extend it.
+Area Climate and Room Usage have no manual override and add none. [Light groups](light-groups.md), [switch groups](switch-groups.md) and [climate control](climate-control.md) each have their own override rules.

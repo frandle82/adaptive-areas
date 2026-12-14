@@ -1,5 +1,8 @@
 # RC.6 practical acceptance plan (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: planned, not executed. Installation needs a separate release and installation approval. The 21/21 checks of the RC.5 acceptance stay evidence for RC.5 only; they do not count as RC.6 checks.
 
 RC.6 changes the Area editor (parked feature settings), the save validation of Climate control and the evaluation of the existing Repair checks. Light and climate control logic is unchanged.

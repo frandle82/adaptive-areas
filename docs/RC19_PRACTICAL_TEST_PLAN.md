@@ -1,5 +1,8 @@
 # 1.7.0-rc.19 practical acceptance checklist (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: prepared, **not executed**. No check below counts as passed.
 
 Use a **separate test instance**. Install the pre-release `1.7.0-rc.19` through HACS (pre-releases must be selectable there); nothing is installed automatically. Record date, tester, Home Assistant version and the installed version.

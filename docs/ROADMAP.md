@@ -2,9 +2,9 @@
 
 Only approved work is listed here. Add an item only after it has an owner, scope, acceptance criteria, compatibility impact, and intended verification. Link accepted architecture choices from [DECISIONS.md](DECISIONS.md).
 
-## Dashboard 2.0 – Phase E: Ist-/Soll-Abgleich und Korrekturen
+## Dashboard 2.0 – Phase E: Ist-/Soll-Abgleich und Korrekturen (historical)
 
-Status: approved and functionally complete on `main`. Pending: visual review in a real Home Assistant instance (not done).
+**Historical.** Completed and since replaced by the current Control Center (see [specifications/dashboard.md](specifications/dashboard.md) §2). The scope, acceptance criteria, Home Assistant versions, tabs and permissions below are those of that time, not open work.
 
 Owner: maintainer (Andreas Grundke).
 
@@ -55,9 +55,9 @@ Reference: the versioned [dashboard specification](specifications/dashboard.md) 
 
 No storage, entity id or config entry changes. No backend migration.
 
-## Dashboard Redesign – approved specification
+## Dashboard Redesign – approved specification (historical)
 
-Status: Planned. Specification approved at Approval Gate 1; see [specifications/dashboard.md](specifications/dashboard.md) §14 for the full work packages, acceptance criteria and risks. Nothing in this section is implemented yet.
+**Historical.** The redesign has since been implemented in large parts; the list below is the former plan, not open work. The current state is in [specifications/dashboard.md](specifications/dashboard.md) §2 and [CURRENT_STATE.md](CURRENT_STATE.md).
 
 Work packages in dependency order (summary; see the specification for details):
 

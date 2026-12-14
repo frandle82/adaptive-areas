@@ -1,5 +1,8 @@
 # RC.3 practical acceptance plan (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: planned, not executed. No installation on the real system is part of this document.
 
 Purpose: manual acceptance of `1.7.0-rc.3` before a pre-release is published. The automated suite

@@ -226,7 +226,7 @@ The priority is not stored. After a start or reload it begins again, and the for
 
 **A configuration reload switches nothing by itself** (saving an Area, registry changes, reloading the integration; see [Manual Override](#-manual-override-and-ungrouped-lamps)). Waiting offs are kept and judged again.
 
-At a Home Assistant start there is nothing to carry over: a clear Area switches a lit shared lamp off unless another Area claims it in the same start. If an occupied Area can only decide later (its sensors are not available yet), the lamp goes off first and is switched on again by that Area's own decision, if its conditions then call for light. At a start, older setups with one config entry per Area do not switch a needed lamp off either.
+At a Home Assistant start there is nothing to carry over: a clear Area switches a lit shared lamp off unless another Area claims it in the same start. If an occupied Area can only decide later (its sensors are not available yet), the lamp goes off first and is switched on again by that Area's own decision, if its conditions then call for light.
 
 ### Groups with unknown members
 

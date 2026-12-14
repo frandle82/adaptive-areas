@@ -1,5 +1,8 @@
 # Beta-CI: nachhaltige Modernisierung (Lösungsvorschlag)
 
+> **Historical document.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](../CURRENT_STATE.md).
+
 Status: Vorschlag, nicht umgesetzt. Keine großflächige Umstellung der Testarchitektur ohne Freigabe.
 
 ## Ausgangslage (belegt)

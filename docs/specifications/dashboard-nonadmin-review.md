@@ -1,5 +1,8 @@
 # Non-admin consumer review (step 3, corrected after reviews B01–B11 and R01–R05)
 
+> **Historical document.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](../CURRENT_STATE.md).
+
 Scope: what a non-administrator can receive from the backend and what the panel does with it. Evidence: fixtures from the real backend handlers (`tests/frontend/fixtures`), backend tests (`tests/test_dashboard_permissions.py`) and browser checks (`tests/frontend/run.mjs`).
 
 ## 1. Backend responses for non-administrators

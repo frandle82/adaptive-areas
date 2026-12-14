@@ -1,5 +1,8 @@
 # PR #18 practical acceptance plan (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: planned. **No practical test on Home Assistant OS has been performed yet.** Use a **separate test instance**, never the production installation.
 
 One-off exception for PR #18: this acceptance may use an exactly identified commit on a separate test instance, without a release or tag. The release rules in `CONTRIBUTING.md` stay unchanged.

@@ -14,6 +14,10 @@ The fans will automatically turn `on` 🔛 when the tracked sensor’s value ris
 
 When the area becomes clear, Fan Control turns the group off regardless of the tracked value.
 
+## 🌿 Indoor Areas with Area Climate
+
+In an indoor Area with [environment monitoring](environment-monitoring.md) enabled, Required state, Tracked device class and Setpoint are not used. Fan Control turns the group on while the assessment requests ventilation or circulation and turns it off when no request is left. Fan Control itself does not look at presence there.
+
 ## 🛠️ Example Use Cases
 
 * Turning fans on when it’s too hot 🔥

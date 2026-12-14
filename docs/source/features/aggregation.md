@@ -34,7 +34,7 @@ The selection is limited to a fixed catalog, grouped by function. It is configur
 
 Power and energy are off by default: a device measured by two meters (for example a main meter and its sub meters, or a smart plug behind a sub meter) would be counted twice, and Adaptive Areas cannot detect that. The panel repeats this warning in the energy group. Select power or energy only when every device in the Area is measured by exactly one meter.
 
-Other device classes (for example `current`, `pressure`, `ozone`, `connectivity`, `tamper`) are no longer offered. See [Upgrade](#upgrade-from-170-rc11-and-earlier).
+Other device classes (for example `current`, `pressure`, `ozone`, `connectivity`, `tamper`) are no longer offered. See [Types that are no longer offered](#types-that-are-no-longer-offered).
 
 ## 🔗 Types other features need
 
@@ -77,25 +77,11 @@ Aggregates that another feature needs and that get their first source at runtime
 
 A Meta Area (interior, exterior, global, floors) aggregates the aggregates of its regular member Areas, never their raw sensors, with the same method. Every regular Area is counted once per Meta Area, so values are not counted twice. Example: the CO₂ aggregate of a floor is the highest CO₂ aggregate of its rooms.
 
-## ⬆️ Upgrade from 1.7.0-rc.11 and earlier
+## Types that are no longer offered
 
-- Areas keep every aggregate they had. The update writes the former default selection into each Area that relied on it (config entry version 2.12). Unique IDs and entity IDs are unchanged.
-- Types that are no longer offered stay active and appear in the panel under **No longer offered**. You can remove them; once removed and saved they cannot be added again. Home Assistant then removes the aggregate entity, and automations or dashboards that use it stop working.
-- **Behaviour change:** the air pollutant aggregates (CO₂, CO, PM2.5, PM10, VOC) now report the highest source value instead of the average. Automations with fixed limits react earlier, and fan control that tracks one of these classes switches on the highest room value; long-term statistics show a step at the update.
-- Aggregates another feature needs (Wasp in a Box, fan control, illuminance threshold) are now created from one suitable source, also when the minimum is higher. Such an Area can get an aggregate entity it did not have before.
-- New Areas use the reduced default selection; power and energy are off unless selected.
+A stored type that is no longer offered stays active and appears in the panel under **No longer offered**. You can remove it; once removed and saved it cannot be added again. Home Assistant then removes the aggregate entity, and automations or dashboards that use it stop working.
 
-### Energy aggregates with Wh sources
-
-From 1.6.9 to 1.7.0-rc.11 an energy aggregate whose sources report Wh showed its kWh total labelled as Wh (1000 times too small). After the update the value is correct. Home Assistant keeps the former unit (Wh) as display unit, so dashboards and statistics keep their unit. The long-term statistics and the Energy dashboard show one consumption step at the update, of the size of the former error; earlier values stay too small and are not corrected automatically. If the step matters, correct it under Developer tools → Statistics (adjust sum) for the hour of the update. Energy aggregates with kWh sources are not affected.
-
-### Downgrade
-
-Make a full Home Assistant backup before the update; restoring it is the only complete way back.
-
-- A downgrade to 1.7.0-rc.11 keeps working with the stored selections: Home Assistant runs the older migration, which only sets the entry back to version 2.11. The air pollutant aggregates return to the average, and aggregates that exist only because of the one-source rule disappear (their entities are removed by Home Assistant).
-- After an update again, an Area that was created or saved without touching the aggregate selection receives the former default selection (up to 22 sensor and 20 binary sensor types), because the migration treats it like an Area from before the update.
-- 1.6.18 cannot read the GlobalEntry of 1.7.0; downgrading below 1.7.0 needs the backup.
+Updates from earlier installation formats are not migrated: [supported installation](../how-to/supported-installation.md). What changed between releases is in the [changelog](https://github.com/frandle82/adaptive-areas/blob/main/CHANGELOG.md).
 
 ## 🔌 Energy sources that start late or change
 

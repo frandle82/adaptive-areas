@@ -4,7 +4,7 @@ Adaptive Areas is a [Home Assistant](https://www.home-assistant.io/) custom inte
 
 Instead of configuring each entity manually, Adaptive Areas leverages **areas**, **meta-areas**, and **presence sensing** to create smart groups and advanced automations. It turns Home Assistant's built-in Areas into **intelligent, presence-aware zones**, automatically detecting when someone is in a room — and when they’ve left — using your existing motion, presence, or occupancy sensors.
 
-Adaptive Areas intelligently tracks presence and adds powerful automations like light control, fan activation, and climate presets — all managed through a clean UI.
+Adaptive Areas intelligently tracks presence and adds powerful automations like light control, fan activation, and climate profiles — all managed through a clean UI.
 
 Smart areas that just works, everytime, out of the box. Fully customizable if you want it.
 
@@ -16,7 +16,7 @@ Smart areas that just works, everytime, out of the box. Fully customizable if yo
 * Creates smart groups (lights, fans, climate, media players) that respond to an area’s state automatically.
 * Supports secondary states like dark, sleep, and extended for context-aware automation.
 * Offers meta-areas (Interior, Exterior, Global, floors), added in the panel, to coordinate multiple areas at once.
-* Includes built-in, automation-like features: light control, fan groups, climate preset switching, and more
+* Includes built-in, automation-like features: light control, fan groups, climate profile switching, and more
 
 ## 📖 Documentation Structure
 
