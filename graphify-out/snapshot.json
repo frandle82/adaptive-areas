@@ -1,6 +1,6 @@
 {
   "graphify_version": "0.9.115",
-  "source_commit": "fac3fa1f2deacb0b972c38c7a40b50571b22d15b",
+  "source_commit": "077511aa36522de9b5ff9ab521ad524532c0ea9b",
   "graph_sha256": "f96a2eb1d6b4a8e939a1bf1fb34b38d6602ec04929eb91dc08931d40909dbed4",
   "graph_html_sha256": "3a9b898cf847b3a644329a8082fec4a9cc8ecb9cc3cc7288d8468487593ac07d",
   "graph_tree_sha256": "d6a2dd7018f2d3d9785ee81b4e47029eb15a2f652dc7fabaf63ee56c291436c4",
@@ -96,7 +96,7 @@
     "tests/const.py": "452018ab753c657e2d8d3e361ebe6dea4cfb6401f4685a4ccd63c8a9ae1763e8",
     "tests/frontend/cdp.mjs": "be73ff78285c0a1cde82fd4cb7c5ce4b8c0cdcca4492d67fe12a047c400fc8e0",
     "tests/frontend/cold-start.mjs": "fc959ef38975caf6cf4e20857807b81fb4b8e9733ba7d5c887bf72abc3392f6d",
-    "tests/frontend/graph-html.mjs": "b35b4769817a999a3ae3e16f7127297b145693652351aecf0ad589f5d9deb981",
+    "tests/frontend/graph-html.mjs": "7aa8a8c065a829f2189cbcac28067686d0072d8b43aaded05928fad96164058a",
     "tests/frontend/harness/harness.js": "c65f0cb1b07a59f55b5e3a4a8c6b37ab2979831789506d816de9d32db6c51c59",
     "tests/frontend/run.mjs": "df47d30778c518a03ffc9d5e9e90285b97fef9c809230b6549e37f784f3640f4",
     "tests/frontend/runner-selftest.mjs": "d4412047c1931a8b5737cf6161cc81469721882a2bc61b3bf9bf1982a535aae7",
