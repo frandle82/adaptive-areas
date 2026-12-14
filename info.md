@@ -9,4 +9,4 @@ Adaptive Areas provides the missing area-level building blocks: one presence res
 
 If you think all of the above features are useful, **Adaptive Areas** is here for you!
 
-Adaptive Areas is based on [Magic Areas](https://github.com/jseidl/magic-areas).
+Adaptive Areas originated from [Magic Areas](https://github.com/jseidl/magic-areas) and is developed as its own project under the [MIT License](https://github.com/frandle82/adaptive-areas/blob/main/LICENSE).

@@ -8,8 +8,9 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 ## Wo das Projekt steht
 
 - Integration mit einem GlobalEntry (Config Entry 3.12), Manifest `1.7.0-rc.22`.
-- Die Arbeitspakete A, D, B, C, E und F sind in `main` gemergt. Offen sind H, I und K, jeweils nur
-  nach eigenem Auftrag.
+- Die Arbeitspakete A, D, B, C, E, F und G sind in `main` gemergt (G mit PR #89, `8e5cde6`).
+- Gegenwärtiges Arbeitspaket: H (Lizenz, Herkunft, Projektauftritt); mit dem Merge seines PR
+  abgeschlossen. Offen sind I und K, jeweils nur nach eigenem Auftrag.
 - Nächste Version ist die stabile `1.7.0`: noch nicht vorbereitet, nicht veröffentlicht.
 - Abnahme auf Home Assistant OS steht aus (Liste in `CURRENT_STATE.md`).
 
@@ -44,7 +45,9 @@ Architektur: [ARCHITECTURE.md](ARCHITECTURE.md). Dashboard:
 
 ## Bekannte Grenzen
 
-Siehe „Open technical risks and limits“ in `CURRENT_STATE.md`.
+Gemeinsam genutzte Thermostate: Mehrere Areas am selben Thermostat können konkurrierende Befehle
+senden; jeden Thermostat nur einer Area zuordnen. Weitere Grenzen unter „Open technical risks and
+limits“ in `CURRENT_STATE.md`.
 
 ## Vor Änderungen
 
