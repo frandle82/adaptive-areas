@@ -1,8 +1,31 @@
-# Shared lamps: competing automatic commands (decision open)
+# Shared lamps: competing automatic commands (decided 2026-12-05)
 
-**Current rule: first come, first served** (`../DECISIONS.md`,
-`../source/features/light-groups.md`). It replaced option A below on the same day, before any
-release. This note is kept as the analysis of the behaviour without coordination.
+> **Historical analysis; the question is decided.** The sections below "Status" are the analysis
+> as written before the decision, about the behaviour without coordination. They are not a
+> description of the current behaviour and hold no open task.
+
+## Status
+
+**The question that was open:** what happens to a lamp that several Areas switch when their
+automations disagree, and whether a command of another Area counts as manual intervention.
+
+**Decision:** option A below was accepted first and replaced on the same day, before any release,
+by **first come, first served** ([DECISIONS.md](../DECISIONS.md)).
+
+**Implemented behaviour** (`helpers/light_priority.py`, `light.py`; full description in
+[light groups, "Shared lamps"](../source/features/light-groups.md#-shared-lamps)):
+
+- The Area whose automatic on was executed first has priority per physical lamp while its own
+  automation needs it; other Areas with a need wait and take over without a new command.
+- Automatic commands of any Area are not manual intervention.
+- Of the questions listed under option A: an off because it is bright releases the priority
+  instead of forcing the lamp off; an active blocking state also releases it; automatic commands
+  only switch on or off, so there is no brightness or colour to arbitrate.
+
+**Limits that remain:** the priority is not stored, so a restart starts without it and orders the
+first decisions by Area ID. deCONZ and Hue v1 groups that list no members can overlap without
+being noticed. Acceptance on Home Assistant OS is pending
+([CURRENT_STATE.md](../CURRENT_STATE.md)).
 
 ## How commands were issued before
 
