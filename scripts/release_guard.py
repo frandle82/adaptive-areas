@@ -6,12 +6,13 @@ Releases are made in two phases that never skip the protected `main`:
 1. `prepare` (or `prepare --dry-run`, which only reports) creates the branch `release/<version>` with one commit that only changes the
    manifest version. A pull request (opened by the agent) integrates it into `main` through the
    normal checks and a squash merge. Nothing is published.
-2. `check` runs before and inside the publish workflow. It proves that the commit to release is
+2. `check` runs before and inside the release workflow. It proves that the commit to release is
    the current tip of `main`, carries exactly the requested version, is the squash merge of the
-   release pull request, and that neither a tag nor a published release exists. `tag-check`
-   proves afterwards that the tag points to that commit.
+   release pull request, and that no tag exists. For a publication it also requires the
+   maintainer's confirmation. `tag-check` proves afterwards that the tag points to that commit
+   and that the tagged manifest has the version.
 
-Every function only reads or, for `prepare`, creates one new branch. Nothing is overwritten,
+Only stable versions are released. Every function only reads or, for `prepare`, creates one new branch. Nothing is overwritten,
 forced or deleted. Problems are printed one per line and make the exit code 1.
 """
 
@@ -62,7 +63,7 @@ def precedence(version: str) -> tuple:
     return (core, 0, parts)
 
 
-def preflight(version: str, release_type: str, remote: str) -> dict:
+def preflight(version: str, remote: str) -> dict:
     """Check every precondition of a preparation without changing anything.
 
     This is the single implementation behind the real preparation and the dry run. The result
@@ -75,7 +76,7 @@ def preflight(version: str, release_type: str, remote: str) -> dict:
     def result(ok: bool, passed_text: str, problem: str) -> None:
         (passed if ok else problems).append(passed_text if ok else problem)
 
-    invalid = set_version.validate(version, release_type)
+    invalid = set_version.validate(version)
     info["valid"] = invalid is None
     result(invalid is None, "version is valid", invalid or "")
     info["head"] = git("rev-parse", "HEAD")
@@ -136,19 +137,19 @@ def dry_run_report(info: dict) -> str:
     return "\n".join(lines)
 
 
-def prepare(version: str, release_type: str, remote: str, push: bool, dry_run: bool = False) -> list[str]:
+def prepare(version: str, remote: str, push: bool, dry_run: bool = False) -> list[str]:
     """Create the release branch with the version commit; return the problems.
 
     With dry_run the same checks run and the report is printed, but nothing is written.
     """
-    info = preflight(version, release_type, remote)
+    info = preflight(version, remote)
     if dry_run:
         print(dry_run_report(info))
         return info["problems"]
     if info["problems"]:
         return info["problems"]
 
-    subprocess.run([sys.executable, str(Path(__file__).with_name("set_version.py")), version, "--release-type", release_type], check=True)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("set_version.py")), version], check=True)
     if not git("status", "--porcelain", "--", MANIFEST):
         return ["setting the version changed nothing"]
     git("add", MANIFEST)
@@ -161,9 +162,55 @@ def prepare(version: str, release_type: str, remote: str, push: bool, dry_run: b
     return []
 
 
-def check(version: str, release_type: str, remote: str, expect_sha: str, require_expected: bool) -> list[str]:
+def confirmation(version: str) -> str:
+    """Return the text the maintainer has to type to publish a version."""
+    return f"publish {version}"
+
+
+def approval(version: str, confirm: str, actor: str, owner: str) -> list[str]:
+    """Require the explicit publish decision of the repository owner."""
+    problems = []
+    if confirm != confirmation(version):
+        problems.append(f"publishing needs the confirmation {confirmation(version)!r}")
+    if not owner or actor != owner:
+        problems.append("only the repository owner may publish")
+    return problems
+
+
+def changelog_problems(version: str, text: str) -> list[str]:
+    """Require one dated, filled section for the version and nothing left unreleased."""
+    sections = re.split(r"^## ", text, flags=re.M)[1:]
+    own = [s for s in sections if re.match(rf"{re.escape(version)}( |\n|$)", s)]
+    if not own:
+        return [f"{CHANGELOG} has no section for {version}"]
+    problems = []
+    if len(own) > 1:
+        problems.append(f"{CHANGELOG} has more than one section for {version}")
+    heading, _, body = own[0].partition("\n")
+    if not re.fullmatch(rf"{re.escape(version)} - \d{{4}}-\d{{2}}-\d{{2}}", heading.strip()):
+        problems.append(f"the {CHANGELOG} heading must be '## {version} - YYYY-MM-DD'")
+    if not body.strip():
+        problems.append(f"the {CHANGELOG} section for {version} is empty")
+    for section in sections:
+        heading, _, body = section.partition("\n")
+        if heading.strip() == "Unreleased" and body.strip():
+            problems.append(f"{CHANGELOG} still lists changes under 'Unreleased'")
+    return problems
+
+
+def release_notes(version: str, text: str | None = None) -> str:
+    """Return the changelog section of a version, which is the text of its release."""
+    text = Path(CHANGELOG).read_text(encoding="utf-8") if text is None else text
+    for section in re.split(r"^## ", text, flags=re.M)[1:]:
+        heading, _, body = section.partition("\n")
+        if heading.split(" ")[0].strip() == version:
+            return body.strip() + "\n"
+    return ""
+
+
+def check(version: str, remote: str, expect_sha: str, require_expected: bool) -> list[str]:
     """Prove that HEAD may be released as this version; return the problems."""
-    invalid = set_version.validate(version, release_type)
+    invalid = set_version.validate(version)
     if invalid:
         return [invalid]
     problems = []
@@ -180,10 +227,12 @@ def check(version: str, release_type: str, remote: str, expect_sha: str, require
     subject = git("log", "-1", "--format=%s")
     if not re.fullmatch(rf"chore\(release\): {re.escape(version)}( \(#\d+\))?", subject):
         problems.append(f"the commit is not the release commit 'chore(release): {version}' ({subject!r})")
-    if MANIFEST not in git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines():
-        problems.append("the release commit does not change the manifest")
-    if not re.search(rf"^## {re.escape(version)}( |$)", Path(CHANGELOG).read_text(encoding="utf-8"), re.M):
-        problems.append(f"{CHANGELOG} has no section for {version}")
+    # A first release commit changes the manifest and the changelog. After a fix found by the
+    # acceptance, the manifest already has the version and only the changelog changes.
+    changed = git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines()
+    if not {MANIFEST, CHANGELOG} & set(changed):
+        problems.append(f"the release commit changes neither the manifest nor {CHANGELOG}")
+    problems.extend(changelog_problems(version, Path(CHANGELOG).read_text(encoding="utf-8")))
     if remote_ref(remote, f"refs/tags/{version}") or git("tag", "--list", version):
         problems.append(f"the tag {version} already exists")
     if not problems:
@@ -200,6 +249,8 @@ def tag_check(version: str, remote: str, sha: str) -> list[str]:
         return [f"the tag {version} does not exist on {remote}"]
     if target != sha:
         return [f"the tag {version} points to {target[:7]}, not to the released commit {sha[:7]}"]
+    if manifest_version(sha) != version:
+        return [f"the tag {version} holds manifest version {manifest_version(sha)}"]
     print(f"tag_sha={target}")
     return []
 
@@ -212,19 +263,21 @@ def main(argv: list[str] | None = None) -> int:
         command = sub.add_parser(name)
         command.add_argument("--version", required=True)
         command.add_argument("--remote", default="origin")
-        if name != "tag-check":
-            command.add_argument("--release-type", choices=("draft", "prerelease", "release"), default="draft")
     sub.choices["prepare"].add_argument("--push", action="store_true")
     sub.choices["prepare"].add_argument("--dry-run", action="store_true", help="check and report, change nothing")
     sub.choices["check"].add_argument("--expect-sha", default="")
     sub.choices["check"].add_argument("--require-expected", action="store_true")
+    sub.choices["check"].add_argument("--publish", action="store_true", help="also require the owner's confirmation")
+    for flag in ("--confirm", "--actor", "--owner"):
+        sub.choices["check"].add_argument(flag, default="")
     sub.choices["tag-check"].add_argument("--sha", required=True)
     args = parser.parse_args(argv)
 
     if args.command == "prepare":
-        problems = prepare(args.version, args.release_type, args.remote, args.push, args.dry_run)
+        problems = prepare(args.version, args.remote, args.push, args.dry_run)
     elif args.command == "check":
-        problems = check(args.version, args.release_type, args.remote, args.expect_sha, args.require_expected)
+        problems = approval(args.version, args.confirm, args.actor, args.owner) if args.publish else []
+        problems += check(args.version, args.remote, args.expect_sha, args.require_expected or args.publish)
     else:
         problems = tag_check(args.version, args.remote, args.sha)
     for problem in problems:

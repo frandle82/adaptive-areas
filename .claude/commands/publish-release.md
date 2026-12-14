@@ -1,36 +1,38 @@
 ---
-description: Phase 2 of an agent-controlled release - publish a prepared and verified version. Only after an explicit publish order.
+description: Phase 2 of an agent-controlled release - publish a prepared, verified and accepted stable version. Only after an explicit publish order.
 ---
 
 # Publish release (phase 2)
 
-Rules: `CONTRIBUTING.md` ("Releases"). Argument: the version. Run this only after the maintainer
-explicitly ordered the publication of this exact version ("Veröffentliche Version <v>."). A preparation
-order, a green verification or an earlier approval for another version is not that order.
+Rules: `docs/RELEASING.md`. Argument: the version. Run this only after the repository owner
+explicitly ordered the publication of this exact version ("Veröffentliche Version <v>."). A
+preparation or draft order, a green verification, a merge or an approval for another version is
+not that order.
 
-Never: bypass the branch protection, disable a required check, overwrite or move a tag,
-force-push, publish a commit that is not the verified tip of `main`.
+Never: approve the `release` environment (the owner does this themselves), create a tag or a
+release by hand (`git tag`, `gh release create`, the API or the interface), bypass the branch
+protection, disable a required check, overwrite or move a tag, force-push, publish a commit that
+is not the verified tip of `main`.
 
 ## 1. Recheck
 
-- Repository identity (`frandle82/adaptive-areas`), `git fetch origin`, version valid, tag and
-  release for the version do not exist (`git ls-remote --tags origin <v>`, `gh release view <v>`).
-- `origin/main` has manifest version `<v>` and the release commit `chore(release): <v> (#n)`; note
+- Repository identity, `git fetch origin`; the version is stable; no tag and no published release
+  (`git ls-remote --tags origin <v>`, `gh release view <v>`).
+- `origin/main` has manifest version `<v>` and its tip is `chore(release): <v> (#n)`.
   `SHA=$(git rev-parse origin/main)`.
-- Changes since the last verification (`git log <verified-sha>..origin/main`): none means the
-  verification stands; anything else means verify again with `verify_only=true` first.
+- `SHA` is the commit of the practical acceptance. If it differs or no acceptance is reported,
+  stop and ask.
 
 ## 2. Publish
 
-`gh workflow run release.yml --ref main -f version=<v> -f release_type=<t> -f expected_sha=$SHA`
+`gh workflow run release.yml --ref main -f version=<v> -f mode=publish -f expected_sha=$SHA -f confirm="publish <v>"`
 
-Wait for it (`gh run watch`). The workflow guards the commit again, verifies it fresh, creates the
-release and tag at that commit and fails if the tag does not point to it. If it fails, do not
-retry blindly: read the failed step, report it, and ask. Never delete a tag to retry.
+After the verification the run waits for the approval of the environment `release`: give the
+owner the run link and wait. If the run fails, do not retry blindly: follow "If a release run
+fails" in `docs/RELEASING.md`, report and ask. Never delete a tag to retry.
 
 ## 3. Final report
 
-Version; tag and tag SHA (`git ls-remote --tags origin <v>` equals `$SHA`); release link
-(`gh release view <v> --json url,isPrerelease,isDraft,targetCommitish`); publication status
-(pre-release or release); cleanup (the merged `release/<v>` branch and local worktree removed,
-nothing else deleted); remaining risks.
+Version; tag SHA (equals `$SHA`); release link
+(`gh release view <v> --json url,isPrerelease,isDraft,targetCommitish`); cleanup (merged
+`release/<v>` branch and worktree, nothing else); remaining risks.

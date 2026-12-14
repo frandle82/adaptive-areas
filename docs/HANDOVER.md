@@ -1,10 +1,17 @@
 # Handover – Dashboard redesign (Phase 5)
 
-## Manuelle Klimasteuerung (E, 2026-12-13, Branch `feat/climate-manual-control`, nicht gemergt)
+## Release-Strategie (F, 2026-12-14, Branch `ci/stable-release-process`, nicht gemergt)
+
+- Nur noch stabile Releases, Ablauf in `RELEASING.md`. Kein Push erzeugt Entwurf, Tag oder Release.
+- Vor der ersten Veröffentlichung nötig: Environment `release` mit Required Reviewer (Repository-Einstellung).
+- Der alte Entwurf `1.7.0` aus Release Drafter liegt noch auf GitHub. Nicht über die Oberfläche veröffentlichen.
+- `1.7.0` ist weder vorbereitet noch freigegeben; Manifest bleibt `1.7.0-rc.22`.
+
+## Manuelle Klimasteuerung (E, 2026-12-13, gemergt mit PR #87, `main` 676bd3c)
 
 - Raumdetails → Klimasteuerung; Override bis zum echten Wechsel Belegt/Frei, über Reload und Neustart in den Attributen des Klima-Schalters. Erkennung nur über `climate.*`-Aktionen, nicht am Gerät. Details: `DECISIONS.md` („Manual climate control and override“).
 - Offen: Abnahme auf HAOS; Vorschlag zur Erkennung von Eingriffen am Gerät ist nicht beschlossen.
-- Gemergt sind A (PR #78), D (PR #79), B (PR #82), #83 (PR #84), C1 (PR #85) und C2 (PR #86, `main` df5b08a).
+- Gemergt sind A (PR #78), D (PR #79), B (PR #82), #83 (PR #84), C1 (PR #85), C2 (PR #86) und E (PR #87, `main` 676bd3c).
 
 ## Manuelle Schaltergruppensteuerung (C2, 2026-12-13, gemergt mit PR #86, `main` df5b08a)
 
@@ -630,4 +637,4 @@ Die folgenden Punkte stammen aus Praxistests des Benutzers in einer realen Home-
 - Phase 3 committed as a7c3a55 (group context tracking simplified, threshold model in helpers/brightness.py, light_policy.py removed). Phase 4 in the working tree, not committed: helpers/light_executor.py removed (native light.turn_on/turn_off service call in light.py), helpers/light_dispatch.py removed (Override enum now in helpers/light_transition.py). Kept with evidence: _all_target_lights_on, _supersede_pending, _failed_action, _decision_previous (see docs/CURRENT_STATE.md).
 - Phase 2 committed locally as 811e18f (policy-only removed). Phase 3 in the working tree: origin registry reduced to the automatic group Context ids (signal numbering, thread binding, executor tracking and listener notification removed), `_light_group_own_contexts` removed, threshold model moved to helpers/brightness.py (light_policy.py removed). Not committed. Next: Phase 4 control mechanisms (_failed_action, _supersede_pending, _decision_previous, _all_target_lights_on).
 
-- Release-Strategie A: `/prepare-release <v>` (Phase 1, veröffentlicht nie) und `/publish-release <v>` (Phase 2, nur nach ausdrücklichem Auftrag). Ablauf und Wächter: `CONTRIBUTING.md` „Releases“, `scripts/release_guard.py`.
+- Releases: `/prepare-release <v>` (veröffentlicht nie) und `/publish-release <v>` (nur nach ausdrücklichem Auftrag), nur stabile Versionen. Ablauf und Wächter: `RELEASING.md`, `scripts/release_guard.py`.

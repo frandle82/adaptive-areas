@@ -1,60 +1,56 @@
 ---
-description: Phase 1 of an agent-controlled release - prepare a version (branch, pull request, checks, verification) and deliver the approval report. Never publishes.
+description: Phase 1 of an agent-controlled release - prepare a stable version (branch, pull request, checks, verification) and deliver the approval report. Never publishes.
 ---
 
 # Prepare release (phase 1)
 
-Rules: `CONTRIBUTING.md` ("Releases") and `AGENTS.md`. Argument: the version, for example
-`1.7.0-rc.20`. Without a version, propose the next release candidate and stop.
+Rules: `docs/RELEASING.md` and `AGENTS.md`. Argument: a stable version `MAJOR.MINOR.PATCH`, for
+example `1.7.0`. Without a version, propose the next one and stop. Never prepare a suffixed
+version.
 
 **Approval boundary:** a preparation order never authorises publication. Do not create a tag or a
-release, do not run `release.yml` without `verify_only`, never bypass the branch protection, never
-disable a required check, never merge an untested change, never force-push. Merge the release pull
-request only if the order explicitly includes the merge ("... und merge den PR"); otherwise leave
-it open and stop after the report.
+release, run `release.yml` only with `mode=verify` (or `mode=draft` if the order asks for a
+draft), never bypass the branch protection, never disable a required check, never merge an
+untested change, never force-push. Merge the release pull request only if the order explicitly
+includes the merge; otherwise leave it open and stop after the report.
 
-**Dry run:** for "Prüfe die Vorbereitung von Version X im Dry-Run." run only
-`gh workflow run release-prepare.yml --ref main -f version=<v> -f release_type=<t> -f dry_run=true`
-(or `python3 scripts/release_guard.py prepare --version <v> --release-type <t> --dry-run` in a clean
-checkout of `main`), report its output and stop. A dry run authorises neither the preparation nor
-the publication; do not continue with section 2.
+**Dry run:** run only
+`gh workflow run release-prepare.yml --ref main -f version=<v> -f dry_run=true` (or
+`python3 scripts/release_guard.py prepare --version <v> --dry-run` in a clean checkout of
+`main`), report its output and stop.
 
 ## 1. Preconditions
 
 - `gh repo view --json nameWithOwner -q .nameWithOwner` prints `frandle82/adaptive-areas`.
 - `git status --short --branch`, `git worktree list`, `git fetch origin`; local `main` equals
   `origin/main`, no unrelated changes. Stop and report a deviation.
-- Version check: `python3 scripts/set_version.py` rules (SemVer without `v`, suffix = pre-release),
-  not equal to the manifest version, no tag (`git tag --list`, `git ls-remote --tags origin`), no
-  release (`gh release list`), no branch `release/<version>`, no open release pull request.
-- The previous pre-release has passed its acceptance, or the open points were explicitly taken over.
+- No tag, no published release and no branch `release/<v>` for the version, no open release pull
+  request. An unpublished draft of the version may exist.
 
 ## 2. Release branch and pull request
 
-1. Optionally run the dry run first (above). Run the workflow from `main`:
-   `gh workflow run release-prepare.yml --ref main -f version=<v> -f release_type=<prerelease|release>`;
-   wait for it (`gh run watch`). It pushes `release/<v>` with the manifest commit and nothing else.
-2. In a worktree on that branch add the `CHANGELOG.md` entry (`## <v> - <date>`, English, changes,
-   migration, known limits) and any documentation the release needs. Nothing else changes.
-   Commit with `scripts/commit "docs(changelog): ..."`. Push normally (no force).
-3. Open the pull request with `gh pr create` (title `chore(release): <v>`, body ending with the
-   Claude Code line). The agent opens it, not the workflow, so the required checks start.
-4. Wait for the required checks `CI result` and `Validate commits and PR title`. A failing check
-   blocks the release; report it.
-5. Only if the order includes the merge: `gh pr merge --squash` with the title `chore(release): <v>`
-   (the guard needs this subject), then check the push run on `main`, and remove the merged branch
-   and worktree after a merge-status check.
+1. `gh workflow run release-prepare.yml --ref main -f version=<v>`; wait (`gh run watch`).
+2. In a worktree on `release/<v>` write the `CHANGELOG.md` section `## <v> - <date>` (English:
+   changes, migration, known limits) and move everything from `Unreleased` into it. It is the
+   release text. Commit with `scripts/commit "docs(changelog): ..."` and push (no force).
+3. `gh pr create` with the title `chore(release): <v>`, body ending with the Claude Code line.
+4. Wait for `CI result` and `Validate commits and PR title`. A failing check blocks the release.
+5. Only if the order includes the merge: `gh pr merge --squash` with the title
+   `chore(release): <v>`, check the push run on `main`, remove the merged branch and worktree
+   after a merge-status check.
+
+If the manifest already has the version (a fix after a failed acceptance), there is no prepare
+run: create the branch from `main`, update the changelog section and its date, and continue with
+step 3.
 
 ## 3. Verification without publication
 
-After the merge, run
-`gh workflow run release.yml --ref main -f version=<v> -f release_type=<t> -f verify_only=true`
-and wait. It checks the commit (tip of `main`, version, release commit, changelog, no tag) and runs
-the complete CI fresh. It creates nothing.
+`gh workflow run release.yml --ref main -f version=<v> -f mode=verify` and wait. It creates
+nothing.
 
 ## 4. Approval report
 
-Version; current `main` commit; manifest version; release PR and merge SHA; stable integration test
-result; coverage; HACS and Hassfest; Graphify consistency (`python3 scripts/graphify_snapshot.py --check`);
-open relevant errors; release notes; verdict "ready for approval" or the blocking points. Then stop
-and wait for the order "Veröffentliche Version <v>." (`/publish-release`).
+Version; `main` commit; manifest version; release PR and merge SHA; test results and coverage;
+HACS and Hassfest; Graphify consistency; open relevant errors; release notes; verdict "ready for
+the practical acceptance" or the blocking points. Then stop. The acceptance on Home Assistant OS
+and the publication are separate orders.

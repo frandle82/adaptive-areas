@@ -1,6 +1,11 @@
 # Current state
 
-## Manual climate control (work package E, 2026-12-13, branch `feat/climate-manual-control`, pull request not merged)
+## Release process (work package F, 2026-12-14, branch `ci/stable-release-process`, pull request not merged)
+
+- Stable releases only; manual `verify` / `draft` / `publish`; Release Drafter removed. Guide: [RELEASING.md](RELEASING.md).
+- Open: the environment `release` with a required reviewer does not exist yet, so `publish` fails. No real release run has used the new workflow.
+
+## Manual climate control (work package E, 2026-12-13, merged with PR #87, `main` 676bd3c)
 
 - Room details → Climate control; manual override until a real occupied/clear change, kept over reload and restart (switch attributes). Recognised from climate actions only, not from changes at the device. Turning the automation on evaluates at once. Tests: `tests/test_climate_manual_override.py`, browser checks CL1–CL15. Not verified on a real installation.
 - Merged before it: A (brightness sensor after restart, PR #78), D (climate after restart, PR #79), B (manual light groups, PR #82), #83 (device light groups, PR #84), C1 (switch group decision, PR #85), C2 (manual switch groups, PR #86, `main` df5b08a).
@@ -479,4 +484,4 @@ Commit `76bd329` enthält die Änderungen. Der Pre-Release `1.7.0-rc.1` ist vorb
 
 - Brightness classification (final decision): see `docs/DECISIONS.md`, section "Brightness classification (final)". No default limits exist; without configured limits the state is UNKNOWN.
 
-- Releases are agent-controlled in two phases (`CONTRIBUTING.md`, "Releases"): `release-prepare.yml` creates only `release/<version>`; `release.yml` publishes only a verified commit that is the tip of `main`, guarded by `scripts/release_guard.py`. The first real runs of both follow the merge of the PR that introduced them; no release was made by it.
+- Releases are agent-controlled and stable only; process and guards: [RELEASING.md](RELEASING.md).

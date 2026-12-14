@@ -93,7 +93,7 @@ Adaptive Areas is based on [Magic Areas](https://github.com/jseidl/magic-areas).
 
 ## Development
 
-Commit messages follow Conventional Commits. After staging the intended files, run `scripts/commit "type(scope): description"` to validate and commit them. Release drafts are maintained automatically; maintainers can create drafts, pre-releases, and final releases through the **Create Release** GitHub Actions workflow. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+Commit messages follow Conventional Commits. After staging the intended files, run `scripts/commit "type(scope): description"` to validate and commit them. Releases are stable versions only and are published by the maintainer through a manual, approved workflow. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/RELEASING.md](docs/RELEASING.md).
 
 [actions]: https://github.com/frandle82/adaptive-areas/actions
 [hacs]: https://github.com/hacs/integration

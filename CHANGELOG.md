@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Releases
+
+- From now on only stable versions are published (next: 1.7.0); there are no further release candidates. The text of a release is its changelog section.
+
 ### Added
 
 - Administrators can control the climate of an Area in the Control Center (Room details → Climate control): apply one of its configured climate profiles and end a manual override. Thermostat state, automation, planned profile, override and last decision are shown.
