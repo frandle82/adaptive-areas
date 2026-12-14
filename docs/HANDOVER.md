@@ -8,9 +8,11 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 ## Wo das Projekt steht
 
 - Integration mit einem GlobalEntry (Config Entry 3.12), Manifest `1.7.0-rc.22`.
-- Die Arbeitspakete A, D, B, C, E, F und G sind in `main` gemergt (G mit PR #89, `8e5cde6`).
-- Gegenwärtiges Arbeitspaket: H (Lizenz, Herkunft, Projektauftritt); mit dem Merge seines PR
-  abgeschlossen. Offen sind I und K, jeweils nur nach eigenem Auftrag.
+- Die Arbeitspakete A, D, B, C, E, F, G und H sind in `main` gemergt (H mit PR #90, `ea592dc`).
+- Gegenwärtiges Arbeitspaket: I (Graphify-Ansichten); mit dem Merge seines PR abgeschlossen.
+  Offen ist K, nur nach eigenem Auftrag.
+- Vor `1.7.0` offen: unveränderte Kopie von `LICENSE` in `custom_components/adaptive_areas/`
+  (eigener PR).
 - Nächste Version ist die stabile `1.7.0`: noch nicht vorbereitet, nicht veröffentlicht.
 - Abnahme auf Home Assistant OS steht aus (Liste in `CURRENT_STATE.md`).
 
@@ -29,7 +31,8 @@ Alle Pfade unter `custom_components/adaptive_areas/`:
 | Speichern und Validieren | `area_config.py`, `config_flow.py` |
 | Panel | `websocket.py`, `dashboard.py`, `frontend/`, `dashboard_texts/` |
 
-Architektur: [ARCHITECTURE.md](ARCHITECTURE.md). Dashboard:
+Einstiege je Thema, Datei- und Funktionsbaum, Abhängigkeitsbefehle:
+[graphify-out/README.md](../graphify-out/README.md). Architektur: [ARCHITECTURE.md](ARCHITECTURE.md). Dashboard:
 [specifications/dashboard.md](specifications/dashboard.md) §2.
 
 ## Verbindliche Produktentscheidungen

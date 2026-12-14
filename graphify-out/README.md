@@ -27,7 +27,8 @@ All commands run in the repository root and read the committed `graph.json`. The
 Graphify 0.9.115; the two pages do not.
 
 **Which files and functions exist?** Open `GRAPH_TREE.html` in a browser and expand
-folder by folder. It has no search and shows no dependencies.
+folder by folder (drag to move, scroll to zoom). Do not use **Expand All**: it opens about 9000
+nodes and takes around 25 seconds. The page has no search and shows no dependencies.
 
 **Which files belong to a topic?** Paths are relative to `custom_components/adaptive_areas/`.
 

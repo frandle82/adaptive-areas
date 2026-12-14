@@ -2,8 +2,8 @@
 
 What is true of `main` today. History with dates, branches and pull requests is in
 [history/current-state-log.md](history/current-state-log.md); decisions are in
-[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `8e5cde6`
-(PR #89). For a newer state ask Git (`git log origin/main`), not this file.
+[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `ea592dc`
+(PR #90). For a newer state ask Git (`git log origin/main`), not this file.
 
 ## Versions and release status
 
@@ -124,5 +124,12 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | E manual climate control | merged, PR #87 |
 | F stable release strategy | merged, PR #88 |
 | G documentation consolidation | merged, PR #89 |
-| H licence, origin and project presentation | current work package; done once its pull request is merged |
-| I Graphify view, K branch and folder cleanup | open; each needs its own order |
+| H licence, origin and project presentation | merged, PR #90 |
+| I Graphify views ([entry points](../graphify-out/README.md)) | current work package; done once its pull request is merged |
+| K branch and folder cleanup | open; needs its own order |
+
+## Open before the stable release `1.7.0`
+
+- Ship an unchanged copy of `LICENSE` inside `custom_components/adaptive_areas/` (own pull request;
+  HACS installs only that folder, so the MIT notice is missing there today).
+- Acceptance of the release commit on Home Assistant OS (see above).
