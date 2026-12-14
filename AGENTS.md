@@ -120,5 +120,6 @@ Check which of these functional areas a change touches. Behaviour is documented 
 - `docs/ROADMAP.md` — only approved/planned work; do not invent roadmap items.
 - `docs/DECISIONS.md` — decision index and source links.
 - `docs/HANDOVER.md` — concise next-agent handover.
+- `docs/history/` — former state and handover logs; historical, never current instructions.
 - `docs/TESTING.md` — commands and test-selection guidance.
 - `docs/specifications/dashboard.md` — binding dashboard navigation, design standard and behaviour.

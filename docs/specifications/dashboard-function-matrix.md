@@ -6,6 +6,8 @@ Status legend: **verified** = found in the panel source or backend schema; **to 
 
 ## 1. WebSocket commands
 
+The table below is not complete. The current command list is `custom_components/adaptive_areas/websocket.py`; manual commands (`switch_light_group`, `switch_switch_group`, `apply_climate_profile`, `end_climate_override`) are described in [dashboard.md](dashboard.md) §2.
+
 | Command | Used by current panel | Access | Writes | Target location in new panel | Status |
 |---|---|---|---|---|---|
 | `adaptive_areas/get_overview` | yes | all users | no | Monitoring › Überblick | verified |

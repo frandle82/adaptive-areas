@@ -1,5 +1,8 @@
 # RC.5 practical acceptance plan (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: planned, not executed. Installation needs a separate release and installation approval.
 
 Purpose: check on a real installation whether the RC.4 field fault ("Arbeitszimmer" did not switch on at DARK, the panel showed a manual override) still occurs. The automated suite reproduces the exact template test light (`light.test_leuchte` on `input_boolean.licht`) and passes already on RC.4; the HAOS cause is not proven. RC.5 contains proven lifecycle fixes and better diagnosis only.

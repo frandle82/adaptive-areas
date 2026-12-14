@@ -40,9 +40,9 @@ Once installed, setup is done entirely through the **Integrations UI**:
 1. Go to **Settings > Devices & Services > Integrations**
 2. Click **+ Add Integration**
 3. Search for `Adaptive Areas`
-4. Select the integration, choose an area to configure, and submit
+4. Select the integration and submit. This creates the one Adaptive Areas entry
 
-Adaptive Areas will now appear on your **Integrations** page. You can click **Configure** at any time to adjust its options. See each [feature](../features/index.md) for information on the configuration options for each.
+Then open **Adaptive Areas** in the sidebar and add your Areas and Meta Areas there; the entry has no **Configure** dialog. Only administrators see the configuration. See each [feature](../features/index.md) for its options. Installations of earlier formats are not migrated: [supported installation](supported-installation.md).
 
 ## 🐛 Enabling Debug Logs (Optional)
 

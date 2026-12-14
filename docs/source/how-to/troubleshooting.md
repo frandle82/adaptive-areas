@@ -38,8 +38,8 @@ coalesced reevaluation without polling.
 
 Open **Settings → System → Repairs** to review an issue. Repair issues do not
 silently delete or rewrite configuration. Reconfigure or remove the affected
-Adaptive Areas entry after reviewing its automations. The issue disappears
-automatically after the corrected entry is loaded again.
+Area in the Adaptive Areas panel after reviewing its automations. The issue disappears
+automatically after the corrected configuration is loaded again.
 
 ### Area identity, renames and deletion
 

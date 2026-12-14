@@ -1,5 +1,8 @@
 # Area assignment practical acceptance plan (real Home Assistant OS)
 
+> **Historical test plan.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 Status: prepared, **not executed**. No check below counts as passed.
 
 Test state: the pre-release `1.7.0-rc.19`. The short release checklist is [RC19_PRACTICAL_TEST_PLAN.md](RC19_PRACTICAL_TEST_PLAN.md). Use a **separate test instance**, never the production installation.

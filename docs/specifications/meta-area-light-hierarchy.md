@@ -1,7 +1,6 @@
 # Meta-Area light hierarchy (Phase 21)
 
-**Status: implemented behind a global switch that is off by default** (branch
-`feat/meta-area-light-hierarchy`, pull request not merged). With the switch off the behaviour is
+**Status: implemented behind a global switch that is off by default** (merged with PR #75). With the switch off the behaviour is
 exactly the former one: *first come, first served* per physical lamp
 (`../DECISIONS.md`, [shared-lamp-commands.md](shared-lamp-commands.md)). Sections 1-13 are the
 original analysis; section 14 records what was built and where it deliberately differs.

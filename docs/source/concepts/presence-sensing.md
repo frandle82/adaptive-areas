@@ -72,7 +72,7 @@ presence by itself.
 
 - A **closed gate does not confirm occupancy**. Raw sources may be active while the Area stays not occupied.
 - The dashboard shows `occupied` only when the Area is confirmed occupied. It shows `clear` (frei) when at least one source is evaluable and nothing confirms occupancy, which is also true for a closed gate. It shows `unknown` (unbekannt) only when no source is evaluable (`unknown` or `unavailable`).
-- The native diagnostics (`presence.evaluation`) list the raw signal, the gate state, the confirmed state, the dashboard state and a reason code (`confirmed_occupied`, `raw_signal_not_confirmed`, `evaluable_source_inactive`, `no_evaluable_source`) without entity IDs.
+- The [Decision Trace](../how-to/troubleshooting.md#decision-trace) in the room details records presence transitions with stable reason codes and without entity IDs. The native diagnostics download contains no presence evaluation.
 
 ---
 

@@ -19,7 +19,7 @@ Smart areas that just work, every time, out of the box. Fully customizable if yo
 
 ### Adaptive Areas Dashboard
 
-Adaptive Areas includes a sidebar dashboard at **Adaptive Areas**. It shows area status, sources, aggregates, environment data, and runtime diagnostics. Administrators can configure Areas there and switch an Area's light groups and switch groups on and off; other users can only view.
+Adaptive Areas includes a sidebar dashboard at **Adaptive Areas**. It shows area status, sources, aggregates, environment data, and runtime diagnostics. Administrators can configure Areas there, switch an Area's light groups and switch groups on and off and apply configured climate profiles; other users can only view. See [Using the panel](docs/source/how-to/configuration.md#-using-the-panel).
 
 #### Download and install through [HACS (Home Assistant Community Store)](https://hacs.xyz/):
 
@@ -52,6 +52,8 @@ Adaptive Areas includes a sidebar dashboard at **Adaptive Areas**. It shows area
 * **🏠 Meta-Areas and Hierarchies:** Set areas as **interior**, **exterior** and assign them to **floors**. Add meta-areas in the panel to track grouped presence (e.g., upstairs occupied). Presence logic and secondary states are inherited and calculated automatically.
 
 ### Smart Control
+* **🔌 Switch Groups:** Sleep and task switches of an Area, switched by its states, with manual control until the Area is clear.
+* **🪟 Cover and Media Player Groups:** One group entity per Area for its covers and media players.
 * **💡 Smart Light Groups**: Automatically groups your lights by purpose — overhead, task, accent, and sleep — and controls them based on presence state. Lights can be set to trigger only in the dark or after extended occupancy.
 * **🌡️ Climate Control:** A climate profile per area state: a device preset or individual settings (operating mode, temperature or range, fan, humidity, airflow), sent through Home Assistant's climate actions. The device keeps regulating.
 * **🧠 Wasp in a Box:** Reliable presence sensing that accounts for people entering/leaving rooms with doors. Combines motion and door/garage sensors to prevent lights from turning off while you’re still inside.
@@ -83,7 +85,7 @@ Visit the [Troubleshooting](docs/source/how-to/troubleshooting.md) documentation
 
 ## 🌐 Adaptive Areas in your language!
 
-Adaptive Areas has full translation support, meaning even your entities will be translated and is available in the following languages:
+Entities and configuration dialogs are translatable. Translation files exist for English, German, Spanish, French, Dutch, Polish, Brazilian Portuguese, Swedish and Tamil; English is the reference and other languages may be incomplete. The panel texts are available in English and German.
 
 Translations live in [`custom_components/adaptive_areas/translations`](custom_components/adaptive_areas/translations). Contributions are welcome through pull requests.
 

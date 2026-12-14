@@ -105,7 +105,7 @@ The automation then judges the current state. Reload and restart keep the overri
 
 ## 🔎 Diagnostics
 
-The analysis page shows the effective profile, its action, the reason (for example "unchanged", "waiting for the occupancy delay", "setting not supported") and the result of the last execution. Failures are written once per cause to the logbook; technical details are in the system log.
+The climate control block in the room details shows the effective profile, its action, the reason (for example "unchanged", "waiting for the occupancy delay", "setting not supported") and the result of the last execution. Failures are written once per cause to the logbook; technical details are in the system log.
 
 ## ⚠️ Limits
 
@@ -116,13 +116,9 @@ The analysis page shows the effective profile, its action, the reason (for examp
 - After a Home Assistant restart an occupancy of the previous run continues for the rest of its clear timeout. If a source was still active at shutdown, no deadline was stored: the full clear timeout starts again when the source is found inactive. A deadline that passed meanwhile ends the occupancy at once. How long a room was already empty before the restart is not known.
 - A thermostat that is available but has not yet loaded its preset or mode lists counts as not supporting the profile until it reports them; the refusal is shown and logged once.
 
-## 🔄 Upgrading and downgrading
+## 🔄 Updating and going back
 
-Existing preset assignments keep working without changes: a non-empty preset is a preset profile, an empty one is not configured. Nothing is enabled or filled in automatically.
-
-Create a full Home Assistant backup before updating.
-
-After a downgrade to 1.7.0-rc.16 or older, individual settings and "No change" are ignored and a preset still stored for such a state applies again. **Saving the Area under such a version permanently removes the climate profiles**; only a backup brings them back.
+Earlier installation formats are not migrated, and an older release does not load the current entry. See [supported installation](../how-to/supported-installation.md), and create a Home Assistant backup before updating.
 
 !!! tip
     🧠 Climate control works well in **meta-areas** such as *Interior* or *Floor*, whose secondary states (such as `sleep` 🛌) are calculated from child areas. Do not also control the same device from a child Area.

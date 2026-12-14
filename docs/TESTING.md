@@ -284,7 +284,7 @@ Not covered automatically: a real Home Assistant restart with persisted storage 
 
 All tests build a current GlobalEntry (`tests/helpers.py`: `global_config_entry`, `area_config`, `update_area_config`, `sole_area_id`); there are no tests with single-Area entries except the rejection tests.
 
-Verified 2026-11-26 on the branch head: see the Phase F report in [HANDOVER.md](HANDOVER.md).
+Verified 2026-11-26 on the branch head: see the Phase F report in the [handover log](history/handover-log.md).
 
 Parallel runs: `-n 4` with and without `--cov` pass in the repository and in a separate worktree (Phase G, 1039 tests, 92 % coverage). Two earlier hangs followed aborted runs with leftover worker processes and were not reproducible; no lifecycle leak was found (listener counts are asserted in R18).
 On `3acee62` (end of Phase F) 7 of the 44 tests fail: the Meta ALL, removed-entity, two cleanup-guard and floor-ID tests, plus R14 and the slug-collision test, which compare identities from the first setup and therefore depend on the Meta ALL fix.

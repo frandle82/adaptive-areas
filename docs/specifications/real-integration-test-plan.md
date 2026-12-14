@@ -1,5 +1,8 @@
 # Real Home Assistant integration test plan (Phase 6)
 
+> **Historical document.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](../CURRENT_STATE.md).
+
 Status: **not executed.** No running Home Assistant instance was available for the
 review archive. Every item below is open until the steps are run and recorded here.
 Harness results (tests/frontend/run.mjs) and pytest results do not count as proof of

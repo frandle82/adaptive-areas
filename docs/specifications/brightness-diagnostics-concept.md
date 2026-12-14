@@ -1,5 +1,8 @@
 # Helligkeit: Diagnoseanzeige und Quellenkonzept (Entwurf)
 
+> **Historical document.** It describes the state at its own date, not current behaviour or open work.
+> Current facts: [CURRENT_STATE.md](../CURRENT_STATE.md).
+
 Status: Entwurf, nicht umgesetzt. Keine Architekturänderung ohne Freigabe.
 
 ## 1. Drei Mechanismen (belegt im Code)
