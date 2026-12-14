@@ -196,7 +196,10 @@ def classify(
                 reasons.append(f"{path}: declared minimum Home Assistant release")
         elif path in (".pre-commit-config.yaml", ".gitignore"):
             result["tools"] = True
-        # Other repository files (licence, assets, prototypes, ...) need no check of their own.
+        elif path == "LICENSE":
+            # The integration folder carries a copy; the standalone tests compare both.
+            result["tools"] = True
+        # Other repository files (assets, prototypes, ...) need no check of their own.
     if result["suite"]:
         result["min_version"] = True
     if result["integration"]:

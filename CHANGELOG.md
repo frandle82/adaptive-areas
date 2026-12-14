@@ -3,6 +3,7 @@
 ### Releases
 
 - From now on only stable versions are published (next: 1.7.0); there are no further release candidates. The text of a release is its changelog section.
+- The installed integration folder now includes the MIT `LICENSE` file with the original copyright notice.
 
 ### Added
 

@@ -8,11 +8,11 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 ## Wo das Projekt steht
 
 - Integration mit einem GlobalEntry (Config Entry 3.12), Manifest `1.7.0-rc.22`.
-- Die Arbeitspakete A, D, B, C, E, F, G und H sind in `main` gemergt (H mit PR #90, `ea592dc`).
-- Gegenwärtiges Arbeitspaket: I (Graphify-Ansichten); mit dem Merge seines PR abgeschlossen.
-  Offen ist K, nur nach eigenem Auftrag.
-- Vor `1.7.0` offen: unveränderte Kopie von `LICENSE` in `custom_components/adaptive_areas/`
-  (eigener PR).
+- Die Arbeitspakete A, D, B, C, E, F, G, H und I sind in `main` gemergt (I mit PR #91, `f8ccb99`).
+- Gegenwärtiges Arbeitspaket: J (MIT-Lizenz im Installationspaket); mit dem Merge seines PR
+  abgeschlossen. Die Lizenz liegt dann im Repository und, bytegleich, in
+  `custom_components/adaptive_areas/LICENSE`; der ursprüngliche Copyright-Hinweis bleibt.
+- Offen ist K, nur nach eigenem Auftrag. Ebenso offen: IQS-Gesamtprüfung.
 - Nächste Version ist die stabile `1.7.0`: noch nicht vorbereitet, nicht veröffentlicht.
 - Abnahme auf Home Assistant OS steht aus (Liste in `CURRENT_STATE.md`).
 

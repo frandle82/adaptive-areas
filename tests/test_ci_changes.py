@@ -187,8 +187,13 @@ def test_empty_change_requires_no_extra_check() -> None:
 
 
 def test_other_repository_files_need_no_check_of_their_own() -> None:
-    """Licence and assets do not start a validation."""
-    assert required(decide("LICENSE", "assets/logo.png")) == set()
+    """Assets do not start a validation."""
+    assert required(decide("assets/logo.png")) == set()
+
+
+def test_root_license_runs_the_standalone_tests() -> None:
+    """The packaged copy must be compared whenever the root licence changes."""
+    assert required(decide("LICENSE")) == {"tools"}
 
 
 # Git scenarios: the pull request is judged against its base, not against its last commit.
