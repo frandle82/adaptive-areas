@@ -78,6 +78,10 @@ People *love* thorough bug reports. I'm not even kidding.
 
 Use [black](https://github.com/ambv/black) to make sure the code follows the style. (Running `scripts/lint` will run `black`)
 
+## Find your way in the code
+
+[graphify-out/README.md](graphify-out/README.md) lists the entry files per topic, a tree of all files and functions and the commands that show dependencies.
+
 ## Test your code modification
 
 This custom component is based on [integration_blueprint template](https://github.com/ludeeus/integration_blueprint).

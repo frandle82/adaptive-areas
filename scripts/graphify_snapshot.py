@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build or check the versioned Graphify snapshot in `graphify-out/`.
 
-`graph.html` is the native output of `graphify export html` for the committed `graph.json`.
-The build runs that command; `--check` verifies the recorded SHA-256 of the page.
+`graph.html` and `GRAPH_TREE.html` are the native output of `graphify export html` and
+`graphify tree` for the committed `graph.json`. The build runs those commands; `--check`
+verifies the recorded SHA-256 of both pages. Communities carry the names of Graphify's own
+hub labeler (no model call).
 
 The snapshot is a code-only dependency graph (AST extraction, no model calls) of the
 git-tracked Python and JavaScript files. It is bound to the file contents, not to a
@@ -31,6 +33,10 @@ OUTPUT = ROOT / "graphify-out"
 GRAPH = OUTPUT / "graph.json"
 SNAPSHOT = OUTPUT / "snapshot.json"
 HTML = OUTPUT / "graph.html"
+TREE = OUTPUT / "GRAPH_TREE.html"
+
+# `graphify tree` cuts a node after 200 children by default; nothing may be hidden.
+TREE_MAX_CHILDREN = 1000
 
 # Nothing machine specific or secret may be published.
 FORBIDDEN = {
@@ -76,10 +82,11 @@ def check() -> int:
     ]
     if digest(GRAPH) != snapshot["graph_sha256"]:
         problems.append("graph.json differs from the recorded snapshot")
-    if not HTML.is_file():
-        problems.append("graph.html is missing")
-    elif digest(HTML) != snapshot.get("graph_html_sha256"):
-        problems.append("graph.html differs from the recorded snapshot")
+    for page, key in ((HTML, "graph_html_sha256"), (TREE, "graph_tree_sha256")):
+        if not page.is_file():
+            problems.append(f"{page.name} is missing")
+        elif digest(page) != snapshot.get(key):
+            problems.append(f"{page.name} differs from the recorded snapshot")
     for problem in problems:
         print(problem)
     if problems:
@@ -94,18 +101,35 @@ def check() -> int:
     return 0
 
 
-def native_html(graph_text: str) -> bytes:
-    """Return the page that Graphify's own `export html` writes for this graph.json."""
+def community_labels(graph_text: str) -> dict[str, str]:
+    """Return the community names stored in graph.json."""
+    return {
+        str(node["community"]): node["community_name"]
+        for node in json.loads(graph_text)["nodes"]
+        if node.get("community_name")
+    }
+
+
+def native_page(graph_text: str, name: str) -> bytes:
+    """Return the page that Graphify itself writes for this graph.json."""
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary)
         (folder / "graph.json").write_text(graph_text, encoding="utf-8")
+        if name == HTML.name:
+            (folder / "labels.json").write_text(
+                json.dumps(community_labels(graph_text)), encoding="utf-8"
+            )
+            command = ["export", "html", "--labels", "labels.json"]
+        else:
+            command = ["tree", "--output", name, "--label", "Adaptive Areas"]
+            command += ["--max-children", str(TREE_MAX_CHILDREN)]
         subprocess.run(
-            [sys.executable, "-m", "graphify", "export", "html", "--graph", "graph.json"],
+            [sys.executable, "-m", "graphify", *command, "--graph", "graph.json"],
             cwd=folder,
             check=True,
             capture_output=True,
         )
-        return (folder / "graph.html").read_bytes()
+        return (folder / name).read_bytes()
 
 
 def serialise(graph: dict) -> str:
@@ -129,7 +153,7 @@ def build() -> int:
     """Extract the graph and write it with its provenance."""
     try:
         from graphify.build import build_from_json
-        from graphify.cluster import cluster
+        from graphify.cluster import cluster, label_communities_by_hub
         from graphify.export import to_json
         from graphify.extract import extract
         from importlib.metadata import version
@@ -152,7 +176,14 @@ def build() -> int:
         )
         graph = build_from_json(extraction, root=str(ROOT), directed=True)
         raw = Path(temporary) / "graph.json"
-        to_json(graph, cluster(graph), str(raw), force=True)
+        communities = cluster(graph)
+        to_json(
+            graph,
+            communities,
+            str(raw),
+            force=True,
+            community_labels=label_communities_by_hub(graph, communities),
+        )
         data = json.loads(raw.read_text(encoding="utf-8"))
     data.pop("built_at_commit", None)
     text = serialise(data)
@@ -162,27 +193,32 @@ def build() -> int:
         print(f"Refusing to write the snapshot: it contains {', '.join(found)}.")
         return 1
 
-    page = native_html(text)
-    if page != native_html(text):
-        print("Graphify's html export is not reproducible; refusing to write it.")
-        return 1
-    found = [
-        name
-        for name, pattern in FORBIDDEN.items()
-        if re.search(pattern, page.decode("utf-8", "replace"))
-    ]
-    if found:
-        print(f"Refusing to write graph.html: it contains {', '.join(found)}.")
-        return 1
+    pages = {}
+    for target in (HTML, TREE):
+        page = native_page(text, target.name)
+        if page != native_page(text, target.name):
+            print(f"Graphify's {target.name} is not reproducible; refusing to write it.")
+            return 1
+        found = [
+            name
+            for name, pattern in FORBIDDEN.items()
+            if re.search(pattern, page.decode("utf-8", "replace"))
+        ]
+        if found:
+            print(f"Refusing to write {target.name}: it contains {', '.join(found)}.")
+            return 1
+        pages[target] = page
 
     OUTPUT.mkdir(exist_ok=True)
     GRAPH.write_text(text, encoding="utf-8")
-    HTML.write_bytes(page)
+    for target, page in pages.items():
+        target.write_bytes(page)
     snapshot = {
         "graphify_version": GRAPHIFY_VERSION,
         "source_commit": git("log", "-1", "--format=%H", "--", *names).strip(),
         "graph_sha256": digest(GRAPH),
         "graph_html_sha256": digest(HTML),
+        "graph_tree_sha256": digest(TREE),
         "nodes": len(data["nodes"]),
         "links": len(data["links"]),
         "sources": {name: digest(ROOT / name) for name in names},
