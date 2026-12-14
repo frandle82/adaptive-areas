@@ -28,13 +28,10 @@ def test_every_workflow_parses_and_declares_permissions(path: Path) -> None:
     assert "permissions" in data, "workflow-level permissions must be explicit"
 
 
-def test_only_the_label_workflow_uses_pull_request_target() -> None:
-    """pull_request_target runs with a write token: only the autolabeler, which checks out nothing."""
+def test_no_workflow_uses_pull_request_target() -> None:
+    """pull_request_target runs with a write token; no workflow uses it."""
     for path in WORKFLOWS:
-        text = path.read_text(encoding="utf-8")
-        if "pull_request_target" in text:
-            assert path.name == "draft-release.yaml"
-            assert "actions/checkout" not in text
+        assert "pull_request_target" not in load(path.name)["triggers"], path.name
 
 
 def test_ci_triggers_and_final_gate() -> None:
@@ -121,19 +118,29 @@ def test_beta_is_separate_and_never_hides_failures() -> None:
     ).lower().replace("beta.yml", "")
 
 
+def workflow_text(name: str) -> str:
+    """Return the source of one workflow."""
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
 def test_release_is_gated_by_the_full_validation_and_never_automatic() -> None:
-    """Publishing is manual, checks the commit, verifies it fresh and never commits."""
+    """Releasing is manual, checks the commit, verifies it fresh and never commits."""
     data = load("release.yml")
     assert set(data["triggers"]) == {"workflow_dispatch"}
     inputs = data["triggers"]["workflow_dispatch"]["inputs"]
-    assert {"version", "release_type", "expected_sha", "verify_only"} <= set(inputs)
+    assert set(inputs) == {"version", "mode", "expected_sha", "confirm"}
+    assert inputs["mode"]["default"] == "verify", "the default creates nothing"
+    assert inputs["mode"]["options"] == ["verify", "draft", "publish"]
     assert data["jobs"]["verify"]["uses"] == "./.github/workflows/ci.yml"
     assert data["jobs"]["verify"]["needs"] == "guard"
-    assert data["jobs"]["release"]["needs"] == ["guard", "verify"]
-    assert "inputs.verify_only" in data["jobs"]["release"]["if"]
-    assert data["jobs"]["release"]["permissions"] == {"contents": "write"}
+    for name in ("draft", "publish"):
+        job = data["jobs"][name]
+        assert job["needs"] == ["guard", "verify"]
+        assert f"inputs.mode == '{name}'" in job["if"]
+        for status in ("always()", "failure()", "cancelled()"):
+            assert status not in job["if"], "a failed verification must stop the job"
     assert data["permissions"] == {"contents": "read"}
-    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    text = workflow_text("release.yml")
     assert (
         "ref: ${{ github.sha }}" in text
     ), "release the verified commit, not a moving main"
@@ -144,12 +151,78 @@ def test_release_is_gated_by_the_full_validation_and_never_automatic() -> None:
     ), "the tag must point to the released commit"
     for forbidden in (
         "git commit",
-        "git push origin HEAD",
+        "git push",
+        "git tag",
         "set_version",
         "--force",
         "-f origin",
+        "release-drafter",
+        "continue-on-error",
     ):
         assert forbidden not in text, f"the release workflow must not use {forbidden}"
+
+
+def test_publishing_waits_for_the_owner_and_the_protected_environment() -> None:
+    """Only the publish job publishes, after the owner's confirmation and approval."""
+    jobs = load("release.yml")["jobs"]
+    publish = jobs["publish"]
+    assert publish["environment"] == "release"
+    assert "github.triggering_actor == github.repository_owner" in publish["if"]
+    for name, job in jobs.items():
+        runs = "\n".join(step.get("run", "") for step in job.get("steps", []))
+        assert ("github_release.py publish" in runs) == (name == "publish"), name
+    for name in ("guard", "publish"):
+        runs = "\n".join(step.get("run", "") for step in jobs[name]["steps"])
+        assert "--publish" in runs and "--confirm" in runs and "--owner" in runs
+    guard = "\n".join(step.get("run", "") for step in jobs["guard"]["steps"])
+    assert "github_release.py environment" in guard, "fail before the long verification"
+
+
+def test_only_release_jobs_can_write_contents() -> None:
+    """Write access to contents exists only in the manual release jobs."""
+    writers = set()
+    for path in WORKFLOWS:
+        data = load(path.name)
+        assert "write" not in (data["permissions"] or {}).values(), path.name
+        for name, job in data["jobs"].items():
+            if job.get("permissions", {}).get("contents") == "write":
+                writers.add((path.name, name))
+    assert writers == {
+        ("release.yml", "draft"),
+        ("release.yml", "publish"),
+        ("release-prepare.yml", "prepare"),
+    }
+    for name in ("release.yml", "release-prepare.yml"):
+        assert set(load(name)["triggers"]) == {"workflow_dispatch"}
+
+
+def test_release_jobs_run_no_third_party_action() -> None:
+    """A job with a write token uses only actions of GitHub itself."""
+    for name in ("release.yml", "release-prepare.yml"):
+        for job_name, job in load(name)["jobs"].items():
+            for step in job.get("steps", []):
+                if "uses" in step:
+                    assert step["uses"].startswith("actions/"), (name, job_name)
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
+def test_no_automatic_event_can_create_a_release_or_a_tag(path: Path) -> None:
+    """Pushes, pull requests and schedules never touch releases or tags."""
+    triggers = set(load(path.name)["triggers"])
+    if triggers <= {"workflow_dispatch"}:
+        return
+    text = workflow_text(path.name)
+    for forbidden in (
+        "release-drafter",
+        "github_release.py",
+        "gh release",
+        "git tag",
+        "git push",
+        "git/refs",
+        "release.yml",
+        "release-prepare.yml",
+    ):
+        assert forbidden not in text, f"{path.name} must not use {forbidden}"
 
 
 def test_prepare_workflow_only_creates_the_release_branch() -> None:
@@ -157,7 +230,7 @@ def test_prepare_workflow_only_creates_the_release_branch() -> None:
     data = load("release-prepare.yml")
     assert set(data["triggers"]) == {"workflow_dispatch"}
     inputs = data["triggers"]["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"version", "release_type", "dry_run"}
+    assert set(inputs) == {"version", "dry_run"}
     assert (
         inputs["dry_run"]["type"] == "boolean" and inputs["dry_run"]["default"] is False
     )

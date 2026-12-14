@@ -254,3 +254,11 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Consequences: a GlobalEntry stored below 3.12 does not load (check the real version of a test installation before updating it). Docs of earlier migration paths are removed; released changelog entries stay as they were.
 - Not done, separate task: native GlobalEntry diagnostics for presence evaluation and Decision Trace (they existed in single-Area diagnostics only). `get_decision_trace` is unchanged.
 - Tests: `tests/test_legacy_entry_rejection.py`, `tests/test_global_entry_configuration_access.py`, `tests/test_runtime_accessors.py`, and the existing GlobalEntry lifecycle, energy, switch group, Meta Area and panel tests.
+
+## Stable releases only (2026-12-14, accepted by Andreas)
+
+- Only `MAJOR.MINOR.PATCH` is released; no release candidates or other pre-releases. Published ones stay. This replaces "every acceptance state is a GitHub pre-release".
+- The acceptance therefore installs the release commit itself before publication. A fix found there keeps the version number and needs a new release commit.
+- Publication: manual workflow, repository owner, typed confirmation, verified tip of `main`, fresh CI, approval of the environment `release` (fails closed without a required reviewer). Release text is the changelog section.
+- Release Drafter and its push and `pull_request_target` workflow are removed: an automatically updated draft on `main` could be published from the interface without any check.
+- Process and limits: [RELEASING.md](RELEASING.md).

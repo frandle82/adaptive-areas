@@ -1,35 +1,42 @@
 name: "Create Release"
 
-# Phase 2 of an agent-controlled release. It publishes only a commit that is already on `main`:
-# the squash merge of the release pull request prepared by "Prepare Release". It never commits,
-# never pushes to `main` and never moves or overwrites a tag. See CONTRIBUTING.md, "Releases".
+# The only way to a GitHub release. It is started by hand and releases stable versions only
+# (MAJOR.MINOR.PATCH) from the release commit on `main`. It never commits, never pushes to
+# `main` and never changes a published release or an existing tag.
+#
+#   verify   check the commit and run the complete CI; creates nothing (default)
+#   draft    verify, then create or update the unpublished draft; creates no tag
+#   publish  verify, then publish the release and its tag; needs expected_sha, the typed
+#            confirmation, the repository owner and the approval of the environment `release`
+#
+# See docs/RELEASING.md.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Semantic version without a leading v (for example 1.2.3 or 1.2.3-rc.1)"
+        description: "Stable version MAJOR.MINOR.PATCH (for example 1.7.0)"
         required: true
         type: string
-      release_type:
-        description: "Release state"
+      mode:
+        description: "What to do"
         required: true
-        default: prerelease
+        default: verify
         type: choice
         options:
+          - verify
           - draft
-          - prerelease
-          - release
+          - publish
       expected_sha:
-        description: "Commit of main that was verified and approved (required unless verify_only)"
+        description: "Verified commit of main (required for draft and publish)"
         required: false
         default: ""
         type: string
-      verify_only:
-        description: "Only run the checks and the full verification; create nothing"
+      confirm:
+        description: "Only for publish: type 'publish <version>'"
         required: false
-        default: false
-        type: boolean
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -45,14 +52,16 @@ jobs:
     name: "Check the commit to release"
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    outputs:
-      sha: ${{ steps.check.outputs.sha }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: "Checkout the commit"
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: "Set up Python"
         uses: actions/setup-python@v7
@@ -60,23 +69,34 @@ jobs:
           python-version: "3.14"
 
       - name: "Check the release commit"
-        id: check
         env:
+          ACTOR: ${{ github.triggering_actor }}
+          CONFIRM: ${{ inputs.confirm }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          RELEASE_TYPE: ${{ inputs.release_type }}
-          VERIFY_ONLY: ${{ inputs.verify_only }}
+          MODE: ${{ inputs.mode }}
+          OWNER: ${{ github.repository_owner }}
           VERSION: ${{ inputs.version }}
         run: |
-          set -o pipefail
-          args=(--version "$VERSION" --release-type "$RELEASE_TYPE" --expect-sha "$EXPECTED_SHA")
-          if [ "$VERIFY_ONLY" != "true" ]; then
-            args+=(--require-expected)
-          fi
-          python3 scripts/release_guard.py check "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+          args=(--version "$VERSION" --expect-sha "$EXPECTED_SHA")
+          case "$MODE" in
+            verify) ;;
+            draft) args+=(--require-expected) ;;
+            publish) args+=(--publish --confirm "$CONFIRM" --actor "$ACTOR" --owner "$OWNER") ;;
+            *) echo "unknown mode"; exit 1 ;;
+          esac
+          python3 scripts/release_guard.py check "${args[@]}"
 
-  # Gate: the full validation (stable suite with coverage >= 95 %, Ruff and Black via lint, HACS,
-  # Hassfest, frontend harness, Graphify snapshot, docs) must pass on the commit that is released.
-  # It runs fresh on github.sha and reuses no earlier result.
+      # Fail before the long verification if publishing would not wait for a person.
+      - name: "Check the release environment"
+        if: ${{ inputs.mode == 'publish' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/github_release.py environment --repo "$REPO"
+
+  # Gate: the full validation (stable suite with coverage >= 95 %, Ruff and Black via lint, mypy,
+  # HACS, Hassfest, frontend harness, Graphify snapshot, docs) must pass on the commit that is
+  # released. It runs fresh on github.sha and reuses no earlier result.
   verify:
     name: "Verify main before releasing"
     needs: guard
@@ -90,13 +110,56 @@ jobs:
       actions: read
       checks: read
 
-  release:
-    name: "Create ${{ inputs.release_type }} ${{ inputs.version }}"
+  draft:
+    name: "Write the draft ${{ inputs.version }}"
     needs: [guard, verify]
-    if: github.ref == 'refs/heads/main' && !inputs.verify_only
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'draft'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    steps:
+      - name: "Checkout the verified commit"
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: "Check the release commit again"
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 scripts/release_guard.py check \
+            --version "$VERSION" --expect-sha "$EXPECTED_SHA" --require-expected
+
+      - name: "Create or update the unpublished draft"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          python3 scripts/github_release.py draft \
+            --repo "$REPO" --version "$VERSION" --sha "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: "Publish ${{ inputs.version }}"
+    needs: [guard, verify]
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && inputs.mode == 'publish'
+      && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    # GitHub waits here until a required reviewer approves (repository settings).
+    environment: release
+    permissions:
+      contents: write
+      actions: read
     steps:
       # The exact commit that "verify" tested. Nothing is committed here.
       - name: "Checkout the verified commit"
@@ -104,77 +167,39 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: "Set up Python"
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
-      # Checked again right before publishing: main may have moved during the verification.
+      # Checked again right before publishing: main may have moved while the run waited.
       - name: "Check the release commit again"
         env:
+          ACTOR: ${{ github.triggering_actor }}
+          CONFIRM: ${{ inputs.confirm }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          RELEASE_TYPE: ${{ inputs.release_type }}
+          OWNER: ${{ github.repository_owner }}
           VERSION: ${{ inputs.version }}
         run: |
           python3 scripts/release_guard.py check \
-            --version "$VERSION" --release-type "$RELEASE_TYPE" \
-            --expect-sha "$EXPECTED_SHA" --require-expected
+            --version "$VERSION" --expect-sha "$EXPECTED_SHA" \
+            --publish --confirm "$CONFIRM" --actor "$ACTOR" --owner "$OWNER"
 
-      - name: "Check release does not already exist"
+      - name: "Publish the release"
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
         run: |
-          if release_data=$(gh release view "$VERSION" --json isDraft 2>/dev/null); then
-            if ! jq -e '.isDraft' <<<"$release_data" >/dev/null; then
-              echo "Release $VERSION has already been published."
-              exit 1
-            fi
-          fi
+          set -o pipefail
+          python3 scripts/github_release.py publish \
+            --repo "$REPO" --version "$VERSION" --sha "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: "Create or publish release"
-        id: release
-        uses: release-drafter/release-drafter@v7
-        with:
-          config-name: release-drafter.yml
-          name: ${{ inputs.version }}
-          tag: ${{ inputs.version }}
-          version: ${{ inputs.version }}
-          commitish: ${{ github.sha }}
-          publish: ${{ inputs.release_type != 'draft' }}
-          prerelease: ${{ inputs.release_type == 'prerelease' }}
-          latest: ${{ inputs.release_type == 'release' }}
-
-      # A published release has its tag; it must point to the verified commit. A draft has none yet.
       - name: "Check the tag"
-        id: tag
-        if: ${{ inputs.release_type != 'draft' }}
         env:
           VERSION: ${{ inputs.version }}
         run: |
           set -o pipefail
-          python3 scripts/release_guard.py tag-check --version "$VERSION" --sha "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
-
-      # The release branch is merged and no longer needed (the repository may have removed it).
-      - name: "Remove the merged release branch"
-        if: ${{ inputs.release_type != 'draft' }}
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          if [ -n "$(git ls-remote --heads origin "release/$VERSION")" ]; then
-            git push origin --delete "release/$VERSION"
-          fi
-
-      - name: "Write summary"
-        env:
-          RELEASE_TYPE: ${{ inputs.release_type }}
-          RELEASE_URL: ${{ steps.release.outputs.html_url }}
-          TAG_SHA: ${{ steps.tag.outputs.tag_sha }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          {
-            echo "## $VERSION"
-            echo "Created **$RELEASE_TYPE**: $RELEASE_URL"
-            echo "Commit \`$GITHUB_SHA\`, tag \`${TAG_SHA:-none (draft)}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/release_guard.py tag-check --version "$VERSION" --sha "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"

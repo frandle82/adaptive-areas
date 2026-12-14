@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Validate and update the integration version."""
+"""Validate and update the integration version.
+
+Only stable versions (`MAJOR.MINOR.PATCH`) are released. The pattern still reads a suffix,
+because versions published before this rule have one and must stay comparable.
+"""
 
 from __future__ import annotations
 
@@ -17,15 +21,13 @@ VERSION_PATTERN = re.compile(
 )
 
 
-def validate(version: str, release_type: str) -> str | None:
-    """Return the problem with a version and release type, or None if they are valid."""
+def validate(version: str) -> str | None:
+    """Return the problem with a version to release, or None if it is valid."""
     match = VERSION_PATTERN.fullmatch(version)
     if match is None:
-        return "version must use SemVer without a leading 'v'"
-    if release_type == "release" and match.group("prerelease"):
-        return "a final release cannot use a prerelease version"
-    if release_type == "prerelease" and not match.group("prerelease"):
-        return "a prerelease requires a suffix such as '-beta.1' or '-rc.1'"
+        return "version must be MAJOR.MINOR.PATCH without a leading 'v'"
+    if match.group("prerelease"):
+        return "only stable versions are released: MAJOR.MINOR.PATCH without a suffix"
     return None
 
 
@@ -33,14 +35,9 @@ def main() -> int:
     """Validate the requested version and write it to the manifest."""
     parser = argparse.ArgumentParser()
     parser.add_argument("version")
-    parser.add_argument(
-        "--release-type",
-        choices=("draft", "prerelease", "release"),
-        default="draft",
-    )
     args = parser.parse_args()
 
-    problem = validate(args.version, args.release_type)
+    problem = validate(args.version)
     if problem:
         parser.error(problem)
 
