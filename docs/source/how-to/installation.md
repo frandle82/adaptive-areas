@@ -33,6 +33,8 @@ Prefer to install manually? Here's how:
 
 3. Restart Home Assistant.
 
+The folder includes the MIT `LICENSE` file with the original copyright notice; copy it along with the other files.
+
 ## ⚙️ Setting Up Adaptive Areas
 
 Once installed, setup is done entirely through the **Integrations UI**:

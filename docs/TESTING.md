@@ -56,7 +56,7 @@ The changed files are those of the whole pull request against its base (the merg
 | Markdown, `docs/` | Markdown and link check (`scripts/check_docs.py`) |
 | `graphify-out/`, Graphify script and tests | Graphify snapshot check and Graphify tests |
 | `.github/` | workflow tests (`tests/test_ci_workflows.py`) and all standalone tests |
-| `scripts/`, tool tests | all tests that need no Home Assistant (`--noconftest`) |
+| `scripts/`, tool tests, root `LICENSE` | all tests that need no Home Assistant (`--noconftest`) |
 | a single test file needing Home Assistant | only the changed test files |
 | a single test file needing nothing | all standalone tests |
 | a rarely used test helper | the tests that import it |

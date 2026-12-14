@@ -102,7 +102,7 @@ Translations live in [`custom_components/adaptive_areas/translations`](custom_co
 
 Adaptive Areas is developed and maintained as its own project. It originated from [Magic Areas](https://github.com/jseidl/magic-areas) and contains work from that project. Please report problems with Adaptive Areas here, not to Magic Areas.
 
-Adaptive Areas is published under the MIT License. The [LICENSE](LICENSE) file keeps the original copyright notice.
+Adaptive Areas is published under the MIT License. The [LICENSE](LICENSE) file keeps the original copyright notice, and an identical copy is part of the integration folder that gets installed.
 
 ## Development
 

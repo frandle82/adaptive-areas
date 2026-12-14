@@ -2,8 +2,8 @@
 
 What is true of `main` today. History with dates, branches and pull requests is in
 [history/current-state-log.md](history/current-state-log.md); decisions are in
-[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `ea592dc`
-(PR #90). For a newer state ask Git (`git log origin/main`), not this file.
+[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `f8ccb99`
+(PR #91). For a newer state ask Git (`git log origin/main`), not this file.
 
 ## Versions and release status
 
@@ -125,11 +125,14 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | F stable release strategy | merged, PR #88 |
 | G documentation consolidation | merged, PR #89 |
 | H licence, origin and project presentation | merged, PR #90 |
-| I Graphify views ([entry points](../graphify-out/README.md)) | current work package; done once its pull request is merged |
+| I Graphify views ([entry points](../graphify-out/README.md)) | merged, PR #91 |
+| J MIT licence in the install package | current work package; done once its pull request is merged |
 | K branch and folder cleanup | open; needs its own order |
 
 ## Open before the stable release `1.7.0`
 
-- Ship an unchanged copy of `LICENSE` inside `custom_components/adaptive_areas/` (own pull request;
-  HACS installs only that folder, so the MIT notice is missing there today).
+- Licence packaging (work package J): the MIT licence with the original copyright notice is in the
+  repository (`LICENSE`) and, byte for byte, in `custom_components/adaptive_areas/LICENSE`, the
+  folder HACS and a manual installation copy (`tests/test_license.py`). Done once merged.
+- Overall review against the Integration Quality Scale.
 - Acceptance of the release commit on Home Assistant OS (see above).
