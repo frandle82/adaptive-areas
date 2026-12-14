@@ -283,7 +283,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: "Snapshot is consistent with graph.json, graph.html and the sources"
+      - name: "Snapshot is consistent with graph.json, the pages and the sources"
         run: |
           python3 scripts/graphify_snapshot.py --check || {
             echo "::error title=Graphify snapshot is stale::Commit the changed sources first, then rebuild with the official Graphify (0.9.115): \"\$(uv tool dir)/graphifyy/bin/python\" scripts/graphify_snapshot.py, and commit graphify-out/ separately. CI never repairs it."
@@ -292,8 +292,9 @@ jobs:
       - name: "Graphify tests (no Home Assistant needed)"
         env:
           CHROME_BIN: /usr/bin/google-chrome
+          GRAPHIFY_REQUIRED: "1"
         run: |
-          python3 -m pip install pytest
+          python3 -m pip install pytest "graphifyy==0.9.115"
           python3 -m pytest --noconftest -q -rs tests/test_graphify_html.py
 
   tools:

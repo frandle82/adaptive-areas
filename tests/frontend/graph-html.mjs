@@ -55,7 +55,10 @@ async function main() {
     check("page renders a canvas", (await browser.evaluate("document.querySelectorAll('#graph canvas').length")) >= 1);
     const stats = await browser.evaluate("document.getElementById('stats').textContent");
     check("stats show one node per community", stats.startsWith(`${communities.size} nodes`) && stats.includes(`${communities.size} communities`), stats);
-    // Graphify 0.9.115 leaves the legend empty in the aggregated view (LEGEND = []); documented.
+    // With community names Graphify lists them in the side bar; without, the list stays empty.
+    const largest = graph.nodes.reduce((all, n) => all.set(n.community_name, (all.get(n.community_name) || 0) + 1), new Map());
+    const top = [...largest].sort((a, b) => b[1] - a[1])[0][0];
+    check("side bar lists communities by name", await browser.evaluate(`document.body.innerText.includes(${JSON.stringify(top)})`), top);
     check("community nodes use a colour palette", (await browser.evaluate("new Set(RAW_NODES.map((n) => n.color.background)).size")) >= 5);
     const label = await browser.evaluate("document.querySelector('#search') && RAW_NODES[0].label");
     await browser.evaluate(`(() => { const s = document.getElementById('search'); s.value = ${JSON.stringify(String(label).slice(0, 4))}; s.dispatchEvent(new Event('input')); })()`);
