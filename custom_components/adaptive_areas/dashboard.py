@@ -939,6 +939,8 @@ TRACE_REASON_CODES = frozenset(
         "superseded_by_active_group",
         "superseded_by_switch_off",
         "conflicting_group_actions",
+        "switch_membership_unknown",
+        "conflict_resolved",
         "already_in_target_state",
         "switch_unavailable",
         "manual_command",

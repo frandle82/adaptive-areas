@@ -63,7 +63,7 @@ reports and never switches optimistically.
 
 | | Light groups | Switch groups | Climate control |
 | --- | --- | --- | --- |
-| Automatic control | presence, states, brightness mode; optional Meta-Area hierarchy (off by default) | one decision per Area for all its switch groups | profile per Area state; clear profile only on a measured absence |
+| Automatic control | presence, states, brightness mode; optional Meta-Area hierarchy (off by default) | one decision for all switch groups of all Areas (central coordinator; shared switches protected across Areas) | profile per Area state; clear profile only on a measured absence |
 | Manual operation | native group entity or Room details | native group entity or Room details | Room details (apply a configured profile, end the override) or any climate action |
 | What starts an override | a change from outside that switches the group between on and off, while occupied. Dimming and colour do not | a command to the group entity that the controller did not send, or a change recognised from the group state | a `climate.*` action to the thermostat that Adaptive Areas did not send, or an applied profile |
 | Ends | Area becomes clear | Area becomes clear (also while the control is off) | confirmed change between occupied and measured absence, or "End override" |
@@ -130,7 +130,8 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | K1 repository inventory | done |
 | K2-0 backup of the local Git states, restore verified | done |
 | K2-A old worktrees | done: four worktrees removed, all branches kept |
-| K2-B1 documentation errors found by K1 | current work package; done once its pull request is merged |
+| K2-B1 documentation errors found by K1 | merged, PR #93 |
+| M1 switch groups shared between Areas | central coordination implemented on `fix/switch-group-shared-switches`; pull request open, not merged |
 | Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
 ## Open before the stable release `1.7.0`

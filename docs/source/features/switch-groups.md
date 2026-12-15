@@ -85,6 +85,18 @@ The groups of an Area do not act one after the other. On a change of the Area st
 
 Two main actions have equal rank. If one active group turns a switch on while another turns the same switch off, neither wins and no opposite action overrides them: the switch gets no command and keeps the state it has. The other switches of the Area are decided as usual, and the Decision Trace records the conflict. The next change of the Area state that leaves only one of the two active decides the switch again.
 
+### Shared switches across Areas
+
+A physical switch may belong to groups of several Areas. Its decision is made once, for all Areas together, by one central coordinator (the same order as above, applied to every group of every Area):
+
+1. A manual choice holds the switch in **every** Area, not only where it was made. The hold ends by the rule of the Area that made it: when that Area becomes clear.
+2. The main action of any Area whose states apply beats the opposite action of any Area.
+3. Two main actions that contradict each other leave the switch untouched. Opposite actions among each other end off.
+
+The order of the Areas never decides. Requests that arise in the same moment are judged together, whichever Area reported first. Switches that no one contests are switched as usual. When the contradiction ends without a new change of the Area state (an Area is removed, switched off or no longer applies), the main action that was held back is carried out then. A command that a group is only waiting for is not repeated by another Area, and a command of one Area is never read as a manual choice in another.
+
+A group that contains members of unknown content does not block the independent switches. The affected switch gets no command while another Area asks for it with a main action; the Decision Trace says `switch_membership_unknown`. When the contradiction ends, `conflict_resolved` is recorded.
+
 Because the combined group switches off at clear when both groups have the opposite action on, or when only one group exists and has it on, a group set to **turn off** does not switch its members back on in that case. It does so only if the other group exists and has the opposite action off.
 
 A switch gets a command only if it needs one: not if it already has the state or a command to that state is still waiting for its report (for up to 60 seconds), and not while it is unavailable. An unknown state is not read as off. A failed call is not repeated; a later change of the Area state decides again.
@@ -92,9 +104,11 @@ A switch gets a command only if it needs one: not if it already has the state or
 ## Known limits
 
 * The panel always offers the four states.
-* A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn.
-* A hold on only part of a group, after a partly failed command, is kept in memory: a restart or reload ends it. A hold of a whole group is restored as before.
+* A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn: it cannot be recalled, and an Area that only later asks for the opposite sends nothing new.
+* Across Areas only requests of the same moment are judged together; a later request is judged against the groups that are active then. Devices that report slowly may pass through the state of the earlier command in the meantime (see the 60 second limit above).
+* The unknown members of a group of another Area, which is already active, are not considered when judging a different switch.
+* A hold on only part of a group, after a partly failed command, is kept in memory: a restart or reload ends it. A hold of a whole group is restored from the stored group state; it ends, as before, when the Area is occupied but its state is not yet known at that moment, so it is not guaranteed after a reload, and it is not carried over to other Areas by a restore.
 * A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
-* Nested switch groups are followed only as far as they declare their members. A group that declares none cannot be told from a single switch. The rule for contradicting group requests compares the listed members, not the switches behind them.
+* Nested switch groups are followed only as far as they declare their members. A group that declares none cannot be told from a single switch. The rule for contradicting group requests follows nested groups as far as they declare their members.
 * After a restart or reload the stored setting applies at once.
 * The summary describes the settings; whether a switch actually reacts still depends on the device.

@@ -226,6 +226,14 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Consequence: where the combined group switches off at clear (both groups, or the only group, with the opposite action on), a turn-off group's opposite "on" is superseded. Before, it took effect only when the device had not yet reported.
 - Decided by Andreas: two active main actions of equal rank that contradict each other leave the shared switch untouched. No group priority, no opposite action overrides them, no retry. It is traced (`conflicting_group_actions`) and decided again at a later valid event.
 
+## Central switch group coordination (2026-12-15)
+
+- Work package M1 (issue: switch groups of different Areas that share a physical switch). Option 1 approved by Andreas: shared switches stay allowed and are decided centrally per physical switch across all Areas; no Area-local decision.
+- Rules: a manual choice beats every automatic request and protects the switch in all Areas until the Area that made it is clear; an automatic main action beats opposite actions; two contradicting main actions send nothing new; competing opposite actions end off; an own command is never a manual choice in another Area; the order of the controllers never decides; non-conflicting switches stay controllable; an already sent command is not recalled.
+- Unknown members: a group of unknown content is not treated as free of conflict for its own switch, but does not block independent known switches.
+- Traced with existing reason codes plus `switch_membership_unknown` and `conflict_resolved`; no entity ids or personal data are added to the Decision Trace.
+- No new stored data and no config entry version change; the coordinator lives only in the runtime data of the GlobalEntry.
+
 ## Manual climate control and override (2026-12-13)
 
 - Order by Andreas (work package E). The Control Center applies configured climate profiles (`adaptive_areas/apply_climate_profile`, `adaptive_areas/end_climate_override`, administrators). The client names an Area and a profile state, never an entity. No control loop, retry or automation engine.

@@ -23,6 +23,9 @@ from custom_components.adaptive_areas.const import CONF_ID, DOMAIN
 
 if TYPE_CHECKING:
     from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+    from custom_components.adaptive_areas.switch.group_control import (
+        SwitchGroupCoordinator,
+    )
 
 
 @dataclass
@@ -34,6 +37,9 @@ class AdaptiveAreasRuntime:
 
     tracked_listeners: list[Callable[[], None]] = field(default_factory=list)
     """Listeners and timer cancellations that unload must release."""
+
+    switch_coordinator: SwitchGroupCoordinator | None = None
+    """The one decision point of every switch group of the entry; created with the first group."""
 
 
 type AdaptiveAreasConfigEntry = ConfigEntry[AdaptiveAreasRuntime]
