@@ -26,6 +26,43 @@ This is the shared baseline for Codex, Claude Code, Gemini, and human contributo
 - The Decision Trace is privacy-preserving: it must not contain personal or sensitive data.
 - Use Home Assistant standards: the Config Flow creates the one GlobalEntry and the panel configures it (it has no Options Flow; earlier entry formats are not supported or migrated), `entity_id` instead of `device_id`, and native mechanisms (Repairs, Diagnostics, System Health).
 
+## Home Assistant principles
+
+Home Assistant First: native mechanisms win, the Integration Quality Scale has top priority, and
+the official developer documentation wins over generic skills or patterns from other custom
+integrations. Prefer reliability over feature count and the simplest compliant solution.
+
+- **Native infrastructure only.** Use config entry lifecycle (`async_setup_entry`,
+  `async_unload_entry`, `entry.async_on_unload`, `ConfigEntry.runtime_data`), `hass.states`,
+  `async_track_state_change_event`, the registries, `hass.services.async_call` and
+  `homeassistant.helpers.event`. Do not build parallel event systems, lifecycle managers,
+  schedulers, retry or recovery frameworks, state databases or global watchers without a proven need.
+- **Event-driven.** Observe only relevant entities with targeted listeners. No polling of states
+  Home Assistant already holds, no repeated full evaluations without cause, no duplicate service
+  calls. Listeners, timers and tasks are released on unload; a reload creates no duplicates.
+- **Startup.** During setup and Home Assistant startup no control action changes a device state.
+  Use the official startup helper (`async_at_started`), never own delays, polling or watchdogs, and
+  handle both a start with Home Assistant and a load while it is running. After startup, evaluate
+  the current states once; events from the startup phase are not replayed as commands. Missing
+  information is re-evaluated at the next regular state change, not by a retry process.
+  Unload and shutdown never reset foreign devices.
+- **State handling.** Home Assistant is the source of truth. Foreign entities are controlled only
+  through service actions, never by `hass.states.async_set`. A requested service call does not prove
+  the target state. If required information is missing, the dependent automatic action is skipped.
+- **Errors.** Use `ConfigEntryNotReady`, `ServiceValidationError`, `HomeAssistantError` and
+  Repairs where they fit; no parallel setup retry. Catch only expected exceptions, avoid repeated
+  warnings for an unchanged situation, create Repair issues only when the user must act.
+- **Async.** No blocking I/O in the event loop (`hass.async_add_executor_job`), no unmanaged
+  fire-and-forget tasks, and no locks, queues or debouncing without a demonstrated race.
+- **Quality Scale.** Per relevant change check which rules apply, keep the met ones, mark a rule
+  as exempt only with a reason from the official rule, and never add artificial code to satisfy an
+  inapplicable one.
+- **Reviews.** Report real problems only: a violated official rule, a realistic execution path and
+  a concrete impact. Hypothetical findings do not lead to code changes, and a review without
+  findings is a valid result.
+- **CI reuse.** A local test result never replaces a required CI check or weakens a ruleset. Report
+  skipped checks truthfully.
+
 ## Domain rules
 
 Check which of these functional areas a change touches. Behaviour is documented in `docs/source/concepts/` and `docs/source/features/`.
