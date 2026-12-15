@@ -14,8 +14,12 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
   ist am HACS-Quellcode und per Nachstellung geprüft; eine echte HACS-Installation auf HAOS fehlt.
 - Bereinigung (K): K1 (Inventar), K2-0 (Sicherung mit geprüfter Wiederherstellung) und K2-A (vier
   alte Worktrees entfernt, Branches erhalten) sind erledigt. Gegenwärtiges Arbeitspaket ist K2-B1
-  (drei Dokumentationsfehler); mit dem Merge seines PR abgeschlossen. Weitere Bereinigungen sind
-  nicht freigegeben.
+  (drei Dokumentationsfehler) ist mit PR #93 gemergt. Weitere Bereinigungen sind nicht freigegeben.
+- Arbeitspaket M1 (Schaltergruppen mit gemeinsamen Schaltern in mehreren Areas): zentrale
+  Koordination (`SwitchGroupCoordinator` in `switch/group_control.py`, im Runtime des GlobalEntry)
+  auf Branch `fix/switch-group-shared-switches`; Pull Request offen, nicht gemergt. Grenzen: ein
+  bereits gesendeter Befehl wird nicht zurückgenommen; gleichzeitige Anfragen werden gemeinsam
+  beurteilt, spätere gegen die dann aktiven Gruppen.
 - Ebenso offen: IQS-Gesamtprüfung.
 - Nächste Version ist die stabile `1.7.0`: noch nicht vorbereitet, nicht veröffentlicht.
 - Abnahme auf Home Assistant OS steht aus (Liste in `CURRENT_STATE.md`).
@@ -51,6 +55,10 @@ Einstiege je Thema, Datei- und Funktionsbaum, Abhängigkeitsbefehle:
 - Nur stabile Versionen `MAJOR.MINOR.PATCH`, keine weiteren Vorabversionen.
 
 ## Bekannte Grenzen
+
+Wiederherstellung einer manuellen Sperre nach Reload: Sie greift nicht verlässlich, wenn der Zustand
+der Area beim ersten Schreiben der Gruppe noch nicht bekannt ist (bestand schon vor M1, nicht
+behoben).
 
 Gemeinsam genutzte Thermostate: Mehrere Areas am selben Thermostat können konkurrierende Befehle
 senden; jeden Thermostat nur einer Area zuordnen. Weitere Grenzen unter „Open technical risks and

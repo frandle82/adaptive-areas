@@ -59,7 +59,7 @@ The Global Meta-Area is always a runtime Area. Whether it *provides* entities of
 ## Automatic control and manual commands
 
 - Light groups (`light.py`): each group decides from presence, states and brightness; lamps shared between Areas are arbitrated per physical lamp (`helpers/light_priority.py`, `helpers/light_ownership.py`).
-- Switch groups (`switch/group_control.py`): one controller per Area decides for all its groups and derives one target per physical switch; a command to a group entity whose context it did not create is a manual choice.
+- Switch groups (`switch/group_control.py`): one controller per Area collects what its groups ask for; one `SwitchGroupCoordinator` per GlobalEntry (`AdaptiveAreasRuntime.switch_coordinator`) judges the requests of all Areas together and derives one target per physical switch, so shared switches have no winner by controller order. The coordinator also holds the command book (in flight, unconfirmed, own contexts), so a command of one Area is never a manual choice in another, and the manual holds, which protect a switch in every Area. A command to a group entity whose context it did not create is a manual choice. A queue of the same loop turn is flushed once; the coordinator is released with the last controller and on unload.
 - Climate (`switch/climate_control.py`, `helpers/climate_profile.py`, `helpers/climate_override.py`): the profile of the Area state is sent as climate actions; a climate action with a context Adaptive Areas did not create starts an override, stored in the attributes of the Climate control switch.
 - Manual commands from the panel name an Area and a group or profile, never an arbitrary entity, and use the caller's context. A sent call is not a confirmed state.
 
