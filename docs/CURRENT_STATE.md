@@ -2,8 +2,8 @@
 
 What is true of `main` today. History with dates, branches and pull requests is in
 [history/current-state-log.md](history/current-state-log.md); decisions are in
-[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `f8ccb99`
-(PR #91). For a newer state ask Git (`git log origin/main`), not this file.
+[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `0297271`
+(PR #92). For a newer state ask Git (`git log origin/main`), not this file.
 
 ## Versions and release status
 
@@ -126,13 +126,19 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | G documentation consolidation | merged, PR #89 |
 | H licence, origin and project presentation | merged, PR #90 |
 | I Graphify views ([entry points](../graphify-out/README.md)) | merged, PR #91 |
-| J MIT licence in the install package | current work package; done once its pull request is merged |
-| K branch and folder cleanup | open; needs its own order |
+| J MIT licence in the install package | merged, PR #92 |
+| K1 repository inventory | done |
+| K2-0 backup of the local Git states, restore verified | done |
+| K2-A old worktrees | done: four worktrees removed, all branches kept |
+| K2-B1 documentation errors found by K1 | current work package; done once its pull request is merged |
+| Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
 ## Open before the stable release `1.7.0`
 
-- Licence packaging (work package J): the MIT licence with the original copyright notice is in the
-  repository (`LICENSE`) and, byte for byte, in `custom_components/adaptive_areas/LICENSE`, the
-  folder HACS and a manual installation copy (`tests/test_license.py`). Done once merged.
+- Licence packaging is done (work package J, PR #92): the MIT licence with the original copyright
+  notice is in `LICENSE` and, byte for byte, in `custom_components/adaptive_areas/LICENSE`;
+  `tests/test_license.py` checks that both match. Delivery through HACS was checked against the HACS
+  source code and a reproduction of its extraction, not by a real HACS installation on Home
+  Assistant OS.
 - Overall review against the Integration Quality Scale.
 - Acceptance of the release commit on Home Assistant OS (see above).

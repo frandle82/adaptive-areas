@@ -8,11 +8,15 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 ## Wo das Projekt steht
 
 - Integration mit einem GlobalEntry (Config Entry 3.12), Manifest `1.7.0-rc.22`.
-- Die Arbeitspakete A, D, B, C, E, F, G, H und I sind in `main` gemergt (I mit PR #91, `f8ccb99`).
-- Gegenwärtiges Arbeitspaket: J (MIT-Lizenz im Installationspaket); mit dem Merge seines PR
-  abgeschlossen. Die Lizenz liegt dann im Repository und, bytegleich, in
-  `custom_components/adaptive_areas/LICENSE`; der ursprüngliche Copyright-Hinweis bleibt.
-- Offen ist K, nur nach eigenem Auftrag. Ebenso offen: IQS-Gesamtprüfung.
+- Die Arbeitspakete A, D, B, C, E, F, G, H, I und J sind in `main` gemergt (J mit PR #92, `0297271`).
+- Die vollständige MIT-Lizenz liegt im Repository und, bytegleich, in
+  `custom_components/adaptive_areas/LICENSE` (Test `tests/test_license.py`). Die HACS-Auslieferung
+  ist am HACS-Quellcode und per Nachstellung geprüft; eine echte HACS-Installation auf HAOS fehlt.
+- Bereinigung (K): K1 (Inventar), K2-0 (Sicherung mit geprüfter Wiederherstellung) und K2-A (vier
+  alte Worktrees entfernt, Branches erhalten) sind erledigt. Gegenwärtiges Arbeitspaket ist K2-B1
+  (drei Dokumentationsfehler); mit dem Merge seines PR abgeschlossen. Weitere Bereinigungen sind
+  nicht freigegeben.
+- Ebenso offen: IQS-Gesamtprüfung.
 - Nächste Version ist die stabile `1.7.0`: noch nicht vorbereitet, nicht veröffentlicht.
 - Abnahme auf Home Assistant OS steht aus (Liste in `CURRENT_STATE.md`).
 
@@ -75,6 +79,9 @@ limits“ in `CURRENT_STATE.md`.
 
 ## Arbeitsbereiche auf dem Entwicklungsrechner
 
-Aktuell abfragen mit `git worktree list` und `git stash list`; Stand 2026-12-14: neben dem
-Haupt-Checkout vier weitere Worktrees (`…-combined`, `…-combined8a`, `…-presence`, `…-rc22`) und
-ein Stash, der veraltete lokale Agentenregeln enthält und nicht angewendet wird.
+Aktuell abfragen mit `git worktree list` und `git stash list`; Stand 2026-12-14: nur der
+Haupt-Checkout (keine weiteren Worktrees), neun lokale Branches und ein Stash, der veraltete lokale
+Agentenregeln enthält und nicht angewendet wird. Neben dem Repository liegen drei lokale Ordner
+(`adaptive-areas-graphify-backup-2026-12-05`, `adaptive-areas-local-archive`,
+`adaptive-areas-local-backup-2026-12-05`), die noch nicht geprüft und nicht in der Sicherung aus
+K2-0 enthalten sind.
