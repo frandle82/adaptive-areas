@@ -239,7 +239,14 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Work package M2a (option 3 of the M2 analysis, approved by Andreas). The internal Area states and the `CLEAR` event stay; no new Area state.
 - Rule: an absence action (light vacancy OFF, switch group opposite action, release of a manual hold or light override) needs measured absence. `area_absence_unconfirmed` (`helpers/sources.py`): a regular Area with measuring sources none of which is usable; a Meta Area none of whose members is usable. Generated sources (Presence Hold, Wasp in a Box, BLE monitor) are not measuring sources; an active one still states presence (`area_presence_known`). An Area without any measuring source is not unconfirmed and keeps its behaviour.
 - A suppressed CLEAR is made up once when absence is measured (`presence_unknown`, `absence_confirmed` in the Decision Trace) unless the Area was occupied in between; nothing is kept over a reload.
-- Not covered: fans, media players, and Meta-Area consumers that read `area.states` (M2b).
+- Not covered by M2a: fans, media players, and Meta-Area consumers that read `area.states` (M2b, below).
+
+### Extension M2b (2026-12-15)
+
+- Fan control and media player control ask `AbsenceGate` (`helpers/absence_gate.py`) before they act on `CLEAR`: same rule and same make-up as M2a (once, not when occupied meanwhile, kept in memory only, `presence_unknown` / `absence_confirmed`). The fan's aggregate path (`CLEAR` in `area.states` on a tracked sensor change) passes the gate too. The environment path (Area Climate) is not changed.
+- A Meta Area is unconfirmed when no member is present (`on`) and at least one member cannot tell. A member that publishes `unknown` counts as lost only when it is a regular Area with measuring sources and none usable; a member without measuring sources is not lost. A present member keeps the Meta Area occupied. The M2a test that let one `off` member outvote a lost one was changed deliberately.
+- The area-aware media player and the Meta Area light control never act on `clear` (they use states and secondary states); they are unchanged.
+- Known limits: an Area that is already `clear` at start with lost sources does not make up the action; the environment circulation request depends on `is_occupied()` and is outside this change; devices can run for as long as the sensors stay lost.
 
 ## Restored switch group holds (2026-12-15)
 

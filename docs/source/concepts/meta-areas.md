@@ -93,3 +93,8 @@ A Meta-Area's presence follows its member Areas: it is `on` as soon as one membe
 A Meta-Area with one occupied member is `on` whatever the other members report.
 
 When the integration is unloaded or reloaded, every Meta-Area presence entity stops its clear and extended timers and any pending evaluation, including one started by the removal of its children. Nothing of an unloaded Area runs later or affects the next setup.
+
+
+## Lost members
+
+A Meta Area takes the published presence of its member Areas. It is occupied while a member is occupied, also if another member is lost. It counts as free only when no member is present and none is lost: a member that reports `off` does not outvote a member that is `unknown` or `unavailable`. While a member is lost, light and switch groups do not read the clear timeout of the Meta Area as a departure. A member Area that never had a presence sensor (only Presence Hold, or none) is not lost and counts as before.

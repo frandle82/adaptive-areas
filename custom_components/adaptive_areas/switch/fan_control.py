@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.absence_gate import AbsenceGate
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
@@ -52,6 +53,7 @@ class FanControlSwitch(SwitchBase):
         """Initialize the Fan control switch."""
 
         SwitchBase.__init__(self, area)
+        self._absence = AbsenceGate(area, "fan_control")
 
         tracked_device_class = self.area.feature_config(
             AdaptiveAreasFeatures.FAN_GROUPS
@@ -133,6 +135,7 @@ class FanControlSwitch(SwitchBase):
 
         if not self.is_on:
             _LOGGER.debug("%s: Control disabled, skipping.", self.name)
+            self._absence.reset()
             self.area.trace_decision(
                 feature="fan_control",
                 trigger="area_state_changed",
@@ -153,6 +156,7 @@ class FanControlSwitch(SwitchBase):
             await self._run_environment_request(trigger)
             return
 
+        states = self._absence.confirmed(states, trigger)
         if AreaStates.CLEAR in states:
             _LOGGER.debug("%s: Area clear, turning off fans", self.name)
             await self._async_apply_service(SERVICE_TURN_OFF, "presence_cleared")

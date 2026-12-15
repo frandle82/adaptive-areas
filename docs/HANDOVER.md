@@ -59,8 +59,14 @@ Einstiege je Thema, Datei- und Funktionsbaum, Abhängigkeitsbefehle:
 Unbekannte Präsenz (M2a): Fallen alle messenden Präsenzquellen aus, wird die Area nach dem Timeout
 intern `clear`, Licht und Schaltergruppen handeln dann nicht (keine Abwesenheitsaktion, keine
 Freigabe manueller Sperren); bei wieder gemessener Abwesenheit wird die Aktion einmal nachgeholt.
-Offen für M2b: Lüfter, Medienplayer und Meta-Area-Verbraucher handeln weiter auf `clear`. Ein Reload
-vergisst die nachzuholende Aktion.
+Ein Reload vergisst die nachzuholende Aktion.
+
+M2b: Lüfter und Medienplayer folgen derselben Regel (`helpers/absence_gate.py`). Eine Meta Area gilt
+nur als frei, wenn kein Mitglied anwesend und keines ausgefallen ist (`off` überstimmt kein
+`unknown`); ein Mitglied ohne eigene Messquelle zählt nicht als ausgefallen. Offen: ein Bereich, der
+beim Start schon mit ausgefallenen Quellen `clear` ist, holt die Aktion nicht nach; die Umwelt-
+Zirkulationsanforderung (Area Climate) hängt an `is_occupied()` und wurde nicht geändert; Meta-Area-
+Lichtsteuerung nutzt Sekundärzustände, nicht `clear`; keine HAOS-Abnahme.
 
 Manuelle Sperren von Schaltergruppen (M1b): Eine Sperre der ganzen Gruppe übersteht Reload und
 Neustart; sie wird einmal beim ersten Area-Ereignis nach der ersten Präsenzauswertung beurteilt (frei:
