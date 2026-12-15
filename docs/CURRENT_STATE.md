@@ -134,7 +134,9 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | M1 switch groups shared between Areas | merged, PR #94 |
 | M1b manual switch group holds after reload and restart | merged, PR #95 |
 | M2a light and switch groups at unknown presence | merged, PR #96 |
-| M2b fans, media players and Meta Areas at unknown presence | implemented on `fix/unknown-presence-fan-media`; pull request open, not merged |
+| M2b fans, media players and Meta Areas at unknown presence | merged, PR #97 |
+| M2c-B Area Climate circulation at unknown presence | implemented on `fix/circulation-unknown-presence`; pull request open, not merged |
+| M2c-A catch-up after start, reload and restart | not done: no ownership information for fans, media players and part of the switch groups; needs a product decision |
 | Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
 ## Open before the stable release `1.7.0`

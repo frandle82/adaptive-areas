@@ -61,11 +61,16 @@ intern `clear`, Licht und Schaltergruppen handeln dann nicht (keine Abwesenheits
 Freigabe manueller Sperren); bei wieder gemessener Abwesenheit wird die Aktion einmal nachgeholt.
 Ein Reload vergisst die nachzuholende Aktion.
 
+M2c-B: Die Zirkulationsanforderung von Area Climate bleibt bei ausgefallener Präsenzmessung erhalten,
+solange die Komfortbedingungen sie tragen; sie startet nicht allein wegen unbekannter Präsenz.
+Offen (M2c-A): Nachholen nach Start, Reload und Neustart mit gespeichertem `clear` für Lüfter,
+Medienplayer und Teile der Schaltergruppen; ohne Besitzinformation nicht sicher, Produktentscheidung nötig.
+
 M2b: Lüfter und Medienplayer folgen derselben Regel (`helpers/absence_gate.py`). Eine Meta Area gilt
 nur als frei, wenn kein Mitglied anwesend und keines ausgefallen ist (`off` überstimmt kein
 `unknown`); ein Mitglied ohne eigene Messquelle zählt nicht als ausgefallen. Offen: ein Bereich, der
-beim Start schon mit ausgefallenen Quellen `clear` ist, holt die Aktion nicht nach; die Umwelt-
-Zirkulationsanforderung (Area Climate) hängt an `is_occupied()` und wurde nicht geändert; Meta-Area-
+beim Start schon mit ausgefallenen Quellen `clear` ist, holt die Aktion nicht nach; die Zirkulations-
+anforderung von Area Climate siehe M2c-B; Meta-Area-
 Lichtsteuerung nutzt Sekundärzustände, nicht `clear`; keine HAOS-Abnahme.
 
 Manuelle Sperren von Schaltergruppen (M1b): Eine Sperre der ganzen Gruppe übersteht Reload und
