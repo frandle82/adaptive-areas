@@ -10,7 +10,7 @@ What is true of `main` today. History with dates, branches and pull requests is 
 | Item | Value | Source |
 | --- | --- | --- |
 | Manifest version | `1.7.0` (release commit, not published; the last published version is the pre-release `1.7.0-rc.22`) | `custom_components/adaptive_areas/manifest.json` |
-| Next release | stable `1.7.0`: prepared in the release pull request, not published; acceptance on Home Assistant OS and publication need their own orders | [RELEASING.md](RELEASING.md) |
+| Next release | stable `1.7.0`: prepared in the release pull request, not published; verification and publication need their own orders; the acceptance on Home Assistant OS follows the publication | [RELEASING.md](RELEASING.md) |
 | Config entry version | 3.12, GlobalEntry only | `const.py` (`AdaptiveConfigEntryVersion`) |
 | Minimum Home Assistant | 2026.8.0 | `hacs.json` |
 | Tested Home Assistant | 2026.8.0 (`ha-min`) and 2026.10.4 (`ha-stable`); newer and beta releases are not covered | `tox.ini`, [TESTING.md](TESTING.md) |
@@ -112,7 +112,8 @@ summary; it contains neither the trace nor a presence evaluation.
 Not verified on a real installation: light re-evaluation after restart, climate after restart,
 manual light groups, switch group decision and manual switch groups, device light groups, manual
 climate control, entity Area resolution and light group selection, and the stable release process
-itself. The release commit of `1.7.0` is accepted on Home Assistant OS before publication.
+itself. It is an open proof: the practical acceptance of `1.7.0` follows its publication (release order of
+2026-12-15), and a fault found there is fixed in a patch version.
 Automated tests and the browser harness with a simulated `hass` are no substitute.
 
 ## Work packages (guideline of 2026-12-12)
@@ -150,4 +151,4 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
   source code and a reproduction of its extraction, not by a real HACS installation on Home
   Assistant OS.
 - Overall review against the Integration Quality Scale: done as a self-assessment ([quality-scale/ASSESSMENT.md](quality-scale/ASSESSMENT.md), 2026-12-15). No tier is proven or claimed.
-- Acceptance of the release commit on Home Assistant OS (see above).
+- Practical acceptance on Home Assistant OS after the publication (see above).

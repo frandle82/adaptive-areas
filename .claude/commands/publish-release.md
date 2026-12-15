@@ -1,5 +1,5 @@
 ---
-description: Phase 2 of an agent-controlled release - publish a prepared, verified and accepted stable version. Only after an explicit publish order.
+description: Phase 2 of an agent-controlled release - publish a prepared and automatically verified stable version (the practical acceptance follows). Only after an explicit publish order.
 ---
 
 # Publish release (phase 2)
@@ -20,8 +20,10 @@ is not the verified tip of `main`.
   (`git ls-remote --tags origin <v>`, `gh release view <v>`).
 - `origin/main` has manifest version `<v>` and its tip is `chore(release): <v> (#n)`.
   `SHA=$(git rev-parse origin/main)`.
-- `SHA` is the commit of the practical acceptance. If it differs or no acceptance is reported,
-  stop and ask.
+- `SHA` is the verified release commit: a successful `mode=verify` run exists for exactly this
+  SHA. If it differs or no such run exists, stop and ask.
+- The practical acceptance on Home Assistant OS follows the publication (`docs/RELEASING.md`). Say
+  in the order's answer and in the final report that it is still an open proof; never claim it.
 
 ## 2. Publish
 
@@ -35,4 +37,5 @@ fails" in `docs/RELEASING.md`, report and ask. Never delete a tag to retry.
 
 Version; tag SHA (equals `$SHA`); release link
 (`gh release view <v> --json url,isPrerelease,isDraft,targetCommitish`); cleanup (merged
-`release/<v>` branch and worktree, nothing else); remaining risks.
+`release/<v>` branch and worktree, nothing else); remaining risks, including the open practical acceptance and that the version is available as
+stable before it.
