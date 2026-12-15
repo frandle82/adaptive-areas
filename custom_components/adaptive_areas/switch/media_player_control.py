@@ -5,6 +5,7 @@ import logging
 
 from homeassistant.components.media_player.const import DOMAIN as MEDIA_PLAYER_DOMAIN
 from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_OFF, EntityCategory
+from homeassistant.core import CoreState
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
@@ -79,6 +80,11 @@ class MediaPlayerControlSwitch(SwitchBase):
                 area_id,
                 self.area.id,
             )
+            return
+
+        if self.hass.state is not CoreState.running:
+            # Start-up: no automatic command, and its events are not replayed. The next
+            # regular state change decides.
             return
 
         # pylint: disable-next=unused-variable

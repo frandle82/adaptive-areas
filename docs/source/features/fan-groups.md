@@ -17,6 +17,9 @@ When the area becomes clear, Fan Control turns the group off regardless of the t
 !!! note "A lost sensor is not an empty room"
     The fans are only turned off at clear when the absence was measured. If every presence sensor of the Area is `unavailable` or `unknown`, the clear timeout alone does not switch the fans off. They keep running, also for a long time if the sensors stay lost; there is no time limit. When a sensor reports absence again and the Area was not occupied in between, the held-back switch-off is carried out once. Nothing is remembered over a reload. An Area without any presence sensor (only Presence Hold, or none) behaves as before. The decision trace shows `presence_unknown` while it waits and `absence_confirmed` when it is made up.
 
+!!! note "Nothing is switched while Home Assistant starts"
+    Until Home Assistant has started, Fan Control sends no command. Changes during the start are not replayed; the next change of the Area or of the tracked value decides.
+
 ## 🌿 Indoor Areas with Area Climate
 
 In an indoor Area with [environment monitoring](environment-monitoring.md) enabled, Required state, Tracked device class and Setpoint are not used. Fan Control turns the group on while the assessment requests ventilation or circulation and turns it off when no request is left. Fan Control itself does not look at presence there.

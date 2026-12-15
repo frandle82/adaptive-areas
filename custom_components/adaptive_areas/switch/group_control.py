@@ -57,6 +57,7 @@ from homeassistant.const import (
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
+    CoreState,
     Event,
     EventStateChangedData,
     callback,
@@ -306,8 +307,11 @@ class SwitchGroupCoordinator:
             if AreaStates.CLEAR in new_states:
                 controller.release_manual()
             requests.extend(controller.collect(new_states))
-        self._decide(requests)
-        self._retry({e for r in requests for e in r.group.members})
+        # Start-up: no automatic command, and its events are not replayed. The next regular
+        # state change decides.
+        if self.hass.state is CoreState.running:
+            self._decide(requests)
+            self._retry({e for r in requests for e in r.group.members})
         self.publish_all()
         if self._queue:
             self._schedule_flush()

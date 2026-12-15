@@ -13,7 +13,7 @@ from homeassistant.const import (
     STATE_ON,
     EntityCategory,
 )
-from homeassistant.core import Event, EventStateChangedData
+from homeassistant.core import CoreState, Event, EventStateChangedData
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -143,6 +143,11 @@ class FanControlSwitch(SwitchBase):
                 outcome="skipped",
                 reason_codes=["control_disabled"],
             )
+            return
+
+        if self.hass.state is not CoreState.running:
+            # Start-up: no automatic command, and its events are not replayed. The next
+            # regular state change decides.
             return
 
         fan_group_entity_id = resolve_generated_entity_id(

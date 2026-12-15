@@ -94,6 +94,7 @@ summary; it contains neither the trace nor a presence evaluation.
 
 ## Open technical risks and limits
 
+- Start-up: climate control, fan control, media player control and the switch groups send no command until Home Assistant has started. Climate control judges the current state once at the start; fans, media players and switch groups do not replay the events of the start, the next change decides. Meta Area light control is not examined for this ([DECISIONS.md](DECISIONS.md), "Start-up: no automatic device command").
 - Own light commands are recognised by context and expectation; a button pressed at the device in
   the same direction before the device answered cannot be told apart.
 - Changes at a thermostat, in its app or by its schedule are not recognised as manual.
@@ -136,6 +137,7 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | M2a light and switch groups at unknown presence | merged, PR #96 |
 | M2b fans, media players and Meta Areas at unknown presence | merged, PR #97 |
 | M2c-B Area Climate circulation at unknown presence | implemented on `fix/circulation-unknown-presence`; pull request open, not merged |
+| Start-up: no automatic device command (climate, fans, media players, switch groups) | implemented on `fix/climate-startup-gate`; pull request open, not merged |
 | M2c-A catch-up after start, reload and restart | not done: no ownership information for fans, media players and part of the switch groups; needs a product decision |
 | Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
