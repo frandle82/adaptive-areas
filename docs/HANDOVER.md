@@ -7,22 +7,27 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 
 ## Wo das Projekt steht
 
-- Integration mit einem GlobalEntry (Config Entry 3.12), Manifest `1.7.0-rc.22`.
-- Die Arbeitspakete A, D, B, C, E, F, G, H, I und J sind in `main` gemergt (J mit PR #92, `0297271`).
+- Integration mit einem GlobalEntry (Config Entry 3.12). Das Manifest des Release-Commits ist `1.7.0`;
+  veröffentlicht ist bisher nur die Vorabversion `1.7.0-rc.22`.
+- In `main` gemergt: die Arbeitspakete A, D, B, C, E, F, G, H, I, J und K2-B1 (PR #93) sowie M1
+  (PR #94, zentrale Koordination der Schaltergruppen mit gemeinsamen Schaltern,
+  `SwitchGroupCoordinator` in `switch/group_control.py`), M1b (PR #95), M2a (PR #96), M2b (PR #97),
+  M2c-B (PR #101) und die Startphasen-Korrektur (PR #103, `5813f2a`).
+- M2c-A (Nachholen der Abwesenheitsaktion nach Start, Reload und Neustart) ist für `1.7.0` bewusst
+  zurückgestellt und nicht umgesetzt; die Grenze steht in `CHANGELOG.md` und `CURRENT_STATE.md`.
 - Die vollständige MIT-Lizenz liegt im Repository und, bytegleich, in
   `custom_components/adaptive_areas/LICENSE` (Test `tests/test_license.py`). Die HACS-Auslieferung
   ist am HACS-Quellcode und per Nachstellung geprüft; eine echte HACS-Installation auf HAOS fehlt.
-- Bereinigung (K): K1 (Inventar), K2-0 (Sicherung mit geprüfter Wiederherstellung) und K2-A (vier
-  alte Worktrees entfernt, Branches erhalten) sind erledigt. Gegenwärtiges Arbeitspaket ist K2-B1
-  (drei Dokumentationsfehler) ist mit PR #93 gemergt. Weitere Bereinigungen sind nicht freigegeben.
-- Arbeitspaket M1 (Schaltergruppen mit gemeinsamen Schaltern in mehreren Areas): zentrale
-  Koordination (`SwitchGroupCoordinator` in `switch/group_control.py`, im Runtime des GlobalEntry)
-  auf Branch `fix/switch-group-shared-switches`; Pull Request offen, nicht gemergt. Grenzen: ein
-  bereits gesendeter Befehl wird nicht zurückgenommen; gleichzeitige Anfragen werden gemeinsam
-  beurteilt, spätere gegen die dann aktiven Gruppen.
-- Ebenso offen: IQS-Gesamtprüfung.
-- Nächste Version ist die stabile `1.7.0`: noch nicht vorbereitet, nicht veröffentlicht.
-- Abnahme auf Home Assistant OS steht aus (Liste in `CURRENT_STATE.md`).
+- Bereinigung (K): K1 (Inventar), K2-0 (Sicherung mit geprüfter Wiederherstellung), K2-A (vier alte
+  Worktrees entfernt, Branches erhalten) und K2-B1 (drei Dokumentationsfehler, PR #93) sind erledigt.
+  Weitere Bereinigungen sind nicht freigegeben.
+- Aktueller Arbeitsschritt: Release `1.7.0` (Pull Request `chore(release): 1.7.0` mit Manifest,
+  Änderungsprotokoll und Statusdokumenten). Die IQS-Selbstbewertung ist aktualisiert; eine Stufe
+  ist nicht nachgewiesen und wird nicht behauptet.
+- Offen, jeweils nur auf eigenen Auftrag: Merge des Release-PR, `release.yml` mit `mode=verify`, die
+  Abnahme des Release-Commits auf Home Assistant OS (Liste in `CURRENT_STATE.md`), die Umgebung
+  `release` mit Required Reviewer (sonst scheitert `publish`) und die Veröffentlichung für genau
+  diese Version. Es gibt keine neue Entwicklungsserie.
 
 ## Wo was liegt
 
