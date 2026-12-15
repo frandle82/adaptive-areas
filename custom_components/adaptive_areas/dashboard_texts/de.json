@@ -464,6 +464,7 @@
       "conflicting_group_actions": "Zwei aktive Schaltergruppen widersprechen sich, auch über Bereiche hinweg: Der Schalter bleibt unverändert",
       "switch_membership_unknown": "Die Mitglieder dieser Schaltergruppe sind unbekannt und ein anderer Bereich verlangt das Gegenteil: nichts gesendet",
       "conflict_resolved": "Der Widerspruch ist beendet: Die verbleibende Anforderung wird ausgeführt",
+      "absence_confirmed": "Abwesenheit ist wieder gemessen: Die zurückgehaltene Abwesenheitsaktion wird ausgeführt",
       "already_in_target_state": "Schalter haben den gewünschten Zustand bereits oder werden gerade dorthin geschaltet",
       "switch_unavailable": "Schalter nicht verfügbar: nichts gesendet",
       "manual_command": "Von Hand geschaltet",

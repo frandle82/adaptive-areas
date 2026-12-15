@@ -421,15 +421,9 @@ def area_presence_available(area: AdaptiveArea) -> bool:
     )
 
 
-def area_absence_measurable(area: AdaptiveArea) -> bool:
-    """Return True when a measuring source of a regular Area has a usable state.
-
-    Presence Hold, Wasp in a Box and the BLE monitor report `off` also while
-    nothing is measured; the BLE monitor counts through the sensors it reads.
-    Used for the published presence only: the light control keeps
-    area_presence_available().
-    """
-    generated = {
+def _generated_presence_sources(area: AdaptiveArea) -> set[str]:
+    """Return the presence sources the integration generates for an Area itself."""
+    return {
         resolve_generated_entity_id(area.hass, feature, domain, area.slug)
         for feature, domain in (
             (AdaptiveAreasFeatureInfoPresenceHold, SWITCH_DOMAIN),
@@ -437,16 +431,71 @@ def area_absence_measurable(area: AdaptiveArea) -> bool:
             (AdaptiveAreasFeatureInfoBLETrackers, BINARY_SENSOR_DOMAIN),
         )
     }
-    sources = set(area.get_presence_sensors())
-    measuring = sources - generated
+
+
+def _measuring_sources(area: AdaptiveArea) -> set[str]:
+    """Return the sources of a regular Area that measure presence themselves.
+
+    Presence Hold, Wasp in a Box and the BLE monitor report `off` also while nothing is
+    measured; the BLE monitor counts through the sensors it reads.
+    """
+    measuring = set(area.get_presence_sensors()) - _generated_presence_sources(area)
     if area.has_feature(CONF_FEATURE_BLE_TRACKERS):
         measuring.update(
             area.feature_config(CONF_FEATURE_BLE_TRACKERS).get(
                 CONF_BLE_TRACKER_ENTITIES, []
             )
         )
+    return measuring
+
+
+def area_absence_measurable(area: AdaptiveArea) -> bool:
+    """Return True when a measuring source of a regular Area has a usable state.
+
+    Used for the published presence only: the light control keeps
+    area_presence_available().
+    """
     return any(
-        _state_available(area.hass.states.get(entity_id)) for entity_id in measuring
+        _state_available(area.hass.states.get(entity_id))
+        for entity_id in _measuring_sources(area)
+    )
+
+
+def area_absence_unconfirmed(area: AdaptiveArea) -> bool:
+    """Return True when an Area has presence sources to measure with and none tells now.
+
+    Then a clear Area is a clear timeout that ran out, not a departure that was measured.
+    A regular Area without any measuring source (only Presence Hold, or nothing) is not
+    unconfirmed: it never had a measurement to lose and keeps its behaviour. A Meta Area
+    is unconfirmed while none of its members reports a usable state.
+    """
+    if area.is_meta():
+        members = area.get_presence_sensors()
+        return bool(members) and not any(
+            _state_available(area.hass.states.get(item)) for item in members
+        )
+    measuring = _measuring_sources(area)
+    return bool(measuring) and not any(
+        _state_available(area.hass.states.get(item)) for item in measuring
+    )
+
+
+def area_presence_known(area: AdaptiveArea) -> bool:
+    """Return whether the occupancy of an Area may drive an automatic decision.
+
+    The occupancy needs a usable source (area_presence_available) that is not merely a
+    generated helper beside lost measuring sources. A Presence Hold, Wasp in a Box or
+    BLE monitor that is active is an explicit statement of presence and is kept.
+    """
+    if not area_presence_available(area):
+        return False
+    if not area_absence_unconfirmed(area):
+        return True
+    return area.is_occupied() and any(
+        is_presence_source_active(
+            area.hass, entity_id, area.hass.states.get(entity_id), area_id=area.id
+        )
+        for entity_id in _generated_presence_sources(area)
     )
 
 

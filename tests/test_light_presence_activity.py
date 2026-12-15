@@ -16,12 +16,16 @@ from custom_components.adaptive_areas.light import AreaLightGroup
 def activity_group(hass: HomeAssistant, monkeypatch):
     """Build a child group with real HA member states and observable actions.
 
-    The Area is a Mock without presence sources. Presence availability is therefore set
+    The Area is a Mock without presence sources. Presence knowledge is therefore set
     to True here: these tests cover the activity logic, not the UNKNOWN presence gate.
     """
     monkeypatch.setattr(
-        "custom_components.adaptive_areas.light.area_presence_available",
+        "custom_components.adaptive_areas.light.area_presence_known",
         lambda area: True,
+    )
+    monkeypatch.setattr(
+        "custom_components.adaptive_areas.light.area_absence_unconfirmed",
+        lambda area: False,
     )
     group = object.__new__(AreaLightGroup)
     group.hass = hass

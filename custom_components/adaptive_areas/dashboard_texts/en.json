@@ -464,6 +464,7 @@
       "conflicting_group_actions": "Two active switch groups contradict each other, also across Areas: the switch is left as it is",
       "switch_membership_unknown": "Members of this switch group are unknown and another Area asks for the opposite: nothing sent",
       "conflict_resolved": "The contradiction is over: the remaining request is carried out",
+      "absence_confirmed": "Absence is measured again: the held-back absence action is carried out",
       "already_in_target_state": "Switches already have the wanted state or are being switched to it",
       "switch_unavailable": "Switch unavailable: nothing sent",
       "manual_command": "Switched by hand",
