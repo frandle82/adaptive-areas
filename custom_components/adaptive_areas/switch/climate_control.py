@@ -49,8 +49,10 @@ from homeassistant.const import (
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
+    CoreState,
     Event,
     EventStateChangedData,
+    HomeAssistant,
     State,
     callback,
 )
@@ -60,6 +62,7 @@ from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
 )
+from homeassistant.helpers.start import async_at_started
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
 from custom_components.adaptive_areas.const import (
@@ -235,7 +238,14 @@ class ClimateControlSwitch(SwitchBase):
             )
         )
         # The Area may have reported its state before this switch listened, and a
-        # permanently empty room reports nothing further.
+        # permanently empty room reports nothing further. No command is sent before Home
+        # Assistant has started: the current state is judged once at the start (at once when
+        # Home Assistant is already running).
+        self.async_on_remove(async_at_started(self.hass, self._async_started))
+
+    @callback
+    def _async_started(self, _hass: HomeAssistant) -> None:
+        """Judge the current state once Home Assistant has started."""
         self.hass.async_create_task(self._evaluate())
 
     async def async_will_remove_from_hass(self) -> None:
@@ -313,6 +323,11 @@ class ClimateControlSwitch(SwitchBase):
                 self._set_occupancy_threshold_timer()
         else:
             self._reset_occupancy_tracking()
+
+        if self.hass.state is not CoreState.running:
+            # Start-up: no automatic command. Events of this phase are not replayed;
+            # `async_at_started` judges the current state once.
+            return
 
         if not self.is_on:
             self.logger.debug("%s: Control disabled. Skipping.", self.name)

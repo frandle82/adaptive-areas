@@ -42,6 +42,7 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 ## Behaviour
 
 * Nothing happens while the **Switch group control** switch of the Area is off.
+* While Home Assistant starts, no group is switched. Changes of the Area during the start are not carried out afterwards; the next change decides.
 * While the Area is occupied and one of the selected states applies, the group carries out its **main action**. When that no longer holds, or when the Area becomes clear, it carries out the **opposite action** (for a group set to **turn off** that is switching on, subject to the order below). Without a selected state it only reacts to the Area becoming clear.
 * With **Run the opposite action automatically** set to **no**, a group never carries out the opposite action by itself: Adaptive Areas leaves the switches as they are when the conditions end and when the Area becomes clear; other automations and manual use can still switch them. The main action, the manual override and the Switch group control switch are not affected, and the other group is independent. Existing installations have no stored value, which counts as **yes**.
 * When the Area becomes clear, the combined group is turned off, but only if the opposite action is on for both groups. If one group opted out, the combined group does nothing at that point; the groups that still have the opposite action switch their own members.

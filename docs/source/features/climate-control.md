@@ -50,7 +50,7 @@ The panel edits all control types.
 
 ## 🔁 When commands are sent
 
-- The current state is also evaluated **after a Home Assistant start or a reload**, without waiting for a change. A thermostat that already reports the values gets no command.
+- **While Home Assistant starts, no command is sent.** The Area and the thermostat are only observed; events of the start are not replayed. Once Home Assistant has started, the current state is evaluated once, and again after every reload, without waiting for a change (at once when the integration is loaded into a running Home Assistant). A thermostat that already reports the values gets no command.
 - A profile is sent when it **starts to apply**. Further state changes that lead to the same action send nothing, also if two states have identical profiles.
 - **Turning the automation switch on** evaluates the current state at once, also in a room that stays empty. A thermostat that already reports the values gets no command; unknown presence sends nothing. Turning it off sends nothing.
 - A **manual override** (below) stops the automatic commands.

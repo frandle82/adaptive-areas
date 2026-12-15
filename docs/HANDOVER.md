@@ -78,6 +78,8 @@ Neustart; sie wird einmal beim ersten Area-Ereignis nach der ersten Präsenzausw
 endet, belegt: bleibt). Teilsperren leben nur im Speicher. Nach einem Absturz kann der gespeicherte
 Zustand älter sein als die letzte manuelle Bedienung.
 
+Startphase (2026-12-15): Klima-, Lüfter-, Medienplayer- und Schaltergruppensteuerung senden keinen automatischen Befehl, solange Home Assistant startet (`CoreState.running` fehlt). Klima bewertet den Zustand danach einmal (`async_at_started`); die übrigen spielen Ereignisse der Startphase nicht nach, der nächste Zustandswechsel entscheidet. Meta-Area-Lichtsteuerung wurde nicht untersucht. Einzelheiten: `DECISIONS.md`, „Start-up: no automatic device command“.
+
 Gemeinsam genutzte Thermostate: Mehrere Areas am selben Thermostat können konkurrierende Befehle
 senden; jeden Thermostat nur einer Area zuordnen. Weitere Grenzen unter „Open technical risks and
 limits“ in `CURRENT_STATE.md`.
