@@ -2,15 +2,15 @@
 
 What is true of `main` today. History with dates, branches and pull requests is in
 [history/current-state-log.md](history/current-state-log.md); decisions are in
-[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-14 against `main` `0297271`
-(PR #92). For a newer state ask Git (`git log origin/main`), not this file.
+[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-15 against `main` `5813f2a`
+(PR #103), with the release commit of `1.7.0`. For a newer state ask Git (`git log origin/main`), not this file.
 
 ## Versions and release status
 
 | Item | Value | Source |
 | --- | --- | --- |
-| Manifest version | `1.7.0-rc.22` (last published pre-release) | `custom_components/adaptive_areas/manifest.json` |
-| Next release | stable `1.7.0`: not prepared, not published | [RELEASING.md](RELEASING.md) |
+| Manifest version | `1.7.0` (release commit, not published; the last published version is the pre-release `1.7.0-rc.22`) | `custom_components/adaptive_areas/manifest.json` |
+| Next release | stable `1.7.0`: prepared in the release pull request, not published; acceptance on Home Assistant OS and publication need their own orders | [RELEASING.md](RELEASING.md) |
 | Config entry version | 3.12, GlobalEntry only | `const.py` (`AdaptiveConfigEntryVersion`) |
 | Minimum Home Assistant | 2026.8.0 | `hacs.json` |
 | Tested Home Assistant | 2026.8.0 (`ha-min`) and 2026.10.4 (`ha-stable`); newer and beta releases are not covered | `tox.ini`, [TESTING.md](TESTING.md) |
@@ -95,6 +95,7 @@ summary; it contains neither the trace nor a presence evaluation.
 ## Open technical risks and limits
 
 - Start-up: climate control, fan control, media player control and the switch groups send no command until Home Assistant has started. Climate control judges the current state once at the start; fans, media players and switch groups do not replay the events of the start, the next change decides. Meta Area light control is not examined for this ([DECISIONS.md](DECISIONS.md), "Start-up: no automatic device command").
+- M2c-A (deferred): after a start, reload or restart with a stored `clear`, fans, media players and parts of the switch groups do not carry out the switch-off that the absence would require; the next change of the Area decides. A catch-up in a running system (after a sensor outage) can also switch off a device that was switched on by hand meanwhile, because these controllers know nothing about who switched it. Light groups and climate control are not affected the same way.
 - Own light commands are recognised by context and expectation; a button pressed at the device in
   the same direction before the device answered cannot be told apart.
 - Changes at a thermostat, in its app or by its schedule are not recognised as manual.
@@ -136,9 +137,9 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | M1b manual switch group holds after reload and restart | merged, PR #95 |
 | M2a light and switch groups at unknown presence | merged, PR #96 |
 | M2b fans, media players and Meta Areas at unknown presence | merged, PR #97 |
-| M2c-B Area Climate circulation at unknown presence | implemented on `fix/circulation-unknown-presence`; pull request open, not merged |
-| Start-up: no automatic device command (climate, fans, media players, switch groups) | implemented on `fix/climate-startup-gate`; pull request open, not merged |
-| M2c-A catch-up after start, reload and restart | not done: no ownership information for fans, media players and part of the switch groups; needs a product decision |
+| M2c-B Area Climate circulation at unknown presence | merged, PR #101 |
+| Start-up: no automatic device command (climate, fans, media players, switch groups) | merged, PR #103 |
+| M2c-A catch-up after start, reload and restart | deliberately deferred for `1.7.0` (decision: document the limit): no ownership information for fans, media players and part of the switch groups; not implemented |
 | Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
 ## Open before the stable release `1.7.0`
@@ -148,5 +149,5 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
   `tests/test_license.py` checks that both match. Delivery through HACS was checked against the HACS
   source code and a reproduction of its extraction, not by a real HACS installation on Home
   Assistant OS.
-- Overall review against the Integration Quality Scale.
+- Overall review against the Integration Quality Scale: done as a self-assessment ([quality-scale/ASSESSMENT.md](quality-scale/ASSESSMENT.md), 2026-12-15). No tier is proven or claimed.
 - Acceptance of the release commit on Home Assistant OS (see above).

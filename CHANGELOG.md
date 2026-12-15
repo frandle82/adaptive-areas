@@ -1,9 +1,20 @@
 ## Unreleased
 
+## 1.7.0 - 2026-12-15
+
+**Create a Home Assistant backup before updating.**
+
+**Migration:** this release has no migrations. It supports only the single "Adaptive Areas" entry at configuration version 3.12 (the GlobalEntry); the entry version and every stored format are unchanged. An entry below 3.12 is refused unchanged and not deleted. An older release cannot load a 3.12 entry: to go back, restore the backup.
+
+**Compatibility:** Home Assistant 2026.8.0 or newer (`hacs.json`). The automated tests cover Home Assistant 2026.8.0 and 2026.10.4; newer releases and betas are not tested. The practical acceptance on Home Assistant OS was still open when this release was prepared. The Integration Quality Scale is assessed by the project itself ([assessment](docs/quality-scale/ASSESSMENT.md)); no tier is claimed.
+
+**Behaviour changes** (marked below) concern shared lamps and switches, lost presence sensors and the start of Home Assistant. Read them before updating.
+
 ### Releases
 
-- From now on only stable versions are published (next: 1.7.0); there are no further release candidates. The text of a release is its changelog section.
+- 1.7.0 is the first stable release. From now on only stable versions are published; there are no further release candidates. The text of a release is its changelog section.
 - The installed integration folder now includes the MIT `LICENSE` file with the original copyright notice.
+- Adaptive Areas originated from [Magic Areas](https://github.com/jseidl/magic-areas) and contains work from that project; it is published under the MIT License with the original copyright notice (see the README, "Origin and license").
 
 ### Added
 
@@ -17,9 +28,9 @@
 - **Behaviour change:** every command to a switch group from outside its automation now holds its switches until the Area is clear, also when the group state does not change. Before, only a visible on/off change of the group counted, and a command sent while an automatic one was still unreported could be overridden again.
 - Switch groups decide together from the Area state instead of from what the devices currently report. A slowly reporting switch no longer stays on when the Area becomes clear, and groups that share a switch no longer switch it back and forth ([#81](https://github.com/frandle82/adaptive-areas/issues/81)).
 - **Behaviour change:** when two active switch groups want the same switch in opposite states, it is left as it is instead of being switched by whichever group acted first.
-- **Behaviour change:** when every measuring presence source of an Area is lost, the light and the switch groups no longer treat the clear timeout as a departure: no lights or switches are switched off and no manual override or hold ends. Before, the lights were switched off if Presence Hold, Wasp in a Box or the BLE monitor was configured, and the switch groups always acted. When absence is measured again, the held-back action is carried out once. Fans and media players are unchanged.
+- **Behaviour change:** when every measuring presence source of an Area is lost, the light and the switch groups no longer treat the clear timeout as a departure: no lights or switches are switched off and no manual override or hold ends. Before, the lights were switched off if Presence Hold, Wasp in a Box or the BLE monitor was configured, and the switch groups always acted. When absence is measured again, the held-back action is carried out once.
 - **Behaviour change:** when every measuring presence source of an Area is lost, fans and media players are no longer switched off by the clear timeout; they keep running until absence is measured again, then the switch-off is carried out once. A Meta Area now counts as free only when no member is present and none is lost; before, one member that reported `off` outvoted a lost one for light and switch groups.
-- **Behaviour change:** while Home Assistant starts, Adaptive Areas sends no automatic command to a device: Climate control, Fan control, Media player control and the switch groups wait until Home Assistant has started. Climate control then judges the current state once, as before at a start and a reload; fans, media players and switch groups do not replay the changes of the start, the next change of the Area decides. Before, a thermostat could be set while Home Assistant was still starting.
+- **Behaviour change:** while Home Assistant starts, Adaptive Areas sends no automatic command to a device: Climate control, Fan control, Media player control and the switch groups wait until Home Assistant has started. Climate control then judges the current state once; fans, media players and switch groups do not replay the changes of the start, the next change of the Area decides. Before, a thermostat could be set while Home Assistant was still starting.
 - **Behaviour change:** a running circulation-fan request of Area Climate is no longer ended by the clear timeout while every measuring presence source of the Area is lost. It stays as long as the comfort conditions give it and ends when absence is measured. No circulation starts from unknown presence alone. After a reload of an Area that is already clear nothing is kept.
 - A manual hold of a whole switch group now survives a reload and a restart while its Area is occupied, and protects a shared switch in every Area; it ends if the Area is free by then. A hold on part of a group still ends with a reload.
 - Switch groups of different Areas that share a physical switch are decided together: no Area wins by the order of its controller, a manual choice protects the switch in every Area, a command of one Area is no longer read as a manual choice in another, and a suppressed main action is carried out when the contradiction ends. A command that was already sent is not recalled.
@@ -34,6 +45,19 @@
 - The clear profile is no longer applied while the presence of an Area cannot be measured (all sources unavailable; for a Meta Area: not every member reports absence).
 - A clear timeout that ran out while Home Assistant was down no longer leaves the Area occupied for a moment at the start.
 - An Area with its own brightness sensor (`area_illuminance_sensor`) now re-evaluates when that sensor changes. Before, only the global brightness sensor was watched: after a restart with a late Area sensor, or when the Area turned dark or bright, the light control did not react until another event (for example motion) occurred.
+
+### Known limits
+
+- **Catch-up after start, reload and restart:** when an Area was `clear` before a start, reload or restart, a switch-off that its absence would require is not carried out afterwards by fans, media players and parts of the switch groups. The next change of the Area decides. Nothing is remembered over a reload for these controllers.
+- **Devices switched on by hand during a sensor outage:** when absence is measured again, the held-back switch-off is carried out. A fan, media player or switch that was switched on by hand in the meantime can be switched off with it, because these controllers have no information about who switched a device.
+- **Different protection per function:** manual operation is treated differently by light groups, switch groups and climate control (see the table in the current state document); fans and media players have no manual override at all.
+- **Start of Home Assistant:** changes that happen while Home Assistant starts are not replayed as commands by Fan control, Media player control and the switch groups. Climate control judges the current state once at the start.
+- **Light overrides:** a manual light override survives a reload but not a restart of Home Assistant.
+- **Shared thermostats:** several Areas that use the same thermostat can send competing commands; ending one Area's override lets it send while another is still held. Assign each thermostat to one Area.
+- **Thermostat changes at the device:** a change made at the thermostat itself, in its app or by its schedule is not recognised as manual.
+- **Light commands at the device:** a button pressed at the device in the same direction before the device answered cannot be told apart from an own command.
+- **Configuration writes:** the backend has no atomic compare-and-write for the configuration; the panel compares before writing.
+- **Acceptance:** the practical acceptance on Home Assistant OS was not done when this release was prepared. It covers light re-evaluation after a restart, climate after a restart, manual light, switch group and climate control, and the release process itself.
 
 ## 1.7.0-rc.22 - 2026-12-12
 
