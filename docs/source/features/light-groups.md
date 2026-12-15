@@ -123,8 +123,11 @@ The vacancy OFF is the same in every mode: when the Area becomes `clear`, the AL
 
 ### 💡 Automatically Turning Off Lights
 
-When an area becomes `clear`, **all lights are turned off**, regardless of secondary state.
+When an area becomes `clear` **and its absence is measured**, all lights are turned off, regardless of secondary state.
 Disable **Light Control** to override.
+
+!!! note "A lost sensor is not an empty room"
+    If every measuring presence source of an Area (motion, occupancy, trackers, BLE sensors read by the monitor) is `unavailable` or `unknown`, the Area still turns `clear` when its clear timeout ends, but the presence sensor shows `unknown` and **no light is switched off and no manual override ends**. Presence Hold, Wasp in a Box and the BLE monitor do not count as measurement just because they exist; an **active** one is still a statement of presence. When a source measures absence again, the held-back off is carried out once, unless the Area was occupied meanwhile. A reload forgets a held-back off. An Area with no measuring source at all (for example only a Presence Hold) keeps its behaviour.
 
 ## 🚀 How it Works
 

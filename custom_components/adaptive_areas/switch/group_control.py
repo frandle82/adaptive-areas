@@ -71,6 +71,7 @@ from custom_components.adaptive_areas.const import (
     AreaStates,
     SwitchGroupCategory,
 )
+from custom_components.adaptive_areas.helpers.sources import area_absence_unconfirmed
 from custom_components.adaptive_areas.helpers.switch_reach import switch_reach
 
 if TYPE_CHECKING:
@@ -301,7 +302,7 @@ class SwitchGroupCoordinator:
         for controller in self.controllers():
             if controller not in first:
                 continue
-            new_states = first[controller][0]
+            new_states = controller.confirmed(first[controller][0])
             if AreaStates.CLEAR in new_states:
                 controller.release_manual()
             requests.extend(controller.collect(new_states))
@@ -458,6 +459,8 @@ class SwitchGroupController:
         # presence of the Area was evaluated; until then it is neither kept nor ended
         # by what the not yet restored Area state looks like.
         self._restoring = False
+        # A CLEAR that was not acted on because no source measures the absence.
+        self._clear_pending = False
 
     @property
     def hass(self) -> Any:
@@ -606,6 +609,36 @@ class SwitchGroupController:
         """Note that a group restored a hold, to be judged when the Area state is known."""
         self._restoring = True
 
+    @property
+    def absence_unconfirmed(self) -> bool:
+        """Return True while the Area has measuring sources and none of them tells."""
+        return area_absence_unconfirmed(self.area)
+
+    @callback
+    def confirmed(self, new_states: Collection[str]) -> Collection[str]:
+        """Pass a CLEAR on only when the absence is measured; make it up later, once.
+
+        A clear timeout that ran out while no source measures anything is not a departure:
+        it sends no opposite action and ends no manual hold. When the absence is measured
+        later, the CLEAR is handled as it would have been, unless the Area was occupied
+        in between. Nothing is kept across a reload.
+        """
+        if AreaStates.CLEAR in new_states:
+            if not self.absence_unconfirmed:
+                self._clear_pending = False
+                return new_states
+            self._clear_pending = True
+            self._trace("no_action", "skipped", "presence_unknown")
+            return [state for state in new_states if state != AreaStates.CLEAR]
+        if self._clear_pending:
+            if self.area.is_occupied():
+                self._clear_pending = False
+            elif not self.absence_unconfirmed:
+                self._clear_pending = False
+                self._trace("no_action", "considered", "absence_confirmed")
+                return [*new_states, AreaStates.CLEAR]
+        return new_states
+
     @callback
     def _judge_restored(self) -> None:
         """Keep a restored hold while its Area is occupied; end it if the Area is free."""
@@ -613,6 +646,10 @@ class SwitchGroupController:
             return
         self._restoring = False
         if self.area.is_occupied():
+            return
+        if self.absence_unconfirmed:
+            # Free only because nothing measures: the hold stays until absence is measured.
+            self._clear_pending = True
             return
         for group in self._groups:
             group.reset_control()

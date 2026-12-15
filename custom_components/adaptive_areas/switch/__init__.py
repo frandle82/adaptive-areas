@@ -533,6 +533,9 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
                 # The Area state is still being restored; the controller judges a
                 # restored hold at the first Area event after that.
                 return
+            if self.area_controller.absence_unconfirmed:
+                # Free by a timeout nobody measured: no departure, the hold stays.
+                return
             self.reset_control()
             self.area_controller.release_manual()
             self.area_controller.publish()

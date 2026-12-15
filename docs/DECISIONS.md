@@ -234,6 +234,13 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Traced with existing reason codes plus `switch_membership_unknown` and `conflict_resolved`; no entity ids or personal data are added to the Decision Trace.
 - No new stored data and no config entry version change; the coordinator lives only in the runtime data of the GlobalEntry.
 
+## Unknown presence is not absence (2026-12-15)
+
+- Work package M2a (option 3 of the M2 analysis, approved by Andreas). The internal Area states and the `CLEAR` event stay; no new Area state.
+- Rule: an absence action (light vacancy OFF, switch group opposite action, release of a manual hold or light override) needs measured absence. `area_absence_unconfirmed` (`helpers/sources.py`): a regular Area with measuring sources none of which is usable; a Meta Area none of whose members is usable. Generated sources (Presence Hold, Wasp in a Box, BLE monitor) are not measuring sources; an active one still states presence (`area_presence_known`). An Area without any measuring source is not unconfirmed and keeps its behaviour.
+- A suppressed CLEAR is made up once when absence is measured (`presence_unknown`, `absence_confirmed` in the Decision Trace) unless the Area was occupied in between; nothing is kept over a reload.
+- Not covered: fans, media players, and Meta-Area consumers that read `area.states` (M2b).
+
 ## Restored switch group holds (2026-12-15)
 
 - Work package M1b. The existing restore of the group's `controlling` attribute is kept; no new storage and no entry version change.

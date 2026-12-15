@@ -111,9 +111,14 @@ The hold of a whole group is the `controlling` attribute of the group entity, wh
 * **Hold on part of a group** (after a partly failed command) is only in memory: a reload or a restart ends it.
 * A restored hold ends as before, when its Area becomes clear; another Area clearing never ends it.
 
+## Lost presence sources
+
+If every measuring presence source of an Area is `unavailable` or `unknown`, the Area still turns `clear` when its clear timeout ends, but nothing was measured: **no opposite action is sent and no manual hold ends**, also not for a switch the Area shares with another Area. The Decision Trace says `presence_unknown`. When a source measures absence again, the held-back clear is carried out once (`absence_confirmed`): the opposite actions run and the holds end as they would have then, unless the Area was occupied in between. A reload forgets a held-back clear; a restored hold also stays while nothing measures and ends when absence is measured. Presence Hold, Wasp in a Box and the BLE monitor do not count as a measurement by their existence. An Area with no measuring source at all keeps its behaviour. Fans, media players and Meta Areas are not covered yet (see Known limits).
+
 ## Known limits
 
 * The panel always offers the four states.
+* While no source measures, fans and media players still react to the clear timeout; a Meta Area is judged unconfirmed only when none of its members reports a usable state.
 * A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn: it cannot be recalled, and an Area that only later asks for the opposite sends nothing new.
 * Across Areas only requests of the same moment are judged together; a later request is judged against the groups that are active then. Devices that report slowly may pass through the state of the earlier command in the meantime (see the 60 second limit above).
 * The unknown members of a group of another Area, which is already active, are not considered when judging a different switch.

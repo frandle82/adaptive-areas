@@ -104,7 +104,10 @@ from custom_components.adaptive_areas.helpers.light_origin import (
     own_requests,
     request_for_context,
 )
-from custom_components.adaptive_areas.helpers.sources import area_presence_available
+from custom_components.adaptive_areas.helpers.sources import (
+    area_absence_unconfirmed,
+    area_presence_known,
+)
 from custom_components.adaptive_areas.helpers.light_hierarchy import (
     meta_light_hierarchy_enabled,
 )
@@ -980,6 +983,8 @@ class AreaLightGroup(AdaptiveLightGroup):
         self._decision_previous: AreaState | None = None
         self._decision_seq = 0
         self._initial_done = False
+        # A CLEAR that was not acted on because no source measured the absence.
+        self._clear_pending = False
         # Volatile lifecycle guard: set while this instance is listening, cleared on removal.
         # A reload creates a new instance, so a task of the old instance never sends a command.
         self._active = False
@@ -1114,6 +1119,7 @@ class AreaLightGroup(AdaptiveLightGroup):
             return None
 
         self.logger.debug("%s: Light group detected area state change", self.name)
+        states_tuple = self._confirmed_clear(states_tuple)
 
         # Handle all lights group
         if self.category == LightGroupCategory.ALL:
@@ -1123,6 +1129,46 @@ class AreaLightGroup(AdaptiveLightGroup):
         result = self.state_change_secondary(states_tuple)
         self._refresh_need()
         return result
+
+    def _confirmed_clear(
+        self, states_tuple: tuple[Collection[str], Collection[str]]
+    ) -> tuple[Collection[str], Collection[str]]:
+        """Pass a CLEAR on only once the absence is measured; make it up later, once.
+
+        A clear timeout that ran out while no source measures anything is not a departure:
+        it neither ends a manual override nor lets the vacancy decision see a free Area.
+        When the absence is measured later the CLEAR is handled as it would have been.
+        """
+        new_states, lost_states = states_tuple
+        if AreaStates.CLEAR in new_states:
+            if not area_absence_unconfirmed(self.area):
+                self._clear_pending = False
+                return states_tuple
+            self._clear_pending = True
+            self._trace_group(
+                feature="light_groups",
+                trigger="area_state_changed",
+                decision="no_action",
+                outcome="skipped",
+                reason_codes=["presence_unknown"],
+                target_count=len(getattr(self, "_entity_ids", ()) or ()),
+            )
+            return ([s for s in new_states if s != AreaStates.CLEAR], lost_states)
+        if self._clear_pending:
+            if self.area.is_occupied():
+                self._clear_pending = False
+            elif not area_absence_unconfirmed(self.area):
+                self._clear_pending = False
+                self._trace_group(
+                    feature="light_groups",
+                    trigger="area_state_changed",
+                    decision="considered",
+                    outcome="tracked",
+                    reason_codes=["absence_confirmed"],
+                    target_count=len(getattr(self, "_entity_ids", ()) or ()),
+                )
+                return ([*new_states, AreaStates.CLEAR], lost_states)
+        return states_tuple
 
     @callback
     def area_presence_activity(self, area_id: str, reason: str) -> bool:
@@ -1340,7 +1386,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         self._carried_lamps = lamps & held
 
     def _manual_choice_ended(self) -> bool:
-        departed = area_presence_available(self.area) and not self.area.is_occupied()
+        departed = area_presence_known(self.area) and not self.area.is_occupied()
         return departed or bool(self._active_blocking_states())
 
     def _continued_decision(
@@ -1699,7 +1745,7 @@ class AreaLightGroup(AdaptiveLightGroup):
         """Decision input of this group now. Unknown presence stays unknown, never vacancy."""
         return AreaState(
             occupied=(
-                self.area.is_occupied() if area_presence_available(self.area) else None
+                self.area.is_occupied() if area_presence_known(self.area) else None
             ),
             brightness=self._brightness_state(),
             activation_matches=(
@@ -2264,9 +2310,10 @@ class AreaLightGroup(AdaptiveLightGroup):
         # The group's first available state (after Home Assistant has started) can complete
         # an open initial decision; afterwards this does nothing.
         self._apply_initial_decision()
-        # If area is not occupied, ignore
+        # If area is not occupied, ignore; a clear nobody measured is not a departure
         if not self.area.is_occupied():
-            self.reset_control("group_state_changed")
+            if not area_absence_unconfirmed(self.area):
+                self.reset_control("group_state_changed")
         else:
             origin_event = event.context.origin_event
             # Home Assistant sets it when the event is fired, so it is always known here.

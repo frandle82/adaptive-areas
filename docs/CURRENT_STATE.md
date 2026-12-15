@@ -132,7 +132,8 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | K2-A old worktrees | done: four worktrees removed, all branches kept |
 | K2-B1 documentation errors found by K1 | merged, PR #93 |
 | M1 switch groups shared between Areas | merged, PR #94 |
-| M1b manual switch group holds after reload and restart | implemented on `fix/switch-group-hold-restore`; pull request open, not merged |
+| M1b manual switch group holds after reload and restart | merged, PR #95 |
+| M2a light and switch groups at unknown presence | implemented on `fix/unknown-presence-guard`; pull request open, not merged |
 | Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
 ## Open before the stable release `1.7.0`

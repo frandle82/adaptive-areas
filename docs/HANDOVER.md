@@ -56,6 +56,12 @@ Einstiege je Thema, Datei- und Funktionsbaum, Abhängigkeitsbefehle:
 
 ## Bekannte Grenzen
 
+Unbekannte Präsenz (M2a): Fallen alle messenden Präsenzquellen aus, wird die Area nach dem Timeout
+intern `clear`, Licht und Schaltergruppen handeln dann nicht (keine Abwesenheitsaktion, keine
+Freigabe manueller Sperren); bei wieder gemessener Abwesenheit wird die Aktion einmal nachgeholt.
+Offen für M2b: Lüfter, Medienplayer und Meta-Area-Verbraucher handeln weiter auf `clear`. Ein Reload
+vergisst die nachzuholende Aktion.
+
 Manuelle Sperren von Schaltergruppen (M1b): Eine Sperre der ganzen Gruppe übersteht Reload und
 Neustart; sie wird einmal beim ersten Area-Ereignis nach der ersten Präsenzauswertung beurteilt (frei:
 endet, belegt: bleibt). Teilsperren leben nur im Speicher. Nach einem Absturz kann der gespeicherte
