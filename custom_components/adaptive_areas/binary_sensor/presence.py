@@ -1134,6 +1134,7 @@ class AreaStateBinarySensor(AreaStateTrackerEntity, BinarySensorEntity):
         self._initial_evaluation = True
         self._update_state(datetime.now(UTC))
         self._initial_evaluation = False
+        self.area.presence_ready = True
 
         _LOGGER.debug("%s: area presence binary sensor initialized", self.area.name)
 

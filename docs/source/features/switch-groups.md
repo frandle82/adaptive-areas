@@ -101,13 +101,23 @@ Because the combined group switches off at clear when both groups have the oppos
 
 A switch gets a command only if it needs one: not if it already has the state or a command to that state is still waiting for its report (for up to 60 seconds), and not while it is unavailable. An unknown state is not read as off. A failed call is not repeated; a later change of the Area state decides again.
 
+## Reload and restart
+
+The hold of a whole group is the `controlling` attribute of the group entity, which Home Assistant restores. No other data is stored.
+
+* **Reload of an Area that is still occupied:** the hold stays. It still protects the switch in every Area that shares it, and nothing is switched while the setup runs.
+* **Reload of an Area that is free by then:** the hold ends. It is judged once, at the first Area event after the presence of the Area has been evaluated, not by the state the Area has before that.
+* **Restart of Home Assistant:** the same, from the group state Home Assistant last wrote to its restore store (at stop and regularly in between). An Area that was left while Home Assistant was down has its hold ended. After a crash the stored state may be older than the last manual choice, and then that choice is missing.
+* **Hold on part of a group** (after a partly failed command) is only in memory: a reload or a restart ends it.
+* A restored hold ends as before, when its Area becomes clear; another Area clearing never ends it.
+
 ## Known limits
 
 * The panel always offers the four states.
 * A switch that two active groups want in opposite states stays as it is. A command that was already sent before the conflict arose is not withdrawn: it cannot be recalled, and an Area that only later asks for the opposite sends nothing new.
 * Across Areas only requests of the same moment are judged together; a later request is judged against the groups that are active then. Devices that report slowly may pass through the state of the earlier command in the meantime (see the 60 second limit above).
 * The unknown members of a group of another Area, which is already active, are not considered when judging a different switch.
-* A hold on only part of a group, after a partly failed command, is kept in memory: a restart or reload ends it. A hold of a whole group is restored from the stored group state; it ends, as before, when the Area is occupied but its state is not yet known at that moment, so it is not guaranteed after a reload, and it is not carried over to other Areas by a restore.
+* A hold on only part of a group, after a partly failed command, is kept in memory: a restart or reload ends it. See "Reload and restart" for the hold of a whole group.
 * A switch changed by hand while its device has not yet reported an earlier command cannot be told apart from that report.
 * Nested switch groups are followed only as far as they declare their members. A group that declares none cannot be told from a single switch. The rule for contradicting group requests follows nested groups as far as they declare their members.
 * After a restart or reload the stored setting applies at once.

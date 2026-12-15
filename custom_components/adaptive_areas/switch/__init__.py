@@ -358,6 +358,8 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
         if last_state and "controlling" in last_state.attributes:
             self.controlling = last_state.attributes["controlling"]
             self._attr_extra_state_attributes["controlling"] = self.controlling
+            if not self.controlling and self.category != SwitchGroupCategory.ALL:
+                self.area_controller.hold_restored()
 
         await self._setup_listeners()
         await super().async_added_to_hass()
@@ -527,6 +529,10 @@ class AreaSwitchGroup(AdaptiveSwitchGroup):
             del self._expected[: states.index(new.state) + 1]
 
         if not self.area.is_occupied():
+            if self.area_controller.restoring:
+                # The Area state is still being restored; the controller judges a
+                # restored hold at the first Area event after that.
+                return
             self.reset_control()
             self.area_controller.release_manual()
             self.area_controller.publish()

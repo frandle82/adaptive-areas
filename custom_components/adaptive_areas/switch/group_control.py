@@ -454,6 +454,10 @@ class SwitchGroupController:
         self._claims: dict[int, frozenset[str]] = {}
         self._manual: set[str] = set()
         self._releases = 0
+        # A hold a group restored is judged once, at the first Area event after the
+        # presence of the Area was evaluated; until then it is neither kept nor ended
+        # by what the not yet restored Area state looks like.
+        self._restoring = False
 
     @property
     def hass(self) -> Any:
@@ -537,6 +541,7 @@ class SwitchGroupController:
         self, states_tuple: tuple[Collection[str], Collection[str]]
     ) -> None:
         """Hand an Area state change to the coordinator, which decides for all Areas."""
+        self._judge_restored()
         if self._groups:
             self._coordinator.schedule(self, states_tuple)
 
@@ -590,6 +595,29 @@ class SwitchGroupController:
         return switch_reach(
             self.hass, {*paused, *self._manual, *chain(*self._claims.values())}
         )[0]
+
+    @property
+    def restoring(self) -> bool:
+        """Return True while a restored hold waits for the Area state to be known."""
+        return self._restoring
+
+    @callback
+    def hold_restored(self) -> None:
+        """Note that a group restored a hold, to be judged when the Area state is known."""
+        self._restoring = True
+
+    @callback
+    def _judge_restored(self) -> None:
+        """Keep a restored hold while its Area is occupied; end it if the Area is free."""
+        if not self._restoring or not self.area.presence_ready:
+            return
+        self._restoring = False
+        if self.area.is_occupied():
+            return
+        for group in self._groups:
+            group.reset_control()
+        self.release_manual()
+        self.publish()
 
     @callback
     def release_manual(self) -> None:

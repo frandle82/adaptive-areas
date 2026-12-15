@@ -234,6 +234,12 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Traced with existing reason codes plus `switch_membership_unknown` and `conflict_resolved`; no entity ids or personal data are added to the Decision Trace.
 - No new stored data and no config entry version change; the coordinator lives only in the runtime data of the GlobalEntry.
 
+## Restored switch group holds (2026-12-15)
+
+- Work package M1b. The existing restore of the group's `controlling` attribute is kept; no new storage and no entry version change.
+- Cause: the group entity is written before the presence of its Area is evaluated, and `group_state_changed` read the then default Area state as free and reset the hold.
+- A group that restores a hold marks its controller; the first Area event after `area.presence_ready` judges it once (occupied: keep, free: end). Until then the free-Area reset is not applied. Partial holds stay in memory.
+
 ## Manual climate control and override (2026-12-13)
 
 - Order by Andreas (work package E). The Control Center applies configured climate profiles (`adaptive_areas/apply_climate_profile`, `adaptive_areas/end_climate_override`, administrators). The client names an Area and a profile state, never an entity. No control loop, retry or automation engine.

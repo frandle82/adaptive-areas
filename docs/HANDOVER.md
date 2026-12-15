@@ -56,9 +56,10 @@ Einstiege je Thema, Datei- und Funktionsbaum, Abhängigkeitsbefehle:
 
 ## Bekannte Grenzen
 
-Wiederherstellung einer manuellen Sperre nach Reload: Sie greift nicht verlässlich, wenn der Zustand
-der Area beim ersten Schreiben der Gruppe noch nicht bekannt ist (bestand schon vor M1, nicht
-behoben).
+Manuelle Sperren von Schaltergruppen (M1b): Eine Sperre der ganzen Gruppe übersteht Reload und
+Neustart; sie wird einmal beim ersten Area-Ereignis nach der ersten Präsenzauswertung beurteilt (frei:
+endet, belegt: bleibt). Teilsperren leben nur im Speicher. Nach einem Absturz kann der gespeicherte
+Zustand älter sein als die letzte manuelle Bedienung.
 
 Gemeinsam genutzte Thermostate: Mehrere Areas am selben Thermostat können konkurrierende Befehle
 senden; jeden Thermostat nur einer Area zuordnen. Weitere Grenzen unter „Open technical risks and

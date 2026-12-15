@@ -188,6 +188,8 @@ class AdaptiveArea:
         self.last_changed: datetime = datetime.now(UTC)
 
         self.states: list[str] = []
+        # True once the presence sensor has evaluated its sources for the first time.
+        self.presence_ready = False
 
         self.loaded_platforms: list[str] = []
         # The light control switch of this Area while it is added to Home Assistant.
