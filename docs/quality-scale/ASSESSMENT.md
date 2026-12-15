@@ -3,21 +3,21 @@
 Status of Adaptive Areas against the official Home Assistant Integration Quality Scale.
 This is a self-assessment. It is not an official tier and none is claimed.
 
-- Assessed commit: `ba3a355` (main, 1.7.0-rc.19), branch `quality/ha-integration-quality-scale`.
-- Rule source: `home-assistant/developers.home-assistant`, `docs/core/integration-quality-scale/` at upstream commit `50b5188989` (2026-10-16); 52 rules from `_includes/tiers.json`.
-- Statuses: PASS (proven by code or test), PARTIAL, FAIL, N/A (not technically applicable, reason given), UNVERIFIED (not yet checked against the rule text).
-- Phase A state: the first audit pass. Rules marked UNVERIFIED have evidence pointers only; each moves to another status in the phase that changes it.
+- Reference state: `main` `5813f2a` (PR #103) with the release commit of `1.7.0` (manifest `1.7.0`, not yet published). Reviewed 2026-12-15. The first audit (phase A) was made at `ba3a355` (`1.7.0-rc.19`); rows that were not touched since then keep their original evidence and were re-checked against the code and the tests only where a note says so.
+- Rule source: `home-assistant/developers.home-assistant`, `docs/core/integration-quality-scale/` at upstream commit `50b5188989` (2026-10-16); 52 rules from `_includes/tiers.json` (the matrix below lists 54). The rule texts were **not** fetched again on 2026-12-15; a newer upstream version may differ.
+- Statuses: PASS (proven by code or test), PARTIAL, FAIL, N/A (not technically applicable, reason given), UNVERIFIED (not proven: evidence pointers only, not checked against the rule text).
+- CI evidence of the reference state (pull request #103, tree `03bbe59`): full suite 2837 passed, 6 skipped on Home Assistant 2026.10.4 and on 2026.8.0 (minimum); mypy strict, Ruff, Black, Hassfest and HACS validation green. Line coverage 97 % (11443 statements, 317 missed; gate 95 %). CI does not measure branch coverage; the combined value below dates from `quality/coverage-96`.
 
 ## Fulfilment per tier
 
 | Tier | PASS | PARTIAL | FAIL | N/A | UNVERIFIED | Total |
 |---|---|---|---|---|---|---|
-| Bronze | 14 | 1 | 0 | 5 | 0 | 20 |
+| Bronze | 15 | 0 | 0 | 5 | 0 | 20 |
 | Silver | 3 | 1 | 0 | 2 | 4 | 10 |
-| Gold | 0 | 6 | 3 | 3 | 9 | 21 |
-| Platinum | 0 | 0 | 1 | 2 | 0 | 3 |
+| Gold | 0 | 9 | 2 | 3 | 7 | 21 |
+| Platinum | 0 | 1 | 0 | 2 | 0 | 3 |
 
-**Proven level: none.** No Bronze rule fails any more (`runtime-data` passes since the step 3 migration); the level is not claimed until the whole tier has been reviewed. `common-modules` is rated PASS on our own reading of the rule, not officially confirmed. No Bronze rule is unverified any more. `test-coverage` and `parallel-updates` now pass; Silver still has unverified rules.
+**Proven level: none, and none is claimed.** The Bronze rules are PASS or N/A in this self-assessment (15 and 5), but the tier is not declared (`quality_scale` is not set in the manifest) and the rule texts were not re-read for this review. `common-modules` is rated PASS on our own reading of the rule, not officially confirmed. Silver is not complete: `config-entry-unloading`, `entity-unavailable` and both documentation rules are not proven, and `action-exceptions` is partial. Gold has two FAIL rules (`icon-translations`, `entity-disabled-by-default`) and several that are partial or not proven. Platinum `strict-typing` is met by the code but cannot be met literally by a custom integration. None of these gaps prevents a release; they only prevent a tier claim. Nothing was implemented to close them in the `1.7.0` preparation.
 
 ## Rule matrix
 
@@ -43,48 +43,48 @@ This is a self-assessment. It is not an official tier and none is claimed.
 | `test-before-configure` | Bronze | N/A | No connection to a device or service during configuration. | - | - |
 | `test-before-setup` | Bronze | N/A | No connection to a device or service; setup does not depend on an external endpoint. `ConfigEntryNotReady` is not needed. | - | - |
 | `unique-config-entry` | Bronze | PASS | `async_set_unique_id` plus `_abort_if_unique_id_configured` in config_flow.py:409-410, 455-456, 484-485, 581-582. | Add a test per path if missing. | Niedrig |
-| `action-exceptions` | Silver | PARTIAL | services.py raises `ServiceValidationError` with translations (phase B1); websocket.py:101, 108 raise plain `HomeAssistantError` without translation. | Use `ServiceValidationError`/`HomeAssistantError` with `translation_domain` and `translation_key`. | Mittel |
-| `config-entry-unloading` | Silver | UNVERIFIED | `async_unload_entry` exists; lifecycle tests (test_global_entry_lifecycle, test_area_reload, test_light_lifecycle). | Verify listeners, timers and tasks are removed; add tests for unload and re-setup. | Hoch |
-| `docs-configuration-parameters` | Silver | UNVERIFIED | docs/source/features. | Check that every option is documented. | Mittel |
-| `docs-installation-parameters` | Silver | UNVERIFIED | docs/source. | Check that every setup field is documented. | Mittel |
-| `entity-unavailable` | Silver | UNVERIFIED | Needs a review of every entity for `unknown`/`unavailable` handling. | Review per entity class; tests exist for several modules. | Hoch |
+| `action-exceptions` | Silver | PARTIAL | `services.py` raises `ServiceValidationError` with translations (phase B1). The manual commands of the panel raise `ServiceValidationError`/`HomeAssistantError` with `translation_domain` and `translation_key` (`light_group_*`, `switch_group_*`, `climate_*`, `websocket.py`, `switch/climate_control.py`; 19 keys in `strings.json`, `en.json`, `de.json`). Still plain English: `websocket.py:168` and `:175` ("Adaptive Area not found", "config entry not found"), which are panel lookups, not Home Assistant actions. | Translate the two lookups, or record that panel commands are outside the rule. | Niedrig |
+| `config-entry-unloading` | Silver | UNVERIFIED | `async_unload_entry` exists and entities release listeners through `async_on_remove` (see `entity-event-setup`). Lifecycle tests: `test_global_entry_lifecycle`, `test_area_reload`, `test_light_lifecycle`, `test_setup_rollback`, `test_runtime_data_lifecycle`, `test_switch_presence_hold_lifecycle`, `test_climate_restart` (unload during a call) and `test_climate_startup` (unload before the start). | Not proven as a whole: no systematic audit of every listener, timer and task against the rule. | Hoch |
+| `docs-configuration-parameters` | Silver | UNVERIFIED | `docs/source/features/`, `docs/source/how-to/configuration.md`. | Not proven: not checked option by option. | Mittel |
+| `docs-installation-parameters` | Silver | UNVERIFIED | `docs/source/how-to/installation.md`, `getting-started.md`. | Not proven: not checked field by field. | Mittel |
+| `entity-unavailable` | Silver | UNVERIFIED | Unknown and lost presence sources are handled deliberately and tested (`area_absence_confirmed`, `tests/test_unknown_presence_guard*.py`, `test_climate_restart.py`); this concerns control decisions, not the `available` property of every entity. | Not proven: no review of every entity class against the rule. | Hoch |
 | `integration-owner` | Silver | PASS | `manifest.json` `codeowners: ["@frandle82"]`. | - | - |
 | `log-when-unavailable` | Silver | N/A | No external device or service whose availability changes. | Justify in VERIFICATION.md. | - |
 | `parallel-updates` | Silver | PASS | All eight platform modules (`binary_sensor`, `cover`, `fan`, `light`, `media_player`, `number`, `sensor`, `switch`) set `PARALLEL_UPDATES = 0` with the reason in a comment. No coordinator, no polling, no `update` method; entity actions only change local state or forward through the Home Assistant service layer. 0 is the value Home Assistant's own `group` platforms use. Limiting to 1 would queue unrelated Areas and could deadlock a light group that forwards to another Adaptive Areas entity. Tests: `tests/test_parallel_updates.py`. | The explicit 0 changes nothing today (no sync `update`); it prevents the implicit default of 1 if one is added. | - |
 | `reauthentication-flow` | Silver | N/A | No authentication. | - | - |
-| `test-coverage` | Silver | PASS | Full suite on `quality/coverage-96`: 1810 tests, 10019 statements, 3468 branches. Lines 97.22 %, branches 92.85 %, combined (statements plus branches) 96.09 %; baseline 92 %. The rule asks for over 95 % without naming the metric; the stricter combined value is used, and lines and branches are reported separately. New tests cover `media_player_control`, binary sensor factories, source discovery, switch platform setup, migration guards, the environment engine decisions, Meta Area secondary state modes, Repairs helpers, aggregate discovery, Wasp in a Box handlers and setup rollback. | Remaining low-coverage modules (`helpers/environment.py`, `light.py`, `binary_sensor/presence.py`, `migration.py`) are listed in VERIFICATION.md, phase C3. | - |
+| `test-coverage` | Silver | PASS (line coverage; combined value not re-measured) | Full suite on `quality/coverage-96`: 1810 tests, 10019 statements, 3468 branches. Lines 97.22 %, branches 92.85 %, combined (statements plus branches) 96.09 %; baseline 92 %. The rule asks for over 95 % without naming the metric; the stricter combined value is used, and lines and branches are reported separately. New tests cover `media_player_control`, binary sensor factories, source discovery, switch platform setup, migration guards, the environment engine decisions, Meta Area secondary state modes, Repairs helpers, aggregate discovery, Wasp in a Box handlers and setup rollback. | Reference state 2026-12-15: CI line coverage 97 % (gate 95 %, 2837 tests); CI measures no branches, so the combined value (96.09 % at the time of the evidence above) was not re-measured. Remaining low-coverage modules are listed in VERIFICATION.md, phase C3 (dated). | - |
 | `devices` | Gold | PARTIAL | `DeviceInfo` in base/entities.py:99; device model for Areas exists. | Verify every entity belongs to the right device and device info is complete. | Mittel |
-| `diagnostics` | Gold | PARTIAL | diagnostics.py exists (85 % coverage; missed lines 61-63, 78, 96, 100, 269-271, 296-300, 358-360). | Check redaction, cover error paths, test with incomplete setup. | Hoch |
+| `diagnostics` | Gold | PARTIAL | `diagnostics.py` builds an allow-list summary (version, entry version, per Area: name, type, enabled features, entity count; Repair counts). No configuration dump, no entity IDs, no Decision Trace. Tests: `tests/test_diagnostics.py`. Area names are included. | Coverage of the module and the error paths were not re-measured; redaction is by omission, not by `async_redact_data`. | Mittel |
 | `discovery-update-info` | Gold | N/A | No network device is discovered. | - | - |
 | `discovery` | Gold | N/A | No discoverable devices (virtual areas). | - | - |
 | `docs-data-update` | Gold | UNVERIFIED | docs/source/concepts. | Document how data is refreshed (event-driven). | Mittel |
 | `docs-examples` | Gold | UNVERIFIED | docs/source/how-to. | Check for automation examples. | Niedrig |
-| `docs-known-limitations` | Gold | UNVERIFIED | docs/DECISIONS.md and feature pages. | Add a user-facing limitations page if missing. | Mittel |
+| `docs-known-limitations` | Gold | PARTIAL | Limits are documented in the feature pages (for example "Known limits" in `switch-groups.md`, "Limits" in `climate-control.md`), in `CHANGELOG.md` ("Known limits" of each release) and in `CURRENT_STATE.md`. There is no single user-facing page. | A page that collects them, if the rule is to be met literally. | Mittel |
 | `docs-supported-devices` | Gold | N/A | No physical devices; supported source entity domains documented in features. | Justify in VERIFICATION.md. | - |
 | `docs-supported-functions` | Gold | UNVERIFIED | docs/source/features. | Check completeness. | Niedrig |
-| `docs-troubleshooting` | Gold | UNVERIFIED | Not located. | Search docs; add a page if missing. | Mittel |
+| `docs-troubleshooting` | Gold | PARTIAL | `docs/source/how-to/troubleshooting.md` (163 lines): diagnostics download, Repairs, Area identity, System Health, Decision Trace, logging, common issues. | Not checked against the rule text (symptoms, causes, remedies). | Niedrig |
 | `docs-use-cases` | Gold | UNVERIFIED | docs/source/concepts. | Check against the rule. | Niedrig |
 | `dynamic-devices` | Gold | UNVERIFIED | Areas are created by users via config entries. | Check whether new Areas appear without reload and are tested. | Mittel |
 | `entity-category` | Gold | PARTIAL | `EntityCategory.CONFIG` is used on several switches (for example switch/__init__.py:150, 184). Diagnostic entities not yet reviewed. | Review each entity class. | Mittel |
 | `entity-device-class` | Gold | UNVERIFIED | `device_class` appears 261 times in the source. | Review each entity. | Niedrig |
 | `entity-disabled-by-default` | Gold | FAIL | No `entity_registry_enabled_default` found. | Review noisy or diagnostic entities; disable by default only where it will not change existing installs (stored registry state is kept). | Niedrig |
 | `entity-translations` | Gold | PARTIAL | `translation_key` used with strings.json `entity` (line 386); full coverage not proven. | Add a test comparing registered entities with translation keys. | Mittel |
-| `exception-translations` | Gold | FAIL | strings.json has no `exceptions` section. | Add translations for raised exceptions (services, websocket). | Mittel |
+| `exception-translations` | Gold | PARTIAL | `strings.json`, `translations/en.json` and `de.json` have an `exceptions` section (19 keys: legacy entry, Cleaning Tracker actions, light, switch and climate commands) and the matching raises use `translation_key`. Other language files fall back to English. | The two panel lookups (`websocket.py:168`, `:175`) are plain English. | Niedrig |
 | `icon-translations` | Gold | FAIL | No `icons.json`; icons set in code (base/entities.py:74, binary_sensor/presence.py:1053). | Move static icons to `icons.json`. Area-specific icons from the area registry stay dynamic. | Mittel |
 | `reconfiguration-flow` | Gold | UNVERIFIED | No `async_step_reconfigure` in config_flow.py. Configuration is done in the options flow and the dashboard. | Decide applicability; do not duplicate the dashboard. | Niedrig |
 | `repair-issues` | Gold | PARTIAL | repairs.py creates issues with `translation_key` (repairs.py:148, 679, 693, 748, 763); fix flows exist. | Check that every issue is actionable and has translations; no repairs for transient states. | Mittel |
 | `stale-devices` | Gold | PARTIAL | `_remove_orphaned_area_devices` (__init__.py:239) removes devices. | Verify against the rule and test device removal for deleted Areas. | Mittel |
 | `async-dependency` | Platinum | N/A | No external library (`requirements` empty). | - | - |
 | `inject-websession` | Platinum | N/A | No HTTP client used. | - | - |
-| `strict-typing` | Platinum | PARTIAL | `mypy --strict` equivalent (`strict = true`) passes on every module of the integration (61 files) without `ignore_errors` or wildcard exceptions; the entry type `AdaptiveAreasConfigEntry` is used at the entry points, platforms, diagnostics and options flow; CI job `Type checks (mypy)` fails on a new error. Not met in the literal sense: the rule asks to be listed in the `.strict-typing` file of Home Assistant core, which a custom integration cannot do. Exceptions: `voluptuous` is read as untyped (Home Assistant installs `probatio` under that name) and two `type: ignore` lines with a stated reason. | None for the code; the core listing is not available to a custom integration. | Niedrig |
+| `strict-typing` | Platinum | PARTIAL | `mypy --strict` equivalent (`strict = true`) passes on every module of the integration (71 files on 2026-12-15) without `ignore_errors` or wildcard exceptions; the entry type `AdaptiveAreasConfigEntry` is used at the entry points, platforms, diagnostics and options flow; CI job `Type checks (mypy)` fails on a new error. Not met in the literal sense: the rule asks to be listed in the `.strict-typing` file of Home Assistant core, which a custom integration cannot do. Exceptions: `voluptuous` is read as untyped (Home Assistant installs `probatio` under that name) and two `type: ignore` lines with a stated reason. | None for the code; the core listing is not available to a custom integration. | Niedrig |
 
 ## Main technical risks
 
-1. `runtime-data` migration (done, step 3): it touched the GlobalEntry lifecycle in `__init__.py`; reload and legacy migration are covered by the existing suites and `tests/test_runtime_data_lifecycle.py`.
-2. (Resolved in phase B1) `action-setup`: services moved to `async_setup`; `async_unload_services` removed.
-3. Coverage above 95 % needs behaviour tests in `config_flow.py` (82 %), `base/adaptive.py` (88 %), `binary_sensor/__init__.py`, `switch/media_player_control.py` (57 %), `diagnostics.py` (85 %), `helpers/sources.py` (82 %).
-4. `strict-typing`: the strict baseline was 520 errors in 46 modules (214 `no-untyped-def`, 132 `no-untyped-call`, 99 `attr-defined`, 57 `type-arg`, 17 `no-any-return`, 1 `comparison-overlap`). All were fixed without a behaviour change; `mypy` with `strict = true` reports 0. The `attr-defined` group was one cause: Home Assistant modules that import `DOMAIN` or a device class without re-exporting it (now imported from the `const` module).
-5. The beta test job fails at dependency resolution (documented in docs/TESTING.md); no beta compatibility is claimed.
+1. Per-entry state lives in `ConfigEntry.runtime_data` (`runtime_data.py`). Process-wide state (first come, first served, reload carry, logbook texts, panel flags, own climate command contexts) stays in `hass.data` on purpose, because it has to outlive an unload; this is the open point of the final review and is not a rule violation proven here.
+2. Start-up: automatic device commands wait until Home Assistant has started (PR #103, [DECISIONS.md](../DECISIONS.md), "Start-up: no automatic device command"). Climate control starts its single evaluation with `async_at_started`; fans, media players and switch groups ignore the start phase and do not replay it. Meta Area light control was not examined.
+3. `strict-typing`: `mypy` with `strict = true` reports 0 errors in 71 files (CI job `Type checks (mypy)`).
+4. The beta test job fails at dependency resolution (documented in [TESTING.md](../TESTING.md)); no beta compatibility is claimed. Home Assistant 2026.12 is not covered by the automated tests.
+5. Not proven on a real installation: Home Assistant OS acceptance of the release commit and a HACS installation.
 
 ## Not applicable rules
 
