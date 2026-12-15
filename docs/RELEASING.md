@@ -28,6 +28,25 @@ of the repository owner for exactly that version, and each step needs its own or
 | "Erstelle den Release-Entwurf für Version X." | Unpublished draft; no tag. |
 | "Veröffentliche Version X." | Publication of exactly this version. |
 
+## Release order and practical acceptance (decided 2026-12-15)
+
+A stable version is published once its **automated** verification has passed. The practical
+acceptance on Home Assistant OS follows **after** the publication.
+
+1. The complete automated verification before the publication stays mandatory: `mode=verify` on
+   the release commit (fresh CI, release guard).
+2. The practical acceptance may follow the publication. Until it is done it is an **open proof**:
+   the release notes, the status documents and every report say so, and a publication never claims
+   an accepted state.
+3. A fault found there is fixed through a normal pull request and published as a **new patch
+   version** (for example 1.7.1). A published tag or release is never moved, overwritten or reused.
+4. The personal approval of the environment `release` stays mandatory.
+5. Branch protection, CI, the release guard and every other safeguard stay as they are.
+
+Consequence: HACS offers a published stable version at once, before it was seen on a real
+installation. Users who update in between receive a fault that the acceptance finds; the next
+patch release corrects it and its changelog says so.
+
 ## 1. Check the development state
 
 - `git fetch origin`; local `main` is clean and equals `origin/main`.
@@ -48,25 +67,7 @@ of the repository owner for exactly that version, and each step needs its own or
    and squash-merge it.
 4. Start **Create Release** with `mode=verify`. It creates nothing.
 
-## 3. Practical acceptance on Home Assistant OS
-
-The version is not published yet, so the maintainer installs the release commit itself:
-
-1. Create a Home Assistant backup.
-2. In Developer tools, call the action `update.install` on the HACS update entity of Adaptive Areas
-   with `version` set to the full commit SHA, then restart Home Assistant. HACS documents this as
-   an advanced option of the action; it has not been tried with this repository yet.
-3. Check the Control Center, automatic and manual control of lights, switch groups and climate, and
-   the behaviour after a reload and after a restart. Note the Home Assistant version.
-
-No workflow and no agent starts this installation.
-
-**If a fault is found:** fix it through a normal pull request. Then merge a second release pull
-request `chore(release): <version>` that updates the changelog section of the version (and its
-date). Run `mode=verify` again, install the new commit and repeat the acceptance. The version
-number stays, because it was never published.
-
-## 4. Draft (optional)
+## 3. Draft (optional)
 
 **Create Release** with `mode=draft` and `expected_sha=<commit>` verifies again and creates or
 updates the one unpublished draft from the changelog section. It creates no tag and never changes a
@@ -75,13 +76,13 @@ published release.
 > Never press **Publish release** on a draft in the GitHub interface. That skips every check of
 > this process and tags whatever the draft points to.
 
-## 5. Publish
+## 4. Publish
 
 Start **Create Release** on `main` with:
 
 - `version`: the version,
 - `mode`: `publish`,
-- `expected_sha`: the accepted commit, which must still be the tip of `main`,
+- `expected_sha`: the verified release commit, which must still be the tip of `main`,
 - `confirm`: `publish <version>`.
 
 The run stops unless the repository owner started it, the confirmation matches, the commit is the
@@ -91,14 +92,37 @@ of the environment `release`**. The owner approves this in the GitHub interface;
 approves it. After the approval the guard runs once more, the release and its tag are created at
 that commit as a regular release marked "latest", and the tag is checked.
 
-## 6. Verify after publishing
+Any commit on `main` after the release commit (also a documentation change) makes a new release
+commit `chore(release): <version>` necessary, because the guard only releases the tip of `main`.
+Run `mode=verify` again on it before publishing.
 
-- `git ls-remote --tags origin <version>` shows the accepted commit.
+## 5. Verify after publishing
+
+- `git ls-remote --tags origin <version>` shows the verified release commit.
 - `gh release view <version> --json isDraft,isPrerelease,targetCommitish,url` shows neither a
   draft nor a pre-release.
-- The manifest at the tag has the version, and HACS offers it. Install it once on the test system,
-  so that HACS follows releases again.
-- Remove the merged release branch and its worktree after a merge-status check.
+- The manifest at the tag has the version, and HACS offers it.
+
+## 6. Practical acceptance on Home Assistant OS (after publication)
+
+The maintainer accepts the published version on a real installation. It is an open proof until
+then, and no report claims otherwise. No workflow and no agent starts this installation.
+
+1. Create a Home Assistant backup.
+2. Update Adaptive Areas through HACS to the published version (the normal update path, which also
+   makes HACS follow releases again). Restart Home Assistant and note its version.
+3. Check the Control Center, automatic and manual control of lights, switch groups and climate,
+   the start-up behaviour (no automatic command before Home Assistant has started), and the
+   behaviour after a reload and after a restart.
+4. Record the result. A passed acceptance is entered in `docs/CURRENT_STATE.md` through a normal
+   documentation pull request; it does not change the release.
+
+**If a fault is found:** document it reproducibly and do not touch the published release. Fix it
+through a normal pull request, then prepare the next patch version (**Prepare Release** with a
+higher version) and run the process again; its changelog names the fault and the version that
+fixes it. A critical fault is assessed at once: the owner decides whether to warn users (for
+example in an issue) before the patch is out. Restoring the backup is the user's own step (see
+Rollback).
 
 ## If a release run fails
 

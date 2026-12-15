@@ -6,7 +6,7 @@
 
 **Migration:** this release has no migrations. It supports only the single "Adaptive Areas" entry at configuration version 3.12 (the GlobalEntry); the entry version and every stored format are unchanged. An entry below 3.12 is refused unchanged and not deleted. An older release cannot load a 3.12 entry: to go back, restore the backup.
 
-**Compatibility:** Home Assistant 2026.8.0 or newer (`hacs.json`). The automated tests cover Home Assistant 2026.8.0 and 2026.10.4; newer releases and betas are not tested. The practical acceptance on Home Assistant OS was still open when this release was prepared. The Integration Quality Scale is assessed by the project itself ([assessment](docs/quality-scale/ASSESSMENT.md)); no tier is claimed.
+**Compatibility:** Home Assistant 2026.8.0 or newer (`hacs.json`). The automated tests cover Home Assistant 2026.8.0 and 2026.10.4; newer releases and betas are not tested. The practical acceptance on Home Assistant OS follows the publication and is still open; a fault found there is fixed in a patch version. The Integration Quality Scale is assessed by the project itself ([assessment](docs/quality-scale/ASSESSMENT.md)); no tier is claimed.
 
 **Behaviour changes** (marked below) concern shared lamps and switches, lost presence sensors and the start of Home Assistant. Read them before updating.
 
@@ -57,7 +57,7 @@
 - **Thermostat changes at the device:** a change made at the thermostat itself, in its app or by its schedule is not recognised as manual.
 - **Light commands at the device:** a button pressed at the device in the same direction before the device answered cannot be told apart from an own command.
 - **Configuration writes:** the backend has no atomic compare-and-write for the configuration; the panel compares before writing.
-- **Acceptance:** the practical acceptance on Home Assistant OS was not done when this release was prepared. It covers light re-evaluation after a restart, climate after a restart, manual light, switch group and climate control, and the release process itself.
+- **Acceptance:** the practical acceptance on Home Assistant OS follows the publication of this release and is still open. It covers light re-evaluation after a restart, climate after a restart, manual light, switch group and climate control, and the release process itself.
 
 ## 1.7.0-rc.22 - 2026-12-12
 

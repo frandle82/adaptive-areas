@@ -25,9 +25,9 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
   Änderungsprotokoll und Statusdokumenten). Die IQS-Selbstbewertung ist aktualisiert; eine Stufe
   ist nicht nachgewiesen und wird nicht behauptet.
 - Offen, jeweils nur auf eigenen Auftrag: Merge des Release-PR, `release.yml` mit `mode=verify`, die
-  Abnahme des Release-Commits auf Home Assistant OS (Liste in `CURRENT_STATE.md`), die Umgebung
-  `release` mit Required Reviewer (sonst scheitert `publish`) und die Veröffentlichung für genau
-  diese Version. Es gibt keine neue Entwicklungsserie.
+  Umgebung `release` mit Required Reviewer (sonst scheitert `publish`), die Veröffentlichung für
+  genau diese Version und danach die Abnahme auf Home Assistant OS (Liste in `CURRENT_STATE.md`;
+  offener Nachweis, Fehler führen zu einer Patch-Version). Es gibt keine neue Entwicklungsserie.
 
 ## Wo was liegt
 
@@ -103,7 +103,7 @@ limits“ in `CURRENT_STATE.md`.
 
 - Commit, Push, Branch, Pull Request und Merge.
 - Release: Vorbereitung nur auf Auftrag, Veröffentlichung nur auf eigenen Auftrag für genau diese
-  Version nach Abnahme auf Home Assistant OS. Ablauf: [RELEASING.md](RELEASING.md). Keine Tags oder
+  Version nach der automatischen Verifikation; die Abnahme auf Home Assistant OS folgt danach. Ablauf: [RELEASING.md](RELEASING.md). Keine Tags oder
   Releases von Hand; der alte Draft `1.7.0` wird nicht angeklickt.
 - Jede Änderung an der HAOS-Testinstanz. Keine unaufgeforderten Backups.
 - Repository-Einstellungen (auch die noch fehlende Umgebung `release`).

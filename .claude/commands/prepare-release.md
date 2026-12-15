@@ -39,7 +39,7 @@ includes the merge; otherwise leave it open and stop after the report.
    `chore(release): <v>`, check the push run on `main`, remove the merged branch and worktree
    after a merge-status check.
 
-If the manifest already has the version (a fix after a failed acceptance), there is no prepare
+If the manifest already has the version (a fix before publication), there is no prepare
 run: create the branch from `main`, update the changelog section and its date, and continue with
 step 3.
 
@@ -52,5 +52,5 @@ nothing.
 
 Version; `main` commit; manifest version; release PR and merge SHA; test results and coverage;
 HACS and Hassfest; Graphify consistency; open relevant errors; release notes; verdict "ready for
-the practical acceptance" or the blocking points. Then stop. The acceptance on Home Assistant OS
-and the publication are separate orders.
+verification and publication" or the blocking points. Then stop. Verification and publication are
+separate orders; the acceptance on Home Assistant OS follows the publication.
