@@ -77,6 +77,7 @@ from custom_components.adaptive_areas.const import (
     WindowRecommendation,
 )
 from custom_components.adaptive_areas.helpers.sources import (
+    area_absence_unconfirmed,
     area_entity_ids,
     current_area_entity_ids,
     entity_device_class,
@@ -829,6 +830,21 @@ class AreaEnvironmentEngine:
             )
 
     @callback
+    def _circulation_presence(self) -> bool:
+        """Return whether presence allows a circulation request.
+
+        Occupied always does. A clear Area whose absence nobody measured (every measuring
+        presence source is lost) keeps a request that is already running, and starts none:
+        the comfort conditions still decide its level. The earlier request is only the
+        previous assessment, so after a reload nothing is kept.
+        """
+        if self.area.is_occupied():
+            return True
+        running = str(self.assessment.get("circulation_fan_request", "none"))
+        return running != CirculationFanRequest.NONE and area_absence_unconfirmed(
+            self.area
+        )
+
     def _schedule_evaluation(self, _event: Event[Any] | None = None) -> None:
         """Coalesce bursts of runtime input changes into one evaluation."""
         if not self._debounce_runtime:
@@ -2846,7 +2862,7 @@ class AreaEnvironmentEngine:
             mitigation_reasons.append("air_cleaning_preferred")
 
         circulation_request = CirculationFanRequest.NONE
-        if self.area.is_occupied():
+        if self._circulation_presence():
             circulation_request = {
                 ComfortState.WARM: CirculationFanRequest.LOW,
                 ComfortState.HOT: CirculationFanRequest.MEDIUM,

@@ -248,6 +248,12 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - The area-aware media player and the Meta Area light control never act on `clear` (they use states and secondary states); they are unchanged.
 - Known limits: an Area that is already `clear` at start with lost sources does not make up the action; the environment circulation request depends on `is_occupied()` and is outside this change; devices can run for as long as the sensors stay lost.
 
+### Extension M2c-B (2026-12-15)
+
+- The circulation-fan request of Area Climate (`helpers/environment.py`, `_circulation_presence`) needs presence. While the Area is `clear` and `area_absence_unconfirmed` holds (every measuring presence source lost), a request that is already running is kept; the comfort conditions still decide its level, so a room that cools down ends it. No request starts from unknown presence. Measured absence ends it as before; ventilation requests never depended on presence.
+- The earlier request is the previous assessment in memory: after a reload of an Area that is already clear nothing is kept. No new storage, no new state.
+- Open (M2c-A, not done): fans, media players and part of the switch groups have no information about who switched a device, so a catch-up after start, reload or restart with a stored `clear` cannot be done without risking a manual choice. It needs a product decision.
+
 ## Restored switch group holds (2026-12-15)
 
 - Work package M1b. The existing restore of the group's `controlling` attribute is kept; no new storage and no entry version change.
