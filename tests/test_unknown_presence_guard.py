@@ -628,7 +628,12 @@ async def test_l9_a_lost_area_does_not_switch_a_shared_lamp_off(hass, freezer) -
 
 
 async def test_a_meta_area_is_unconfirmed_only_while_no_member_tells(hass) -> None:
-    """The members decide: one usable member keeps the Meta Area's behaviour as before."""
+    """A Meta Area is free only if no member is present and none is lost (M2b).
+
+    M2a let one member that reports `off` outvote a lost one; that read a lost child as
+    an empty room. Since M2b a present member still keeps the Meta Area occupied, but a
+    lost member keeps the absence unconfirmed.
+    """
     from custom_components.adaptive_areas.helpers.sources import (
         area_absence_unconfirmed,
         area_presence_known,
@@ -640,8 +645,8 @@ async def test_a_meta_area_is_unconfirmed_only_while_no_member_tells(hass) -> No
     assert area_absence_unconfirmed(meta) is False
 
     await _set(hass, motions["hall"], STATE_UNAVAILABLE)
-    assert area_absence_unconfirmed(meta) is False  # the bath still measures absence
-    assert area_presence_known(meta) is True
+    assert area_absence_unconfirmed(meta) is True  # the bath is off, the hall is lost
+    assert area_presence_known(meta) is False
 
     await _set(hass, motions["bath"], STATE_UNKNOWN)
     assert area_absence_unconfirmed(meta) is True
@@ -652,4 +657,7 @@ async def test_a_meta_area_is_unconfirmed_only_while_no_member_tells(hass) -> No
     assert area_presence_known(meta) is True
 
     await _set(hass, motions["bath"], STATE_OFF)
+    assert area_absence_unconfirmed(meta) is True  # the hall is still lost
+
+    await _set(hass, motions["hall"], STATE_OFF)
     assert area_absence_unconfirmed(meta) is False

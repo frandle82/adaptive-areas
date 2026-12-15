@@ -8,6 +8,7 @@ from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_OFF, EntityCategory
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from custom_components.adaptive_areas.base.adaptive import AdaptiveArea
+from custom_components.adaptive_areas.helpers.absence_gate import AbsenceGate
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
@@ -33,6 +34,7 @@ class MediaPlayerControlSwitch(SwitchBase):
         """Initialize the Climate control switch."""
 
         SwitchBase.__init__(self, area)
+        self._absence = AbsenceGate(area, "media_player_control")
 
         self.media_player_group_id = resolve_generated_entity_id(
             area.hass,
@@ -59,6 +61,7 @@ class MediaPlayerControlSwitch(SwitchBase):
         """Handle area state change event."""
 
         if not self.is_on:
+            self._absence.reset()
             self.logger.debug("%s: Control disabled. Skipping.", self.name)
             self.area.trace_decision(
                 feature="media_player_control",
@@ -80,6 +83,7 @@ class MediaPlayerControlSwitch(SwitchBase):
 
         # pylint: disable-next=unused-variable
         new_states, lost_states = states_tuple
+        new_states = self._absence.confirmed(new_states)
 
         if AreaStates.CLEAR in new_states and self.media_player_group_id:
             _LOGGER.debug("%s: Area clear, turning off media players.", self.name)

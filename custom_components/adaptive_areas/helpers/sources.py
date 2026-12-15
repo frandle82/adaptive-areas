@@ -42,6 +42,7 @@ from custom_components.adaptive_areas.helpers.light_ownership_runtime import (
 from custom_components.adaptive_areas.helpers.entity_identity import (
     resolve_generated_entity_id,
 )
+from custom_components.adaptive_areas.runtime_data import iter_runtime_areas
 from custom_components.adaptive_areas.const import (
     AREA_TYPE_META,
     CONF_AREA_ILLUMINANCE_SENSOR,
@@ -72,6 +73,7 @@ from custom_components.adaptive_areas.const import (
     DOMAIN,
     AdaptiveAreasFeatureInfoBLETrackers,
     AdaptiveAreasFeatureInfoPresenceHold,
+    AdaptiveAreasFeatureInfoPresenceTracking,
     AdaptiveAreasFeatureInfoWaspInABox,
 )
 
@@ -467,17 +469,54 @@ def area_absence_unconfirmed(area: AdaptiveArea) -> bool:
     Then a clear Area is a clear timeout that ran out, not a departure that was measured.
     A regular Area without any measuring source (only Presence Hold, or nothing) is not
     unconfirmed: it never had a measurement to lose and keeps its behaviour. A Meta Area
-    is unconfirmed while none of its members reports a usable state.
+    is unconfirmed while no member is present and at least one member cannot tell: a
+    member that reports `off` does not outvote another that is lost.
     """
     if area.is_meta():
-        members = area.get_presence_sensors()
-        return bool(members) and not any(
-            _state_available(area.hass.states.get(item)) for item in members
-        )
+        return _meta_absence_unconfirmed(area)
     measuring = _measuring_sources(area)
     return bool(measuring) and not any(
         _state_available(area.hass.states.get(item)) for item in measuring
     )
+
+
+def _meta_absence_unconfirmed(area: AdaptiveArea) -> bool:
+    """Return True when no member of a Meta Area is present and one cannot tell.
+
+    A member that publishes `unknown` is only lost if it has measuring sources and none
+    works: a member without any (only Presence Hold, or nothing) never measured and
+    keeps its behaviour, like a regular Area of that kind.
+    """
+    slugs = list(getattr(area, "child_areas", []))
+    members = {
+        slug: resolve_generated_entity_id(
+            area.hass,
+            AdaptiveAreasFeatureInfoPresenceTracking,
+            BINARY_SENSOR_DOMAIN,
+            slug,
+        )
+        for slug in slugs
+    }
+    states = {
+        slug: area.hass.states.get(entity_id)
+        for slug, entity_id in members.items()
+        if entity_id
+    }
+    if any(state is not None and state.state == STATE_ON for state in states.values()):
+        return False
+    children = {
+        child.slug: child
+        for child in iter_runtime_areas(area.hass)
+        if not child.is_meta() and child.slug in states
+    }
+    for slug, state in states.items():
+        if state is not None and state.state == STATE_OFF:
+            continue
+        child = children.get(slug)
+        if child is not None and not area_absence_unconfirmed(child):
+            continue
+        return True
+    return False
 
 
 def area_presence_known(area: AdaptiveArea) -> bool:
