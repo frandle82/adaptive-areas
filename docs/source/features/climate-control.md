@@ -76,7 +76,7 @@ The number of commands per application is at most one for a preset, six for indi
 
 ## ✋ Manual control and override
 
-Administrators find **Climate control** in the room details of the Control Center. It shows the reported thermostat values, the automation switch, the planned profile, the override and the last decision. **Apply profile** sends one of the profiles configured for the Area; states with "Not configured" or "No change" are not offered, and a profile the thermostat cannot take is disabled. It works while the automation is off. There is no full thermostat remote control.
+Administrators find **Climate control** under **Room details → Control** of the Control Center (tap a room tile). It shows the reported thermostat values, the automation switch, the planned profile, the override and the last decision. **Apply profile** sends one of the profiles configured for the Area; states with "Not configured" or "No change" are not offered, and a profile the thermostat cannot take is disabled. It works while the automation is off. There is no full thermostat remote control.
 
 A **manual override** starts when
 

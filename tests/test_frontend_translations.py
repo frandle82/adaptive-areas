@@ -38,6 +38,20 @@ IDENTICAL_BY_DESIGN = {
     "valueLabels",  # Gas, Problem, PM1 and PM10 are the same word in German
 }
 
+# Single keys that are the same word or symbol in German.
+IDENTICAL_KEYS = {
+    f"measureLabels.{name}"
+    for name in (
+        "carbon_dioxide",
+        "gas",
+        "pm1",
+        "pm10",
+        "vibration",
+        "volatile_organic_compounds",
+        "volatile_organic_compounds_parts",
+    )
+}
+
 
 TEXTS = ROOT / "custom_components" / "adaptive_areas" / "dashboard_texts"
 
@@ -73,7 +87,9 @@ def test_every_english_key_has_its_own_german_value() -> None:
     identical = sorted(
         key
         for key, value in english.items()
-        if german[key] == value and key.split(".")[0] not in IDENTICAL_BY_DESIGN
+        if german[key] == value
+        and key.split(".")[0] not in IDENTICAL_BY_DESIGN
+        and key not in IDENTICAL_KEYS
     )
     assert identical == [], f"German equals English without a reason: {identical}"
 

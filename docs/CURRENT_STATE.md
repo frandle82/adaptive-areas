@@ -46,14 +46,14 @@ Health and Decision Trace. User documentation: [source/features/](source/feature
 
 ## Control Center
 
-The sidebar panel of the integration. Three main tabs; analysis, cleaning, room usage, adding
+The sidebar panel of the integration. Two main tabs; analysis, cleaning, room usage, adding
 Areas, global settings and the integration page are in the "more actions" menu. Binding reference:
 [specifications/dashboard.md](specifications/dashboard.md) §2.
 
 | View | Who | Content |
 | --- | --- | --- |
-| Overview | all users | summary filters, search, Area cards by floor |
-| Room details | all users; controls, functions and decisions for administrators | light groups On/Off (not for Meta Areas), switch groups On/Off, climate profile and override, function status, decision trace |
+| Overview | all users | summary filters, search, room tiles of equal size by floor (occupancy, secondary state, brightness, active functions, up to three measurements) |
+| Room details (opened from a tile) | all users; controls and decisions for administrators | Information, Control (automation switches, light and switch groups, climate profile and override), Decisions |
 | Configuration | administrators | one page per Area: General; Presence & states; Devices & automations; Sensors & analysis |
 
 A command shown as sent is not a confirmed device state: the panel shows what Home Assistant

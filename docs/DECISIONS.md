@@ -289,6 +289,13 @@ Decided (user decision). The version boundary, the raise to 3.12 and the storage
 - Not done, separate task: native GlobalEntry diagnostics for presence evaluation and Decision Trace (they existed in single-Area diagnostics only). `get_decision_trace` is unchanged.
 - Tests: `tests/test_legacy_entry_rejection.py`, `tests/test_global_entry_configuration_access.py`, `tests/test_runtime_accessors.py`, and the existing GlobalEntry lifecycle, energy, switch group, Meta Area and panel tests.
 
+## Room overview and room details (2026-12-16, ordered by Andreas)
+
+- Main navigation is Overview and Configuration. Room details is a view reached only from a room tile (Meta Areas through their name) with the sub tabs Information, Control and Decisions.
+- Tiles show what happens now, at equal height, with at most three measurements in a fixed order. No diagnostics, sources or switches on tiles.
+- No automation behaviour changes. The overview DTO gains `lights.unavailable`, `climate`, `switch_groups` and all sensor classes in `measurements`; measurement visibility stays administrator-only.
+- Specification: [specifications/dashboard.md](specifications/dashboard.md), §2.
+
 ## Stable releases only (2026-12-14, accepted by Andreas)
 
 - Only `MAJOR.MINOR.PATCH` is released; no release candidates or other pre-releases. Published ones stay. This replaces "every acceptance state is a GitHub pre-release".

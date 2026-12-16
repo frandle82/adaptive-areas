@@ -55,15 +55,33 @@ Legende Status: Impl. = Implemented · Teil = teilweise implementiert · Offen =
 
 ## 2. Informationsarchitektur und Navigation
 
-### 2.1 Navigation (verbindlich seit 1.7.0-rc.10)
+### 2.1 Navigation (verbindlich seit der Raumübersicht nach 1.7.0)
 
-Genau drei Hauptreiter (`MAIN_TABS`):
+Genau zwei Hauptreiter (`MAIN_TABS`):
 
 | Reiter | Schlüssel | Sichtbar für | Inhalt |
 |---|---|---|---|
-| Übersicht | `dashboard` | alle | Kennzahlen (aktivierte, aktuell arbeitende Funktionen, Belegung, technische Probleme) als Filter, Suche, Bereichskarten nach Etage; Karte öffnet Raumdetails |
-| Raumdetails | `detail` | alle (Details der Funktionen und Entscheidungen nur Admin) | Kopf mit Name, Präsenz, Zustand, aktivierten Funktionen; für Admins die Abschnitte „Lichtgruppen“ (Ein/Aus, nicht in Meta-Bereichen) und „Schaltergruppen“ (Ein/Aus); Abschnitt „Klimasteuerung“ (nur Admins); sonst schreibgeschützte Ansichten „Funktionen“ und „Entscheidungen“ |
+| Übersicht | `dashboard` | alle | Kennzahlen (aktivierte, aktuell arbeitende Funktionen, Belegung, technische Probleme) als Filter, Suche, Raumkacheln nach Etage |
 | Konfiguration | `areas` | Admin | Bereichsauswahl und Konfiguration in vier Gruppen: Allgemein; Präsenz & Zustände; Geräte & Automationen; Sensorik & Auswertung |
+
+Raumdetails sind eine Unteransicht der Übersicht (`detail`), kein Hauptreiter. Sie öffnen sich nur durch Antippen einer Raumkachel, bei Meta-Bereichen (ohne Kachel) über ihren Namen in der Etagenzeile bzw. der Meta-Zeile. „Zurück zur Übersicht“ führt zurück. Drei Unterreiter, auf allen Breiten gleich benannt und angeordnet, für alle Nutzer sichtbar, Standard „Informationen“:
+
+| Unterreiter | Inhalt |
+|---|---|
+| Informationen | Raumzustände, Umgebung, alle Sensorgruppen und Messwerte, 24-h-Belegung, Präsenzquellen und Diagnose im Umfang der Rolle, Funktionskarten |
+| Steuerung | Nur was vorhanden ist und der Nutzer schalten darf: Automatikschalter, Lichtgruppen (Ein/Aus, nicht in Meta-Bereichen), Schaltergruppen (Ein/Aus), Klimasteuerung; sonst „Hier gibt es nichts zu schalten.“ |
+| Entscheidungen | Decision Trace des Raums, neueste zuerst (nur Admins) |
+
+#### Raumkachel
+
+Alle Kacheln haben dieselbe Höhe und denselben Aufbau; die ganze Kachel ist eine Schaltfläche.
+
+1. Raumname (immer sichtbar), bei veralteten Daten „Zuletzt bekannt“.
+2. Feste Plätze: Belegung (Belegt, Frei, Unbekannt; höchste Priorität), Sekundärzustand (Schlaf vor Erweitert, sonst leer), Helligkeit (Hell/Dunkel, nur bei gültigem Zustand).
+3. Steuerungszeilen nur für aktive, konfigurierte Funktionen: Licht (an von gesamt, plus nicht verfügbare), Klima (gemeldete `hvac_action`, sonst Betriebsart, plus Preset), Schalter (aktive von vorhandenen Gruppen). Deaktivierte Funktionen erscheinen nicht und nie als „Aus“. Keine Balken.
+4. Drei feste Messwertplätze (Temperatur, Luftfeuchte, CO₂, Helligkeit, Leistung, Energie, dann weitere nach Schlüssel). Die Reihenfolge hängt nie vom Messwert ab; bei mehr als drei „+n Messwerte“. Fehlende Werte werden nicht geschätzt.
+
+Nicht auf der Kachel: Quellen und Verfügbarkeit, Diagnose und Warnungszähler, Entity-IDs, Schalter und Konfiguration, Entscheidungen.
 
 Lichtgruppen: je vorhandener Gruppe Name, gemeldeter Zustand (an, aus, nicht verfügbar, unbekannt), Automatikmodus, manuelle Übersteuerung, Meta-Anspruch und die Tasten Ein/Aus. Kein optimistischer Zustand: „gesendet“ bleibt stehen, bis die Gruppe den neuen Zustand meldet; ein Fehler lässt den alten Zustand stehen. Verhalten: `docs/source/features/light-groups.md`.
 
@@ -71,11 +89,11 @@ Schaltergruppen: je vorhandener Gruppe Name und Kategorie, gemeldeter Zustand, m
 
 Klimasteuerung: gemeldeter Thermostatzustand (Betriebsart, Solltemperatur, Preset, gemessene Temperatur), Verfügbarkeit, Automatik, vorgesehenes Profil, manuelle Übersteuerung und letzte Entscheidung; Auswahl nur konfigurierter Profile, „Profil anwenden“ und „Übersteuerung beenden“. Keine Thermostat-Fernbedienung, kein optimistischer Zustand. Verhalten: `docs/source/features/climate-control.md`.
 
-Raumdetails trennen je Funktion strikt: konfiguriert, Laufzeitstatus, Auslöser, Bedingung, Entscheidung, Aktion. Unbekannte Bedingungen zeigen „Unbekannt“. Entscheidungen stammen nur aus `get_decision_trace`; „ausgeführt“ heißt, dass ein Dienstaufruf gesendet wurde, nicht dass das Gerät reagiert hat. Der Laufzeitstatus wird nur für Licht und Klima aus den Automatikschaltern abgeleitet; alle anderen Funktionen zeigen „Unbekannt“ oder „informativ“. Jede Funktion verlinkt auf ihren Konfigurationsabschnitt desselben Bereichs. Der Wechsel von Reiter, Bereich oder Editor speichert nie und verwirft keine ungespeicherte Eingabe. Browser-Zurück/Vorwärts wird nicht unterstützt, weil das Panel kein Routing hat.
+Raumdetails trennen je Funktion strikt: konfiguriert, Laufzeitstatus, Auslöser, Bedingung, Entscheidung, Aktion. Unbekannte Bedingungen zeigen „Unbekannt“. Entscheidungen stammen nur aus `get_decision_trace`; „Befehl gesendet“ heißt, dass ein Dienstaufruf gesendet wurde, nicht dass das Gerät reagiert hat. „Gerät hat reagiert.“ erscheint nur unter „Steuerung“, wenn die gemeldete Lage dem Befehl entspricht und vorher eine andere war. Der Laufzeitstatus wird nur für Licht und Klima aus den Automatikschaltern abgeleitet; alle anderen Funktionen zeigen „Unbekannt“ oder „informativ“. Jede Funktion verlinkt auf ihren Konfigurationsabschnitt desselben Bereichs. Der Wechsel von Reiter, Bereich oder Editor speichert nie und verwirft keine ungespeicherte Eingabe. Browser-Zurück/Vorwärts wird nicht unterstützt, weil das Panel kein Routing hat.
 
 Menü „Weitere Aktionen“: Analyse (Admin, wenn verfügbar), Reinigung und Raumnutzung (nur bei aktiver Funktion); für Admins Bereich hinzufügen, Meta-Bereich hinzufügen, Globale Einstellungen und Integrationsseite. Eigene Ansichten für Licht, Klima, Entscheidungsverlauf, Diagnose oder Umwelt gibt es nicht.
 
-Zuordnung: Licht- und Klimakonfiguration unter „Konfiguration“; Laufzeitstatus und Entscheidungsverlauf je Bereich unter „Raumdetails“; Probleme und Diagnose unter „Analyse“ (Menü); Umweltwerte auf Bereichskarten und im Bereichsdetail.
+Zuordnung: Licht- und Klimakonfiguration unter „Konfiguration“; Laufzeitstatus und Entscheidungsverlauf je Bereich in den Raumdetails; Probleme und Diagnose unter „Analyse“ (Menü); Messwerte auf den Raumkacheln (höchstens drei) und vollständig unter „Informationen“.
 
 Regeln:
 - Ein Eintrag erscheint nur, wenn Berechtigung und Feature/Daten vorliegen. Verschwindet ein aktiver Eintrag: Fallback auf Übersicht.
@@ -86,7 +104,8 @@ Regeln:
 
 Nach der praktischen Abnahme von 1.7.0-rc.15 (27 von 27 Punkten) gilt dieses Design für alle Ansichten.
 
-- Karten mit dem gemeinsamen Stil `tone-box`: Kartenfläche, Rahmen, farbiger linker Balken.
+- Karten mit dem gemeinsamen Stil `tone-box`: dezent in der Funktionsfarbe hinterlegte Fläche (7 %) mit dünnem Rahmen; kein farbiger Randbalken.
+- Raumkacheln sind ruhig und einheitlich; ihr Hintergrund hängt von keinem Zustand ab. Zustände tragen immer Text, Symbol und Farbe nur zusätzlich.
 - Je Funktion eine Farbe (`CFG_TONES`, `data-tone`) aus HA-Theme-Variablen mit Rückfallwert. Farbe ist nie der einzige Informationsträger.
 - Konfiguration als eine Seite: ein Formular mit einklappbaren Abschnittskarten (Symbol, Titel, Kennzeichen), Seitennavigation als Sprungnavigation mit Hervorhebung, eine Leiste mit Speichern und Abbrechen. Sichtbarkeit folgt den Funktionen im Entwurf; eingeklappte oder verborgene Felder erzeugen keine unsichtbaren Validierungsfehler.
 - Globale Einstellungen enthalten die Karte „Hierarchische Meta-Area-Lichtsteuerung“ (Schalter, Standard aus; Speichern über die gemeinsame Leiste). In der Lichtgruppen-Konfiguration eines Meta-Bereichs erscheinen die Regeln „Einschalten/Ausschalten in diesen Zuständen“; Claims und unterdrückte Wünsche erscheinen im Entscheidungsverlauf (Gruppe „hierarchy“).
@@ -146,7 +165,10 @@ Die Aufbereitung erfolgt in `dashboard.py` pro Verbindung anhand des Benutzers. 
 | `brightness.state`, `illuminance` | unverändert | unverändert | Freigegebener Messwert |
 | `brightness_detail.dark_source` | unverändert | entfällt | Sensor-Identität |
 | `warning_count` | unverändert | unverändert | Health-Hinweis |
-| `lights.on`, `lights.total` | unverändert | unverändert | Aggregat |
+| `lights.on`, `lights.total`, `lights.unavailable` | unverändert | unverändert | Aggregat |
+| `climate` (`entity_id`) | nur bei aktiver, konfigurierter Klimafunktion | nur bei Leserecht auf die Entität | Live-Zustand der Kachel |
+| `switch_groups` (Entity-IDs ohne Sammelgruppe) | nur vorhandene Gruppen | nur mit Leserecht | Live-Zustand der Kachel |
+| `measurements` (Geräteklasse → Aggregat-Entität, alle Sensorklassen) | vorhanden | entfällt | Entity-IDs |
 | `lights.groups[]` (id, name, on, total) | unverändert | entfällt | Geschützte Lighting-Daten |
 | `light_groups[]` (Detail, mit `sources`) | unverändert | entfällt | Geschützte Lighting-Daten, Entity-IDs |
 | `environment` | unverändert | unverändert | Freigegebene Monitoring-Messwerte |
@@ -287,7 +309,9 @@ Quelle: `binary_sensor/presence.py`.
 | Übersicht | Area Card Name | `get_overview` | `name` | str | immer | alle | – | – | Vorhanden |
 | Übersicht | Presence-Text | `get_overview` | `presence.state` | enum | immer | alle | – | `presence.occupied`/`clear` | Vorhanden |
 | Übersicht | Helligkeit | `get_overview` | `brightness.state`, `illuminance` | enum, str | optional | alle | `null` → „Keine Daten“ | `brightness.*` | Vorhanden |
-| Übersicht | Licht-Zähler | `get_overview` | `lights.on`, `lights.total` | int | optional | alle | `total = 0` → Ausblenden | `lights.count` | Vorhanden |
+| Übersicht | Klima- und Schalterzeile | `get_overview` | `climate`, `switch_groups` (Zustand aus Home Assistant) | obj, list | optional | §3.1 | Schlüssel fehlt → Zeile fehlt; `unavailable` → „Nicht verfügbar“ | `tile.*`, `hvacAction_*` | Vorhanden (additiv) |
+| Übersicht | Messwerte | `get_overview` | `measurements` | obj | optional | Admin | Nicht-Admin: nur `illuminance` | `tile.*` | Vorhanden |
+| Übersicht | Licht-Zähler | `get_overview` | `lights.on`, `lights.total`, `lights.unavailable` | int | optional | alle | `total = 0` → Ausblenden | `lights.count` | Vorhanden |
 | Übersicht | Kennzahlfilter „Hinweise“, „Technische Auffälligkeiten“ | `get_overview` | `warning_count` | int | immer | alle | – | `kpi.warnings` | Vorhanden |
 | Übersicht | Secondary States | `get_overview` | `active_states` | list[str] | immer | alle | leer → nichts | `state.*` | Vorhanden |
 | Area-Detail | Presence-Quellen | `get_area` | `presence.sources` | list | immer | alle | – | `source.*` | Vorhanden (Befund B1 bei Entity-IDs) |
@@ -446,7 +470,7 @@ Vor Schritt 5 wird die Rendering-Häufigkeit gemessen (Anzahl Renders je Update-
 
 ## 12. Responsive Layout
 
-| Containerbreite | Übersicht und Bereichsdetail | Konfiguration | Hauptreiter |
+| Containerbreite | Übersicht und Raumdetails | Konfiguration | Hauptreiter |
 |---|---|---|---|
 | > 870 px | Kartenraster mit automatischer Spaltenzahl | Bereichsauswahl nach Etagen, Seitennavigation neben dem Formular | in der Werkzeugleiste |
 | 601–870 px | wie oben | einspaltig, ohne Seitennavigation; Bereichsauswahl horizontal scrollbar | in der Werkzeugleiste |

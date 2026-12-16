@@ -11,6 +11,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
+from custom_components.adaptive_areas.const import CONF_CLIMATE_CONTROL_ENTITY_ID
 from custom_components.adaptive_areas.dashboard import _trace_entry
 from tests.runtime_helpers import runtime_area
 
@@ -288,7 +289,7 @@ async def test_non_admin_lights_summary_has_counts_but_no_group_detail(
     admin = build_area_summary(hass, area, include_entities=True)
     if user["lights"] is not None:
         assert "groups" not in user["lights"]
-        assert set(user["lights"]) == {"on", "total"}
+        assert set(user["lights"]) == {"on", "total", "unavailable"}
     if admin["lights"] is not None:
         assert "groups" in admin["lights"]
 
@@ -506,7 +507,7 @@ async def test_card_measurements_and_presence_entity_are_administrator_only(
 ) -> None:
     """The card reads existing numeric aggregates and the Area state entity by ID.
 
-    Only temperature, humidity, power and energy sensor aggregates are listed, and
+    Sensor aggregates of every device class are listed (binary sensors are not), and
     only for administrators; non-administrators receive no entity identifiers.
     """
     from unittest.mock import patch
@@ -529,8 +530,63 @@ async def test_card_measurements_and_presence_entity_are_administrator_only(
     assert admin["measurements"] == {
         "temperature": "sensor.agg_temperature",
         "energy": "sensor.agg_energy",
+        "pressure": "sensor.agg_pressure",
     }
     assert admin["presence"]["entity_id"] == area.area_state_entity_id()
     assert admin["presence"]["entity_id"].startswith("binary_sensor.")
     assert "measurements" not in user
     assert "entity_id" not in user["presence"]
+
+
+def test_card_controls_name_only_active_configured_and_readable_entities(
+    hass: HomeAssistant,
+) -> None:
+    """The tile gets climate and switch group entities only where they apply."""
+    from unittest.mock import patch
+
+    from custom_components.adaptive_areas.dashboard import _card_controls
+    from custom_components.adaptive_areas.const import SwitchGroupCategory
+
+    def _fake_area(enabled: bool, thermostat: str | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            has_feature=lambda _feature: enabled,
+            feature_config=lambda _feature: (
+                {CONF_CLIMATE_CONTROL_ENTITY_ID: thermostat} if thermostat else {}
+            ),
+        )
+
+    groups = [
+        {"category": "task", "entity_id": "switch.task"},
+        {"category": "sleep", "entity_id": "switch.hidden"},
+        {"category": SwitchGroupCategory.ALL, "entity_id": "switch.all"},
+    ]
+    with patch(
+        "custom_components.adaptive_areas.dashboard.switch_group_controls",
+        return_value=groups,
+    ):
+        readable = _card_controls(
+            hass,
+            _fake_area(True, "climate.room"),
+            lambda entity_id: entity_id != "switch.hidden",
+        )
+        unreadable = _card_controls(
+            hass, _fake_area(True, "climate.room"), lambda _entity_id: False
+        )
+    with patch(
+        "custom_components.adaptive_areas.dashboard.switch_group_controls",
+        return_value=[],
+    ):
+        disabled = _card_controls(
+            hass, _fake_area(False, "climate.room"), lambda _entity_id: True
+        )
+        unconfigured = _card_controls(
+            hass, _fake_area(True, None), lambda _entity_id: True
+        )
+
+    assert readable == {
+        "climate": {"entity_id": "climate.room"},
+        "switch_groups": ["switch.task"],
+    }
+    assert unreadable == {}
+    assert disabled == {}
+    assert unconfigured == {}

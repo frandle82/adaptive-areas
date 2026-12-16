@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Changed
+
+- The Control Center has two main tabs, **Overview** and **Configuration**. Room details open by tapping a room tile and have the sub tabs **Information**, **Control** and **Decisions**; "Back to overview" returns to the tiles.
+- Room tiles have one size and layout: occupancy, a secondary state, brightness, lights, climate and switch groups of the active functions, and up to three measurements with a "+n readings" hint. Automation switches, sources, warnings and configuration moved off the tiles.
+- Function cards use a light background in the function colour with a thin border. "Executed" reads "Command sent"; "The device has reacted." appears only when the reported state changed to the one that was sent.
+
 ## 1.7.0 - 2026-12-15
 
 **Create a Home Assistant backup before updating.**

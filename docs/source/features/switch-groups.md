@@ -51,7 +51,7 @@ A switch the Area excludes is never switched. It is not offered as a new member.
 
 ## Switching by hand
 
-Administrators find the switch groups of an Area under **Room details → Switch groups**. Each group that exists shows its name and category, the state Home Assistant reports (on, off, unavailable or unknown), what the automation does with it, held switches and contradicting group requests. **On** and **Off** call `switch.turn_on` or `switch.turn_off` for that group with the user's context. The view shows only reported states; a sent command is not yet a confirmed change.
+Administrators find the switch groups of an Area under **Room details → Control → Switch groups**. Each group that exists shows its name and category, the state Home Assistant reports (on, off, unavailable or unknown), what the automation does with it, held switches and contradicting group requests. **On** and **Off** call `switch.turn_on` or `switch.turn_off` for that group with the user's context. The view shows only reported states; a sent command is not yet a confirmed change.
 
 Every command to a switch group that does not come from its own automation is a manual choice: from the panel, from any other Home Assistant surface and from your own automations or scripts. It is recognised by its context, so it counts even if the group state does not change or an automatic command has not been reported yet. While the Area is occupied:
 
