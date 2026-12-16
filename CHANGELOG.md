@@ -1,10 +1,27 @@
 ## Unreleased
 
+## 1.8.0 - 2026-12-16
+
+**Create a Home Assistant backup before updating.**
+
+**Migration:** none. The config entry stays at version 3.12; stored configuration, entities and unique IDs are unchanged. Reload the browser after the update so that the new panel is used.
+
+**Compatibility:** Home Assistant 2026.8.0 or newer (`hacs.json`). The automated tests cover Home Assistant 2026.8.0 and 2026.10.4; newer releases and betas are not tested.
+
+**Open:** the new dashboard was tested in a browser harness with a simulated Home Assistant, not on a real installation and not with third-party themes. The practical acceptance on Home Assistant OS follows the publication; a fault found there is fixed in a patch version.
+
+This release changes the Control Center only. Presence, light, climate and switch automation are unchanged.
+
 ### Changed
 
 - The Control Center has two main tabs, **Overview** and **Configuration**. Room details open by tapping a room tile and have the sub tabs **Information**, **Control** and **Decisions**; "Back to overview" returns to the tiles.
 - Room tiles have one size and layout: occupancy, a secondary state, brightness, lights, climate and switch groups of the active functions, and up to three measurements with a "+n readings" hint. Automation switches, sources, warnings and configuration moved off the tiles.
 - Function cards use a light background in the function colour with a thin border. "Executed" reads "Command sent"; "The device has reacted." appears only when the reported state changed to the one that was sent.
+
+### Known limits
+
+- Readings other than brightness are shown on room tiles to administrators only.
+- Meta Areas have no tile; their room details open from their name above the tiles.
 
 ## 1.7.0 - 2026-12-15
 

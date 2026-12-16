@@ -2,24 +2,21 @@
 
 What is true of `main` today. History with dates, branches and pull requests is in
 [history/current-state-log.md](history/current-state-log.md); decisions are in
-[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-15 against `main` `5813f2a`
-(PR #103), with the release commit of `1.7.0`. For a newer state ask Git (`git log origin/main`), not this file.
+[DECISIONS.md](DECISIONS.md). Last reviewed 2026-12-16 against `main` `cabf5d4`
+(PR #106), with the release commit of `1.8.0`. For a newer state ask Git (`git log origin/main`), not this file.
 
 ## Versions and release status
 
 | Item | Value | Source |
 | --- | --- | --- |
-| Manifest version | `1.7.0` (release commit, not published; the last published version is the pre-release `1.7.0-rc.22`) | `custom_components/adaptive_areas/manifest.json` |
-| Next release | stable `1.7.0`: prepared in the release pull request, not published; verification and publication need their own orders; the acceptance on Home Assistant OS follows the publication | [RELEASING.md](RELEASING.md) |
+| Manifest version | `1.8.0` (release commit, not published; the last published version is `1.7.0`, 2026-12-15) | `custom_components/adaptive_areas/manifest.json` |
+| Next release | stable `1.8.0`: prepared, not published; publication needs its own order; the acceptance on Home Assistant OS follows the publication | [RELEASING.md](RELEASING.md) |
 | Config entry version | 3.12, GlobalEntry only | `const.py` (`AdaptiveConfigEntryVersion`) |
 | Minimum Home Assistant | 2026.8.0 | `hacs.json` |
 | Tested Home Assistant | 2026.8.0 (`ha-min`) and 2026.10.4 (`ha-stable`); newer and beta releases are not covered | `tox.ini`, [TESTING.md](TESTING.md) |
 
-Releases are stable versions only, published by a manual, approved workflow. Open before the first
-use: the environment `release` with a required reviewer does not exist yet (without it `publish`
-fails), and no real release has run through the new workflow. An old draft `1.7.0` exists on
-GitHub; it is not to be published by hand. Anyone with write access can still publish a release in
-the GitHub interface, which bypasses all checks.
+Releases are stable versions only, published by a manual, approved workflow. Anyone with write
+access can still publish a release in the GitHub interface, which bypasses all checks.
 
 ## Architecture in brief
 
@@ -111,8 +108,9 @@ summary; it contains neither the trace nor a presence evaluation.
 
 Not verified on a real installation: light re-evaluation after restart, climate after restart,
 manual light groups, switch group decision and manual switch groups, device light groups, manual
-climate control, entity Area resolution and light group selection, and the stable release process
-itself. It is an open proof: the practical acceptance of `1.7.0` follows its publication (release order of
+climate control, entity Area resolution and light group selection, the room overview and room
+details of `1.8.0`, and the stable release process
+itself. It is an open proof: the practical acceptance of `1.7.0` and `1.8.0` follows the publication (release order of
 2026-12-15), and a fault found there is fixed in a patch version.
 Automated tests and the browser harness with a simulated `hass` are no substitute.
 
@@ -143,7 +141,7 @@ Automated tests and the browser harness with a simulated `hass` are no substitut
 | M2c-A catch-up after start, reload and restart | deliberately deferred for `1.7.0` (decision: document the limit): no ownership information for fans, media players and part of the switch groups; not implemented |
 | Further cleanup (branches, stash, local folders, files) | not approved; needs its own order |
 
-## Open before the stable release `1.7.0`
+## Open proofs
 
 - Licence packaging is done (work package J, PR #92): the MIT licence with the original copyright
   notice is in `LICENSE` and, byte for byte, in `custom_components/adaptive_areas/LICENSE`;

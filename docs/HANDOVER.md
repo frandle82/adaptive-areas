@@ -7,13 +7,13 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 
 ## Wo das Projekt steht
 
-- Umbau des Dashboards (Branch `feat/dashboard-room-overview`, Pull Request): Übersicht und
+- Umbau des Dashboards (PR #106): Übersicht und
   Konfiguration, Raumkacheln gleicher Höhe, Raumdetails mit Informationen, Steuerung,
-  Entscheidungen. Regeln: `specifications/dashboard.md` §2. Offen: Sichtprüfung in einer echten
-  Home-Assistant-Instanz und mit fremden Themes; Merge nur auf Auftrag.
+  Entscheidungen. Regeln: `specifications/dashboard.md` §2. Gemergt als PR #106 (`cabf5d4`). Offen:
+  Sichtprüfung in einer echten Home-Assistant-Instanz und mit fremden Themes.
 
-- Integration mit einem GlobalEntry (Config Entry 3.12). Das Manifest des Release-Commits ist `1.7.0`;
-  veröffentlicht ist bisher nur die Vorabversion `1.7.0-rc.22`.
+- Integration mit einem GlobalEntry (Config Entry 3.12). Das Manifest des Release-Commits ist `1.8.0`;
+  zuletzt veröffentlicht ist `1.7.0` (2026-12-15).
 - In `main` gemergt: die Arbeitspakete A, D, B, C, E, F, G, H, I, J und K2-B1 (PR #93) sowie M1
   (PR #94, zentrale Koordination der Schaltergruppen mit gemeinsamen Schaltern,
   `SwitchGroupCoordinator` in `switch/group_control.py`), M1b (PR #95), M2a (PR #96), M2b (PR #97),
@@ -26,13 +26,11 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 - Bereinigung (K): K1 (Inventar), K2-0 (Sicherung mit geprüfter Wiederherstellung), K2-A (vier alte
   Worktrees entfernt, Branches erhalten) und K2-B1 (drei Dokumentationsfehler, PR #93) sind erledigt.
   Weitere Bereinigungen sind nicht freigegeben.
-- Aktueller Arbeitsschritt: Release `1.7.0` (Pull Request `chore(release): 1.7.0` mit Manifest,
-  Änderungsprotokoll und Statusdokumenten). Die IQS-Selbstbewertung ist aktualisiert; eine Stufe
-  ist nicht nachgewiesen und wird nicht behauptet.
-- Offen, jeweils nur auf eigenen Auftrag: Merge des Release-PR, `release.yml` mit `mode=verify`, die
-  Umgebung `release` mit Required Reviewer (sonst scheitert `publish`), die Veröffentlichung für
-  genau diese Version und danach die Abnahme auf Home Assistant OS (Liste in `CURRENT_STATE.md`;
-  offener Nachweis, Fehler führen zu einer Patch-Version). Es gibt keine neue Entwicklungsserie.
+- Aktueller Arbeitsschritt: Release `1.8.0` (Pull Request `chore(release): 1.8.0` mit Manifest,
+  Änderungsprotokoll und Statusdokumenten).
+- Offen, jeweils nur auf eigenen Auftrag: die Veröffentlichung für genau diese Version und danach
+  die Abnahme auf Home Assistant OS (Liste in `CURRENT_STATE.md`; offener Nachweis, Fehler führen zu
+  einer Patch-Version).
 
 ## Wo was liegt
 
