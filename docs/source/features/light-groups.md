@@ -65,7 +65,7 @@ In the Area editor, the section **Light control** combines the former light auto
 
 ## 🕹️ Switching light groups in the dashboard
 
-Administrators find the light groups of an Area under **Room details → Light groups**. Each configured group that exists shows its name, the state reported by Home Assistant (on, off, unavailable or unknown), its automation mode, an active manual override and a lamp that a Meta Area currently holds. The buttons **On** and **Off** call `light.turn_on` or `light.turn_off` for that group only; there is no dimming, colour or group management.
+Administrators find the light groups of an Area under **Room details → Control → Light groups**. Each configured group that exists shows its name, the state reported by Home Assistant (on, off, unavailable or unknown), its automation mode, an active manual override and a lamp that a Meta Area currently holds. The buttons **On** and **Off** call `light.turn_on` or `light.turn_off` for that group only; there is no dimming, colour or group management.
 
 - The state shown is the real one. A sent command is reported as sent until the group reports the new state; a failed command keeps the old state and shows an error.
 - Switching here counts like switching in Home Assistant itself: the same [manual override](#-manual-override-and-ungrouped-lamps) rules apply, so no override is recorded while the Area is clear, and switching to the state a group already has changes nothing.

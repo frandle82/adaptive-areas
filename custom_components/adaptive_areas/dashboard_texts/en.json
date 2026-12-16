@@ -318,7 +318,7 @@
   "noFeatures": "No feature is enabled.",
   "currentStatus": "Current status",
   "occupied": "Occupied",
-  "clear": "Not occupied",
+  "clear": "Clear",
   "presenceLabel": "Presence",
   "overrideLabel": "Manual override",
   "globalSources": "Global sources",
@@ -739,7 +739,38 @@
     "humidity": "Humidity",
     "illuminance": "Illuminance",
     "power": "Current power",
-    "energy": "Energy meter total"
+    "energy": "Energy meter total",
+    "carbon_dioxide": "CO₂",
+    "carbon_monoxide": "Carbon monoxide",
+    "pm1": "PM1",
+    "pm25": "PM2.5",
+    "pm10": "PM10",
+    "volatile_organic_compounds": "VOC",
+    "volatile_organic_compounds_parts": "VOC",
+    "atmospheric_pressure": "Air pressure",
+    "pressure": "Pressure",
+    "current": "Current",
+    "voltage": "Voltage",
+    "gas": "Gas",
+    "water": "Water",
+    "motion": "Motion",
+    "occupancy": "Occupancy",
+    "presence": "Presence",
+    "door": "Doors",
+    "window": "Windows",
+    "garage_door": "Garage doors",
+    "opening": "Openings",
+    "moisture": "Moisture",
+    "smoke": "Smoke",
+    "problem": "Problem",
+    "safety": "Safety",
+    "light": "Light",
+    "connectivity": "Connectivity",
+    "battery": "Battery",
+    "vibration": "Vibration",
+    "sound": "Sound",
+    "lock": "Locks",
+    "plug": "Plugs"
   },
   "measureEnergyTotal": "total",
   "usageOccupied": "Occupied {duration}",
@@ -1053,7 +1084,8 @@
       "light_group_members_unknown": "The light group has members whose content cannot be determined. Nothing was switched.",
       "light_group_command_failed": "Home Assistant could not switch the light group.",
       "failed": "The light group could not be switched."
-    }
+    },
+    "reacted": "The device has reacted."
   },
   "swg": {
     "title": "Switch groups",
@@ -1087,15 +1119,13 @@
       "switch_group_members_unknown": "The switch group contains a group whose members cannot be determined. Nothing was switched.",
       "switch_group_command_failed": "Home Assistant reported an error while switching the switch group. Check the reported states.",
       "failed": "The switch group could not be switched."
-    }
+    },
+    "reacted": "The device has reacted."
   },
   "rd": {
-    "roomData": "Measurements and sources",
     "navRoom": "Room details",
     "viewsLabel": "Room detail views",
-    "tabFunctions": "Functions",
     "tabDecisions": "Decisions",
-    "pickArea": "Area",
     "functionsEnabled": "{n} functions enabled",
     "functionsEnabledOne": "1 function enabled",
     "featuresUnknown": "The list of enabled functions is not available. Only the presence function is shown.",
@@ -1163,7 +1193,7 @@
       "resultLabel": "Result",
       "functionLabel": "Function"
     },
-    "outExecuted": "Service call sent",
+    "outExecuted": "Command sent",
     "outSkipped": "Action suppressed",
     "outFailed": "Action failed",
     "groups": {
@@ -1292,7 +1322,11 @@
         "trig1": "Changes of the health sensors",
         "react1": "Reports the combined state. It never controls devices."
       }
-    }
+    },
+    "tabInfo": "Information",
+    "tabControl": "Control",
+    "automationTitle": "Automation",
+    "noControl": "There is nothing to switch here."
   },
   "globalEntities": "Global entities",
   "globalEntitiesIntro": "Choose which Home Assistant entities of the global area are provided. The global area itself, its settings and the other areas are not changed.",
@@ -1333,5 +1367,24 @@
   "mlStateDark": "Dark",
   "mlStateBright": "Bright",
   "cpReason_manual_override": "Manual override active",
-  "clim": {"title": "Climate control", "error": "The climate status could not be loaded.", "loading": "Loading climate status …", "notConfigured": "No thermostat is configured for this Area.", "notRegistered": "Climate control is not registered for this Area, so nothing can be applied.", "noProfiles": "No climate profile is configured that sends a command.", "mode": "Operating mode", "target": "Target temperature", "current": "Measured temperature", "planned": "Planned profile", "override": "Manual override", "overrideNone": "Not active", "sourceCenter": "Set here", "sourceExternal": "Changed by a Home Assistant action", "overrideHint": "The automation waits until the Area changes between occupied and clear, or until you end the override.", "select": "Climate profile", "apply": "Apply profile", "end": "End override", "unsupported": "not supported", "limit": "A change made at the thermostat itself is not recognised as manual.", "notes": {"executed": "Command sent. The thermostat reports its own state.", "unchanged": "The thermostat already reports this profile. It is held manually.", "partial": "Only partly sent. Check the reported state of the thermostat.", "superseded": "Replaced by a newer decision.", "ended": "Override ended. The automation decides again."}, "errors": {"climate_area_not_found": "This Area does not exist or is not loaded.", "climate_control_not_available": "Climate control of this Area is not available.", "climate_profile_not_configured": "This Area has no such climate profile.", "climate_entity_unavailable": "The thermostat is not available. Nothing was sent.", "climate_profile_unsupported": "The thermostat does not support this profile. Nothing was sent.", "climate_command_failed": "Home Assistant could not send the climate profile.", "failed": "The command could not be carried out."}}
+  "clim": {"title": "Climate control", "error": "The climate status could not be loaded.", "loading": "Loading climate status …", "notConfigured": "No thermostat is configured for this Area.", "notRegistered": "Climate control is not registered for this Area, so nothing can be applied.", "noProfiles": "No climate profile is configured that sends a command.", "mode": "Operating mode", "target": "Target temperature", "current": "Measured temperature", "planned": "Planned profile", "override": "Manual override", "overrideNone": "Not active", "sourceCenter": "Set here", "sourceExternal": "Changed by a Home Assistant action", "overrideHint": "The automation waits until the Area changes between occupied and clear, or until you end the override.", "select": "Climate profile", "apply": "Apply profile", "end": "End override", "unsupported": "not supported", "limit": "A change made at the thermostat itself is not recognised as manual.", "notes": {"executed": "Command sent. The thermostat reports its own state.", "unchanged": "The thermostat already reports this profile. It is held manually.", "partial": "Only partly sent. Check the reported state of the thermostat.", "superseded": "Replaced by a newer decision.", "ended": "Override ended. The automation decides again."}, "errors": {"climate_area_not_found": "This Area does not exist or is not loaded.", "climate_control_not_available": "Climate control of this Area is not available.", "climate_profile_not_configured": "This Area has no such climate profile.", "climate_entity_unavailable": "The thermostat is not available. Nothing was sent.", "climate_profile_unsupported": "The thermostat does not support this profile. Nothing was sent.", "climate_command_failed": "Home Assistant could not send the climate profile.", "failed": "The command could not be carried out."}},
+  "measureOther": "Sensor group",
+  "tile": {
+    "light": "Light",
+    "climate": "Climate",
+    "switches": "Switches",
+    "ratio": "{on} of {total} on",
+    "unavailable": "Unavailable",
+    "unavailableCount": "{n} unavailable",
+    "moreOne": "+1 reading",
+    "more": "+{n} readings"
+  },
+  "hvacAction_heating": "Heating",
+  "hvacAction_cooling": "Cooling",
+  "hvacAction_idle": "Idle",
+  "hvacAction_off": "Off",
+  "hvacAction_drying": "Drying",
+  "hvacAction_fan": "Fan",
+  "hvacAction_preheating": "Preheating",
+  "hvacAction_defrosting": "Defrosting"
 }

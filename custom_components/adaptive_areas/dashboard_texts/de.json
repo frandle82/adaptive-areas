@@ -318,7 +318,7 @@
   "noFeatures": "Keine Funktion aktiviert.",
   "currentStatus": "Aktueller Status",
   "occupied": "Belegt",
-  "clear": "Nicht belegt",
+  "clear": "Frei",
   "presenceLabel": "Anwesenheit",
   "overrideLabel": "Manuelle Steuerung",
   "globalSources": "Globale Quellen",
@@ -739,7 +739,38 @@
     "humidity": "Luftfeuchtigkeit",
     "illuminance": "Helligkeit",
     "power": "Aktuelle Leistung",
-    "energy": "Energiezähler gesamt"
+    "energy": "Energiezähler gesamt",
+    "carbon_dioxide": "CO₂",
+    "carbon_monoxide": "Kohlenmonoxid",
+    "pm1": "PM1",
+    "pm25": "PM2,5",
+    "pm10": "PM10",
+    "volatile_organic_compounds": "VOC",
+    "volatile_organic_compounds_parts": "VOC",
+    "atmospheric_pressure": "Luftdruck",
+    "pressure": "Druck",
+    "current": "Stromstärke",
+    "voltage": "Spannung",
+    "gas": "Gas",
+    "water": "Wasser",
+    "motion": "Bewegung",
+    "occupancy": "Belegung",
+    "presence": "Anwesenheit",
+    "door": "Türen",
+    "window": "Fenster",
+    "garage_door": "Garagentore",
+    "opening": "Öffnungen",
+    "moisture": "Nässe",
+    "smoke": "Rauch",
+    "problem": "Störung",
+    "safety": "Sicherheit",
+    "light": "Licht",
+    "connectivity": "Verbindung",
+    "battery": "Batterie",
+    "vibration": "Vibration",
+    "sound": "Geräusch",
+    "lock": "Schlösser",
+    "plug": "Stecker"
   },
   "measureEnergyTotal": "gesamt",
   "usageOccupied": "Belegt {duration}",
@@ -1053,7 +1084,8 @@
       "light_group_members_unknown": "Die Lichtgruppe enthält Mitglieder, deren Inhalt nicht ermittelt werden kann. Es wurde nichts geschaltet.",
       "light_group_command_failed": "Home Assistant konnte die Lichtgruppe nicht schalten.",
       "failed": "Die Lichtgruppe konnte nicht geschaltet werden."
-    }
+    },
+    "reacted": "Gerät hat reagiert."
   },
   "swg": {
     "title": "Schaltergruppen",
@@ -1087,15 +1119,13 @@
       "switch_group_members_unknown": "Die Schaltergruppe enthält eine Gruppe, deren Mitglieder nicht bestimmt werden können. Es wurde nichts geschaltet.",
       "switch_group_command_failed": "Home Assistant hat beim Schalten der Schaltergruppe einen Fehler gemeldet. Prüfe die gemeldeten Zustände.",
       "failed": "Die Schaltergruppe konnte nicht geschaltet werden."
-    }
+    },
+    "reacted": "Gerät hat reagiert."
   },
   "rd": {
-    "roomData": "Messwerte und Quellen",
     "navRoom": "Raumdetails",
     "viewsLabel": "Ansichten der Raumdetails",
-    "tabFunctions": "Funktionen",
     "tabDecisions": "Entscheidungen",
-    "pickArea": "Bereich",
     "functionsEnabled": "{n} Funktionen aktiviert",
     "functionsEnabledOne": "1 Funktion aktiviert",
     "featuresUnknown": "Die Liste der aktivierten Funktionen ist nicht verfügbar. Es wird nur die Präsenzfunktion angezeigt.",
@@ -1163,7 +1193,7 @@
       "resultLabel": "Ergebnis",
       "functionLabel": "Funktion"
     },
-    "outExecuted": "Dienstaufruf gesendet",
+    "outExecuted": "Befehl gesendet",
     "outSkipped": "Aktion unterdrückt",
     "outFailed": "Aktion fehlgeschlagen",
     "groups": {
@@ -1292,7 +1322,11 @@
         "trig1": "Änderungen der Gesundheitssensoren",
         "react1": "Meldet den zusammengefassten Zustand. Steuert nie Geräte."
       }
-    }
+    },
+    "tabInfo": "Informationen",
+    "tabControl": "Steuerung",
+    "automationTitle": "Automatik",
+    "noControl": "Hier gibt es nichts zu schalten."
   },
   "globalEntities": "Globale Entitäten",
   "globalEntitiesIntro": "Legt fest, welche Home-Assistant-Entitäten des globalen Bereichs bereitgestellt werden. Der globale Bereich selbst, seine Einstellungen und die anderen Bereiche bleiben unverändert.",
@@ -1333,5 +1367,24 @@
   "mlStateDark": "Dunkel",
   "mlStateBright": "Hell",
   "cpReason_manual_override": "Manuelle Übersteuerung aktiv",
-  "clim": {"title": "Klimasteuerung", "error": "Der Klimastatus konnte nicht geladen werden.", "loading": "Klimastatus wird geladen …", "notConfigured": "Für diesen Bereich ist kein Thermostat konfiguriert.", "notRegistered": "Die Klimasteuerung ist für diesen Bereich nicht registriert, daher kann nichts angewendet werden.", "noProfiles": "Es ist kein Klimaprofil konfiguriert, das einen Befehl sendet.", "mode": "Betriebsart", "target": "Solltemperatur", "current": "Gemessene Temperatur", "planned": "Vorgesehenes Profil", "override": "Manuelle Übersteuerung", "overrideNone": "Nicht aktiv", "sourceCenter": "Hier gesetzt", "sourceExternal": "Durch eine Home-Assistant-Aktion geändert", "overrideHint": "Die Automatik wartet, bis der Bereich zwischen belegt und frei wechselt oder du die Übersteuerung beendest.", "select": "Klimaprofil", "apply": "Profil anwenden", "end": "Übersteuerung beenden", "unsupported": "nicht unterstützt", "limit": "Eine Änderung direkt am Thermostat wird nicht als manuell erkannt.", "notes": {"executed": "Befehl gesendet. Den Zustand meldet das Thermostat selbst.", "unchanged": "Das Thermostat meldet dieses Profil bereits. Es wird manuell gehalten.", "partial": "Nur teilweise gesendet. Bitte den gemeldeten Zustand des Thermostats prüfen.", "superseded": "Durch eine neuere Entscheidung ersetzt.", "ended": "Übersteuerung beendet. Die Automatik entscheidet wieder."}, "errors": {"climate_area_not_found": "Dieser Bereich existiert nicht oder ist nicht geladen.", "climate_control_not_available": "Die Klimasteuerung dieses Bereichs ist nicht verfügbar.", "climate_profile_not_configured": "Dieser Bereich hat kein solches Klimaprofil.", "climate_entity_unavailable": "Das Thermostat ist nicht verfügbar. Es wurde nichts gesendet.", "climate_profile_unsupported": "Das Thermostat unterstützt dieses Profil nicht. Es wurde nichts gesendet.", "climate_command_failed": "Home Assistant konnte das Klimaprofil nicht senden.", "failed": "Der Befehl konnte nicht ausgeführt werden."}}
+  "clim": {"title": "Klimasteuerung", "error": "Der Klimastatus konnte nicht geladen werden.", "loading": "Klimastatus wird geladen …", "notConfigured": "Für diesen Bereich ist kein Thermostat konfiguriert.", "notRegistered": "Die Klimasteuerung ist für diesen Bereich nicht registriert, daher kann nichts angewendet werden.", "noProfiles": "Es ist kein Klimaprofil konfiguriert, das einen Befehl sendet.", "mode": "Betriebsart", "target": "Solltemperatur", "current": "Gemessene Temperatur", "planned": "Vorgesehenes Profil", "override": "Manuelle Übersteuerung", "overrideNone": "Nicht aktiv", "sourceCenter": "Hier gesetzt", "sourceExternal": "Durch eine Home-Assistant-Aktion geändert", "overrideHint": "Die Automatik wartet, bis der Bereich zwischen belegt und frei wechselt oder du die Übersteuerung beendest.", "select": "Klimaprofil", "apply": "Profil anwenden", "end": "Übersteuerung beenden", "unsupported": "nicht unterstützt", "limit": "Eine Änderung direkt am Thermostat wird nicht als manuell erkannt.", "notes": {"executed": "Befehl gesendet. Den Zustand meldet das Thermostat selbst.", "unchanged": "Das Thermostat meldet dieses Profil bereits. Es wird manuell gehalten.", "partial": "Nur teilweise gesendet. Bitte den gemeldeten Zustand des Thermostats prüfen.", "superseded": "Durch eine neuere Entscheidung ersetzt.", "ended": "Übersteuerung beendet. Die Automatik entscheidet wieder."}, "errors": {"climate_area_not_found": "Dieser Bereich existiert nicht oder ist nicht geladen.", "climate_control_not_available": "Die Klimasteuerung dieses Bereichs ist nicht verfügbar.", "climate_profile_not_configured": "Dieser Bereich hat kein solches Klimaprofil.", "climate_entity_unavailable": "Das Thermostat ist nicht verfügbar. Es wurde nichts gesendet.", "climate_profile_unsupported": "Das Thermostat unterstützt dieses Profil nicht. Es wurde nichts gesendet.", "climate_command_failed": "Home Assistant konnte das Klimaprofil nicht senden.", "failed": "Der Befehl konnte nicht ausgeführt werden."}},
+  "measureOther": "Sensorgruppe",
+  "tile": {
+    "light": "Licht",
+    "climate": "Klima",
+    "switches": "Schalter",
+    "ratio": "{on} von {total} an",
+    "unavailable": "Nicht verfügbar",
+    "unavailableCount": "{n} nicht verfügbar",
+    "moreOne": "+1 Messwert",
+    "more": "+{n} Messwerte"
+  },
+  "hvacAction_heating": "Heizt",
+  "hvacAction_cooling": "Kühlt",
+  "hvacAction_idle": "Bereit",
+  "hvacAction_off": "Aus",
+  "hvacAction_drying": "Entfeuchtet",
+  "hvacAction_fan": "Lüftet",
+  "hvacAction_preheating": "Vorheizen",
+  "hvacAction_defrosting": "Abtauen"
 }

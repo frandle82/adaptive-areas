@@ -547,6 +547,12 @@ def build_area_summary(
             {
                 "on": sum(group["on"] for group in groups),
                 "total": sum(group["total"] for group in groups),
+                # Lights whose state is not reported; they are neither on nor off.
+                "unavailable": sum(
+                    not source["available"]
+                    for group in groups
+                    for source in group["sources"]
+                ),
                 # Group names and per-group counts are light runtime detail: administrators only.
                 **(
                     {
@@ -568,6 +574,7 @@ def build_area_summary(
         "sources": _source_coverage(hass, sources),
         "enabled_features": sorted(area.config.get(CONF_ENABLED_FEATURES, {})),
         **({"controls": _controls(hass, area)} if include_entities else {}),
+        **_card_controls(hass, area, can_read),
         # Existing numeric aggregates shown on the Area card (administrators only); the
         # panel reads their current Home Assistant states. Nothing is aggregated here.
         **(
@@ -577,17 +584,38 @@ def build_area_summary(
     }
 
 
-# Device classes of existing sensor aggregates the Area card displays.
-_CARD_MEASUREMENT_CLASSES = ("temperature", "humidity", "power", "energy")
+def _card_controls(
+    hass: HomeAssistant, area: AdaptiveArea, can_read: Callable[[str], bool]
+) -> dict[str, Any]:
+    """Name the entities whose live state the Area card shows.
+
+    A key is missing when the feature is not active, not configured or the user may
+    not read the entity. No state is copied; the panel reads it from Home Assistant.
+    """
+    out: dict[str, Any] = {}
+    if area.has_feature(CONF_FEATURE_CLIMATE_CONTROL):
+        thermostat = area.feature_config(CONF_FEATURE_CLIMATE_CONTROL).get(
+            CONF_CLIMATE_CONTROL_ENTITY_ID
+        )
+        if thermostat and can_read(thermostat):
+            out["climate"] = {"entity_id": thermostat}
+    switch_groups = [
+        group["entity_id"]
+        for group in switch_group_controls(hass, area)
+        if group["category"] != SwitchGroupCategory.ALL and can_read(group["entity_id"])
+    ]
+    if switch_groups:
+        out["switch_groups"] = switch_groups
+    return out
 
 
 def _card_measurements(aggregates: list[dict[str, Any]]) -> dict[str, str]:
-    """Return the entity IDs of the Area's numeric aggregates for the card."""
+    """Return the entity IDs of the Area's sensor aggregates by device class."""
     return {
         str(item["device_class"]): str(item["entity_id"])
         for item in aggregates
         if str(item.get("entity_id", "")).startswith("sensor.")
-        and item.get("device_class") in _CARD_MEASUREMENT_CLASSES
+        and item.get("device_class")
     }
 
 

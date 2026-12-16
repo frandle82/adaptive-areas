@@ -250,7 +250,7 @@ async function regression(browser) {
   await browser.evaluate(`window.__h.hass.__emitArea(${JSON.stringify(officeChanged)})`);
   await sleep(120);
   check("S1 unchanged Area keeps its DOM element", await browser.evaluate(`document.querySelector('article[data-area-id="kitchen"]') === window.__kitchen`));
-  check("S2 changed Area is updated in place (same DOM node, new content)", await browser.evaluate(`document.querySelector('article[data-area-id="office"]') === window.__office && document.querySelector('article[data-area-id="office"]').textContent.includes(${JSON.stringify(officeChanged.occupied ? "Occupied" : "Not occupied")})`));
+  check("S2 changed Area is updated in place (same DOM node, new content)", await browser.evaluate(`document.querySelector('article[data-area-id="office"]') === window.__office && document.querySelector('article[data-area-id="office"]').textContent.includes(${JSON.stringify(officeChanged.occupied ? "Occupied" : "Clear")})`));
   await browser.evaluate(`window.scrollTo(0, 400); true`);
   await browser.evaluate(`window.__h.hass.__emitArea(${JSON.stringify(officeChanged)})`);
   await sleep(80);
@@ -300,12 +300,12 @@ async function regression(browser) {
   await browser.evaluate(`(() => { const panel = document.querySelector("adaptive-areas-panel"); const next = AAHarness.createHass({ admin: false, language: "en", fixtures: window.__h.hass.__state && { overview: window.__fixtures.overviewUser, area: window.__fixtures.areaUser, config: window.__fixtures.config, global: window.__fixtures.global, light: window.__fixtures.light, climate: window.__fixtures.climate, trace: window.__fixtures.trace, diagnostics: window.__fixtures.diagnostics } }); window.__h.hass = next; panel.hass = next; return true; })()`);
   await sleep(200);
   const roleNav = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]")].map(e => e.dataset.tab)`);
-  check("S8 role change to non-admin hides administration", JSON.stringify(roleNav) === JSON.stringify(["dashboard", "detail"]), JSON.stringify(roleNav));
+  check("S8 role change to non-admin hides administration", JSON.stringify(roleNav) === JSON.stringify(["dashboard"]), JSON.stringify(roleNav));
 
   // S9/S10: Decision trace and diagnostics read real backend data
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel .tabs [data-tab='detail']").click()`);
+  await browser.evaluate(`((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel"))`);
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-detail-view='decisions']") !== null`, 4000);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click()`);
   await waitFor(browser, `document.querySelectorAll("adaptive-areas-panel ol.trace li").length > 0`, 4000).catch(() => null);
@@ -326,7 +326,7 @@ async function regression(browser) {
   // S12: repeated navigation across views keeps the shell consistent
   await browser.evaluate(mountCode({ admin: true, language: "en", states, featureLight: true }));
   await waitFor(browser, `${text()}.length > 40`);
-  const order = ["Global settings", "Analysis", "Overview", "Global settings", "Room details"];
+  const order = ["Global settings", "Analysis", "Overview", "Global settings", "Overview"];
   let navOk = true;
   for (let round = 0; round < 4; round++) {
     for (const label of order) {
@@ -524,12 +524,12 @@ async function regression(browser) {
   }
   check("B01a reconnect cycles keep exactly one subscription", (await browser.evaluate("window.__h.hass.__activeSubscriptions()")) === 1);
   check("B01b reconnect cycles keep exactly one connection listener per event", (await browser.evaluate(`window.__h.hass.__listenerCount("ready")`)) === 1 && (await browser.evaluate(`window.__h.hass.__listenerCount("disconnected")`)) === 1);
-  const beforeUpdate = await browser.evaluate(`document.querySelector('article[data-area-id="office"]')?.textContent.includes("Not occupied") ?? null`);
+  const beforeUpdate = await browser.evaluate(`document.querySelector('article[data-area-id="office"]')?.textContent.includes("Clear") ?? null`);
   const officeNow = JSON.parse(JSON.stringify(await browser.evaluate(`window.__fixtures.areaAdmin`)));
   officeNow.id = "office"; officeNow.name = "Office"; officeNow.occupied = !officeNow.occupied;
   await browser.evaluate(`window.__h.hass.__emitArea(${JSON.stringify(officeNow)})`);
   await sleep(120);
-  check("B01c an update after reconnect is applied to the panel", (await browser.evaluate(`document.querySelector('article[data-area-id="office"]')?.textContent.includes(${JSON.stringify(officeNow.occupied ? "Occupied" : "Not occupied")})`)) === true, `before=${beforeUpdate}`);
+  check("B01c an update after reconnect is applied to the panel", (await browser.evaluate(`document.querySelector('article[data-area-id="office"]')?.textContent.includes(${JSON.stringify(officeNow.occupied ? "Occupied" : "Clear")})`)) === true, `before=${beforeUpdate}`);
 
   // B02: late responses of administrative operations never overwrite newer state or reset newer request flags
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -541,7 +541,7 @@ async function regression(browser) {
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
-  await browser.evaluate(`window.__b02 = undefined; (async () => { const p = document.querySelector("adaptive-areas-panel"); const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/get_light_runtime_status" ? new Promise((res) => setTimeout(() => res({ ...window.__fixtures.light, marker: msg.area_id }), msg.area_id === "A" ? 400 : 50)) : orig(msg); p._data.config = { ...p._data.config, areas: [{ area_id: "A", name: "A", options: { features: { light: {} } } }, { area_id: "B", name: "B", options: { features: { light: {} } } }] }; p._switchDetailArea("A"); p._switchDetailArea("B"); await new Promise((r) => setTimeout(r, 700)); h.callWS = orig; window.__b02 = { marker: p._data.lightRuntime?.marker ?? null, flag: p._requests.lightRuntime }; })()`);
+  await browser.evaluate(`window.__b02 = undefined; (async () => { const p = document.querySelector("adaptive-areas-panel"); const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/get_light_runtime_status" ? new Promise((res) => setTimeout(() => res({ ...window.__fixtures.light, marker: msg.area_id }), msg.area_id === "A" ? 400 : 50)) : orig(msg); p._data.config = { ...p._data.config, areas: [{ area_id: "A", name: "A", options: { features: { light: {} } } }, { area_id: "B", name: "B", options: { features: { light: {} } } }] }; p._openDetail("A"); p._openDetail("B"); await new Promise((r) => setTimeout(r, 700)); h.callWS = orig; window.__b02 = { marker: p._data.lightRuntime?.marker ?? null, flag: p._requests.lightRuntime }; })()`);
   await waitFor(browser, `window.__b02 !== undefined`, 4000);
   const b02e = await browser.evaluate(`window.__b02`);
   check("B02e analysis details: the selected area receives its runtime data; a late response for the previous selection is discarded", b02e.marker === "B" && b02e.flag === false, JSON.stringify(b02e));
@@ -670,12 +670,12 @@ async function regression(browser) {
   // B08: missing enabled_features, active_states or occupied are unknown, not "disabled", "no" or "clear"
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `document.querySelector("adaptive-areas-panel article[data-area-id]") !== null`);
-  const b08 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas[0]; delete a.enabled_features; delete a.active_states; delete a.occupied; p._render(); const card = document.querySelector("adaptive-areas-panel article[data-area-id]"); return { state: p._featureState(a, "light"), env: card.querySelector("[data-line=environment]")?.textContent.trim() ?? null, chips: [...card.querySelectorAll(".state-chip")].map((n) => n.textContent.trim()), status: card.querySelector(".status").textContent.trim(), label: card.querySelector("[data-open-area]").getAttribute("aria-label") }; })()`);
+  const b08 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas[0]; delete a.enabled_features; delete a.active_states; delete a.occupied; p._render(); const card = document.querySelector("adaptive-areas-panel article[data-area-id]"); return { state: p._featureState(a, "light"), env: card.querySelector("[data-line=environment]")?.textContent.trim() ?? null, chips: [...card.querySelectorAll("[data-slot=secondary]")].map((n) => n.textContent.trim()), status: card.querySelector(".status").textContent.trim(), label: card.querySelector("[data-open-area]").getAttribute("aria-label") }; })()`);
   check("B08a missing enabled_features gives the feature state 'unknown', not 'area-off'", b08.state === "unknown", JSON.stringify(b08));
-  check("B08b the area card shows unknown environment availability and unknown states instead of hiding them or showing none", b08.env === "Environment: Unknown" && JSON.stringify(b08.chips) === JSON.stringify(["States unknown"]), JSON.stringify(b08));
+  check("B08b the area card shows unknown states instead of showing none and carries no environment line", b08.env === null && JSON.stringify(b08.chips) === JSON.stringify(["States unknown"]), JSON.stringify(b08));
   check("B08c a missing occupancy value is shown as unknown, not as 'Not occupied'", b08.status === "Unknown" && b08.label.includes("Unknown"), JSON.stringify(b08));
   const b08d = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas[0]; a.enabled_features = []; a.active_states = []; a.occupied = false; p._render(); const card = document.querySelector("adaptive-areas-panel article[data-area-id]"); return { env: card.querySelector("[data-line=environment]") === null, chips: card.querySelectorAll(".state-chip").length, status: card.querySelector(".status").textContent.trim(), state: p._featureState(a, "environment") }; })()`);
-  check("B08d an explicitly empty feature list is treated as not activated: no environment line, no unknown chip", b08d.env && b08d.chips === 0 && b08d.status === "Not occupied" && b08d.state === "area-off", JSON.stringify(b08d));
+  check("B08d an explicitly empty feature list is treated as not activated: no environment line, no unknown chip", b08d.env && b08d.chips === 0 && b08d.status === "Clear" && b08d.state === "area-off", JSON.stringify(b08d));
 
   // B09: panel state lives only in the sub-states; a late trace response for a previous Area is discarded
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -795,12 +795,12 @@ async function regression(browser) {
   await browser.evaluate(`window.__h.hass.__state.lastAreaUpdate = undefined; window.__av = 0; (() => { const h = window.__h.hass; const orig = h.callWS.bind(h); h.callWS = (msg) => { if (msg.type === "adaptive_areas/update_area") window.__av += 1; return orig(msg); }; return true; })()`);
   const an1 = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel nav [data-tab]")].map((n) => n.dataset.tab)`);
   const anMenu = await browser.evaluate(`[...document.querySelectorAll("adaptive-areas-panel [data-menu] [data-tab]")].map((n) => n.dataset.tab)`);
-  check("AN1 three main tabs; one analysis entry in the menu replaces the light, climate, decision and diagnostics views", JSON.stringify(an1) === JSON.stringify(["dashboard", "detail", "areas"]) && anMenu.includes("analysis") && !an1.concat(anMenu).some((tab) => ["light-control", "climate-control", "trace", "diagnostics"].includes(tab)), JSON.stringify({ an1, anMenu }));
+  check("AN1 two main tabs; one analysis entry in the menu replaces the light, climate, decision and diagnostics views", JSON.stringify(an1) === JSON.stringify(["dashboard", "areas"]) && anMenu.includes("analysis") && !an1.concat(anMenu).some((tab) => ["light-control", "climate-control", "trace", "diagnostics"].includes(tab)), JSON.stringify({ an1, anMenu }));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-tab=analysis]").click()`);
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-analysis] [data-key=verdict]") !== null`, 4000);
   const an2 = await browser.evaluate(`(() => { const s = document.querySelector("adaptive-areas-panel [data-analysis]"); return { groups: [...s.querySelectorAll(":scope > .diag-group[data-group]")].map((g) => g.dataset.group), selects: s.querySelectorAll("select").length, details: s.querySelector("[data-analysis-details]") !== null, links: [...s.querySelectorAll("[data-group=native] a")].map((a) => a.getAttribute("href")), forms: s.querySelectorAll("form").length }; })()`);
   check("AN2 status, problems and native diagnostics are shown; the per-area details live in the room details; no form", JSON.stringify(an2.groups) === JSON.stringify(["status", "problems", "native"]) && an2.selects === 0 && an2.details === false && an2.links.includes("/config/repairs") && an2.links.includes("/config/logs") && an2.forms === 0, JSON.stringify(an2));
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel .tabs [data-tab=detail]").click()`);
+  await browser.evaluate(`((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel"))`);
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-fn=climate_control] section.runtime") !== null && document.querySelector("adaptive-areas-panel [data-fn=light] [data-block=last] .trace-entry, adaptive-areas-panel [data-fn=light] [data-block=last] p") !== null`, 4000);
   const an3 = await browser.evaluate(`(() => { const row = document.querySelector("adaptive-areas-panel [data-fn=climate_control]"); return { runtime: row.querySelectorAll("section.runtime").length, last: !!document.querySelector("adaptive-areas-panel [data-fn=light] [data-block=last]") }; })()`);
   check("AN3 the room details load the runtime and the recorded decisions of the selected area", an3.runtime >= 1 && an3.last === true, JSON.stringify(an3));
@@ -1115,15 +1115,15 @@ async function regression(browser) {
   await waitFor(browser, `${text()}.length > 40`);
   await sleep(150);
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const base = JSON.parse(JSON.stringify(p._data.overview.areas[0])); const a = Object.assign(JSON.parse(JSON.stringify(base)), { id: "kitchen", name: "Kitchen", occupied: true, active_states: ["dark", "occupied", "sleep", "extended"], brightness: { state: "dark", illuminance: "12", unit: "lx" }, lights: { on: 1, total: 3 }, enabled_features: ["environment", "light"], environment: { comfort: "comfortable", humidity: "normal", notices: ["Ventilate soon"] } }); const b = Object.assign(JSON.parse(JSON.stringify(base)), { id: "office", name: "Office", occupied: false, active_states: [], brightness: null, lights: null, enabled_features: ["environment"], environment: null }); const c = Object.assign(JSON.parse(JSON.stringify(base)), { id: "hall", name: "Hall", occupied: false, active_states: [], brightness: null, lights: { on: 0, total: 0 }, enabled_features: [], environment: null }); p._data.overview = { ...p._data.overview, areas: [a, b, c] }; p._ui.filter = "all"; p._ui.search = ""; p._render(); return true; })()`);
-  const c1 = await browser.evaluate(`(() => { const k = document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]'); const btn = k.querySelector("[data-open-area]"); return { tag: btn.tagName, type: btn.type, label: btn.getAttribute("aria-label"), h3: k.querySelector("h3").textContent, status: k.querySelector(".status").textContent, brightness: k.querySelector("[data-line=brightness]")?.textContent, lights: k.querySelector("[data-line=lights]")?.textContent, chips: [...k.querySelectorAll(".state-chip")].map((n) => n.textContent), env: k.querySelector("[data-line=environment]")?.textContent, hallLights: document.querySelector('adaptive-areas-panel article[data-area-id="hall"]').querySelector("[data-line=lights]") === null }; })()`);
+  const c1 = await browser.evaluate(`(() => { const k = document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]'); const btn = k.querySelector("[data-open-area]"); return { tag: btn.tagName, type: btn.type, label: btn.getAttribute("aria-label"), h3: k.querySelector("h3").textContent, status: k.querySelector(".status").textContent, lights: k.querySelector("[data-line=lights] .tile-value")?.textContent, chips: [...k.querySelectorAll("[data-slot=secondary], [data-slot=brightness]")].map((n) => n.textContent), places: k.querySelectorAll(".tile-measure").length, env: k.querySelector("[data-line=environment]")?.textContent, hallLights: document.querySelector('adaptive-areas-panel article[data-area-id="hall"]').querySelector("[data-line=lights]") === null }; })()`);
   const c1lux = await browser.evaluate(`document.querySelector('adaptive-areas-panel article[data-area-id] [data-measure="illuminance"]')?.textContent.trim()`);
-  check("C1 the area card is a named button with presence text, brightness, lights and secondary states from the DTO", c1lux === "Illuminance: 12 lx" && c1.tag === "BUTTON" && c1.type === "button" && c1.label === "Kitchen, Occupied" && c1.h3 === "Kitchen" && c1.status === "Occupied" && c1.brightness === "Dark" && c1.lights === "1 of 3 lights on" && JSON.stringify(c1.chips) === JSON.stringify(["Sleep", "Extended"]) && c1.hallLights, JSON.stringify(c1));
+  check("C1 the area card is a named button with presence text, brightness, lights and secondary states from the DTO", c1lux === "Illuminance: 12 lx" && c1.tag === "BUTTON" && c1.type === "button" && c1.label === "Kitchen, Occupied, Sleep, Dark, Light 1 of 3 on, Illuminance 12 lx" && c1.h3 === "Kitchen" && c1.status === "Occupied" && c1.lights === "1 of 3 on" && JSON.stringify(c1.chips) === JSON.stringify(["Sleep", "Dark"]) && c1.places === 3 && c1.hallLights, JSON.stringify(c1));
   const c2 = await browser.evaluate(`({ kitchen: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]').querySelector("[data-line=environment]")?.textContent, office: document.querySelector('adaptive-areas-panel article[data-area-id="office"]').querySelector("[data-line=environment]")?.textContent, hall: document.querySelector('adaptive-areas-panel article[data-area-id="hall"]').querySelector("[data-line=environment]") })`);
-  check("C2 environment: values when the feature has data, 'No data' when enabled without data, hidden when disabled", c2.kitchen === "Environment: Comfort comfortable · Humidity normal · 1 environment notes" && c2.office === "Environment: No data" && c2.hall === null, JSON.stringify(c2));
+  check("C2 the tiles carry no environment line; it belongs to the room details", c2.kitchen === undefined && c2.office === undefined && c2.hall === null, JSON.stringify(c2));
   await browser.evaluate(`window.__c = { btn: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]').querySelector("[data-open-area]") }; window.__c.btn.focus(); window.__h.hass.__emitConnection("disconnected"); true`);
   await sleep(100);
   const c3 = await browser.evaluate(`({ label: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]').querySelector("[data-open-area]").getAttribute("aria-label"), stale: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]').querySelector(".card-stale")?.textContent, same: document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"]').querySelector("[data-open-area]") === window.__c.btn, focused: document.activeElement === window.__c.btn })`);
-  check("C3 while data is outdated the card is marked 'Last known'; the focused card button stays the same node", c3.label === "Kitchen, Occupied, Last known" && c3.stale === "Last known" && c3.same && c3.focused, JSON.stringify(c3));
+  check("C3 while data is outdated the card is marked 'Last known'; the focused card button stays the same node", c3.label === "Kitchen, Occupied, Sleep, Dark, Light 1 of 3 on, Illuminance 12 lx, Last known" && c3.stale === "Last known" && c3.same && c3.focused, JSON.stringify(c3));
   await browser.evaluate(`window.__h.hass.__emitConnection("ready")`);
   await sleep(300);
 
@@ -1279,7 +1279,7 @@ async function regression(browser) {
   await sleep(120);
   const t1 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._ui.tab = "detail"; p._ui.detailView = "decisions"; p._ui.detailArea = "kitchen"; p._data.areaDetail = null; p._ui.detailArea = "kitchen"; p._data.trace = { area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["motion_detected"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:00:00Z", trigger: "area_state_changed", decision: "no_action", outcome: "skipped", feature: "presence", reason_codes: ["brand_new_reason"], area_state: [] }] }; p._render(); return p.querySelector("[data-tab=trace]") ? "" : (p.querySelector("[data-region=body]")?.textContent || ""); })()`);
   const t1b = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const items = [...p.querySelectorAll("ol.trace > li")]; return { count: items.length, first: items[0]?.textContent || "", second: items[1]?.textContent || "", datetime: items[0]?.querySelector("time")?.getAttribute("datetime") || null, visibleIso: (items[0]?.querySelector("time")?.textContent || "").includes("T10:00") }; })()`);
-  check("T1 trace lists the newest entry first with translated trigger, decision, result, feature, reason and transition", t1b.count === 2 && t1b.first.includes("Presence activity") && t1b.first.includes("Turn on") && t1b.first.includes("Service call sent") && t1b.first.includes("Light automation") && t1b.first.includes("Motion detected") && t1b.first.includes("Clear") && t1b.first.includes("Occupied") && t1b.datetime === "2026-11-20T10:00:00Z" && t1b.visibleIso === false, JSON.stringify(t1b));
+  check("T1 trace lists the newest entry first with translated trigger, decision, result, feature, reason and transition", t1b.count === 2 && t1b.first.includes("Presence activity") && t1b.first.includes("Turn on") && t1b.first.includes("Command sent") && t1b.first.includes("Light automation") && t1b.first.includes("Motion detected") && t1b.first.includes("Clear") && t1b.first.includes("Occupied") && t1b.datetime === "2026-11-20T10:00:00Z" && t1b.visibleIso === false, JSON.stringify(t1b));
   check("T2 an unknown reason code is shown neutrally and never as the raw code", t1b.second.includes("Reason recorded, not translated.") && !t1b.second.includes("brand_new_reason"), JSON.stringify(t1b.second));
   const t3 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._ui.tab = "detail"; p._ui.detailView = "decisions"; p._ui.detailArea = "kitchen"; p._data.areaDetail = null; p._ui.detailArea = "kitchen"; p._data.trace = { area_id: "kitchen", limit: 20, entries: [] }; p._render(); return p.querySelector("[data-rd-panel] [data-key=empty]")?.textContent || ""; })()`);
   check("T3 an area without decisions says so explicitly", t3.includes("No decision has been recorded since the last start."), t3);
@@ -1295,7 +1295,7 @@ async function regression(browser) {
   await waitFor(browser, `${text()}.includes("Verbunden")`);
   await sleep(120);
   const t7 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._ui.tab = "detail"; p._ui.detailView = "decisions"; p._ui.detailArea = "kitchen"; p._data.areaDetail = null; p._ui.detailArea = "kitchen"; p._data.trace = { area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["motion_detected"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:00:00Z", trigger: "area_state_changed", decision: "no_action", outcome: "skipped", feature: "presence", reason_codes: ["brand_new_reason"], area_state: [] }] }; p._render(); const first = p.querySelector("ol.trace > li")?.textContent || ""; return { first, heading: p.querySelector("[data-region=body] dt")?.textContent || "" }; })()`);
-  check("T7 German trace labels and translated values", t7.first.includes("Auslöser") && t7.first.includes("Einschalten") && t7.first.includes("Dienstaufruf gesendet") && t7.first.includes("Bewegung erkannt") && t7.first.includes("Belegt"), JSON.stringify(t7));
+  check("T7 German trace labels and translated values", t7.first.includes("Auslöser") && t7.first.includes("Einschalten") && t7.first.includes("Befehl gesendet") && t7.first.includes("Bewegung erkannt") && t7.first.includes("Belegt"), JSON.stringify(t7));
 
   // E-series (step 5.4): diagnostics distinguish complete, incomplete and last known data
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
@@ -1585,16 +1585,24 @@ async function regression(browser) {
   for (const admin of [true, false]) {
     await browser.evaluate(mountCode({ admin, language: "en", states, envPartial: true }));
     await waitFor(browser, `${text()}.includes("first_floor")`);
-    const v06g = await browser.evaluate(`(() => { const card = document.querySelector("adaptive-areas-panel article[data-area-id='kitchen'] [data-line='environment']"); return { line: card?.textContent.trim() || "", notes: document.querySelector("adaptive-areas-panel article[data-area-id='kitchen']")?.textContent.includes("environment notes") || false }; })()`);
-    check(`V06g${admin ? "a" : "b"} the Area card shows the backend environment with its notices (${admin ? "admin" : "non-admin"})`, v06g.line.includes("Comfort") && v06g.notes, JSON.stringify(v06g));
+    await browser.evaluate(`document.querySelector("adaptive-areas-panel article[data-area-id='kitchen'] [data-open-area]").click()`);
+    await sleep(200);
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.areaDetail = null; p._patchDetail(); return true; })()`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel .rd-head [data-line='environment']") !== null`);
+    const v06g = await browser.evaluate(`(() => { const line = document.querySelector("adaptive-areas-panel .rd-head [data-line='environment']"); return { line: line?.textContent.trim() || "", notes: line?.textContent.includes("environment notes") || false }; })()`);
+    check(`V06g${admin ? "a" : "b"} the room details show the backend environment with its notices (${admin ? "admin" : "non-admin"})`, v06g.line.includes("Comfort") && v06g.notes, JSON.stringify(v06g));
   }
 
   // V06h: complete valid environment values from the backend reach the card (no notices needed)
   for (const admin of [true, false]) {
     await browser.evaluate(mountCode({ admin, language: "en", states, envValid: true }));
     await waitFor(browser, `${text()}.includes("first_floor")`);
-    const v06h = await browser.evaluate(`(() => { const line = document.querySelector("adaptive-areas-panel article[data-area-id='kitchen'] [data-line='environment']"); return line?.textContent.trim() || ""; })()`);
-    check(`V06h${admin ? "a" : "b"} complete environment values are shown on the Area card (${admin ? "admin" : "non-admin"})`, v06h.includes("Comfort comfortable") && v06h.includes("Humidity normal") && !v06h.includes("notes"), JSON.stringify(v06h));
+    await browser.evaluate(`document.querySelector("adaptive-areas-panel article[data-area-id='kitchen'] [data-open-area]").click()`);
+    await sleep(200);
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.areaDetail = null; p._patchDetail(); return true; })()`);
+    await waitFor(browser, `document.querySelector("adaptive-areas-panel .rd-head [data-line='environment']") !== null`);
+    const v06h = await browser.evaluate(`(() => { const line = document.querySelector("adaptive-areas-panel .rd-head [data-line='environment']"); return line?.textContent.trim() || ""; })()`);
+    check(`V06h${admin ? "a" : "b"} complete environment values are shown in the room details (${admin ? "admin" : "non-admin"})`, v06h.includes("Comfort comfortable") && v06h.includes("Humidity normal") && !v06h.includes("notes"), JSON.stringify(v06h));
   }
   // V06i: a disabled environment feature shows no environment line and no invented values
   for (const admin of [true, false]) {
@@ -1611,7 +1619,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   const v5_1 = await browser.evaluate(v5Nav);
-  check("V05a narrow container: the three views stay visible at the top inside the width, the menu is collapsed", v5_1.tabsVisible === 3 && v5_1.tabsInside && v5_1.docScroll && v5_1.sameRow === false && v5_1.selected === "dashboard" && v5_1.open === "false" && v5_1.expanded === "false" && v5_1.menuDisplay === "none", JSON.stringify(v5_1));
+  check("V05a narrow container: the three views stay visible at the top inside the width, the menu is collapsed", v5_1.tabsVisible === 2 && v5_1.tabsInside && v5_1.docScroll && v5_1.sameRow === false && v5_1.selected === "dashboard" && v5_1.open === "false" && v5_1.expanded === "false" && v5_1.menuDisplay === "none", JSON.stringify(v5_1));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-menu-toggle]").click()`);
   const v5_2 = await browser.evaluate(v5Nav);
   check("V05b opening the menu shows the system functions and moves focus into the menu", v5_2.open === "true" && v5_2.expanded === "true" && v5_2.menuDisplay !== "none" && v5_2.focusInMenu && v5_2.items.includes("settings") && v5_2.items.includes("add"), JSON.stringify(v5_2));
@@ -1661,13 +1669,13 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: false, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   const v5_8 = await browser.evaluate(v5Nav);
-  check("V05j non-admin navigation lists only monitoring views", JSON.stringify(v5_8.tabs) === JSON.stringify(["dashboard", "detail"]) && !v5_8.items.some((item) => ["areas", "settings", "add", "analysis"].includes(item)), JSON.stringify(v5_8));
+  check("V05j non-admin navigation lists only monitoring views", JSON.stringify(v5_8.tabs) === JSON.stringify(["dashboard"]) && !v5_8.items.some((item) => ["areas", "settings", "add", "analysis"].includes(item)), JSON.stringify(v5_8));
   // wide container: title and views share one row at the same position
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   const v5_9 = await browser.evaluate(v5Nav);
-  check("V05k wide container shows title and views in one row", v5_9.sameRow === true && v5_9.tabsVisible === 3 && v5_9.menuDisplay === "none", JSON.stringify(v5_9));
+  check("V05k wide container shows title and views in one row", v5_9.sameRow === true && v5_9.tabsVisible === 2 && v5_9.menuDisplay === "none", JSON.stringify(v5_9));
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
 
   // DG: unsaved area draft and view switching (confirm is the existing confirmation mechanism; the native dialog is replaced by a recorder)
@@ -1828,7 +1836,7 @@ async function regression(browser) {
   // V08: decision trace presentation, real backend fixture, unknown values, empty protocol, long content, late responses
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
-  await browser.evaluate(`(document.querySelector("adaptive-areas-panel .tabs [data-tab='detail']").click(), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
+  await browser.evaluate(`(((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel")), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
   await waitFor(browser, `document.querySelectorAll("adaptive-areas-panel .trace-entry").length > 0`, 4000).catch(() => {});
   const v8a = await browser.evaluate(`(() => ({ entries: document.querySelectorAll("adaptive-areas-panel .trace-entry").length, summaries: [...document.querySelectorAll("adaptive-areas-panel .trace-entry .trace-summary")].length, facts: [...document.querySelectorAll("adaptive-areas-panel .trace-entry .trace-facts")].length, time: document.querySelectorAll("adaptive-areas-panel .trace-entry time").length }))()`);
   check("V08a every recorded decision shows a summary, facts and a time from the backend fixture", v8a.entries === 3 && v8a.summaries === 3 && v8a.facts === 3 && v8a.time === 3, JSON.stringify(v8a));
@@ -1837,14 +1845,14 @@ async function regression(browser) {
   // V08c: an empty protocol says so and shows no entries
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v8orig = h.callWS.bind(h); h.callWS = (msg) => msg.type === "adaptive_areas/get_decision_trace" ? Promise.resolve({ area_id: "kitchen", limit: 20, entries: [] }) : window.__v8orig(msg); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='dashboard']").click()`);
-  await browser.evaluate(`(document.querySelector("adaptive-areas-panel .tabs [data-tab='detail']").click(), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
+  await browser.evaluate(`(((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel")), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
   await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-key='empty']") !== null`, 3000).catch(() => {});
   const v8c = await browser.evaluate(`({ entries: document.querySelectorAll("adaptive-areas-panel .trace-entry").length, empty: !!document.querySelector("adaptive-areas-panel [data-key='empty']") })`);
   check("V08c an empty protocol shows the empty state and no entries", v8c.entries === 0 && v8c.empty === true, JSON.stringify(v8c));
   // V08d: missing fields are shown as unknown and neutral, not as a decision
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = (msg) => msg.type === "adaptive_areas/get_decision_trace" ? Promise.resolve({ area_id: "kitchen", limit: 20, entries: [{ timestamp: null, trigger: null, decision: null, outcome: null, feature: null, reason_codes: [], area_state: [] }] }) : window.__v8orig(msg); return true; })()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel nav [data-tab='dashboard']").click()`);
-  await browser.evaluate(`(document.querySelector("adaptive-areas-panel .tabs [data-tab='detail']").click(), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
+  await browser.evaluate(`(((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel")), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
   await waitFor(browser, `document.querySelectorAll("adaptive-areas-panel .trace-entry").length === 1`, 3000).catch(() => {});
   const v8d = await browser.evaluate(`(() => { const e = document.querySelector("adaptive-areas-panel .trace-entry"); return { unknownCount: e ? e.querySelectorAll(".unknown").length : 0, decisionUnknown: e?.querySelector(".trace-decision .unknown") !== null, noInvented: e ? !e.textContent.includes("State change") && !e.textContent.includes("Other") : false, noTimeInvented: e ? !e.querySelector("time") : false }; })()`);
   check("V08d missing decision, trigger and time are shown as unknown, never invented", v8d.unknownCount >= 3 && v8d.decisionUnknown && v8d.noInvented && v8d.noTimeInvented, JSON.stringify(v8d));
@@ -1855,7 +1863,7 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-nav-toggle]")?.click()`);
-  await browser.evaluate(`(document.querySelector("adaptive-areas-panel .tabs [data-tab='detail']").click(), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
+  await browser.evaluate(`(((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel")), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
   await waitFor(browser, `document.querySelectorAll("adaptive-areas-panel .trace-entry").length > 0`, 3000).catch(() => {});
   const v8e = await browser.evaluate(`(() => { const main = document.querySelector("adaptive-areas-panel main.shell"); return { container: Math.round(main.getBoundingClientRect().width), docScroll: document.documentElement.scrollWidth, docClient: document.documentElement.clientWidth, entryOverflow: [...document.querySelectorAll("adaptive-areas-panel .trace-entry")].some((e) => e.scrollWidth > e.clientWidth + 1) }; })()`);
   check("V08e on a 320 px viewport the trace has no horizontal overflow", v8e.docScroll <= v8e.docClient && v8e.entryOverflow === false, JSON.stringify(v8e));
@@ -1864,21 +1872,19 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states, twoAreas: true }));
   await waitFor(browser, `${text()}.includes("Connected")`);
   await browser.evaluate(`(() => { const h = window.__h.hass; window.__v8late = h.callWS.bind(h); let held = true; h.callWS = (msg) => { if (msg.type === "adaptive_areas/get_decision_trace" && held) { held = false; return new Promise((resolve) => { window.__v8resolve = () => resolve({ area_id: "kitchen", limit: 20, entries: [{ timestamp: null, trigger: null, decision: "late", outcome: null, feature: null, reason_codes: [], area_state: [] }] }); }); } return window.__v8late(msg); }; return true; })()`);
-  await browser.evaluate(`(document.querySelector("adaptive-areas-panel .tabs [data-tab='detail']").click(), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
-  await waitFor(browser, `document.querySelector("adaptive-areas-panel [data-detail-area]") !== null`, 3000);
-  await browser.evaluate(`(() => { const select = document.querySelector("adaptive-areas-panel [data-detail-area]"); const other = [...select.options].find((o) => o.value !== select.value); select.value = other.value; select.dispatchEvent(new Event("change", { bubbles: true })); return other.value; })()`);
-  const v8fSel = await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-detail-area]").value`);
+  await browser.evaluate(`(((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(document.querySelector("adaptive-areas-panel")), document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").click())`);
+  const v8fSel = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const other = p._data.overview.areas.find((a) => a.id !== p._ui.detailArea).id; p._ui.detailView = "decisions"; p._pickDetailArea(other); p._render(); p._loadRoomData(other); return other; })()`);
   await browser.evaluate(`window.__v8resolve && window.__v8resolve()`);
   await new Promise((resolve) => setTimeout(resolve, 300));
   await browser.evaluate(`document.querySelector("adaptive-areas-panel")._render()`);
-  const v8f = await browser.evaluate(`({ select: document.querySelector("adaptive-areas-panel [data-detail-area]")?.value, entries: document.querySelectorAll("adaptive-areas-panel .trace-entry").length, lateEntry: [...document.querySelectorAll("adaptive-areas-panel .trace-entry .trace-decision")].some((e) => e.textContent.trim() === "Other") })`);
-  check("V08f a late trace response for the previous area does not replace the newer selection or its entries", v8f.select === v8fSel && v8f.entries === 3 && !v8f.lateEntry, JSON.stringify({ v8fSel, v8f }));
+  const v8f = await browser.evaluate(`({ area: document.querySelector("adaptive-areas-panel [data-detail]")?.dataset.detail, entries: document.querySelectorAll("adaptive-areas-panel .trace-entry").length, lateEntry: [...document.querySelectorAll("adaptive-areas-panel .trace-entry .trace-decision")].some((e) => e.textContent.trim() === "Other") })`);
+  check("V08f a late trace response for the previous area does not replace the newer selection or its entries", v8f.area === v8fSel && v8f.entries === 3 && !v8f.lateEntry, JSON.stringify({ v8fSel, v8f }));
   await browser.evaluate(`(() => { const h = window.__h.hass; h.callWS = window.__v8late; return true; })()`);
-  // V08g: keyboard focus on the area filter survives a live re-render
-  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-detail-area]").focus()`);
+  // V08g: keyboard focus on a detail sub tab survives a live re-render
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-detail-view='decisions']").focus()`);
   await browser.evaluate(`document.querySelector("adaptive-areas-panel")._render()`);
-  const v8g = await browser.evaluate(`document.activeElement?.matches?.("[data-detail-area]") === true`);
-  check("V08g keyboard focus on the trace area filter survives a re-render", v8g === true, String(v8g));
+  const v8g = await browser.evaluate(`document.activeElement?.matches?.("[data-detail-view='decisions']") === true`);
+  check("V08g keyboard focus on a room sub tab survives a re-render", v8g === true, String(v8g));
 
   // V09: diagnostics structure, real backend fixture (unavailable sources), normal state, privacy, long values, late responses
   const v9Open = `document.querySelector("adaptive-areas-panel [data-tab='analysis']").click()`;
@@ -2317,12 +2323,12 @@ async function regression(browser) {
   await browser.evaluate(mountCode({ admin: true, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
   const adminNav = await browser.evaluate(navOf);
-  check("R8 admin sees Overview, Room details and Configuration; Analysis and the system functions are in the menu", JSON.stringify(adminNav.tabs) === JSON.stringify(["dashboard", "detail", "areas"]) && adminNav.menu.includes("analysis") && adminNav.menu.includes("settings") && adminNav.menu.includes("add"), JSON.stringify(adminNav));
+  check("R8 admin sees Overview and Configuration; Analysis and the system functions are in the menu", JSON.stringify(adminNav.tabs) === JSON.stringify(["dashboard", "areas"]) && adminNav.menu.includes("analysis") && adminNav.menu.includes("settings") && adminNav.menu.includes("add"), JSON.stringify(adminNav));
   check("R8b Analysis is shown for admin without light or climate (trace and diagnostics are independent)", adminNav.menu.includes("analysis"), JSON.stringify(adminNav));
   await browser.evaluate(mountCode({ admin: false, language: "en", states }));
   await waitFor(browser, `${text()}.length > 40`);
   const userNav = await browser.evaluate(navOf);
-  check("R9 non-admin sees the Overview and the Room details but no administrative menu entries", JSON.stringify(userNav.tabs) === JSON.stringify(["dashboard", "detail"]) && !userNav.menu.some((item) => ["settings", "add", "link"].includes(item)), JSON.stringify(userNav));
+  check("R9 non-admin sees the Overview but no administrative menu entries", JSON.stringify(userNav.tabs) === JSON.stringify(["dashboard"]) && !userNav.menu.some((item) => ["settings", "add", "link"].includes(item)), JSON.stringify(userNav));
 
   await browser.evaluate(mountCode({ admin: true, language: "en", states, featureLight: true }));
   await waitFor(browser, `${text()}.length > 40`);
@@ -2890,7 +2896,7 @@ async function configPageRegression(browser) {
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
   await sleep(150);
   const cp6 = await browser.evaluate(`({ nav: getComputedStyle(document.querySelector("adaptive-areas-panel .cfg-nav")).display, tabs: document.querySelectorAll("adaptive-areas-panel .tabs [data-tab]").length, gap: Math.round(${F}.getBoundingClientRect().top - document.querySelector("adaptive-areas-panel [data-area-bar]").getBoundingClientRect().bottom), overflow: document.documentElement.scrollWidth - window.innerWidth })`);
-  check("CP6 on a phone the sections follow the Area selection directly; the main navigation stays", cp6.nav === "none" && cp6.tabs >= 3 && cp6.gap >= 0 && cp6.gap <= 24 && cp6.overflow <= 0, JSON.stringify(cp6));
+  check("CP6 on a phone the sections follow the Area selection directly; the main navigation stays", cp6.nav === "none" && cp6.tabs >= 2 && cp6.gap >= 0 && cp6.gap <= 24 && cp6.overflow <= 0, JSON.stringify(cp6));
   const cp13 = await browser.evaluate(`(() => { window.scrollTo(0, 0); document.querySelector("adaptive-areas-panel")._goCfgSection("light"); return { head: Math.round(${sec("light")}.getBoundingClientRect().top), bar: Math.round(document.querySelector("adaptive-areas-panel .toolbar").getBoundingClientRect().bottom) }; })()`);
   check("CP13 on a phone a section that is jumped to (validation error) starts below the sticky toolbar", cp13.head >= cp13.bar, JSON.stringify(cp13));
   const saved = await submitRetained(browser);
@@ -2913,7 +2919,7 @@ async function configPageRegression(browser) {
   await sleep(150);
   const cp10 = await browser.evaluate(`[...${F}.querySelectorAll("[data-cfg-sec]")].filter((n) => !n.hidden).map((n) => { const style = getComputedStyle(n); return { key: n.dataset.cfgSec, tone: n.dataset.tone, border: style.borderLeftColor, width: style.borderLeftWidth, meta: [...n.querySelectorAll(":scope > summary [data-kind=meta], :scope > summary [data-lc-chip]")].map((m) => m.textContent), chips: [...n.querySelectorAll(":scope > summary [data-fn-chips] small:not([data-kind=meta]):not([data-lc-chip])")].length }; })`);
   const tone = (key) => cp10.find((row) => row.key === key)?.border;
-  check("CP10 every section has its function colour as a narrow edge, one summary line and at most two chips", cp10.length >= 12 && cp10.every((row) => row.tone && row.width === "4px" && row.chips <= 2) && new Set(["general", "presence", "light", "climate", "sensors", "fan_groups", "room_usage"].map(tone)).size === 7 && tone("presence") === tone("wasp_in_a_box"), JSON.stringify(cp10));
+  check("CP10 every section has its function colour as a thin border, one summary line and at most two chips", cp10.length >= 12 && cp10.every((row) => row.tone && row.width === "1px" && row.chips <= 2) && new Set(["general", "presence", "light", "climate", "sensors", "fan_groups", "room_usage"].map(tone)).size === 7 && tone("presence") === tone("wasp_in_a_box"), JSON.stringify(cp10));
   const meta = (key) => cp10.find((row) => row.key === key)?.meta.join(" ");
   check("CP11 collapsed headings summarise the configuration of the form", meta("presence_hold").includes("42") === false && /^(Switches off after|No automatic)/.test(meta("presence_hold")) && meta("room_usage").startsWith("Due after") && meta("general").startsWith("Interior"), JSON.stringify(cp10.map((row) => [row.key, row.meta])));
   await browser.evaluate(setField("ff:room_usage:presence_minutes_to_due", "55"));
@@ -3102,20 +3108,20 @@ async function sharedLookRegression(browser) {
   const P = `document.querySelector("adaptive-areas-panel")`;
   const boxes = (sel) => `[...${P}.querySelectorAll('${sel}')].map((n) => { const s = getComputedStyle(n); return { tone: n.dataset.tone || null, edge: s.borderLeftWidth, radius: s.borderTopLeftRadius, wide: n.scrollWidth - n.clientWidth }; })`;
   const page = `document.documentElement.scrollWidth - window.innerWidth`;
-  const ok = (list) => list.length > 0 && list.every((b) => b.edge === "4px" && b.wide <= 1);
+  const ok = (list) => list.length > 0 && list.every((b) => b.edge === "1px" && b.wide <= 1);
   for (const width of [1280, 360]) {
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await openRetained(browser, "before");
     await browser.evaluate(`(() => { ${P}._setTab("dashboard"); return true; })()`);
     await sleep(150);
     const cards = await browser.evaluate(boxes(".area-card"));
-    check(`LK1 area cards have the coloured edge and fit at ${width}px`, ok(cards) && (await browser.evaluate(page)) <= 0, JSON.stringify(cards));
+    check(`LK1 area cards have a thin border and fit at ${width}px`, ok(cards) && (await browser.evaluate(page)) <= 0, JSON.stringify(cards));
     await browser.evaluate(`(() => { ${P}._openDetail(RETAINED_ID); return true; })()`.replace("RETAINED_ID", JSON.stringify(RETAINED_AREA)));
     await sleep(250);
-    await browser.evaluate(`(() => { ${P}._ui.roomDataOpen = true; ${P}._ui.detailView = "functions"; ${P}._render(); return true; })()`);
+    await browser.evaluate(`(() => { ${P}._ui.detailView = "info"; ${P}._render(); return true; })()`);
     const detail = await browser.evaluate(boxes("[data-detail] .detail-section"));
     const functionCards = await browser.evaluate(boxes("[data-detail] .fn, [data-detail] .rd-head"));
-    check(`LK6 the room header and every function card have the coloured edge and fit at ${width}px`, ok(functionCards) && functionCards.every((b) => b.tone) && (await browser.evaluate(page)) <= 0, JSON.stringify(functionCards));
+    check(`LK6 the room header and every function card have a thin border and fit at ${width}px`, ok(functionCards) && functionCards.every((b) => b.tone) && (await browser.evaluate(page)) <= 0, JSON.stringify(functionCards));
     const heads = await browser.evaluate(`[...${P}.querySelectorAll("[data-detail] .detail-section > h3")].every((n) => n.querySelector("ha-icon") && n.textContent.trim().length > 0)`);
     const sub = await browser.evaluate(`[...${P}.querySelectorAll("[data-detail] .detail-section > h4")].map((n) => getComputedStyle(n).backgroundColor)`);
     check(`LK5 sub-headings inside a detail card are not styled as card headers at ${width}px`, sub.every((color) => color === "rgba(0, 0, 0, 0)"), JSON.stringify(sub));
@@ -3254,10 +3260,11 @@ async function redesignRegression(browser) {
   const setup = async () => {
     await browser.evaluate(mountCode({ admin: true, language: "en", states }));
     await waitFor(browser, `${text()}.includes("Connected")`);
-    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.overview.areas[0].automation = ${JSON.stringify(auto)}; window.__svc = []; window.__h.hass.callService = (domain, service, data) => { window.__svc.push([domain, service, data.entity_id]); return Promise.resolve(); }; p._render(); return true; })()`);
+    await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); p._data.overview.areas[0].automation = ${JSON.stringify(auto)}; window.__svc = []; window.__h.hass.callService = (domain, service, data) => { window.__svc.push([domain, service, data.entity_id]); return Promise.resolve(); }; p._render(); p._openDetail("kitchen"); p._ui.detailView = "control"; p._patchDetail(); return true; })()`);
+    await sleep(120);
   };
   const setState = (value) => `(() => { const p = document.querySelector("adaptive-areas-panel"); const h = p._hass; const next = Object.assign({}, h, { states: Object.assign({}, h.states, { "switch.kitchen_light_control": { state: ${JSON.stringify(value)}, attributes: {} } }) }); p.hass = next; return true; })()`;
-  const row = (key) => `document.querySelector('adaptive-areas-panel article[data-area-id="kitchen"] [data-key="auto-${key}"]')`;
+  const row = (key) => `document.querySelector('adaptive-areas-panel [data-detail] [data-key="auto-${key}"]')`;
   // Fallback: ha-switch is not defined in the harness
   await setup();
   const rd1 = await browser.evaluate(`({ native: !!document.querySelector("adaptive-areas-panel ha-switch"), light: ${row("light")}.querySelector("[role=switch]").getAttribute("aria-checked"), climateDisabled: ${row("climate")}.querySelector("[role=switch]").disabled, climateHint: ${row("climate")}.textContent.includes("Not available") })`);
@@ -3310,15 +3317,18 @@ async function dashboardCardRegression(browser) {
   await browser.evaluate(`window.__aaHistory = (msg) => { const end = Date.parse(msg.end_time), start = Date.parse(msg.start_time); const out = {}; out[msg.entity_ids[0]] = [{ s: "off", lu: start / 1000 }, { s: "on", lu: (end - 3 * ${H}) / 1000 }, { s: "off", lu: (end - 1 * ${H}) / 1000 }, { s: "unavailable", lu: (end - 0.5 * ${H}) / 1000 }]; return out; }; true`);
   await browser.evaluate(mountCode({ admin: true, language: "en", multi: true, latency: { "history/history_during_period": 700 } }));
   await waitFor(browser, `document.querySelectorAll("adaptive-areas-panel article.area-card").length > 3`);
-  const dc1 = await browser.evaluate(`(() => { const st = window.__h.hass.__state, p = document.querySelector("adaptive-areas-panel"); const ids = p._data.overview.areas.filter((a) => a.type !== "meta").map((a) => a.presence?.entity_id).filter(Boolean); return { cards: document.querySelectorAll("adaptive-areas-panel article.area-card").length, loading: document.querySelectorAll("adaptive-areas-panel .card-usage.loading").length, requests: st.historyRequests || 0, ids: ids.length, sent: (st.lastHistory?.entity_ids || []).length, minimal: st.lastHistory?.minimal_response === true && st.lastHistory?.no_attributes === true }; })()`);
-  check("DC1 the overview renders before the history answers; one bundled history request covers every Area", dc1.cards > 3 && dc1.loading === dc1.cards && dc1.requests === 1 && dc1.sent === dc1.ids && dc1.ids > 1 && dc1.minimal, JSON.stringify(dc1));
+  const dc1 = await browser.evaluate(`(() => { const st = window.__h.hass.__state, p = document.querySelector("adaptive-areas-panel"); const ids = p._data.overview.areas.filter((a) => a.type !== "meta").map((a) => a.presence?.entity_id).filter(Boolean); return { cards: document.querySelectorAll("adaptive-areas-panel article.area-card").length, bars: document.querySelectorAll("adaptive-areas-panel article.area-card .usage-bar, adaptive-areas-panel article.area-card [role=switch], adaptive-areas-panel article.area-card ha-switch, adaptive-areas-panel article.area-card [data-config-area]").length, requests: st.historyRequests || 0, ids: ids.length, sent: (st.lastHistory?.entity_ids || []).length, minimal: st.lastHistory?.minimal_response === true && st.lastHistory?.no_attributes === true }; })()`);
+  check("DC1 the tiles carry no history bar, no switch and no configuration button; one bundled history request covers every Area", dc1.cards > 3 && dc1.bars === 0 && dc1.requests === 1 && dc1.sent === dc1.ids && dc1.ids > 1 && dc1.minimal, JSON.stringify(dc1));
   await sleep(900);
-  const dc2 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const first = window.__h.hass.__state.lastHistory.entity_ids[0]; const area = p._data.overview.areas.find((a) => a.presence?.entity_id === first); const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + area.id + '"]'); const other = [...document.querySelectorAll("adaptive-areas-panel article.area-card")].find((c) => c !== card); const occ = card.querySelector(".usage-seg.occupied"), unk = card.querySelector(".usage-seg.unknown"); return { text: card.querySelector(".usage-text")?.textContent, aria: card.querySelector(".usage-bar")?.getAttribute("aria-label"), occ: occ ? parseFloat(occ.style.width) : null, unk: unk ? parseFloat(unk.style.width) : null, clear: card.querySelectorAll(".usage-seg.clear").length, axis: card.querySelector(".usage-axis")?.textContent, other: other.querySelector(".usage-text")?.textContent, requests: window.__h.hass.__state.historyRequests }; })()`);
-  check("DC2 the card shows the occupied time of the last 24 h on a common axis, unknown time separately, and nothing invented without history", dc2.text === "Occupied 2 h 0 min · unknown 30 min" && dc2.aria === "Room usage in the last 24 hours: Occupied 2 h 0 min · unknown 30 min" && Math.abs(dc2.occ - 8.333) < 0.1 && Math.abs(dc2.unk - 2.083) < 0.1 && dc2.clear === 0 && dc2.axis === "24 h agonow" && dc2.other === "No history in the last 24 h" && dc2.requests === 1, JSON.stringify(dc2));
+  await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const first = window.__h.hass.__state.lastHistory.entity_ids[0]; window.__dcFirst = p._data.overview.areas.find((a) => a.presence?.entity_id === first).id; p._openDetail(window.__dcFirst); return true; })()`);
+  await sleep(200);
+  const dc2 = await browser.evaluate(`(() => { const d = document.querySelector("adaptive-areas-panel [data-detail]"); const occ = d.querySelector(".usage-seg.occupied"), unk = d.querySelector(".usage-seg.unknown"); return { text: d.querySelector(".usage-text")?.textContent, aria: d.querySelector(".usage-bar")?.getAttribute("aria-label"), occ: occ ? parseFloat(occ.style.width) : null, unk: unk ? parseFloat(unk.style.width) : null, clear: d.querySelectorAll(".usage-seg.clear").length, axis: d.querySelector(".usage-axis")?.textContent, requests: window.__h.hass.__state.historyRequests }; })()`);
+  check("DC2 the room details show the occupied time of the last 24 h, unknown time separately, without a new request", dc2.text === "Occupied 2 h 0 min · unknown 30 min" && dc2.aria === "Room usage in the last 24 hours: Occupied 2 h 0 min · unknown 30 min" && Math.abs(dc2.occ - 8.333) < 0.1 && Math.abs(dc2.unk - 2.083) < 0.1 && dc2.clear === 0 && dc2.axis === "24 h agonow" && dc2.requests === 1, JSON.stringify(dc2));
+  await browser.evaluate(`document.querySelector("adaptive-areas-panel [data-detail-back]").click()`);
   // Measurements: existing aggregate entities, uniform units and rounding, nothing for unavailable values
   await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas.find((x) => x.type !== "meta"); a.measurements = { temperature: "sensor.agg_t", humidity: "sensor.agg_h", power: "sensor.agg_p", energy: "sensor.agg_e" }; a.brightness = { state: "bright", illuminance: "340.4", unit: "lx" }; a.automation = { light: { entity_id: "switch.l", reason: null }, climate: { entity_id: "switch.c", reason: null } }; p._hass = { ...p._hass, states: { ...p._hass.states, "sensor.agg_t": { state: "21.456", attributes: { unit_of_measurement: "°C" } }, "sensor.agg_h": { state: "unavailable", attributes: { unit_of_measurement: "%" } }, "sensor.agg_p": { state: "1.25", attributes: { unit_of_measurement: "kW" } }, "sensor.agg_e": { state: "3500", attributes: { unit_of_measurement: "Wh" } }, "switch.l": { state: "on", attributes: {} }, "switch.c": { state: "off", attributes: {} } } }; window.__dcArea = a.id; p._render(); return true; })()`);
-  const dc3 = await browser.evaluate(`(() => { const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); const m = (k) => card.querySelector('[data-measure="' + k + '"]')?.textContent.replace(/^[^:]*: /, ""); return { t: m("temperature"), h: m("humidity"), lx: m("illuminance"), p: m("power"), e: m("energy"), status: card.querySelector(".card-state")?.textContent }; })()`);
-  check("DC3 measurements: native temperature unit, lx, W and kWh total, localized rounding; an unavailable value is left out, never shown as zero", dc3.t === "21.5 °C" && dc3.h === undefined && dc3.lx === "340 lx" && dc3.p === "1,250 W" && dc3.e === "3.5 kWh total" && !dc3.status.includes("lx"), JSON.stringify(dc3));
+  const dc3 = await browser.evaluate(`(() => { const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); const m = (k) => card.querySelector('[data-measure="' + k + '"]')?.textContent.replace(/^[^:]*: /, ""); return { t: m("temperature"), h: m("humidity"), lx: m("illuminance"), p: m("power"), e: m("energy"), more: card.querySelector(".tile-more").textContent, places: card.querySelectorAll(".tile-measure").length, status: card.querySelector(".tile-states")?.textContent }; })()`);
+  check("DC3 measurements: native temperature unit, lx, W and kWh total, localized rounding; an unavailable value is left out, never shown as zero", dc3.t === "21.5 °C" && dc3.h === undefined && dc3.lx === "340 lx" && dc3.p === "1,250 W" && dc3.e === undefined && dc3.more === "+1 reading" && dc3.places === 3 && !dc3.status.includes("lx"), JSON.stringify(dc3));
   // Uniform cards across floors and layouts, nothing outside its card
   const sizes = [];
   for (const width of [1280, 820, 390]) {
@@ -3327,13 +3337,17 @@ async function dashboardCardRegression(browser) {
     sizes.push(await browser.evaluate(`(() => { const cards = [...document.querySelectorAll("adaptive-areas-panel article.area-card")]; const h = cards.map((c) => Math.round(c.getBoundingClientRect().height)), w = cards.map((c) => Math.round(c.getBoundingClientRect().width)); const out = []; for (const c of cards) { const r = c.getBoundingClientRect(); for (const n of c.querySelectorAll("*")) { const b = n.getBoundingClientRect(); if (!b.width && !b.height) continue; if (b.right > r.right + 0.5 || b.left < r.left - 0.5 || b.bottom > r.bottom + 0.5) out.push(n.className || n.tagName); } } const floors = new Set(cards.map((c) => c.closest(".floor-group")?.dataset.key)).size; return { width: ${width}, heights: [Math.min(...h), Math.max(...h)], widths: [Math.min(...w), Math.max(...w)], floors, overflow: out.slice(0, 5), scroll: document.documentElement.scrollWidth > document.documentElement.clientWidth }; })()`));
   }
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  check("DC4 all Area cards have the same width in each layout, across floors, with nothing outside a card; heights follow the content (Phase 15a: no reserved empty space)", sizes.every((s) => s.widths[1] - s.widths[0] <= 1 && s.heights[0] > 0 && s.heights[1] <= 330 && s.floors > 1 && !s.overflow.length && !s.scroll), JSON.stringify(sizes));
+  check("DC4 all Area cards have the same width and height in each layout, across floors, with nothing outside a card", sizes.every((s) => s.widths[1] - s.widths[0] <= 1 && s.heights[0] > 0 && s.heights[1] - s.heights[0] <= 1 && s.heights[1] <= 330 && s.floors > 1 && !s.overflow.length && !s.scroll), JSON.stringify(sizes));
   const dc5 = await browser.evaluate(`(() => { const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); const before = card; const p = document.querySelector("adaptive-areas-panel"); p.hass = { ...p._hass, states: { ...p._hass.states, "sensor.agg_p": { state: "0.5", attributes: { unit_of_measurement: "kW" } } } }; const after = document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); return { same: before === after, power: after.querySelector('[data-measure="power"]')?.textContent.replace(/^[^:]*: /, ""), requests: window.__h.hass.__state.historyRequests }; })()`);
   check("DC5 a measurement change updates the card in place (same node) without a new request", dc5.same && dc5.power === "500 W" && dc5.requests === 1, JSON.stringify(dc5));
+  const dc8 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas.find((x) => x.id === window.__dcArea); a.lights = { on: 2, total: 4, unavailable: 1 }; a.climate = { entity_id: "climate.room" }; a.switch_groups = ["switch.sleep", "switch.task"]; a.active_states = ["occupied", "sleep", "extended"]; p._hass = { ...p._hass, states: { ...p._hass.states, "climate.room": { state: "heat", attributes: { hvac_action: "heating", preset_mode: "eco" } }, "switch.sleep": { state: "on", attributes: {} }, "switch.task": { state: "unavailable", attributes: {} } } }; p._render(); const card = () => document.querySelector('adaptive-areas-panel article[data-area-id="' + window.__dcArea + '"]'); const rows = () => Object.fromEntries([...card().querySelectorAll(".tile-row")].map((n) => [n.dataset.line, n.querySelector(".tile-value").textContent])); const before = rows(); const secondary = card().querySelector('[data-slot="secondary"]').textContent; p.hass = { ...p._hass, states: { ...p._hass.states, "climate.room": { state: "unavailable", attributes: {} }, "switch.sleep": { state: "unknown", attributes: {} } } }; const after = rows(); const heights = [...document.querySelectorAll("adaptive-areas-panel article.area-card")].map((n) => Math.round(n.getBoundingClientRect().height)); return { before, after, secondary, heights: Math.max(...heights) - Math.min(...heights) }; })()`);
+  check("DC8 control rows show reported states, unknown and unavailable are never shown as off, one secondary state, equal heights", JSON.stringify(dc8.before) === JSON.stringify({ lights: "2 of 4 on · 1 unavailable", climate: "Heating · eco", switches: "1 of 2 on · 1 unavailable" }) && dc8.after.climate === "Unavailable" && dc8.after.switches === "Unavailable" && dc8.secondary === "Sleep" && dc8.heights <= 1, JSON.stringify(dc8));
+  const dc9 = await browser.evaluate(`(async () => { const p = document.querySelector("adaptive-areas-panel"); p._openDetail(window.__dcArea); await new Promise((r) => setTimeout(r, 150)); const tabs = () => [...p.querySelectorAll("[data-detail-view]")].map((n) => n.textContent); const start = p.querySelector("[data-rd-panel]").dataset.rdPanel; const main = [...p.querySelectorAll(".tabs [data-tab]")].map((n) => n.dataset.tab + ":" + n.getAttribute("aria-selected")); const group = { category: "sleep", entity_id: "switch.sleep", control_entity_id: "switch.ctl", automatic: "active", blocked: false }; p._data.areaDetail = { ...p._data.overview.areas.find((x) => x.id === window.__dcArea), presence: { sources: [] }, switch_group_controls: [group], light_group_controls: [], sources: [], aggregates: [] }; p._loadAreaDetail = () => {}; p._hass = { ...p._hass, states: { ...p._hass.states, "switch.sleep": { state: "off", attributes: {} } } }; p._ui.detailView = "control"; p._patchDetail(); const orig = p._hass.callWS; p._hass = { ...p._hass, callWS: (msg) => msg.type === "adaptive_areas/switch_switch_group" ? Promise.resolve({ sent: true }) : orig(msg) }; await p._switchSwitchGroup(window.__dcArea, "sleep", true); const sent = p.querySelector('[data-swg="sleep"]').textContent; p.hass = { ...p._hass, states: { ...p._hass.states, "switch.sleep": { state: "on", attributes: {} } } }; return { tabs: tabs(), start, main, sent, reacted: p.querySelector('[data-swg="sleep"]').textContent }; })()`);
+  check("DC9 a tile opens Information, Control, Decisions; a command is 'sent' until the group reports the reaction", JSON.stringify(dc9.tabs) === JSON.stringify(["Information", "Control", "Decisions"]) && dc9.start === "info" && dc9.main[0] === "dashboard:true" && !dc9.main.some((item) => item.startsWith("detail")) && dc9.sent.includes("has not reported the change yet") && !dc9.sent.includes("has reacted") && dc9.reacted.includes("The device has reacted."), JSON.stringify(dc9));
   await browser.evaluate(mountCode({ admin: true, language: "de", multi: true }));
   await waitFor(browser, `document.querySelectorAll("adaptive-areas-panel article.area-card").length > 3`);
-  const dc6 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas.find((x) => x.type !== "meta"); a.measurements = { temperature: "sensor.agg_t", power: "sensor.agg_p", energy: "sensor.agg_e" }; p._hass = { ...p._hass, states: { ...p._hass.states, "sensor.agg_t": { state: "21.456", attributes: { unit_of_measurement: "°C" } }, "sensor.agg_p": { state: "1.25", attributes: { unit_of_measurement: "kW" } }, "sensor.agg_e": { state: "3500", attributes: { unit_of_measurement: "Wh" } } } }; p._render(); const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + a.id + '"]'); return [...card.querySelectorAll(".measure")].map((n) => n.textContent.replace(/^[^:]*: /, "")); })()`);
-  check("DC6 German decimal and grouping separators", JSON.stringify(dc6) === JSON.stringify(["21,5 °C", "1.250 W", "3,5 kWh gesamt"]), JSON.stringify(dc6));
+  const dc6 = await browser.evaluate(`(() => { const p = document.querySelector("adaptive-areas-panel"); const a = p._data.overview.areas.find((x) => x.type !== "meta"); a.measurements = { temperature: "sensor.agg_t", power: "sensor.agg_p", energy: "sensor.agg_e" }; p._hass = { ...p._hass, states: { ...p._hass.states, "sensor.agg_t": { state: "21.456", attributes: { unit_of_measurement: "°C" } }, "sensor.agg_p": { state: "1.25", attributes: { unit_of_measurement: "kW" } }, "sensor.agg_e": { state: "3500", attributes: { unit_of_measurement: "Wh" } } } }; p._render(); const card = document.querySelector('adaptive-areas-panel article[data-area-id="' + a.id + '"]'); return [...card.querySelectorAll(".tile-measure[data-measure]")].map((n) => n.textContent.replace(/^[^:]*: /, "")); })()`);
+  check("DC6 German decimal and grouping separators", JSON.stringify(dc6) === JSON.stringify(["21,5 °C", "1.250 W", "3,5 kWh"]), JSON.stringify(dc6));
   // Analysis: information is not a problem; warnings and errors are
   const diag = (issues) => `(() => { window.__fixtures.diagnostics = { ...window.__fixturesDiagnostics, data_complete: true, unknown_source_count: 0, issues: ${JSON.stringify(issues)} }; return true; })()`;
   await browser.evaluate(`window.__fixturesDiagnostics = window.__fixturesDiagnostics || window.__fixtures.diagnostics; true`);
@@ -3757,8 +3771,10 @@ async function ccOpen(browser, { admin = true, language = "en", twoAreas = false
   await waitFor(browser, `${text()}.includes("${language === "de" ? "Verbunden" : "Connected"}")`);
   await browser.evaluate(`(() => { const p = ${P}; const area = p._data.overview.areas[0]; Object.assign(area, { enabled_features: ["light", "light_groups", "climate_control", "aggregates", "room_usage"], automation: { light: { entity_id: "switch.kitchen_light_control" }, climate: { entity_id: "switch.kitchen_climate_control" } }, brightness: { state: "dark", illuminance: 3, unit: "lx" }, active_states: ["occupied", "sleep"], occupied: true }); if (p._data.config) { const config = JSON.parse(JSON.stringify(p._data.config)); config.areas[0].options.features = { light: { turn_on_below: 50, turn_off_above: 200 }, light_groups: {}, climate_control: {}, aggregates: {}, room_usage: {} }; p._data.config = config; } p._recount(); p._render(); return true; })()`);
   if (tab === "detail") {
-    await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`);
+    await browser.evaluate(`((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(${P})`);
     await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000);
+    // Manual group controls are on the Control sub tab.
+    if (lightGroups || switchGroups) await browser.evaluate(`${P}.querySelector("[data-detail-view=control]").click()`);
   }
 }
 
@@ -3814,7 +3830,7 @@ async function switchGroupControlRegression(browser) {
   await report(SWITCH_GROUPS[1], { state: "off" });
   await sleep(120);
   const reported = await row("task_switches");
-  check("SW7 a report from anywhere updates the row and keeps the focus", reported.state === "Off" && reported.status === "" && (await info(`document.activeElement === p.querySelector("[data-swg=task_switches] [data-swg-switch=off]")`)), JSON.stringify(reported));
+  check("SW7 a report from anywhere updates the row, names the reaction and keeps the focus", reported.state === "Off" && reported.status === "The device has reacted." && (await info(`document.activeElement === p.querySelector("[data-swg=task_switches] [data-swg-switch=off]")`)), JSON.stringify(reported));
 
   await click("all_switches", "on");
   await browser.evaluate(`window.__swg[1].reject({ code: "home_assistant_error", translation_key: "switch_group_command_failed", message: "raw backend text" })`);
@@ -3883,7 +3899,7 @@ async function lightGroupControlRegression(browser) {
   await sleep(120);
   const reported = await row("overhead_lights");
   const after = await areaLoads();
-  check("LG7 the reported state is shown, the note ends and the Area detail is read once more", reported.state === "On" && reported.status === "" && after === before + 1, JSON.stringify({ reported, before, after }));
+  check("LG7 the reported state is shown, the note becomes the reaction and the Area detail is read once more", reported.state === "On" && reported.status === "The device has reacted." && after === before + 1, JSON.stringify({ reported, before, after }));
   await sleep(600);
   check("LG8 no polling afterwards", (await areaLoads()) === after, String(await areaLoads()));
   check("LG9 the focus survives the live update", await info(`document.activeElement === p.querySelector("[data-lg=overhead_lights] [data-lg-switch=on]")`), "");
@@ -3949,11 +3965,11 @@ async function controlCenterRegression(browser) {
   // ---- navigation ------------------------------------------------------
   await open({ tab: "dashboard" });
   const nav = await info(`({ tabs: [...p.querySelectorAll(".tabs [role=tab]")].map((n) => n.dataset.tab), labels: [...p.querySelectorAll(".tabs [role=tab]")].map((n) => n.textContent.trim()), menu: [...p.querySelectorAll("[data-menu] [data-tab]")].map((n) => n.dataset.tab) })`);
-  check("CC1 the main navigation is Overview, Room details, Configuration; Analysis moved to the menu", JSON.stringify(nav.tabs) === JSON.stringify(["dashboard", "detail", "areas"]) && JSON.stringify(nav.labels) === JSON.stringify(["Overview", "Room details", "Configuration"]) && nav.menu.includes("analysis"), JSON.stringify(nav));
+  check("CC1 the main navigation is Overview and Configuration; Analysis moved to the menu", JSON.stringify(nav.tabs) === JSON.stringify(["dashboard", "areas"]) && JSON.stringify(nav.labels) === JSON.stringify(["Overview", "Configuration"]) && nav.menu.includes("analysis"), JSON.stringify(nav));
 
   // ---- overview ---------------------------------------------------------
   const ov = await info(`({ areas: p.querySelector("[data-ov=kpis] [data-key=areas] .kpi-value")?.textContent, functions: p.querySelector("[data-ov=kpis] [data-key=functions] .kpi-value")?.textContent, extra: p.querySelector("[data-ov=kpis] [data-key=functions] .stat-extra")?.textContent, card: p.querySelector("article[data-area-id=kitchen] [data-line=functions]")?.textContent, interactive: p.querySelector("[data-ov=kpis] [data-key=functions]").tagName })`);
-  check("CC2 the overview counts areas and enabled functions; automation switches are named separately, not added", ov.areas === "1" && ov.functions === "4" && ov.extra === "1 automation switches on, 0 off" && ov.card === "4 functions" && ov.interactive === "SPAN", JSON.stringify(ov));
+  check("CC2 the overview counts areas and enabled functions; automation switches are named separately, not added", ov.areas === "1" && ov.functions === "4" && ov.extra === "1 automation switches on, 0 off" && ov.card === undefined && ov.interactive === "SPAN", JSON.stringify(ov));
   await browser.evaluate(`(() => { const p = ${P}; const next = { ...p._hass, states: { ...p._hass.states, "switch.kitchen_light_control": { state: "off", attributes: {} } } }; p.hass = next; return true; })()`);
   await sleep(120);
   const ov2 = await info(`({ extra: p.querySelector("[data-ov=kpis] [data-key=functions] .stat-extra")?.textContent })`);
@@ -3962,7 +3978,7 @@ async function controlCenterRegression(browser) {
   await browser.evaluate(`${P}.querySelector('[data-open-area="kitchen"]').click()`);
   await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null`, 4000);
   const opened = await info(`({ tab: p.querySelector(".tabs [aria-selected=true]")?.dataset.tab, title: p.querySelector("[data-detail-title]")?.textContent.trim(), focused: document.activeElement === p.querySelector("[data-detail-title]") })`);
-  check("CC4 a click on a room card opens its room details and focuses the heading", opened.tab === "detail" && opened.title === "kitchen" && opened.focused === true, JSON.stringify(opened));
+  check("CC4 a click on a room card opens its room details and focuses the heading", opened.tab === "dashboard" && opened.title === "kitchen" && opened.focused === true, JSON.stringify(opened));
 
   // ---- room details: functions -------------------------------------------
   const rows = await info(`({ keys: [...p.querySelectorAll("[data-fn]")].map((n) => n.dataset.fn), hasFan: p.querySelector("[data-fn=fan_groups]") !== null, hasHold: p.querySelector("[data-fn=presence_hold]") !== null })`);
@@ -3995,11 +4011,11 @@ async function controlCenterRegression(browser) {
   // ---- last decisions and decisions view ---------------------------------
   await browser.evaluate(`(() => { const p = ${P}; p._data.trace = { area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["action_executed"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:30:00Z", trigger: "area_state_changed", decision: "turn_off", outcome: "skipped", feature: "light_groups", reason_codes: ["manual_override_active"], area_state: ["occupied"] }, { timestamp: "2026-11-20T09:00:00Z", trigger: "area_state_changed", decision: "no_action", outcome: "evaluated", feature: "climate_control", reason_codes: ["climate_already_set"], area_state: [] }] }; p._errors.trace = null; p._patchDetail(); return true; })()`);
   const last = await info(`({ light: p.querySelector("[data-fn=light] [data-block=last]")?.textContent.replace(/\\s+/g, " "), presence: p.querySelector("[data-fn=presence] [data-block=last]")?.textContent.replace(/\\s+/g, " "), aggregates: p.querySelector("[data-fn=aggregates] [data-block=last]") })`);
-  check("CC14 each function shows only its own newest recorded decision; a function without one says so; functions without tracing show no block", (last.light || "").includes("Service call sent") && !(last.light || "").includes("Action suppressed") && (last.presence || "").includes("No decision has been recorded") && last.aggregates === null, JSON.stringify(last));
+  check("CC14 each function shows only its own newest recorded decision; a function without one says so; functions without tracing show no block", (last.light || "").includes("Command sent") && !(last.light || "").includes("Action suppressed") && (last.presence || "").includes("No decision has been recorded") && last.aggregates === null, JSON.stringify(last));
   await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`);
   const decisions = await info(`({ selected: p.querySelector("[data-detail-view=decisions]").getAttribute("aria-selected"), panel: p.querySelector("[data-rd-panel]").dataset.rdPanel, entries: [...p.querySelectorAll("[data-rd-panel] .trace-entry")].map((li) => ({ outcome: li.querySelector(".trace-outcome").textContent.trim(), suppressed: li.classList.contains("suppressed"), text: li.textContent.replace(/\\s+/g, " ") })), intro: p.querySelector("[data-key=intro]")?.textContent, count: p.querySelector("[data-key=count]")?.textContent })`);
-  check("CC15 the decisions view lists exactly the recorded entries newest first", decisions.selected === "true" && decisions.panel === "decisions" && decisions.entries.length === 3 && decisions.entries.map((e) => e.outcome).join("|") === "Service call sent|Action suppressed|Evaluated" && decisions.count === "3 recorded decisions (at most 20 are kept)", JSON.stringify(decisions));
-  check("CC16 an executed decision says a service call was sent and never claims the device reached its state", decisions.entries[0].outcome === "Service call sent" && decisions.entries[0].text.includes("device state not confirmed") && !/success|confirmed by/i.test(decisions.entries[0].text.replace("device state not confirmed", "")), decisions.entries[0].text);
+  check("CC15 the decisions view lists exactly the recorded entries newest first", decisions.selected === "true" && decisions.panel === "decisions" && decisions.entries.length === 3 && decisions.entries.map((e) => e.outcome).join("|") === "Command sent|Action suppressed|Evaluated" && decisions.count === "3 recorded decisions (at most 20 are kept)", JSON.stringify(decisions));
+  check("CC16 an executed decision says a service call was sent and never claims the device reached its state", decisions.entries[0].outcome === "Command sent" && decisions.entries[0].text.includes("device state not confirmed") && !/success|confirmed by/i.test(decisions.entries[0].text.replace("device state not confirmed", "")), decisions.entries[0].text);
   check("CC17 a suppressed action is marked and names the reason", decisions.entries[1].outcome === "Action suppressed" && decisions.entries[1].suppressed && decisions.entries[1].text.includes("Action suppressed") && decisions.entries[1].text.includes("Manual override active"), decisions.entries[1].text);
   check("CC18 the introduction says nothing is reconstructed", /Nothing is reconstructed/.test(decisions.intro || ""), decisions.intro);
   await browser.evaluate(`(() => { const p = ${P}; p._data.trace = { area_id: "kitchen", limit: 20, entries: [] }; p._patchDetail(); return true; })()`);
@@ -4007,33 +4023,33 @@ async function controlCenterRegression(browser) {
   check("CC20 the room details and the trace sent no configuration write", (await browser.evaluate(writes)) === 0, String(await browser.evaluate(writes)));
 
   // ---- keyboard ----------------------------------------------------------
-  await browser.evaluate(`${P}.querySelector("[data-detail-view=functions]").focus()`);
-  await browser.evaluate(`${P}.querySelector("[data-detail-view=functions]").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))`);
+  await browser.evaluate(`${P}.querySelector("[data-detail-view=info]").focus()`);
+  await browser.evaluate(`${P}.querySelector("[data-detail-view=info]").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))`);
   const keyboard = await info(`({ view: p._ui.detailView, focus: document.activeElement?.dataset.detailView, tabindex: [...p.querySelectorAll("[data-detail-view]")].map((n) => n.tabIndex), selected: [...p.querySelectorAll("[data-detail-view]")].map((n) => n.getAttribute("aria-selected")) })`);
-  check("CC21 arrow keys switch between Functions and Decisions with a roving tab stop", keyboard.view === "decisions" && keyboard.focus === "decisions" && JSON.stringify(keyboard.tabindex) === JSON.stringify([-1, 0]) && JSON.stringify(keyboard.selected) === JSON.stringify(["false", "true"]), JSON.stringify(keyboard));
-  await browser.evaluate(`${P}.querySelector("[data-detail-view=functions]").click()`);
+  check("CC21 arrow keys move from Information to Control with a roving tab stop", keyboard.view === "control" && keyboard.focus === "control" && JSON.stringify(keyboard.tabindex) === JSON.stringify([-1, 0, -1]) && JSON.stringify(keyboard.selected) === JSON.stringify(["false", "true", "false"]), JSON.stringify(keyboard));
+  await browser.evaluate(`${P}.querySelector("[data-detail-view=info]").click()`);
   const focusRule = await info(`(() => { const t = p.querySelector("[data-fn-toggle=presence]"); t.focus(); return { buttons: [...p.querySelectorAll("[data-fn-toggle], [data-detail-view]")].every((n) => n.tagName === "BUTTON") && p._styles().includes("button:focus-visible"), minHeight: parseFloat(getComputedStyle(t).minHeight) >= 44 }; })()`);
   check("CC22 the function rows and the view switch are buttons with a visible focus rule and 44 px targets", focusRule.buttons && focusRule.minHeight, JSON.stringify(focusRule));
 
   // ---- area switch --------------------------------------------------------
   await open({ twoAreas: true });
-  await browser.evaluate(`(() => { const p = ${P}; const select = p.querySelector("[data-detail-area]"); select.value = "office"; select.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  await browser.evaluate(`(() => { const p = ${P}; p.querySelector("[data-detail-back]").click(); p.querySelector('[data-open-area="office"]').click(); return true; })()`);
   await sleep(300);
-  const switched = await info(`({ title: p.querySelector("[data-detail-title]").textContent.trim(), select: p.querySelector("[data-detail-area]").value, expanded: p._ui.fnOpen })`);
+  const switched = await info(`({ title: p.querySelector("[data-detail-title]").textContent.trim(), select: p.querySelector("[data-detail]").dataset.detail, expanded: p._ui.fnOpen })`);
   check("CC23 choosing another area loads that area's room details and resets the opened rows", switched.title === "Office" && switched.select === "office" && Object.keys(switched.expanded).length === 0, JSON.stringify(switched));
   check("CC24 switching the area sends no configuration write", (await browser.evaluate(writes)) === 0);
 
   // ---- non-admin ---------------------------------------------------------
   await open({ admin: false });
   const user = await info(`({ tabs: [...p.querySelectorAll(".tabs [role=tab]")].map((n) => n.dataset.tab), rows: [...p.querySelectorAll("[data-fn]")].map((n) => n.dataset.fn), config: p.querySelector("[data-config-area]") !== null, calls: window.__h.hass.__state.calls.filter((c) => ["adaptive_areas/get_decision_trace", "adaptive_areas/get_light_runtime_status", "adaptive_areas/get_climate_runtime_status", "adaptive_areas/get_area_configuration"].includes(c)).length })`);
-  check("CC25 a non-administrator sees the room details without configuration links and without administrator requests", JSON.stringify(user.tabs) === JSON.stringify(["dashboard", "detail"]) && user.rows[0] === "presence" && user.config === false && user.calls === 0, JSON.stringify(user));
+  check("CC25 a non-administrator sees the room details without configuration links and without administrator requests", JSON.stringify(user.tabs) === JSON.stringify(["dashboard"]) && user.rows[0] === "presence" && user.config === false && user.calls === 0, JSON.stringify(user));
   await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`);
   const userDecisions = await info(`p.querySelector("[data-rd-panel] [data-key=admin-only]")?.textContent`);
   check("CC26 the decision history tells a non-administrator that it is for administrators", (userDecisions || "").includes("available to administrators"), userDecisions);
 
   // ---- no areas, errors ---------------------------------------------------
   await open({ tab: "dashboard" });
-  await browser.evaluate(`(() => { const p = ${P}; p._data.overview.areas = []; p._recount(); p._ui.detailArea = null; p._setTab("detail"); return true; })()`);
+  await browser.evaluate(`(() => { const p = ${P}; p._data.overview.areas = []; p._recount(); p._ui.detailArea = null; p._ui.tab = "detail"; p._render(); return true; })()`);
   await sleep(100);
   const none = await info(`({ text: p.querySelector("[data-detail]")?.textContent, select: p.querySelector("[data-detail-area]") })`);
   check("CC27 without areas the room details show the empty state and no selector", (none.text || "").includes("No Adaptive Areas configured.") && none.select === null, JSON.stringify(none));
@@ -4056,10 +4072,10 @@ async function controlCenterRegression(browser) {
   await browser.evaluate(`(() => { const p = ${P}; const input = p.querySelector('form [name="clear_timeout"], form input[type=number]'); input.value = String(Number(input.value || 0) + 7); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   const dirtyAfter = await info(`({ head: p.querySelector("[data-dirty-head]").textContent, actions: p.querySelector("[data-dirty-label]").textContent, dirty: p._areaDirty() })`);
   check("CC32 the header and the action bar both report unsaved changes", dirtyBefore.head === "" && dirtyAfter.head === "Changes not saved yet" && dirtyAfter.actions === dirtyAfter.head && dirtyAfter.dirty, JSON.stringify({ dirtyBefore, dirtyAfter }));
-  await browser.evaluate(`(() => { window.__confirms = 0; window.confirm = () => { window.__confirms += 1; return false; }; ${P}.querySelector(".tabs [data-tab=detail]").click(); return true; })()`);
+  await browser.evaluate(`(() => { window.__confirms = 0; window.confirm = () => { window.__confirms += 1; return false; }; ((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(${P}); return true; })()`);
   const stay = await info(`({ tab: p._ui.tab, dirty: p._areaDirty(), confirms: window.__confirms })`);
   check("CC33 leaving a changed editor asks once; declining keeps the view and the unsaved input", stay.tab === "areas" && stay.dirty === true && stay.confirms === 1, JSON.stringify(stay));
-  await browser.evaluate(`(() => { window.confirm = () => true; ${P}.querySelector(".tabs [data-tab=detail]").click(); return true; })()`);
+  await browser.evaluate(`(() => { window.confirm = () => true; ((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(${P}); return true; })()`);
   await sleep(150);
   const left = await info(`({ tab: p._ui.tab, editing: p._ui.editing, dirty: p._areaDirty() })`);
   check("CC34 confirming leaves the editor; nothing was saved", left.tab === "detail" && left.editing === null && !left.dirty && (await browser.evaluate(writes)) === 0, JSON.stringify(left));
@@ -4068,7 +4084,7 @@ async function controlCenterRegression(browser) {
   await open({ language: "de" });
   await browser.evaluate(`${P}.querySelector('[data-fn-toggle=light]').click()`);
   const german = await info(`(() => { const body = p.querySelector("[data-detail]").textContent; return { tabs: [...p.querySelectorAll(".tabs [role=tab]")].map((n) => n.textContent.trim()), views: [...p.querySelectorAll("[data-detail-view]")].map((n) => n.textContent.trim()), body, english: /Configured|Runtime status|Triggers|Conditions|Functions|Decisions/.test(body) }; })()`);
-  check("CC35 the room details are fully German", JSON.stringify(german.tabs) === JSON.stringify(["Übersicht", "Raumdetails", "Konfiguration"]) && JSON.stringify(german.views) === JSON.stringify(["Funktionen", "Entscheidungen"]) && german.body.includes("Konfiguriert") && german.body.includes("Laufzeitstatus") && german.body.includes("Auslöser") && german.body.includes("Bedingungen") && !german.english, JSON.stringify({ tabs: german.tabs, views: german.views, english: german.english }));
+  check("CC35 the room details are fully German", JSON.stringify(german.tabs) === JSON.stringify(["Übersicht", "Konfiguration"]) && JSON.stringify(german.views) === JSON.stringify(["Informationen", "Steuerung", "Entscheidungen"]) && german.body.includes("Konfiguriert") && german.body.includes("Laufzeitstatus") && german.body.includes("Auslöser") && german.body.includes("Bedingungen") && !german.english, JSON.stringify({ tabs: german.tabs, views: german.views, english: german.english }));
 
   // ---- layouts --------------------------------------------------------------
   for (const [name, width] of [["desktop", 1280], ["tablet", 768], ["phone", 390]]) {
@@ -4093,14 +4109,14 @@ async function controlCenterRegression(browser) {
   await browser.evaluate(`(() => { const p = ${P}; p._data.trace = { area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["action_executed"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:30:00Z", trigger: "area_state_changed", decision: "turn_off", outcome: "skipped", feature: "light_groups", reason_codes: ["manual_override_active"], area_state: ["occupied"] }] }; p._ui.fnOpen = {}; p._patchDetail(); return true; })()`);
   await sleep(120);
   const sum = await info(`(() => { const card = p.querySelector('[data-fn=light]'); const vis = (n) => n && n.getClientRects().length > 0; return { sumVisible: vis(card.querySelector("[data-fn-sum]")), conditions: card.querySelectorAll("[data-fn-sum] .fn-items li").length, last: card.querySelector("[data-fn-last]")?.textContent.trim(), bodyVisible: vis(card.querySelector("[data-fn-body]")), more: card.querySelector("[data-fn-more]")?.textContent.trim(), presenceLast: p.querySelector('[data-fn=presence] [data-fn-last]') === null, climateLast: p.querySelector('[data-fn=climate_control] [data-fn-last]') === null }; })()`);
-  check("CC37 a collapsed function shows at most three conditions, the last traced decision (time and result) and Show details; the full body stays hidden", sum.sumVisible === true && sum.conditions >= 1 && sum.conditions <= 3 && /Service call sent/.test(sum.last || "") && sum.bodyVisible === false && sum.more === "Show details" && sum.presenceLast === true && sum.climateLast === true, JSON.stringify(sum));
+  check("CC37 a collapsed function shows at most three conditions, the last traced decision (time and result) and Show details; the full body stays hidden", sum.sumVisible === true && sum.conditions >= 1 && sum.conditions <= 3 && /Command sent/.test(sum.last || "") && sum.bodyVisible === false && sum.more === "Show details" && sum.presenceLast === true && sum.climateLast === true, JSON.stringify(sum));
   await browser.evaluate(`${P}.querySelector("[data-fn-more][data-fn-toggle=light]").click()`);
   const sum2 = await info(`(() => { const card = p.querySelector('[data-fn=light]'); const vis = (n) => n && n.getClientRects().length > 0; return { sumVisible: vis(card.querySelector("[data-fn-sum]")), bodyVisible: vis(card.querySelector("[data-fn-body]")), expanded: [...card.querySelectorAll("[data-fn-toggle]")].map((n) => n.getAttribute("aria-expanded")), more: card.querySelector("[data-fn-more]").textContent.trim(), blocks: [...card.querySelectorAll("[data-fn-body] h4")].map((n) => n.textContent.trim()) }; })()`);
   check("CC38 Show details expands the full body (triggers, conditions, reaction, runtime control, last decision), keeps both toggles in step and hides the summary", sum2.sumVisible === false && sum2.bodyVisible === true && sum2.expanded.every((v) => v === "true") && sum2.more === "Hide details" && ["Triggers", "Conditions", "Configured reaction", "Runtime control", "Last traced decision"].every((h) => sum2.blocks.includes(h)), JSON.stringify(sum2));
   await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`);
   await sleep(120);
   const log = await info(`(() => { const vis = (n) => n && n.getClientRects().length > 0; const first = p.querySelector(".trace-log .trace-entry"); return { entries: p.querySelectorAll(".trace-log .trace-entry").length, head: first.querySelector(".trace-head").textContent.trim(), summary: first.querySelector(".trace-summary").textContent.trim(), factsVisible: vis(first.querySelector(".trace-facts")), noteVisible: vis(p.querySelector("[data-ui-body=note]")) }; })()`);
-  check("CC39 the decision log is compact: time and function, decision and result; trigger details and the explanation are hidden until asked for", log.entries === 2 && /Light automation/.test(log.head) && log.summary === "Turn on – Service call sent" && log.factsVisible === false && log.noteVisible === false, JSON.stringify(log));
+  check("CC39 the decision log is compact: time and function, decision and result; trigger details and the explanation are hidden until asked for", log.entries === 2 && /Light automation/.test(log.head) && log.summary === "Turn on – Command sent" && log.factsVisible === false && log.noteVisible === false, JSON.stringify(log));
   await browser.evaluate(`${P}.querySelector(".trace-log .trace-more").click(); ${P}.querySelector("[data-ui-toggle=note]").click()`);
   const log2 = await info(`(() => { const vis = (n) => n && n.getClientRects().length > 0; const first = p.querySelector(".trace-log .trace-entry"); return { factsVisible: vis(first.querySelector(".trace-facts")), facts: first.querySelector(".trace-facts").textContent.trim(), noteVisible: vis(p.querySelector("[data-ui-body=note]")), label: first.querySelector(".trace-more").textContent.trim(), second: vis(p.querySelectorAll(".trace-log .trace-entry")[1].querySelector(".trace-facts")) }; })()`);
   check("CC40 the details and the note open on request, only for the chosen entry, with the recorded facts and nothing invented", log2.factsVisible === true && /Presence activity/.test(log2.facts) && /Clear → Occupied/.test(log2.facts) && log2.noteVisible === true && log2.label === "Hide details" && log2.second === false, JSON.stringify(log2));
@@ -4112,7 +4128,7 @@ async function controlCenterRegression(browser) {
   await waitFor(browser, `${P}.querySelector("form[data-area-form]") !== null`, 4000);
   const cfg = await info(`({ blocks: [...p.querySelectorAll("form[data-area-form] [data-cfg-sec=general] .group h3")].map((n) => n.textContent.trim()), names: [...p.querySelectorAll("form[data-area-form] [name^='feature:']")].map((n) => n.name).length })`);
   check("CC42 the general section has the three titled blocks Room properties, Entities and analysis, Enable functions with the unchanged feature fields", JSON.stringify(cfg.blocks) === JSON.stringify(["Room properties", "Entities and analysis", "Enable functions"]) && cfg.names >= 5, JSON.stringify(cfg));
-  await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`);
+  await browser.evaluate(`((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(${P})`);
   await sleep(150);
   await browser.evaluate(`${P}.querySelector(".tabs [data-tab=areas]").click()`);
   await sleep(150);
@@ -4184,7 +4200,7 @@ async function controlCenterVisual(browser) {
   const TRACE = `{ area_id: "kitchen", limit: 20, entries: [{ timestamp: "2026-11-20T10:00:00Z", trigger: "presence_activity", decision: "turn_on", outcome: "executed", feature: "light_groups", reason_codes: ["action_executed"], area_state: ["occupied"], from: "clear", to: "occupied" }, { timestamp: "2026-11-20T09:30:00Z", trigger: "area_state_changed", decision: "turn_off", outcome: "skipped", feature: "light_groups", reason_codes: ["manual_override_active"], area_state: ["occupied"] }] }`;
   const VIEWS = {
     overview: async () => { await browser.evaluate(`${P}.querySelector(".tabs [data-tab=dashboard]").click()`); await waitFor(browser, `${P}.querySelector("[data-overview]") !== null`, 4000); },
-    "functions": async () => { await browser.evaluate(`${P}.querySelector(".tabs [data-tab=detail]").click()`); await waitFor(browser, `${P}.querySelector("[data-detail-view]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000); await browser.evaluate(`(() => { const p = ${P}; p._ui.fnOpen = {}; p._data.trace = ${TRACE}; p.querySelector("[data-detail-view=functions]").click(); return true; })()`); await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null`, 4000); },
+    "functions": async () => { await browser.evaluate(`((p) => { if (p.querySelector("[data-detail]")) return; if (!p.querySelector("[data-overview]")) p.querySelector(".tabs [data-tab=dashboard]").click(); p.querySelector("article [data-open-area]")?.click(); })(${P})`); await waitFor(browser, `${P}.querySelector("[data-detail-view]") !== null && ${P}.querySelector("[data-detail] .detail-loading") === null`, 4000); await browser.evaluate(`(() => { const p = ${P}; p._ui.fnOpen = {}; p._data.trace = ${TRACE}; p.querySelector("[data-detail-view=info]").click(); return true; })()`); await waitFor(browser, `${P}.querySelector("[data-fn=presence]") !== null`, 4000); },
     "function-open": async () => { await VIEWS.functions(); await browser.evaluate(`(() => { const p = ${P}; p._ui.fnOpen = { light: true }; p._patchDetail(); return true; })()`); },
     decisions: async () => { await VIEWS.functions(); await browser.evaluate(`${P}.querySelector("[data-detail-view=decisions]").click()`); },
     config: async () => { await browser.evaluate(`${P}.querySelector(".tabs [data-tab=areas]").click()`); await waitFor(browser, `${P}.querySelector("form[data-area-form]") !== null`, 4000); },
@@ -4256,6 +4272,7 @@ async function climateControlRegression(browser) {
     await browser.evaluate(mountCode({ admin: true, language: "en", climateControl: true, states: CLIMATE_STATES, ...options }));
     await waitFor(browser, `${P}.querySelector("[data-open-area]") !== null`);
     await browser.evaluate(`${P}.querySelector("[data-open-area]").click()`);
+    await browser.evaluate(`${P}.querySelector("[data-detail-view=control]").click()`);
   };
   const ready = () => waitFor(browser, `${P}.querySelector("[data-climate-control] [data-clim=thermostat]") !== null`);
   const report = async (entityId, value) => {

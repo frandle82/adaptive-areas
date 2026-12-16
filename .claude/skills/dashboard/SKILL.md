@@ -24,10 +24,10 @@ change. Files: `custom_components/adaptive_areas/frontend/`, `dashboard_texts/*.
 
 ## Navigation
 
-Three main tabs: **Overview** and **Room details** (all users; function and decision detail is
-administrator-only) and **Configuration** (administrators). Room details has no settings; administrators
-switch light and switch groups and apply or end manual climate control there. It links to the configuration section of the same Area. Analysis, Cleaning, Room usage, Add Area, Global settings and the integration page are in the "more actions"
-menu. Do not add a main tab.
+Two main tabs: **Overview** (all users) and **Configuration** (administrators). Room details is a
+view inside Overview, opened from a room tile, with the sub tabs **Information**, **Control** and
+**Decisions** (decision detail administrator-only). It has no settings. Analysis, Cleaning, Room usage,
+Add Area, Global settings and the integration page are in the "more actions" menu. Do not add a main tab.
 
 ## Hierarchy
 

@@ -7,6 +7,11 @@ Fortsetzungspunkte, Testpläne und Befunde stehen unverändert in
 
 ## Wo das Projekt steht
 
+- Umbau des Dashboards (Branch `feat/dashboard-room-overview`, Pull Request): Übersicht und
+  Konfiguration, Raumkacheln gleicher Höhe, Raumdetails mit Informationen, Steuerung,
+  Entscheidungen. Regeln: `specifications/dashboard.md` §2. Offen: Sichtprüfung in einer echten
+  Home-Assistant-Instanz und mit fremden Themes; Merge nur auf Auftrag.
+
 - Integration mit einem GlobalEntry (Config Entry 3.12). Das Manifest des Release-Commits ist `1.7.0`;
   veröffentlicht ist bisher nur die Vorabversion `1.7.0-rc.22`.
 - In `main` gemergt: die Arbeitspakete A, D, B, C, E, F, G, H, I, J und K2-B1 (PR #93) sowie M1
